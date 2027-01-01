@@ -151,6 +151,12 @@ func _check_told() -> void:
 	check_eq(visit.talk(&"farmer", p, bag, DayClock.Phase.DAY).text, "못 보던 발자국이 보여요. 은빛 사슴하고 재 올빼미 같아요. 아침에 따라가 보세요.", "then this")
 	p.begin_day(3)
 	check_eq(visit.tells_of_new_rare(&"farmer", p), "", "once, not every day")
+	for about: bool in [true, false] as Array[bool]:  # who is no archer is not sent after what only an archer takes
+		visit = VillagerTalk.Visit.new(1, true, d)
+		visit.hunts = false
+		visit.hunter_about = about
+		var words: String = visit.tells_of_new_rare(&"farmer", p)
+		check(words.contains("아처") and words.contains("알려 주세요") == about, "no archer himself, another is one %s: %s" % [about, words])
 	visit = VillagerTalk.Visit.new(1, true, d)
 	d.collection.register(&"take_ash_owl")
 	check_eq(visit.tells_of_new_rare(&"farmer", p), "", "one of them taken: it is no news")

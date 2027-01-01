@@ -1161,6 +1161,7 @@ const FIELD_REAP: String = "{way} 텃밭의 익은 약초 거두기 · 남은 {n
 const FIELD_REAP_HERE: String = "낫을 들고 익은 약초를 클릭해 거두기 · 남은 {n}칸"
 const FIELD_PRAISE: String = "잘 키우셨네요! 이제 저보다 나으신데요."
 const FIELD_DONE: String = "첫 수확 · 조제대에서 약초 둘로 회복 물약 하나를 만듭니다"
+const FIELD_DONE_TABLE: String = "첫 수확 · 작업대에서 조제대를 만들면 약초로 물약을 만듭니다"  # he has had no such table
 ## Under the leader's line while he has fewer than Main.LEADER_POTIONS: a word of advice, not a count (taken for a thing he must have; art.md).
 const HINT_POTIONS: String = "물약은 셋쯤 챙기면 든든합니다 · {how}"
 const HOW_PRICE: String = "상인에게 {price}닢씩"
@@ -1320,6 +1321,8 @@ const SHOWER_DONE: String = "떨어진 별을 모두 찾았습니다"
 const SHOWER_TONIGHT: String = "오늘 밤에는 하늘이 맑겠어요. 별이 많이 떨어질 것 같으니 한번 올려다보세요."
 ## The farmer's word on the rare kinds the altar's light brought (VillagerTalk.Visit.tells_of_new_rare). PROVISIONAL words.
 const NEW_RARE: String = "못 보던 발자국이 보여요. {beasts} 같아요. 아침에 따라가 보세요."
+const NEW_RARE_TELL: String = "못 보던 발자국이 보여요. {beasts} 같아요. 아처 분께 알려 주세요."  # he is none, and another player is
+const NEW_RARE_SEE: String = "못 보던 발자국이 보여요. {beasts} 같아요. 사냥은 아처만 하지만, 따라가면 구경은 하실 거예요."  # no archer here
 const FEAST_TONIGHT: String = "주민들이 춤을 추러 제단 앞에 모입니다"
 ## What a dancer says to who went round with them (DanceAlong). PROVISIONAL words.
 const FEAST_ALONG: Dictionary[StringName, String] = {&"farmer": "한 바퀴 다 도셨네요! 발이 아주 가벼우세요.",
@@ -1394,8 +1397,9 @@ static func entry_shut(row: Dictionary) -> String:
 	return ENTRY_NOT_YET.format({"tier": Creatures.tier_of(what)}) if row["unit"] == "creature" else ENTRY_SHUT
 
 
-static func new_rare(kinds: Array[StringName]) -> String:
-	return NEW_RARE.format({"beasts": "하고 ".join(kinds.map(beast))})
+## `hunts`: to an archer. `hunter_about`: to somebody else, and another player is one.
+static func new_rare(kinds: Array[StringName], hunts: bool = true, hunter_about: bool = false) -> String:
+	return (NEW_RARE if hunts else NEW_RARE_TELL if hunter_about else NEW_RARE_SEE).format({"beasts": "하고 ".join(kinds.map(beast))})
 
 
 static func dawn(grown: Grown) -> String:
@@ -3174,6 +3178,11 @@ const VILLAGER_MARKS: Dictionary[StringName, String] = {
 	&"smith": "던전 층계에서 {way} 깊은 곳에 {trick} 쓰는 자가 있답니다. 그자의 결정을 가져오시면 은화 {money}닢 드리지요.",
 	&"innkeeper": "던전 층계에서 {way} 깊은 곳에 {trick} 쓰는 자가 있대요. 그 결정을 가져다주시면 은화 {money}닢 드릴게요.",
 }
+## The same from the second who asks for one that day: he has heard of that elite already.
+const VILLAGER_MARKS_TOO: Dictionary[StringName, String] = {
+	&"smith": "던전 {way}의 그자 얘기는 들으셨지요? 저도 결정이 하나 필요합니다. 은화 {money}닢 드리지요.",
+	&"innkeeper": "던전 {way}의 그자 얘기는 들으셨죠? 저도 결정이 하나 필요해요. 은화 {money}닢 드릴게요.",
+}
 ## The farmer to who tries a weapon on his scarecrow (StrawWord): the first time in a day (in this order, then the one heard longest ago), and the once that
 ## another weapon of the same kind did more, or less, than the one before it. PROVISIONAL words.
 const STRAW_FIRST: Array[String] = [
@@ -3299,10 +3308,11 @@ static func wanted(item_id: StringName) -> String:
 
 
 ## `id` asking for `n` of `item_id` for `money` silver; for a crystal, with where `mark` stands (null: nowhere).
-static func villager_ask(id: StringName, item_id: StringName, n: int, money: int, mark: DayMark.Spot = null) -> String:
+## `heard`: another one told him of `mark` today.
+static func villager_ask(id: StringName, item_id: StringName, n: int, money: int, mark: DayMark.Spot = null, heard: bool = false) -> String:
 	if mark != null and Element.CRYSTALS.has(item_id) and VILLAGER_MARKS.has(id):
 		var trick_name: String = TRICKS[mark.kind][1 if mark.trick else 0]
-		return VILLAGER_MARKS[id].format({"way": side(mark.way), "trick": josa(trick_name, "을", "를"), "money": money})
+		return (VILLAGER_MARKS_TOO if heard else VILLAGER_MARKS)[id].format({"way": side(mark.way), "trick": josa(trick_name, "을", "를"), "money": money})
 	var asks: Dictionary = VILLAGER_ASKS.get(id, {})
 	var text: String = asks.get(item_id, "")
 	return text.format({"item": wanted(item_id), "n": n, "money": money})

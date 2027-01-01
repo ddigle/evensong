@@ -129,8 +129,16 @@ class Visit:
 	var _tower_told: int = 0
 	## Whether he told of the rare kinds the altar brought (tells_of_new_rare).
 	var _rare_told: bool = false
+	## Whether he is an archer, who alone takes the rare kinds, and whether another player is one: how the farmer's word on them ends (Main.step_folk).
+	var hunts: bool = true
+	var hunter_about: bool = false
 	## The elite of the day, while it is to be found (Main._mark_the_day; null: none).
 	var mark: DayMark.Spot = null
+	## Who told of it first on day `_mark_day`: the next who asks for a crystal does not tell the way over again.
+	var _mark_by: StringName = &""
+	var _mark_day: int = -1
+	## Whom `calls` named last.
+	var _called: StringName = &""
 	var _told: Dictionary[StringName, int] = {}
 	var _turns: Dictionary[StringName, int] = {}
 	## The remarks and calls he has heard: the line -> as the how-manieth. Not saved: after a load all are new again.
@@ -317,7 +325,7 @@ class Visit:
 
 	## Its words for request `r`: with where the elite of the day stands, if there is one to be found.
 	func asks(id: StringName, r: Request) -> String:
-		return NamesKo.villager_ask(id, r.item, r.count, r.reward, mark)
+		return NamesKo.villager_ask(id, r.item, r.count, r.reward, mark, not _mark_by.is_empty() and _mark_by != id)
 
 	## Whether somebody told of a crystal today, served since or not.
 	func told_crystal(p: WorldProgress) -> bool:
@@ -453,6 +461,11 @@ class Visit:
 			if not told(id, p):
 				_turns[id] = 1
 			_told[id] = p.day
+			if _mark_day != p.day:
+				_mark_day = p.day
+				_mark_by = &""
+			if _mark_by.is_empty() and mark != null and Element.CRYSTALS.has(r.item):
+				_mark_by = id
 			out.text = asks(id, r)
 			return out
 		out.text = tells_of_stars(id, p)
@@ -496,14 +509,19 @@ class Visit:
 
 
 	## What the village has for him on this day that nobody has told him of yet: LAMPS (at dusk though he knows, until they are lit), else who asks for something
-	## and can be found (`outside`: id -> bool); &"" for nothing. For the row under the next step's line (Main._row_under).
+	## and can be found (`outside`: id -> bool); &"" for nothing. For the row under the next step's line (Main._row_under). Who was named stays named while that
+	## holds: they come out one after another at dawn, and the row named three of them in ten seconds.
 	func calls(p: WorldProgress, outside: Callable, dusk: bool) -> StringName:
 		if lamps_tonight and (dusk or _lamps_told != _day(p)):
 			return LAMPS
-		for id: StringName in IDS:
-			if not told(id, p) and open_request(id, p) != null and outside.call(id):
-				return id
-		return &""
+		var asks_now: Callable = func(id: StringName) -> bool: return not told(id, p) and open_request(id, p) != null and outside.call(id)
+		if _called.is_empty() or not asks_now.call(_called):
+			_called = &""
+			for id: StringName in IDS:
+				if asks_now.call(id):
+					_called = id
+					break
+		return _called
 
 
 	## What whoever he meets first says of their going out from the next such evening on, once ("": nothing).
@@ -564,7 +582,7 @@ class Visit:
 		if came.is_empty():
 			return ""
 		_rare_told = true
-		return NamesKo.new_rare(came)
+		return NamesKo.new_rare(came, hunts, hunter_about)
 
 
 	## The part of its tale `id` has not told yet ("": none, or they dance).

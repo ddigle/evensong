@@ -1833,6 +1833,15 @@ func _check_rain(main: Main) -> void:
 	main.day_clock.pinned = false
 	main.day_clock.set_ticks((rains[0].x + rains[0].y) / 2)
 	main._rain_said = false
+	main.travel(Config.MAP_SURFACE)
+	main.hud.fighting = false
+	clear_notes(main)
+	check(main.world.fields.crops.is_empty(), "setup: nothing is sown")
+	main._note_weather()
+	check(not shown(main).has(NamesKo.RAIN_FIRST), "with nothing sown it has nothing to say yet")
+	var sown: Vector2i = Vector2i(main.player.sim_position / Config.TILE) + Vector2i(3, 0)
+	main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, sown, Farming.Field.new(1, 0).value()))
+	check(not main.world.fields.crops.is_empty(), "setup: now something is")
 	for row: Array in [[Config.MAP_DUNGEON, false, false], [Config.MAP_SURFACE, true, false], [Config.MAP_SURFACE, false, true], [Config.MAP_SURFACE, false, false]] as Array[Array]:
 		var map: int = row[0]
 		main.travel(map)
@@ -1840,6 +1849,7 @@ func _check_rain(main: Main) -> void:
 		clear_notes(main)
 		main._note_weather()
 		check_eq(shown(main).has(NamesKo.RAIN_FIRST), row[2], "the rain is told of: map %d, in a fight %s" % [map, row[1]])
+	main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, sown, 0))
 	main.world.data.progress.day = was
 	main.day_clock.pin("day")
 	main._show_daylight()
