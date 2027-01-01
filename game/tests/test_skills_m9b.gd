@@ -621,6 +621,18 @@ func _check_fan_shot() -> void:
 	for h: HereticSim in on_lines:
 		hps.append(h.hp)
 	check_eq(hps, [40 - dmg, 40 - dmg, 40 - dmg] as Array[int], "each arrow hits its own heretic once")
+	# One alone: all three within two tiles, as its card says, and worth two plain arrows; farther off one, which is worth less than a plain one.
+	var plain: int = Config.WEAPON_ATTACKS[&"bow"][1]
+	for tiles: int in [1, 2, 5] as Array[int]:
+		var a3: Arena = arena_for(open_world())
+		var arc3: Player = player(a3.data, "archer", Vector2(100, 200))
+		var one: HereticSim = a3.spawn_heretic(Vector2(100 + tiles * Config.TILE, 200))
+		one.stun_ticks = 600
+		a3.fan_shot(arc3, Skills.FAN_SHOT, 0, dmg, 3, spread, 160.0, 220.0)
+		steps(a3, [arc3] as Array[Player], 50)
+		check_eq(40 - one.hp, dmg * (3 if tiles <= 2 else 1), "one foe %d tiles off" % tiles)
+	check(dmg < plain and dmg * 3 >= plain * 2, "the fan is for who is near, or for more than one")
+	check(Skills.num_f(Skills.PIERCING_ARROW, "reach_px") > float(Config.WEAPON_ATTACKS[&"bow"][2]), "the piercing arrow goes farther than a plain one, as its card says")
 	check(behind.hp == Config.HERETIC_HP and a2.stat("shot_heretic") == 3, "the middle arrow stopped at the first one")
 
 

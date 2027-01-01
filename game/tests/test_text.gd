@@ -745,7 +745,7 @@ func _check_rain_card() -> void:
 
 ## What a skill's card has to tell, by its row's numbers (the cards looked over, 12-29): a number left out of the words fails here.
 const CARD_TELLS: Dictionary[StringName, Array] = {
-	&"taunt": ["pull_radius_px", "taunt_ticks"], &"piercing_arrow": ["damage"], &"heal": ["heal_hp"], &"ground_slam": ["damage"], &"potion_throw": [],
+	&"taunt": ["pull_radius_px", "taunt_ticks"], &"piercing_arrow": ["damage", "reach_px"], &"heal": ["heal_hp"], &"ground_slam": ["damage"], &"potion_throw": [],
 	&"crushing_blow": ["damage", "stun_ticks"], &"fan_shot": ["damage", "arrows"], &"holy_burst": ["damage"], &"heavy_strike": ["damage"],
 	&"sweep": ["damage", "slow_ticks", "slow_pct"], &"guardian_oath": ["radius_px", "ward_ticks", "ward_pct"], &"arrow_rain": ["damage", "damage_most"],
 	&"blessing": ["radius_px", "duration_ticks", "interval_beat", "heal_hp"], &"rockfall": ["damage", "stun_ticks"],
