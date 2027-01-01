@@ -2179,7 +2179,7 @@ func _rest(view: View3D) -> void:
 	await await_frames(2)
 
 
-## R101: whoever walks goes on between the whole px his node is on: another player as the local one, an enemy or an animal by gliding after it.
+## R101: whoever walks goes on between two ticks: another player as the local one, so an enemy, an animal, a villager, the boss. A guest's foes glide after where he is told they are.
 func _check_walk(main: Main, view: View3D) -> void:
 	var c: Cards3D.Card = Cards3D.Card.new()
 	var p: Player = Player.new()
@@ -2190,33 +2190,57 @@ func _check_walk(main: Main, view: View3D) -> void:
 	var at: Vector2 = view.cards._where(c, 0.016)
 	check(at.x >= 100.0 and at.x <= 101.0 and is_equal_approx(at.y - 50.0, (at.x - 100.0) / 2.0), "another player is drawn on his way, not on a whole px (%s)" % at)
 	p.free()
-	c.node = Node2D.new()
-	c.node.position = Vector2(10.0, 10.0)
+	var told: bool = view.cards.told
+	view.cards.told = false
+	TickWay.part = 0.5
+	var foe: Heretic = Heretic.new()
+	c.node = foe
 	c.glides = true
-	check_eq(view.cards._where(c, 0.016), Vector2(10.0, 10.0), "an enemy that came is where it is")
-	c.node.position.x = 11.0
-	at = view.cards._where(c, 0.016)
-	check(at.x > 10.0 and at.x < 11.0, "a step on it is on its way (%s)" % at)
-	for i: int in 40:
-		at = view.cards._where(c, 0.016)
-	check(at.distance_to(c.node.position) < 0.01, "and gets there")
-	c.node.position.x = 200.0
-	check_eq(view.cards._where(c, 0.016), c.node.position, "one put elsewhere is there at once")
-	var least: float = INF
-	var most: float = 0.0
-	var ran: float = c.node.position.x
-	for i: int in 60:  # the hound's run, whole px a tick: 3 or 4
-		ran += 3.5
-		c.node.position.x = roundf(ran)
-		var was: float = c.at.x
-		view.cards._where(c, 1.0 / 60.0)
-		if i >= 20:
-			least = minf(least, c.at.x - was)
-			most = maxf(most, c.at.x - was)
-	check(most - least < 0.5, "a fast one goes evenly, not by whole px (%.2f to %.2f a frame)" % [least, most])
-	check(c.node.position.x - c.at.x < 6.0, "and not far behind (%.1f px)" % (c.node.position.x - c.at.x))
+	_walks_to(c, 10.25)
+	check_eq(view.cards._where(c, 0.016), Vector2(10.25, 10.0), "an enemy that came is where it is")
+	_walks_to(c, 10.75)
+	for i: int in 2:
+		check_eq(view.cards._where(c, 0.016), Vector2(10.5, 10.0), "a step on it is half way, in each frame that is half way to the next tick")
+	TickWay.part = 1.0
+	check_eq(view.cards._where(c, 0.016), Vector2(10.75, 10.0), "and gets there, not to the whole px")
+	TickWay.part = 0.0
+	_walks_to(c, 200.0)
+	check_eq(view.cards._where(c, 0.016).x, 200.0, "one put elsewhere is there at once")
+	foe.stands = Vector2(150.0, 10.0)
+	check_eq(Cards3D.stands(foe), foe.position, "a node moved by something else is where that put it")
+	for guest: bool in [false, true] as Array[bool]:
+		view.cards.told = guest
+		_walks_to(c, 200.0)
+		TickWay.part = 1.0
+		view.cards._where(c, 0.016)
+		var least: float = INF
+		var most: float = 0.0
+		for i: int in 120:  # the hound's run, two frames a tick
+			TickWay.part = 0.5 * (i % 2)
+			if guest:
+				_walks_to(c, 200.0 + 1.75 * i)
+			elif i % 2 == 0:
+				_walks_to(c, 200.0 + 3.5 * (i / 2))
+			var was: float = c.at.x
+			view.cards._where(c, 1.0 / 120.0)
+			if i >= 40:
+				least = minf(least, c.at.x - was)
+				most = maxf(most, c.at.x - was)
+		check(most - least < 0.02, "a fast one goes evenly, not by whole px (guest %s: %.2f to %.2f a frame)" % [guest, least, most])
+		check(foe.stands.x - c.at.x <= (6.0 if guest else 3.51), "and not far behind (%.1f px)" % (foe.stands.x - c.at.x))
+	TickWay.part = -1.0
+	view.cards.told = told
 	c.node.free()
 	check(view.cards._of[main.player].at == view.cards.hero_at, "and the local player's lamp goes with his picture")
+
+
+## A tick has put the foe of `c` at `x`.
+func _walks_to(c: Cards3D.Card, x: float) -> void:
+	(c.node as Heretic).stands = Vector2(x, 10.0)
+	c.node.position = Vector2(roundf(x), 10.0)
+	if c.way != null:
+		c.way.tick = Engine.get_physics_frames() - 1
+		c.way._first = c.way.tick
 
 
 func _check_dungeon(main: Main, view: View3D, map: int) -> void:

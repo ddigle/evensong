@@ -149,6 +149,7 @@ static var _tops: Dictionary[StringName, int] = {}
 static var _corpses: Dictionary[StringName, ImageTexture] = {}
 static var _heights: Dictionary[StringName, int] = {}
 
+var stands: Vector2 = Vector2.INF  # where it is, not on whole px as the node (Cards3D.stands)
 var rig: Node2D
 var body: Sprite2D
 ## f02: the body's glowing part (GLOWS), the body's cell unshaded.
@@ -381,8 +382,11 @@ func show_sim(c: CreatureSim, once: bool = false) -> void:
 	kind = c.kind
 	var feet: Vector2 = c.pos.round()
 	var slid: Vector2 = Vector2.ZERO
+	stands = c.pos
 	if c.alive():
-		slid = Fall.rocked(_rocks, _rocks_left).round()
+		slid = Fall.rocked(_rocks, _rocks_left)
+		stands += slid
+		slid = slid.round()
 	elif _falls != Vector2.ZERO:
 		slid = Fall.gone(_falls, c.state_ticks).round()
 	_rocks_left = maxi(_rocks_left - CombatView.steps, 0)

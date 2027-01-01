@@ -267,6 +267,7 @@ func _check_thin(main: Main, view: View3D, turned: bool) -> void:
 	var foe: HereticSim = a.spawn_heretic(main.player.sim_position, HereticSim.KNIFE)
 	await await_frames(3)
 	main.process_mode = Node.PROCESS_MODE_DISABLED
+	TickWay.part = 1.0  # he is moved, and no tick goes by
 	var it: Heretic = main.combat_views[main.current_map].heretics[foe.id]
 	var on: Vector2 = Vector2(14, 20)
 	var off: Vector2 = Vector2(90, 20)
@@ -290,6 +291,7 @@ func _check_thin(main: Main, view: View3D, turned: bool) -> void:
 	check(absf(_solid(main, view, it, foe, over, 1.0, UiText.INK) - HeadName.THIN) < 0.001, "%s: but not on what he lost" % where)
 	a.heretics.clear()
 	main.process_mode = Node.PROCESS_MODE_INHERIT
+	TickWay.part = -1.0
 
 
 ## How solid the name over `it` is once it has been `aside` of the player (px in the picture) for `secs`.
