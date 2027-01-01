@@ -10,11 +10,80 @@ const SHADER: String = "res://world/wild_edge.gdshader"
 
 func run() -> Array[String]:
 	await _check_land()
+	await _check_paved()
 	var kind: int = Village.new_kind
 	Village.new_kind = Village.Kind.RIVER  # the turned look is that land's alone
 	await _check_looks()
 	Village.new_kind = kind
 	return failures
+
+
+## The floor pieces: what the floors' shaders are told of them (BuildView.run_paved).
+func _check_paved() -> void:
+	var d: WorldData = WorldData.new(SIDE)
+	d.set_value(WorldData.Layer.FLOOR_PIECE, Vector2i(3, 3), WorldData.FLOOR_PIECE_STONE)
+	d.set_value(WorldData.Layer.FLOOR_PIECE, Vector2i(4, 3), WorldData.FLOOR_PIECE_STONE)
+	var view: BuildView = add_node(BuildView.new()) as BuildView
+	view.run_paved(true)
+	check(view.paved == null, "nothing built yet")
+	view.setup(d)
+	check(view.paved == null and view._floors.material == null, "every floor piece as it is drawn till it is asked for")
+	view.run_paved(true)
+	check(view.paved != null and view._floors.material != null and view._walls.material == null, "the floors alone are left to another")
+	for n: Node in view._floors.get_children():
+		check((n as CanvasItem).use_parent_material, "%s goes by it" % n.name)
+	for n: Node in view._walls.get_children():
+		check(not (n as CanvasItem).use_parent_material, "%s does not" % n.name)
+	_check_pieces(view, d, 2, "at first")
+	var given: ImageTexture = view.paved
+	d.set_value(WorldData.Layer.FLOOR_PIECE, Vector2i(3, 4), WorldData.FLOOR_PIECE_STONE)
+	view.update_cell(Vector2i(3, 4))
+	d.set_value(WorldData.Layer.WALL, Vector2i(4, 1), Walls.pack(Walls.KIND_STONE, 0))
+	view.update_cell(Vector2i(4, 1))
+	check(view._paved_due, "sent once, at the end of the frame")
+	await await_frames(2)
+	check(not view._paved_due and view.paved == given, "it was, into the picture the floors have")
+	_check_pieces(view, d, 3, "after that")
+	var all: PackedByteArray = view._paved.duplicate()
+	view._pave_all()
+	check(view._paved == all, "what an edit changed is all there is to change")
+	d.set_value(WorldData.Layer.WALL, Vector2i(4, 1), Walls.pack(Walls.KIND_DOOR, 0))
+	view.update_cell(Vector2i(4, 1))
+	d.set_value(WorldData.Layer.FLOOR_PIECE, Vector2i(3, 4), WorldData.FLOOR_PIECE_NONE)
+	view.update_cell(Vector2i(3, 4))
+	d.set_value(WorldData.Layer.FLOOR_PIECE, Vector2i(0, 0), WorldData.FLOOR_PIECE_STONE)
+	view.update_cell(Vector2i.ZERO)
+	await await_frames(2)
+	_check_pieces(view, d, 3, "one taken up, one laid in the corner")
+	all = view._paved.duplicate()
+	view._pave_all()
+	check(view._paved == all, "and so with those")
+	view.update_cell(Vector2i(8, 8))
+	check(not view._paved_due, "nothing is sent of what changes no floor")
+	view.setup(WorldData.new(SIDE / 2))
+	check(view.paved == given and given.get_size() == Vector2(SIDE / 2), "another land's are told the same way")
+	view.run_paved(false)
+	check(view.paved == null and view._floors.material == null, "and it is taken off again")
+	# the shader's own numbers
+	var code: String = FileAccess.get_file_as_string("res://view3d/ash.gdshaderinc")
+	check(code.contains("SLABS_AT = ivec2(0, %d)" % (BuildView.FLOORS_Y * 4)) and BuildView.FLOOR_PHASES == Vector2i(4, 4), "where in the sheet they are, and after how many tiles they come round")
+	check(code.contains("ivec2(piece - 1, (c.x & 3) + (c.y & 3) * 4)") and BuildView.floor_rect(d, Vector2i(3, 3)).size == Vector2i(Config.TILE, Config.TILE), "which of them a tile has")
+	var mark: String = FileAccess.get_file_as_string("res://world/paved_flat.gdshader")
+	check(mark.contains("vec4(ASH_FLAT * ASH_SHARE, ASH_SHARE)") and mark.contains("blend_disabled"), "the mark is the corrupted land's, whatever lies under it")
+	view.queue_free()
+
+
+func _check_pieces(view: BuildView, d: WorldData, many: int, when: String) -> void:
+	var told: PackedByteArray = view._paved
+	var n: int = 0
+	for y: int in SIDE.y:
+		for x: int in SIDE.x:
+			var c: Vector2i = Vector2i(x, y)
+			var is_now: int = told[y * SIDE.x + x]
+			n += int(is_now > 0)
+			if d.has_floor_piece(c):
+				check_eq((is_now - 1) * Config.TILE, BuildView.floor_rect(d, c).position.x, "%s: the sides of %s" % [when, c])
+	check_eq(n, many, "%s: no other tile" % when)
 
 
 func _check_land() -> void:
@@ -101,14 +170,21 @@ func _check_looks() -> void:
 				var fine: bool = m.get_shader_parameter(&"ash_fine")
 				var its: Texture2D = m.get_shader_parameter(&"ash_dots")
 				check(fine == (look == "ma") and (its != null) == fine, "--look=%s: the land's own dots" % look)
+				var slabs: Texture2D = m.get_shader_parameter(&"slabs")
+				var paved: Texture2D = m.get_shader_parameter(&"paved")
+				check((slabs != null) == fine and (paved != null) == fine and paved == main.world.builds.paved, "--look=%s: and the floor pieces'" % look)
 		main.travel(Config.MAP_DUNGEON)
 		await await_frames(4)
 		check(main.current_world().ground != above and (above.wild != null) == (look == "ma"), "--look=%s: it waits above while he is below" % look)
 		var below: Variant = view._floor_mat.get_shader_parameter(&"ash_fine") if view._floor_mat != null else null
 		check(typeof(below) == TYPE_NIL or str(below) == "false", "--look=%s: no corrupted land in a dungeon's floor" % look)
+		var built: BuildView = main.current_world().builds
+		check(built != main.world.builds and built.paved == null and built._floors.material == null, "--look=%s: nor do its floor pieces wait for anybody" % look)
+		check((main.world.builds.paved != null) == (look == "ma"), "--look=%s: those above still do" % look)
 		main.remove_child(view)
 		view.free()
 		await await_frames(1)
+		check(main.world.builds.paved == null and main.current_world().builds.paved == null, "--look=%s: the floor pieces are drawn as they are again" % look)
 		check(above.wild == null and main.current_world().ground.wild == null, "--look=%s: over with the view, wherever he is" % look)
 		main.get_parent().remove_child(main)
 		main.free()
