@@ -310,7 +310,7 @@ func _check_slot_outlines() -> void:
 
 
 ## 2-3 (● R70): every item's icon is its own file (16x16, a byte copy of assets/concept/05-ui/fable-icons), the mushrooms and stones
-## but mushroom_d are their world pictures byte for byte. The code pictures that are no item (ItemIcons.MAPS): 16x16, only palette colours, outline present, no
+## but mushroom_d and mushroom_ash are their world pictures byte for byte. The code pictures that are no item (ItemIcons.MAPS): 16x16, only palette colours, outline present, no
 ## cool grey (B > R) anywhere.
 func _check_icons() -> void:
 	var src_dir: String = ProjectSettings.globalize_path("res://").path_join("../assets/concept/05-ui/fable-icons")
@@ -331,7 +331,7 @@ func _check_icons() -> void:
 		var src: String = src_dir.path_join(path.get_file())
 		check(FileAccess.file_exists(src) and FileAccess.get_md5(path) == FileAccess.get_md5(src),
 			"the icon of %s is a byte copy of fable-icons/%s" % [id, path.get_file()])
-		if ItemView.FABLE_WORLD.has(String(id)) and not HERBS.has(id) and id not in [&"mushroom_d", &"stone_a", &"stone_b"]:  # the herbs are carried as a picked sprig, the long mushroom reads as a mallet in a slot, the stone and the pebbles as switched off
+		if ItemView.FABLE_WORLD.has(String(id)) and not HERBS.has(id) and id not in [&"mushroom_d", &"mushroom_ash", &"stone_a", &"stone_b"]:  # the grey mushroom is as the fine picture of it stands in the fields (FineFinds), the herbs are carried as a picked sprig, the long mushroom reads as a mallet in a slot, the stone and the pebbles as switched off
 			check_eq(FileAccess.get_md5(path), FileAccess.get_md5(RigData.ART_DIR + "item_%s_f01.png" % id), "the %s icon is its world picture" % id)
 	check(ItemIcons.texture_for(&"nothing") == null, "no icon for an unknown item")
 	for row_id: StringName in [Config.ALTAR_UPGRADE, Config.ALTAR_UPGRADE2, Config.TOMB_ROOT, Config.CALL_LEADER, Config.CALL_SAINT]:
