@@ -435,11 +435,16 @@ func burnt() -> Array[Arena.Fire]:
 	return [] as Array[Arena.Fire] if MapCam.now.dotted else arena.fires
 
 
+## And the pools: Pools3D has them there.
+func lying() -> Array[Arena.Fire]:
+	return [] as Array[Arena.Fire] if MapCam.now.dotted else arena.pools
+
+
 ## The burning ground's pictures, shaded.
 func _draw_ground_lit() -> void:
 	for fire: Arena.Fire in burnt():
 		_draw_burn(ground_lit, fire, HereticArt.texture(HereticArt.text(HereticArt.fx_row("burn"), "file")))
-	for pool: Arena.Fire in arena.pools:
+	for pool: Arena.Fire in lying():
 		_draw_pool_art(ground_lit, pool, false)
 
 
@@ -503,6 +508,13 @@ static func occupied(a: Arena, pool: Arena.Fire) -> bool:
 	return false
 
 
+## How far pool `id` on the map shown is darkened (pool_dim).
+static func dimmed(id: int) -> float:
+	var ref: Object = _shown.get_ref() if _shown != null else null
+	var v: HereticKindsView = ref as HereticKindsView
+	return v.pool_dim.get(id, 0.0) if v != null else 0.0
+
+
 ## One sync of the pools' darkening (pool_dim, 0..1 by pool id).
 func _step_pool_dim() -> void:
 	var now: Dictionary[int, float] = {}
@@ -534,8 +546,10 @@ func _draw_ground() -> void:
 		if _under_feet(fire):
 			BossFightView._ring(ground, fire.pos, fire.radius, BossFightView.ORANGE, 2.0)  # R84: step out
 			BossFightView._ring(ground, fire.pos, fire.radius - 1.0, BossFightView.SCARLET, 2.0)
+	var pictures: bool = not lying().is_empty()
 	for pool: Arena.Fire in arena.pools:  # R75
-		_draw_pool_art(ground, pool, true)
+		if pictures:
+			_draw_pool_art(ground, pool, true)
 		if _drying(pool):
 			BossFightView._ring(ground, pool.pos, pool.radius + 1.0, TalentLight.LINE, 1.0)
 			BossFightView._ring(ground, pool.pos, pool.radius, TalentLight.light, 1.0)
