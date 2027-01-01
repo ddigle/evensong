@@ -47,6 +47,7 @@ static var _glows: Dictionary[int, ImageTexture] = {}
 static var _fire: Dictionary[int, PackedVector2Array] = {}
 const NO_FIRE: Vector2 = Vector2(INF, INF)
 
+var stands: Vector2 = Vector2.INF  # where he is, not on whole px as the node (Cards3D.stands)
 var rig: Node2D
 var body: Sprite2D
 var glow: Sprite2D
@@ -214,6 +215,7 @@ func show_sim(b: BossSim) -> void:
 	_snd_poisoned = b.poisoned()
 	rig.position = Feel.jitter(_hitstop)
 	_hitstop = maxi(_hitstop - CombatView.steps, 0)
+	stands = b.pos
 	position = b.pos.round()
 	# Asleep the leader has his back to us, at his prayers like those of the chapel: he turns round as he wakes.
 	var facing: int = RigData.Dir.NORTH if b.state == BossSim.State.SLEEP and b.id == BossSim.LEADER \

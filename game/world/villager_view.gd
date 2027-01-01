@@ -31,7 +31,7 @@ var tall: TallFolk = null
 var face: StringName = &""
 ## What that one shows him do where he stands, while he says nothing (TallFolk.WORK, PRAY; Villagers.Spot.does); &"": he stands.
 var does: StringName = &""
-var _at: Vector2 = Vector2.ZERO  # where he is, not on whole px
+var stands: Vector2 = Vector2.ZERO  # where he is, not on whole px
 var tag: HeadName
 var bubble: SpeechBubble
 var _time: float = 0.0
@@ -95,15 +95,15 @@ func be_tall(on: bool) -> void:
 
 func _show_tall(sec: float) -> void:
 	if tall != null:
-		tall.show_him(_at, sec, MapCam.now.side(_looks.sector), -rig.position.y, TallFolk.TALK if bubble.talking() else does)
+		tall.show_him(stands, sec, MapCam.now.side(_looks.sector), -rig.position.y, TallFolk.TALK if bubble.talking() else does)
 
 
 ## Shows `s` with the village's cell (0, 0) at `origin` (world px).
 func show_spot(s: Villagers.Spot, origin: Vector2) -> void:
 	visible = s.outdoors and s.shown > 0.0
 	modulate.a = s.shown
-	_at = origin + s.pos
-	position = _at.round()
+	stands = origin + s.pos
+	position = stands.round()
 	if s.walking != walking:
 		walking = s.walking
 		frame = 0

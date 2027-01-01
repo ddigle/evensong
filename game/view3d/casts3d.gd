@@ -83,6 +83,7 @@ class Coil:
 	## HereticSim, CreatureSim or BossSim (its `pos`, `slow_pct` and slowed()).
 	var whom: WeakRef
 	var pct: int = 0
+	var way: TickWay = TickWay.new()
 
 ## How much of the light is gone now (View3D takes it off).
 var dark: float = 0.0
@@ -720,7 +721,7 @@ func _hold_on() -> void:
 			melt(c.node, 0.3)
 			continue
 		var at: Vector2 = s.get(&"pos")
-		c.node.position = over(at)
+		c.node.position = over(c.way.over(at, _of == null or not _of.casts.mirror, Cards3D.GLIDE_MAX_PX))
 		left.append(c)
 	_coils = left
 

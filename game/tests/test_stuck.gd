@@ -20,6 +20,7 @@ func run() -> Array[String]:
 	_check_standing()
 	_check_not()
 	_check_foes()
+	_check_between()
 	_check_many()
 	_check_guest()
 	_check_under()
@@ -327,6 +328,61 @@ func _check_all_that_flies() -> void:
 		_s.follow(_a, null, FRAME)
 		check(_s.flying.size() == Stuck3D.FLYING and _s.flying[0] != null, "no more than there is room for")
 	MapCam.now = was
+
+
+## On a screen of more frames than ticks: between two of them what flies is on its way from the one to the other, where its tail begins too; where the tick has it when it is
+## first seen, when nothing goes on, on a guest's machine (his are where they are in every frame) and on another map.
+func _check_between() -> void:
+	var was: MapCam = MapCam.now
+	MapCam.now = MapCam.MA
+	_setup()
+	_a.player_attack(_p, &"holy_light", Combat.aim_code(Vector2.RIGHT))
+	while _a.shots.is_empty() or _a.shots[0].pos == _a.shots[0].origin:
+		_a.step(_none)
+	var s: Arena.Shot = _a.shots[0]
+	var first: Vector2 = s.pos
+	TickWay.part = 0.5
+	_s.follow(_a, null, FRAME)
+	check_eq(_s.flying[0].at, first, "first seen: where it is")
+	_a.step(_none)
+	var step: Vector2 = s.pos - first
+	check(step.x > 1.0, "setup: it flies on (%s)" % step)
+	for part: float in [0.0, 0.5, 1.0] as Array[float]:
+		TickWay.part = part
+		_next_tick(1 if part == 0.0 else 0)
+		_s.follow(_a, null, FRAME)
+		var one: Stuck3D.Arrow = _s.flying[0]
+		check(one.at.is_equal_approx(first + step * part), "%.1f of the way to the next tick's place (%s)" % [part, one.at - first])
+		check(is_equal_approx(one.flown, Ground3D.on_screen(MapCam.now.in_picture(one.at - s.origin)).length() * MapCam.DOTS_PX), "and its tail begins in the hand")
+	_a.step(_none)
+	_a.step(_none)
+	TickWay.part = 0.0
+	_next_tick(2)
+	_s.follow(_a, null, FRAME)
+	check(_s.flying[0].at.is_equal_approx(first + step * 2.0), "two ticks in a frame: from the last of them (%s)" % (_s.flying[0].at - first))
+	_next_tick(1)
+	_s.follow(_a, null, FRAME)
+	check(_s.flying[0].at.is_equal_approx(s.pos), "a tick in which nothing goes on: it stands")
+	_a.step(_none)
+	_a.casts.mirror = true
+	_next_tick(1)
+	_s.follow(_a, null, FRAME)
+	check_eq(_s.flying[0].at, s.pos, "a guest's: where it is in this frame")
+	_a.casts.mirror = false
+	_a.step(_none)
+	_s._arena = null
+	_next_tick(1)
+	_s.follow(_a, null, FRAME)
+	check_eq(_s.flying[0].at, s.pos, "another map: nothing of the last one's")
+	MapCam.now = was
+	TickWay.part = -1.0
+
+
+## The next follow() is `n` ticks after the last.
+func _next_tick(n: int) -> void:
+	for w: TickWay in _s._ways.values():
+		w.tick = Engine.get_physics_frames() - n
+		w._first = mini(w._first, w.tick)
 
 
 func _check_many() -> void:
