@@ -131,7 +131,7 @@ func step(parent: Node2D, data: WorldData, p_day: int, ticks: int, me: Vector2 =
 	if far > FORGETS_PX:
 		_spoke = false
 	elif far <= HEARS_PX and not _spoke and view.visible and not view.walking and _said < SAYS_MOST and (_said == 0 or ticks - _said_at >= SAYS_AGAIN) \
-			and not SpeechBubble.anyone(parent):
+			and View3D.pictured(view.position) and not SpeechBubble.anyone(parent):
 		_spoke = true
 		_said_at = ticks
 		view.say(NamesKo.pilgrim_line((day - PilgrimRoad.FIRST_DAY) / PilgrimRoad.COMES_EVERY, _said))

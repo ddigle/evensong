@@ -1476,6 +1476,31 @@ func _keep_off_speech() -> void:
 		_under_speech = y
 
 
+## What stands in the two top corners (HUD px): the bars with the hour, under them the effects, the signs and the first keys, and the notes, but for those beside
+## a panel, which keep off what is said themselves (_keep_off_speech). What is said in the world leaves it clear (SpeechBubble).
+func top_corners() -> Array[Rect2i]:
+	var out: Array[Rect2i] = [Rect2i(0, 0, bars_end(), effect_icon_at(0).y)]
+	if player == null or not is_instance_valid(player):
+		return out
+	var kinds: Array[int] = effect_kinds(player)
+	for i: int in kinds.size():
+		out.append(Rect2i(effect_icon_at(i), Vector2i(EffectMarks.FABLE_SIZE + EFFECT_ICON_GAP + UiText.width(effect_words(player, kinds[i])), EFFECT_ROW)))
+	var its: Array[Array] = signs()
+	for i: int in its.size():
+		var text: String = its[i][0]
+		out.append(Rect2i(sign_at(i, kinds.size()), Vector2i(UiText.width(text), UiText.LINE)))
+	var keys: Array[Array] = first_key_lines()
+	for i: int in keys.size():
+		var words: String = key_tag(str(keys[i][0])) + str(keys[i][1])
+		out.append(Rect2i(effect_icon_at(i), Vector2i(UiText.width(words) + Config.PROMPT_KEY_GAP + 2 * NOTE_PAD, EFFECT_ROW)))
+	if not _panel_top_right():
+		var rows: PackedStringArray = note_rows()[0]
+		var at: Vector2i = notes_at()
+		for i: int in rows.size():
+			out.append(note_plate(at + Vector2i(0, i * (UiText.LINE + 1)), rows[i], false))
+	return out
+
+
 ## The row under `speech` for notes of `rows` that begin at `at` (their left end), `at`'s own where none of them lies on it.
 static func clear_of(at: Vector2i, rows: PackedStringArray, speech: Rect2i) -> int:
 	for i: int in rows.size():
