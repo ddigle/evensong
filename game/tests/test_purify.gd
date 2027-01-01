@@ -243,12 +243,21 @@ func _check_stopped_sources() -> void:
 		return
 	var at: Vector2i = shrines[0].position
 	check_eq(Purify.channel_reach(data, at + Vector2i(0, 1)), 3, "beside a shrine that stands: as anywhere")
+	check(Purify.comes_back(data, at + Vector2i(0, 1)) and not Purify.comes_back(data, Vector2i.ZERO), "and what is cleansed there comes back")
+	check(_taken_again(data, at + Vector2i(0, 4)) > 0, "as it does")
 	data.set_value(WorldData.Layer.PLACEABLE, at, WorldData.PLACEABLE_ASH_SHRINE_BROKEN)
 	for d: Vector2i in [Vector2i(0, 1), Vector2i(3, 3), Vector2i(-3, 0), Vector2i(0, -3)]:
 		check_eq(Purify.channel_reach(data, at + d), 7, "broken, %s from it" % d)
 	for d: Vector2i in [Vector2i(4, 0), Vector2i(0, 4), Vector2i(-4, -4)]:
 		check_eq(Purify.channel_reach(data, at + d), 3, "broken, %s from it: too far" % d)
 	check_eq(Purify.channel_reach(data, shrines[1].position), 3, "another zone's shrine still stands")
+	check(not Purify.comes_back(data, at + Vector2i(0, 1)) and Purify.comes_back(data, shrines[1].position), "what is cleansed comes back there alone")
+	check_eq(_taken_again(data, at + Vector2i(0, 4)), 0, "as it does")
+	var mouth: Vector2i = SurfaceGen.entrance_rect(data).position + Vector2i(-2, 0)
+	var was: int = data.get_value(WorldData.Layer.CORRUPTION, mouth)
+	data.set_value(WorldData.Layer.CORRUPTION, mouth, CorruptionSpread.ENTRANCE_ZONE)
+	check(not Purify.comes_back(data, mouth), "the entrance's ash is no small shrine's")
+	data.set_value(WorldData.Layer.CORRUPTION, mouth, was)
 	check_eq(Purify.channel_reach(data, Vector2i.ZERO), 3, "at the map's corner")
 	var feet: Vector2i = at + Vector2i(0, 1)
 	var want: Array[Vector2i] = disc_corrupted(data, feet, 7)
@@ -892,6 +901,7 @@ func _check_main() -> void:
 	p.teleport(feet_in(g + Vector2i(0, 1)))
 	_tick(main, p, centre_of(g), 1, true)
 	check(p.action_anim < 0 and p.inventory.count_of(Purify.HOLY_WATER) == 1, "nothing to purify: no pour, nothing used")
+	_check_in_vain(main, p)
 	_check_wide(main, p)
 	# Another class: F next to the ash does not channel.
 	main.spawn("cleric")
@@ -910,6 +920,48 @@ func _check_main() -> void:
 
 
 ## Beside a broken shrine the paladin sees how far it reaches before F, and it does.
+## How many of the tiles a channel round tile `c` cleanses the spread has again after ten minutes (on a copy of `data`).
+func _taken_again(data: WorldData, c: Vector2i) -> int:
+	var d: WorldData = SurfaceGen.generate(data.world_seed, data.size, Village.Kind.OAK)
+	for layer: int in data.layers.size():
+		d.layers[layer] = data.layers[layer].duplicate()
+	var cells: Array[Vector2i] = Purify.channel_done(d, c).cells
+	apply(d, Purify.edits_for(d, cells))
+	var s: CorruptionSpread = CorruptionSpread.new()
+	s.setup(d, null, d.world_seed, SurfaceGen.ash_zones_of(d))
+	for i: int in 60:
+		apply(d, s.spread_now())
+	var n: int = cells.filter(func(t: Vector2i) -> bool: return Purify.is_corrupted(d, t)).size()
+	print("  cleansed %d round %s, after %d s %d of them corrupted again" % [cells.size(), c, 60 * Config.SPREAD_INTERVAL_TICKS / 60, n])
+	return n
+
+
+## While the zone's shrine stands F's offer brings the note that it is in vain, once, and not in a fight.
+func _check_in_vain(main: Main, p: Player) -> void:
+	var data: WorldData = main.world.data
+	var a: Vector2i = edge_ash(data)
+	p.teleport(feet_in(a + Vector2i(0, 1)))
+	main.hud._note_texts.clear()
+	main.hud._kept_back.clear()
+	var at: Vector2i = a + Vector2i(0, -2)
+	var was: int = data.get_value(WorldData.Layer.PLACEABLE, at)
+	main._ticks_run = 0  # _tick does not count them: it looks on each
+	var looks: Callable = func() -> int:
+		_tick(main, p, centre_of(a), 2, false)
+		return main.hud._note_texts.count(NamesKo.PURIFY_IN_VAIN)
+	data.set_value(WorldData.Layer.PLACEABLE, at, WorldData.PLACEABLE_ASH_SHRINE_BROKEN)
+	check_eq([looks.call(), main.hud.prompt.size()], [0, 2], "a broken shrine: offered, and nothing said")
+	data.set_value(WorldData.Layer.PLACEABLE, at, WorldData.PLACEABLE_ASH_SHRINE)
+	main.hud.fighting = true
+	main._show_prompt()
+	check(not main.hud.prompt_told(NamesKo.PURIFY_IN_VAIN), "not in a fight")
+	main.hud.fighting = false
+	check_eq(looks.call(), 1, "it stands: said")
+	main.hud._note_texts.clear()
+	check_eq(looks.call(), 0, "once")
+	data.set_value(WorldData.Layer.PLACEABLE, at, was)
+
+
 func _check_wide(main: Main, p: Player) -> void:
 	var data: WorldData = main.world.data
 	var a: Vector2i = edge_ash(data)

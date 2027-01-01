@@ -389,6 +389,7 @@ func _check_fits() -> void:
 			var rc: InfoCard.Content = InfoCard.of_recipe(r, "herbalist", held, known)
 			check(rc.says(NamesKo.item_warns(out)) if warns else rc.says(NamesKo.item_note(out)), "the %s recipe's card says %s" % [r.id,
 				"its warning" if warns else "where it goes"])
+			check(not warns or not InfoCard.of_recipe(r, "paladin", held, known).says(NamesKo.item_warns(out)), "%s: not to who cannot make it" % r.id)
 	# Playtest 12-11 (dungeon2-10): an upgrade made says so, nothing in rust; before, the saint's relic's says where the relic comes from.
 	var raised: WorldProgress = WorldProgress.new()
 	raised.raise_altar()
@@ -595,6 +596,7 @@ func _check_milestone_fits() -> void:
 			lines.append(NamesKo.told(note, turn, Config.MAP_SURFACE))
 	lines.append_array(NamesKo.RELIC_BENCH_HOW.values())  # playtest2 dungeon2-q6
 	lines.append_array(NamesKo.PROMPT_NOTES.values())  # quality 12-11
+	lines.append_array([NamesKo.PURIFY_IN_VAIN, NamesKo.field_done(true), NamesKo.field_done(false)])
 	var wants: Dictionary[StringName, Array] = {}  # who may all ask for the same thing one day, and how much
 	for who: StringName in Config.VILLAGER_REQUESTS:
 		for row: Array in Config.VILLAGER_REQUESTS[who]:
