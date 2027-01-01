@@ -229,6 +229,68 @@ func _hands(main: Main, id: StringName) -> InfoCard.Content:
 	return card
 
 
+## The row under the next step's line, once he had all of the silver: the name he can go for now with its price, a talent that is open before it, and the elites
+## on the way to one where they are; nothing of what he has not begun.
+func _check_row(main: Main) -> void:
+	var bag: Inventory = main.player.inventory
+	var were: Array[ItemStack] = bag.slots.duplicate()
+	var had: Talents = main.talents
+	var stood: bool = main._relic_stands
+	for i: int in bag.size():
+		bag.slots[i] = null
+	bag.add(&"sword_t2", 1)
+	main.vow = Vow.new()
+	main.talents = Talents.new()
+	main._relic_stands = true
+	var price: int = Main.call_price(FEW)
+	check(price == 40 and Main.call_price(&"short_night") == 80 and Main.call_price(TOMB) == 0 and Main.call_price(Config.DAY_NAMES[5]) == 0, "what each costs (%d)" % price)
+	bag.add(ItemDB.MONEY, 14)
+	check_eq(main._after_silver(true), "은 검의 새 이름 · 성물 제작대 · 14/40닢", "not the money for it: what to save for")
+	main.talents.felled[HereticSim.ROOT] = 1
+	check_eq(main._after_silver(true), NamesKo.talent_count(HereticSim.ROOT, 1), "but the elites he began with come before that")
+	main.talents.felled.clear()
+	bag.add(ItemDB.MONEY, price - 14)
+	check_eq(main._after_silver(true), "은 검의 새 이름 · 성물 제작대의 다짐 · 40닢", "the money: the name, and what it costs")
+	main._relic_stands = false
+	main.talents.felled[HereticSim.ROOT] = 1
+	check_eq(main._after_silver(true), NamesKo.talent_count(HereticSim.ROOT, 1), "no relic bench: the elites he began with")
+	main._relic_stands = true
+	var at: WorldData = main.player.data
+	main.player.data = main.worlds[Config.MAP_DUNGEON2].data
+	main.talents.felled[HereticSim.BLOATED] = 2
+	check_eq(main._after_silver(false), NamesKo.talent_count(HereticSim.BLOATED, 2), "down there: the kind he has the most of")
+	main.talents.felled.clear()
+	check_eq(main._after_silver(false), "", "none felled: not a word")
+	main.player.data = at
+	main.talents.felled[HereticSim.HOUND] = Config.TALENT_ELITES
+	check(str(main._after_silver(true)).contains("새 이름"), "a talent open, and nothing to pay for it with: the name")
+	bag.add(&"ore_silver", 1)
+	bag.add(&"crystal_ice", 1)
+	bag.add(&"crystal_fire", 1)
+	check_eq(main._after_silver(true), "타락한 개 재능을 모루에서 은 무기에 새깁니다", "both there: the talent first")
+	bag.stack_at(0).rune = Talents.FANGS
+	check(str(main._after_silver(true)).contains("새 이름"), "cut in: the name")
+	main.vow.names.assign([Config.FIRST_NAMES[0]])
+	check(str(main._after_silver(true)).contains("새 이름"), "a name of his iron days: of the vows he was not told yet")
+	main.vow.names.append(ASIDE)
+	check_eq(main._after_silver(true), "", "one by a vow: no more of it")
+	for class_id: String in Config.CLASSES:
+		var weapon: String = NamesKo.item(Vow.silver(class_id))
+		for id: StringName in Config.VOWS:
+			_fits(NamesKo.hint_name(weapon, Main.call_price(id), 0))
+			_fits(NamesKo.hint_name(weapon, Main.call_price(id), maxi(Main.call_price(id) - 1, 0)))
+	for kind: StringName in Talents.KINDS:
+		_fits(NamesKo.hint_talent(kind))
+		_fits(NamesKo.talent_count(kind, 1))
+	main.talents = had
+	main._relic_stands = stood
+	bag.slots = were
+
+
+func _fits(row: String) -> void:
+	check(UiText.width(row) + 2 * Hud.NEXT_STEP_PAD <= 240, "'%s' stays in the middle half (%d px)" % [row, UiText.width(row)])
+
+
 ## What he holds is to be read wherever he is: on its own row at the bench and no other, in the card of "내 장비", and as he comes to the boss's room. And what gives
 ## the silver weapon its next name.
 func _check_seen() -> void:
@@ -278,6 +340,8 @@ func _check_seen() -> void:
 	p.defeat_boss2()
 	main.arenas[Config.MAP_DUNGEON2].boss.sim.state = BossSim.State.DEAD
 	check_eq(main._next_silver(), &"short_night", "then his")
+
+	_check_row(main)
 
 	# Held: its row and the gear window's card, whatever is in hand.
 	main.vow = Vow.new()

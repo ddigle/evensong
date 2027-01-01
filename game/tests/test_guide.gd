@@ -654,9 +654,9 @@ func _check_element_row() -> void:
 		inv.add(&"crystal_ice", 1)
 		check_eq([said.call(true, true), said.call(false, true)], ["", ""], "%s: no better weapon yet: nothing" % class_id)
 		inv.add(iron, 1)
-		check_eq([said.call(false, true), said.call(false, false)], [NamesKo.HINT_CIRCLE.format({"how": NamesKo.HOW_MORE.format({"of": NamesKo.ingredient(stones), "have": 0, "need": stones.count})}), ""], "%s: no circle: that first, and up here alone" % class_id)
+		check_eq([said.call(false, true), said.call(false, false)], [NamesKo.HINT_CIRCLE.format({"short": NamesKo.HOW_MORE.format({"of": NamesKo.ingredient(stones), "have": 0, "need": stones.count})}), ""], "%s: no circle: that first, and up here alone" % class_id)
 		inv.add(stones.item, stones.count)
-		check_eq(said.call(false, true), NamesKo.HINT_CIRCLE.format({"how": NamesKo.HOW_BENCH}), "%s: all of it: at the workbench" % class_id)
+		check_eq(said.call(false, true), NamesKo.HINT_CIRCLE_ALL, "%s: all of it: at the workbench" % class_id)
 		inv.add(&"magic_circle", 1)
 		check_eq(said.call(false, true), Main.CIRCLE_ROW, "%s: in the bag: put down" % class_id)
 		_without(inv, [&"magic_circle"])
@@ -673,7 +673,7 @@ func _check_element_row() -> void:
 		inv.add(&"crystal_ice", 2)
 		check_eq([said.call(true, true), said.call(true, false)], ["얼음 결정 2/2 · 마법진에서 %s에 입힙니다" % NamesKo.item(iron), "얼음 결정 2/2 · 지상의 마법진에서 %s에" % NamesKo.item(iron)], "%s: enough of one" % class_id)
 		check_eq(Crafting.refusal(Crafting.recipe(Element.variant(iron, Element.ICE)), class_id, inv), "", "%s: and it is made of that" % class_id)
-		for text: String in [bought, one, said.call(true, false), said.call(true, true), NamesKo.HINT_CIRCLE.format({"how": NamesKo.HOW_BENCH}), NamesKo.HINT_CIRCLE.format({"how": NamesKo.HOW_MORE.format({"of": NamesKo.ingredient(stones), "have": 0, "need": stones.count})}), NamesKo.HINT_SILVER_TOO.format({"item": NamesKo.item(&"armor_t2"), "have": 3, "need": 4})] as Array[String]:
+		for text: String in [bought, one, said.call(true, false), said.call(true, true), NamesKo.HINT_CIRCLE_ALL, NamesKo.HINT_CIRCLE.format({"short": NamesKo.HOW_MORE.format({"of": NamesKo.ingredient(stones), "have": 0, "need": stones.count})}), NamesKo.HINT_SILVER_TOO.format({"item": NamesKo.item(&"armor_t2"), "have": 3, "need": 4})] as Array[String]:
 			check(UiText.width(text) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2, "'%s' stays in the middle half (%d px)" % [text, UiText.width(text)])
 		_without(inv, [iron])
 		inv.add(Element.variant(iron, Element.ICE), 1)
@@ -966,9 +966,13 @@ func _check_leader_met(main: Main) -> void:
 	check(not room.holds(p.sim_position) and main.hud.next_step[1] == NamesKo.next_leader("", "서쪽"), "before its door: still told")
 	p.sim_position = Arena.spawn_feet(room.doors[0])
 	main._update_next_step()
-	p.sim_position = home + Vector2(30, 0) * Config.TILE
-	main._update_next_step()
-	check_eq(main.hud.next_step[1], NamesKo.next_leader(), "once in its door: he knows the way")
+	var wall: float = room.floor_px().end.x  # the room's own east side
+	for row: Array in [[Main.SIDE_AGAIN - 1, ""], [Main.SIDE_AGAIN + 1, "서쪽"], [Main.SIDE_AGAIN - 1, "서쪽"]]:
+		var off: int = row[0]
+		var side: String = row[1]
+		p.sim_position = Vector2(wall + off * Config.TILE, home.y)
+		main._update_next_step()
+		check_eq(main.hud.next_step[1], NamesKo.next_leader("", side), "been in its door, %d tiles off it: not told close by, told again farther off" % off)
 	main._leader_met = false
 	var until: int = main._leader_until
 	p.sim_position = room.floor_px().get_center()
@@ -986,7 +990,7 @@ func _check_leader_met(main: Main) -> void:
 	p.sim_position = stood
 	main._ticks_run += Main.LEADER_FALL_TICKS + 1
 	main._update_next_step()
-	check_eq(main.hud.next_step, PackedStringArray(["", NamesKo.next_leader()]), "away from it: counted again")
+	check_eq(main.hud.next_step, PackedStringArray(["", NamesKo.next_leader("", main._way_to_leader())]), "away from it: counted again")
 	main._ticks_run -= Main.LEADER_FALL_TICKS + 1
 	main._watch_leader()
 	p.vitals.life = Vitals.Life.DOWN
@@ -1365,13 +1369,13 @@ func _check_sent_down(main: Main) -> void:
 	_check_both_told(main, line)
 	_check_aside(main, line)
 	check(main.travel(Config.MAP_DUNGEON), "setup: down")
-	main._leader_seen = true  # the side is _check_leader_met's
-	leader = NamesKo.next_leader()
-	check_eq([line.call()[0], line.call(NetSession.Role.CLIENT)[0]], [leader, leader], "down there")
+	leader = NamesKo.next_leader("", main._way_to_leader())
+	var guests: String = NamesKo.next_leader()  # no fight here in this session made of a role alone: no side
+	check_eq([line.call()[0], line.call(NetSession.Role.CLIENT)[0]], [leader, guests], "down there")
 	main._sent_down = false
-	check_eq(line.call(NetSession.Role.CLIENT)[0], leader, "a guest who was not sent: the merchant as he left him")
+	check_eq(line.call(NetSession.Role.CLIENT)[0], guests, "a guest who was not sent: the merchant as he left him")
 	shop.stock[&"ore_iron"] = 3
-	check_eq([line.call(NetSession.Role.CLIENT)[0], line.call()[0]], [leader, leader], "the iron comes back while they are there: him still")
+	check_eq([line.call(NetSession.Role.CLIENT)[0], line.call()[0]], [guests, leader], "the iron comes back while they are there: him still")
 	progress.boss_defeated = true
 	check_eq(line.call()[0], anvil, "he is dead: the anvil")
 	progress.boss_defeated = false

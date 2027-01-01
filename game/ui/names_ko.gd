@@ -995,6 +995,22 @@ static func move_note(r: Crafting.Recipe) -> String:
 	return MOVE_NOTE.format({"from": item(Element.plain(r.inputs[1].item)), "element": ELEMENTS[Element.of(r.output)], "to": with_key(item(r.inputs[0].item))})
 
 
+## The row under the next step's line, for a talent that is open and not cut in, and for a name of his silver weapon `weapon` by a vow (with what the
+## call before it costs; 0: nothing). PROVISIONAL words.
+const HINT_TALENT: String = "{kind} 재능을 모루에서 은 {part}에 새깁니다"
+const HINT_NAME: String = "{weapon}의 새 이름 · {how}"
+const HINT_NAME_PRICE: String = HINT_NAME + " · {price}닢"
+const HINT_NAME_SHORT: String = "{weapon}의 새 이름 · 성물 제작대 · {money}/{price}닢"  # with all of {how} it would be too wide
+
+
+static func hint_talent(kind: StringName) -> String:
+	return HINT_TALENT.format({"kind": TALENT_KINDS[kind], "part": talent_part(kind)})
+
+
+static func hint_name(weapon: String, price: int, money: int) -> String:
+	return (HINT_NAME if price == 0 else HINT_NAME_PRICE if money >= price else HINT_NAME_SHORT).format({"weapon": weapon, "how": SILVER_AT_BENCH, "price": price, "money": money})
+
+
 ## The same as the row under the next step's line.
 static func hint_move(r: Crafting.Recipe) -> String:
 	return HINT_MOVE.format({"element": ELEMENTS[Element.of(r.output)], "to": with_key(item(r.inputs[0].item))})
@@ -1119,7 +1135,7 @@ const HINT_HERBS_TOO: String = "들의 {herb} 셋이면 {key} 스킬을 한 번 
 ## {where}, {side}: up on the surface with the way in off the screen, on which side of him the first dungeon is (Main.Errand.way).
 const IN_THE_DEEP: String = "던전 깊은 곳"
 const DUNGEON_WAY: String = "{way} 던전"
-const DEEP_WAY: String = "{way} 깊은 곳"  # down there, till he has been in the leader's room (Main.Errand.deep)
+const DEEP_WAY: String = "{way} 깊은 곳"  # down there, but in the leader's room and close by it (Main.Errand.deep)
 ## Before it, to who never had one of his class's better weapons.
 const NEXT_WEAPON: String = "{item} 마련하기 · 모루나 상인에게서"
 const NEXT_WEAPON_BOUGHT: String = "{item} 마련하기 · 상인에게서"
@@ -1163,8 +1179,8 @@ const HINT_ELEMENT_ONE: String = "상인의 {crystal} 하나면 {weapon}에 입�
 const HINT_ELEMENT_ALL: String = "{crystal} {have}/{need} · 마법진에서 {weapon}에 입힙니다"
 const HINT_ELEMENT_UP: String = "{crystal} {have}/{need} · 지상의 마법진에서 {weapon}에"  # from a dungeon; with the verb it would be too wide
 const HINT_MOVE: String = "마법진에서 {element} 원소를 {to} 옮깁니다"  # MOVE_NOTE is too wide to stand there
-const HINT_CIRCLE: String = "마법진이면 무기에 원소를 입힙니다 · {how}"
-const HOW_BENCH: String = "작업대에서"
+const HINT_CIRCLE: String = "무기에 원소를 입힐 마법진 만들기 · {short}"
+const HINT_CIRCLE_ALL: String = "무기에 원소를 입힐 마법진 · 작업대에서 만들기"  # not "… 입힙니다 · 작업대에서": read as if the workbench did it
 const HOW_ANVIL: String = "모루에서"
 const HOW_MORE: String = "{of} {have}/{need}"
 const HINT_OUT: String = "상인의 것은 다 팔렸습니다"  # there is another way to it
@@ -1845,9 +1861,9 @@ const TRICKS: Dictionary[StringName, Array] = {
 ## The talents (Talents), each named after the trick it is. ○ words.
 const TALENT_DOES: Array[String] = ["", "대시로 피한 뒤의 첫 타격이 보통 적을 멈춥니다.",
 	"쓰러뜨리면 {tiles}칸 안의 보통 적이 {cower} 움츠립니다.", "내가 밟고 선 웅덩이는 두 배로 빨리 마릅니다.", "웅덩이 안에서는 적이 나를 절반 거리에서 알아봅니다.",
-	"내 {drag}칸 안에 든 화살과 침이 느려집니다.", "{marks}칸 안 정예가 있는 쪽을 알려 줍니다."]
+	"내 {drag}칸 안의 화살과 침이 느려집니다(보스 빼고).", "{marks}칸 안 정예가 있는 쪽을 알려 줍니다."]
 ## And what the piece's own card has the room to add.
-const TALENT_MORE: Array[String] = ["", " 기본 공격만, 피한 지 {slip} 안에.", " 기본 공격만, 적마다 한 번.", "", "", " 보스의 것은 그대로입니다.", ""]
+const TALENT_MORE: Array[String] = ["", " 기본 공격만, 피한 지 {slip} 안에.", " 기본 공격만, 적마다 한 번.", "", "", "", ""]
 ## A name's gleam (Vow.gleams). ○ words.
 const GLEAM_ROW: String = "이름 벼리기"
 const GLEAM_DOES: String = "맞힐 때 튀는 조각의 빛깔만 바뀝니다. 세지지 않습니다."
@@ -1886,9 +1902,13 @@ static func talent_goes(rune: int) -> String:
 
 ## The `n`th elite of `kind` fell.
 static func talent_count(kind: StringName, n: int) -> String:
+	return (TALENT_COUNT if n < Config.TALENT_ELITES else TALENT_OPEN).format({"kind": TALENT_KINDS[kind], "n": n, "need": Config.TALENT_ELITES, "part": talent_part(kind)})
+
+
+## The part of the silver gear a kind's talents go into.
+static func talent_part(kind: StringName) -> String:
 	var part: int = Talents.PART_OF[Talents.KINDS.find(kind)]
-	return (TALENT_COUNT if n < Config.TALENT_ELITES else TALENT_OPEN).format({"kind": TALENT_KINDS[kind], "n": n, "need": Config.TALENT_ELITES,
-		"part": "무기" if part < 0 else PARTS[Gear.PARTS[part]]})
+	return "무기" if part < 0 else PARTS[Gear.PARTS[part]]
 
 
 ## A relic came into the bag: what it is for (Hud._watch_relics), and why a click with one in hand does nothing.

@@ -29,6 +29,18 @@ float window_through(vec3 w, vec3 cam, vec3 hero_, bool leafy) {
 float window_at(vec3 w, vec3 cam, vec3 hero_) {
 	return window_through(w, cam, hero_, false);
 }
+// PROVISIONAL (by eye): how near before him (units) a wall is beside him rather, and from where on it is before him; there the window is so much of its own width.
+const vec3 BESIDE_HIM = vec3(0.1, 0.9, 0.5);
+// The window through a wall. What runs past him at his side, or ends beside him at a doorway, is before him by a corner only and hides nothing of him: it was bitten into.
+float wall_at(vec3 w, vec3 cam, vec3 hero_) {
+	if (look_dots < 1.5) {
+		return window_at(w, cam, hero_);
+	}
+	vec3 ray = normalize(hero_ - cam), off = w - hero_;
+	off -= ray * dot(off, ray);
+	float wide = mix(BESIDE_HIM.z, 1.0, smoothstep(BESIDE_HIM.x, BESIDE_HIM.y, by_look(w.xz - hero_.xz).y));
+	return min(window_at(w, cam, hero_), smoothstep(1.28, 1.0, length(off) / wide));
+}
 // PROVISIONAL (by eye): so far at the least, so much more for the lightest tone, and for the bays.
 const vec3 RIM_FROM = vec3(0.06, 0.42, 0.46);
 const float LEAF = 9.0;    // PROVISIONAL (by eye): so many leaves to a unit

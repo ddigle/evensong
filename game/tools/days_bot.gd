@@ -17,7 +17,9 @@ extends SceneTree
 ## he goes in, as often as he is down there and that is so. With him dead the altar goes up by the game's own craft as soon as he is home (Probe.raise): what the bench for
 ## it costs him is not in it. Take --days-mends with it, or his first iron weapon breaks on the way.
 ## --days-second: once the altar stands at the first tier his trips go to the second dungeon, as the line says, and not to the first; where its way down is he knows. He looks
-## round and fights what comes: he digs no silver, and keeps out of the saint's room.
+## round, fights what comes, digs the silver he has seen (the iron pickaxe is the merchant's, but for a miner) and is up again with enough of it for his weapon, then the coat,
+## then the hat. His first crystal goes into a magic circle, two of one kind into his weapon. In all three he fights the saint as he did the leader (with --days-leader),
+## and the altar is raised. --days-no-silver: none of that, he looks round and fights what comes (the table of 2027-01-01).
 ## What he cannot do: the leader (but for --days-leader), the second dungeon (but for --days-second), silver and enchanting, bringing the hare home, picking the mushroom ring. So the time he spends
 ## down there says nothing of how full a day is, and what of those is not in his log may still be in the game.
 ## At each dawn: what the day cost him in gear and how long he fought (purse_log.gd), and what the time went on and how the night of him who puts out the
@@ -35,6 +37,7 @@ var days: int = 6
 var seed_said: int = 0
 var leads: bool = false
 var second: bool = false
+var silver: bool = true
 var raise_on: int = 0
 var raise2_on: int = 0
 var mends: bool = false
@@ -60,6 +63,8 @@ func _initialize() -> void:
 				leads = true
 			"--days-second":
 				second = true
+			"--days-no-silver":
+				silver = false
 			"--days-nights":
 				nights = arg.get_slice("=", 1)
 			"--days-snuffer":
@@ -124,6 +129,7 @@ class Probe:
 			day.mends = t.get("mends")
 			day.leads = t.get("leads")
 			day.second = t.get("second")
+			day.silver = t.get("silver")
 			day.watch = watch
 			day.hand_is = t.get("hand_is")
 			day.nights = t.get("nights")
@@ -139,7 +145,7 @@ class Probe:
 		if on > 0 and p.altar_tier < Config.ALTAR_TIER_MAX and (p.day > on or p.day == on and watch.main.day_clock.ticks >= RAISE_FROM \
 				and watch.main.current_map == Config.MAP_SURFACE and day.fighter == null):
 			raise(watch.main)
-		if day.leads and p.boss_defeated and p.altar_tier == 0 and watch.main.current_map == Config.MAP_SURFACE and day.fighter == null:
+		if day.leads and (p.boss_defeated and p.altar_tier == 0 or p.boss2_defeated and p.altar_tier == 1) and watch.main.current_map == Config.MAP_SURFACE and day.fighter == null:
 			raise(watch.main)
 		day.follow()
 		var n: int = t.get("days")
@@ -157,6 +163,7 @@ class Newcomer:
 	var mends: bool = false
 	var leads: bool = false
 	var second: bool = false
+	var silver: bool = true
 	var watch: Watch
 	var hand_is: float = 0.5
 	var nights: String = ""
@@ -194,11 +201,11 @@ class Newcomer:
 
 	## In his room, he alive.
 	func _at_leader() -> bool:
-		var f: BossFight = main.boss_fight() if leads and main.current_map == Config.MAP_DUNGEON else null
+		var f: BossFight = main.boss_fight() if leads and (main.current_map == Config.MAP_DUNGEON or _for_the_saint()) else null
 		return f != null and f.sim != null and f.sim.alive() and f.room != null and main.player.vitals.alive() and f.room.holds(main.player.sim_position)
 
 	func _tell_of_leader() -> void:
-		var f: BossFight = main.boss_fight() if main.current_map == Config.MAP_DUNGEON else null
+		var f: BossFight = main.boss_fight() if main.current_map == Config.MAP_DUNGEON or _for_the_saint() else null
 		if _hand_at_him != null:
 			_hand_at_him.name_blows()
 		if _in_since < 0 and _at_leader() and f.sim.awake():
@@ -210,7 +217,7 @@ class Newcomer:
 			var by: PackedStringArray = []
 			for what: String in _hand_at_him.blows if _hand_at_him != null else {} as Dictionary[String, Vector2i]:
 				by.append("%s %d/%d" % [what, _hand_at_him.blows[what].x, _hand_at_him.blows[what].y])
-			watch.say("leader", "try %d over: %s after %.0f s, %d%% of him left, blows/hp: %s, the last: %s" % [_tries_at_him, "won" if main.world_progress().boss_defeated else "lost",
+			watch.say("leader", "try %d over: %s after %.0f s, %d%% of him left, blows/hp: %s, the last: %s" % [_tries_at_him, "won" if (main.world_progress().boss2_defeated if main.current_map == Config.MAP_DUNGEON2 else main.world_progress().boss_defeated) else "lost",
 				(ticks - _in_since) / 60.0, _left_of_him, ", ".join(by), _hand_at_him.last_blow if _hand_at_him != null else ""])
 			_in_since = -1
 		if _in_since >= 0:
@@ -219,9 +226,13 @@ class Newcomer:
 
 	var _left_of_him: int = 100
 
+	## Down in the second dungeon, all in silver, the saint alive.
+	func _for_the_saint() -> bool:
+		return second and silver and main.current_map == Config.MAP_DUNGEON2 and not main.world_progress().boss2_defeated and _next_silver().is_empty()
+
 	## Into his room, when there is nothing against it.
 	func _to_leader() -> String:
-		var f: BossFight = main.boss_fight() if leads and main.current_map == Config.MAP_DUNGEON and not main.world_progress().boss_defeated else null
+		var f: BossFight = main.boss_fight() if leads and (_for_the_saint() or main.current_map == Config.MAP_DUNGEON and not main.world_progress().boss_defeated) else null
 		if f == null or f.sim == null or f.room == null or not f.sim.alive():
 			return ""
 		if _slot(StringName("%s_t1" % Combat.class_weapon(main.player.class_id()))) == 0:
@@ -309,7 +320,7 @@ class Newcomer:
 
 	# --- his things (--days-mends)
 
-	const ORE_OF: Dictionary[StringName, StringName] = {&"ingot_iron": &"ore_iron", &"ingot_copper": &"ore_copper"}
+	const ORE_OF: Dictionary[StringName, StringName] = {&"ingot_iron": &"ore_iron", &"ingot_copper": &"ore_copper", &"ingot_silver": &"ore_silver"}
 	const CLOTHES: Array[StringName] = [&"armor_t1", &"hat_t1"]
 	const FELL_WAY: int = 20  # so many steps he goes for what lies there
 	const MEND_TRIES: int = 6  # a day, each piece: the ore, the money for it and the anvil are a walk each
@@ -353,7 +364,17 @@ class Newcomer:
 			if inv.piece(Gear.part_of(id)) == null and inv.count_of(id) > 0 and _once("wears %s" % id, 3):
 				act = "puts it on"
 				return "%suse:2;wait:10" % _hand(id)
+		for id: StringName in SILVER_CLOTHES:
+			if inv.count_of(id) > 0 and (inv.piece(Gear.part_of(id)) == null or Gear.tier(inv.piece(Gear.part_of(id)).id) < Gear.tier(id)) and _once("wears %s" % id, 3):
+				act = "puts it on"
+				return "%suse:2;wait:10" % _hand(id)
 		if main.current_map != Config.MAP_SURFACE:
+			if second and main.world_progress().boss2_defeated and main.world_progress().altar_tier < Config.ALTAR_TIER_MAX and _once("up, the saint is dead", 3):
+				return _up()
+			var next: StringName = _next_silver()
+			if not next.is_empty() and _silver_short(next) <= 0 and _once("up with silver for %s" % next):
+				_back_down = true
+				return _up()
 			var weapon: ItemStack = _his_iron()
 			if weapon != null and weapon.broken() and _talked.get(_mend_key(weapon), 0) < MEND_TRIES and _has_or_gets(_mend_row(weapon)):
 				return _up()
@@ -373,6 +394,10 @@ class Newcomer:
 					return out
 		if _his_iron() == null:
 			return ""
+		var out_of_silver: String = _circle()
+		out_of_silver = out_of_silver if not out_of_silver.is_empty() else _makes_silver()
+		if not out_of_silver.is_empty():
+			return out_of_silver
 		for id: StringName in CLOTHES:
 			if inv.piece(Gear.part_of(id)) != null or inv.count_of(id) > 0 or not _once("gets-%s" % id, MEND_TRIES):
 				continue
@@ -382,6 +407,90 @@ class Newcomer:
 			if not out.is_empty():
 				return out
 		return ""
+
+	# --- silver (--days-second)
+
+	const KEEPS: Array[StringName] = [&"ore_silver", &"ingot_silver", &"magic_circle", &"pickaxe_t1"]
+	const SILVER_CLOTHES: Array[StringName] = [&"armor_t2", &"hat_t2"]
+	var _looks_for_silver: bool = false
+	var _back_down: bool = false  # he came up to make something of his silver, and goes down again
+
+	## Of the three silver pieces the first he never had ("": he has had them all, or it is not his time).
+	func _next_silver() -> StringName:
+		if not second or not silver or main.world_progress().altar_tier < Config.ENTRANCE2_TIER:
+			return &""
+		for id: StringName in [StringName("%s_t2" % Combat.class_weapon(main.player.class_id()))] + SILVER_CLOTHES:
+			if not main.player.inventory.seen.has(id):
+				return id
+		return &""
+
+	func _silver_short(id: StringName) -> int:
+		var inv: Inventory = main.player.inventory
+		for ing: Crafting.Ingredient in Crafting.recipe(id).inputs:
+			if ing.item == &"ingot_silver":
+				return ing.count - inv.count_of(&"ingot_silver") - inv.count_of(&"ore_silver")
+		return 0
+
+	func _silver_ready() -> bool:
+		return not _next_silver().is_empty() and _silver_short(_next_silver()) <= 0
+
+	## Up in the village: the pickaxe he goes down with, and the next piece once he has the ore.
+	func _makes_silver() -> String:
+		var id: StringName = _next_silver()
+		if id.is_empty():
+			return ""
+		var inv: Inventory = main.player.inventory
+		if _silver_short(id) > 0:
+			return _buy(&"pickaxe_t1", 1) if not _digs() and Shop.price_of(&"pickaxe_t1") <= Shop.money_in(inv) and _left(&"pickaxe_t1") > 0 and _once("a pickaxe", 3) else ""
+		for ing: Crafting.Ingredient in Crafting.recipe(id).inputs:
+			if ing.item == &"planks" and inv.count_of(&"planks") < ing.count and _once("planks for %s" % id, 2 * MEND_TRIES):
+				return _at_station(WorldData.PLACEABLE_WORKBENCH, _times(&"planks", ing.count)) if inv.count_of(&"log") > 0 else _fell()
+		if not _once("makes-%s" % id, MEND_TRIES):
+			return ""
+		return _anvil(Crafting.recipe(id), false)
+
+	func _digs() -> bool:
+		return _slot(&"pickaxe") + _slot(&"pickaxe_t1") > 0
+
+	## His first crystal into a circle, and two of one kind into his weapon, by day (from the gear session's bot, docs/design/gear.md).
+	func _circle() -> String:
+		var inv: Inventory = main.player.inventory
+		if not second or not silver or _clock() >= Config.DAY_TICKS:
+			return ""
+		if not main.world.data.layers[WorldData.Layer.PLACEABLE].has(WorldData.PLACEABLE_CIRCLE):
+			if inv.count_of(&"magic_circle") > 0:
+				return _put(&"magic_circle", WorldData.PLACEABLE_CIRCLE)
+			if not Element.CRYSTALS.any(func(id: StringName) -> bool: return inv.count_of(id) > 0) or not _once("circle", 30):
+				return ""
+			if Config.STONES.reduce(func(n: int, id: StringName) -> int: return n + inv.count_of(id), 0) < 6:
+				return _pick_up(func(id: StringName) -> bool: return Config.STONES.has(id), "stones for the circle")
+			return _at_station(WorldData.PLACEABLE_WORKBENCH, [&"magic_circle"] as Array[StringName])
+		var own: StringName = Combat.class_weapon(main.player.class_id())
+		var piece: StringName = StringName("%s_t2" % own) if inv.count_of(StringName("%s_t2" % own)) > 0 else StringName("%s_t1" % own)
+		for e: StringName in Element.ALL:
+			if inv.count_of(Element.crystal(e)) >= Config.ELEMENT_CRYSTALS and inv.count_of(piece) > 0 and _once("enchants %s" % piece, 4):
+				return _at_station(WorldData.PLACEABLE_CIRCLE, [Element.variant(piece, e)] as Array[StringName])
+		return ""
+
+	## Down there: the nearest silver he has seen, while he wants for some ("": none).
+	func _silver_seen() -> String:
+		var id: StringName = _next_silver()
+		if _looks_for_silver or id.is_empty() or main.current_map != Config.MAP_DUNGEON2 or not _digs() or _silver_short(id) <= 0:
+			return ""
+		_looks_for_silver = true
+		var out: String = _dig(Walls.ORE_SILVER)  # with none to be seen he looks about (_about), and does not ask again
+		_looks_for_silver = false
+		return out
+
+	## Asked for the iron weapon of his (or the iron pickaxe), the silver one if he has it, and either with an element in it.
+	func _slot(id: StringName) -> int:
+		if not String(id).ends_with("_t1") or not Config.WEAPON_ATTACKS.has(Gear.base(id)):
+			return super(id)
+		for plain: StringName in [StringName(String(id).trim_suffix("_t1") + "_t2"), id] as Array[StringName]:
+			for made: StringName in [plain, Element.variant(plain, Element.ALL[0]), Element.variant(plain, Element.ALL[1]), Element.variant(plain, Element.ALL[2])] as Array[StringName]:
+				if main.player.inventory.count_of(made) > 0:
+					return super(made)
+		return 0
 
 	## The iron weapon of his class, whole or broken (null: he has none yet).
 	func _his_iron() -> ItemStack:
@@ -460,10 +569,14 @@ class Newcomer:
 				_going = -1
 			return _up() if ticks - _down_at > TRIP else _go_down()
 		_down_at = -1
+		var made: String = _makes_silver() if mends and _his_iron() != null and _silver_ready() else ""
+		if not made.is_empty():
+			return made  # at once, not when he next goes down
 		var waits: bool = night and (PilgrimRoad.comes(main.world_progress().day) or nights in ["home", "behind"])
 		var half: int = main.world_progress().day * 2 + int(night)
-		if main._bag_map in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2] and _once("bag trip", 2) or not waits and _once("night trip" if night else "day trip"):
+		if main._bag_map in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2] and _once("bag trip", 2) or _back_down and not waits or not waits and _once("night trip" if night else "day trip"):
 			_going = half
+			_back_down = false
 		if _going == half and not waits and _once("on his way", 90):
 			return _go_down()
 		if night:
@@ -503,6 +616,8 @@ class Newcomer:
 	## What somebody asked for and has not got yet he does not sell.
 	func _spare(inv: Inventory, i: int) -> int:
 		var n: int = super(inv, i)
+		if second and silver and (inv.stack_at(i) != null and (KEEPS.has(inv.stack_at(i).id) or Element.CRYSTALS.has(inv.stack_at(i).id))):
+			return 0
 		if n <= 0 or not cares:
 			return n
 		for id: StringName in _neighbours():
@@ -809,6 +924,9 @@ class Newcomer:
 		var at_him: String = _to_leader()
 		if not at_him.is_empty():
 			return at_him
+		var ore: String = _silver_seen()
+		if not ore.is_empty():
+			return ore
 		act = "looks about"
 		var f: BossFight = main.boss_fight()
 		var near: Dictionary[Vector2i, int] = reachable(Soak.SEARCH_MAX)

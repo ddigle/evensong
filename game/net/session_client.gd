@@ -1065,6 +1065,11 @@ func _count_slip(me: Player, frame: NetProtocol.InputFrame) -> void:
 	me.talents.slipped = maxi(combat.slipped_at + Config.TALENT_SLIP_TICKS - s.tick - _lead, 0) if combat.slipped_at >= 0 else 0
 
 
+## How many ticks older than the host will be when it comes to what he does now are the foes this machine shows (HeldBlow.late); 0: not known yet.
+func _behind() -> int:
+	return clampi(s.tick + _lead - ceili(combat.drawn_at()), 0, Config.NET_TICK_RATE) if combat != null and not _leads.is_empty() else 0
+
+
 func _spend_slip(me: Player) -> void:
 	combat.slipped_at = -1
 	me.talents.spend()
@@ -1187,8 +1192,10 @@ func tick(action: NetBot.Action) -> void:
 	_run_clock()  # 2-4a
 	_show_crept()
 	me.throws_far = action.far
+	me.held_blow.late = _behind()  # for this frame alone: who leaves and plays on by himself is not late
 	var f: NetProtocol.InputFrame = me.make_frame(action.dir, action.mouse, action.aiming, action.use_pressed,
 		action.use_held, action.dash, action.interact, action.skill, action.skill_slot, action.drink)  # M9c: the keys 2 3 R too
+	me.held_blow.late = 0
 	SessionHost.note_pick(s, f)  # M9 review: the ally this machine's ring showed goes with a SKILL / THROW
 	prayer_net.attach_local(me, f, s.tick)  # M10b: praying, no move; a key in its window = the ANSWER
 	SessionHost.attach_local_op(s, me, f, action)

@@ -1566,6 +1566,11 @@ func mark_refused(id: int) -> void:
 	_refused_until[id] = _t_fresh + Config.CREATURE_REFUSED_SHOW_TICKS
 
 
+## The host's tick the foes are shown as of.
+func drawn_at() -> float:
+	return _t_draw
+
+
 ## Fills the mirror arena for drawing at host time `t_fresh` (the newest this client knows) with positions
 ## `delay` ticks behind it (see the class comment). M9c: `positions` = the players on this map as drawn here, by slot (a burst
 ## or a zone that follows one is drawn around it). `mine`: this machine's own ticks (Interpolation.RemoteClock.now_ticks; INF: t_fresh goes by them).
