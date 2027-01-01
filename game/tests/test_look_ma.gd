@@ -286,6 +286,7 @@ func _check_thin(main: Main, view: View3D, turned: bool) -> void:
 	check_eq(_solid(main, view, it, foe, over, 1.0, UiText.INK), 1.0, "%s: right over his head it is whole" % where)
 	Feel._live._number(main.player, main.player.sim_position, Feel.HEAD_UP, 8, Feel.Tone.HURT)
 	check(Feel.told_of(main.player).size() == 1 and Feel.told_of(it).is_empty(), "%s: his number, no foe's" % where)
+	over.x = 0.0  # his number stands a little to one side of him or the other, never the same
 	check(absf(_solid(main, view, it, foe, over, 1.0, UiText.INK) - HeadName.THIN) < 0.001, "%s: but not on what he lost" % where)
 	a.heretics.clear()
 	main.process_mode = Node.PROCESS_MODE_INHERIT
