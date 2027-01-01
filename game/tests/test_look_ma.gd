@@ -138,6 +138,7 @@ func _check_game(turned: bool) -> void:
 		check_eq(tree.root.content_scale_size, Vector2i(640, 360) if turned else Config.VIEW_SIZE, "map %d: the screen's layout" % map)
 		await _check_cards(main, view, "map %d%s" % [map, ", turned" if turned else ""])
 		_check_sign_dots(view, "map %d%s" % [map, ", turned" if turned else ""], turned)
+		_check_warns(main, view, turned)
 		if map == Config.MAP_SURFACE:
 			await _check_fine(main, view, "turned" if turned else "straight")
 			await _check_signs(main, view, turned)
@@ -227,6 +228,33 @@ func _check_signs(main: Main, view: View3D, turned: bool) -> void:
 	check_eq(int(main.player.effect_marks.position.y) + EffectMarks.MARK_Y + EffectMarks.SIZE, EffectMarks.FABLE_BOTTOM, "%s: over his head, and a friend's bar, not twice as high" % where)
 	a.heretics.clear()
 	main.player.vitals.buff_ticks = 0
+	main.process_mode = Node.PROCESS_MODE_INHERIT
+
+
+## A foe's warning is drawn alike wherever the picture is of whole dots (DeepWarn), and the flat game's own of it rests then; what gives way to it is told where it is.
+func _check_warns(main: Main, view: View3D, turned: bool) -> void:
+	var where: String = "map %d, turned %s" % [main.current_map, turned]
+	var w: DeepWarn = view.delve.warn if view.delve != null else view.warn
+	check_eq([w != null, DeepWarn.tells], [turned or view.delve != null, turned or view.delve != null], "%s: who draws the warnings" % where)
+	check(view.warn == null or view.delve == null, "%s: never both" % where)
+	if view.warn == null:
+		return
+	var a: Arena = main.arenas[main.current_map]
+	a.heretics.clear()
+	main.process_mode = Node.PROCESS_MODE_DISABLED
+	view.warn.follow(a, Vector2.INF, 0.0, false)
+	check(not view.warn.warns and view.warn.mask.signs.is_empty(), "%s: nobody threatens" % where)
+	var h: HereticSim = a.spawn_heretic(main.player.sim_position + Vector2(60, 0), HereticSim.CROSSBOW)
+	h.state = HereticSim.State.ATTACK
+	h.state_ticks = 8
+	h.attack_dir = Vector2.LEFT
+	view.warn.follow(a, Vector2.INF, 0.0, false)
+	check(view.warn.warns and view.warn.multimesh.visible_instance_count >= 1, "%s: the bolt's way" % where)
+	check_eq(view.warn.mask.signs.size(), view.warn.multimesh.visible_instance_count, "%s: told to all that gives way" % where)
+	check(view.warn.material_override.render_priority > view.aim_mark.ring.material_override.render_priority, "%s: over his own ring" % where)
+	a.heretics.clear()
+	view.warn.follow(a, Vector2.INF, 0.0, false)
+	check(view.warn.mask.signs.is_empty(), "%s: and over" % where)
 	main.process_mode = Node.PROCESS_MODE_INHERIT
 
 

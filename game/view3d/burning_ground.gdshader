@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, shadows_disabled, fog_disabled, cull_disabled;
 #include "zone.gdshaderinc"
+#define LIES_UNDER
 #include "warned.gdshaderinc"
 // BurningGround3D: what lies where a firebomb burns. Its cloth follows the ground (BurningGround3D.cloth).
 const float PAST = 6.0;    // BurningGround3D.LIGHT_PX

@@ -29,6 +29,10 @@ const UP: float = 0.02
 const NEARER: Vector2 = Vector2(0.12, 0.38)
 const STEEP: float = 0.05
 
+## IMPL: in the turn of what is half clear, after our rings and the pools and before the fog that lies over it all (Weather3D.DOTS_TURN). What is drawn first is what is
+## furthest, less this; the picture goes some 7 units to and fro.
+const BEFORE_FOG: float = -30.0
+
 ## By sheet: feet_in() of each of its cells, or UNKNOWN.
 static var _sheets: Dictionary[Texture2D, Dictionary] = {}
 
@@ -53,6 +57,8 @@ func _init(below: bool, most: int = MOST) -> void:
 		look.set_shader_parameter(&"in_sun", 1.0)
 		look.set_shader_parameter(&"dark", BELOW)
 	material_override = look
+	if MapCam.now.dotted:
+		sorting_offset = BEFORE_FOG
 
 
 func begin() -> void:
