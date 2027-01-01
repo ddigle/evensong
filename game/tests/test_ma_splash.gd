@@ -55,6 +55,7 @@ func run() -> Array[String]:
 			check(not fine.visible, "and where no fight is there is none")
 		fine.get_parent().remove_child(fine)
 		fine.free()
+		_check_wall(a, ground, look)
 		_check_sack(a, view, ground, look)
 		root.get_parent().remove_child(root)
 		root.free()
@@ -72,7 +73,7 @@ func _check_sack(a: Arena, view: CombatView, ground: Ground3D, look: MapCam) -> 
 			radius = 0.0 if is_nan(radius) else radius
 			var where: Burst3D.Where = row[4] if row.size() > 4 else Burst3D.Where.MIDDLE
 			var rows: int = Burst3D.SHAPES if where == Burst3D.Where.RIM or where == Burst3D.Where.FRONT else 1
-			rows = {"flare": 2, "blaze": 3}.get(sheet, rows)  # struck and spent; the flames' heights
+			rows = {"flare": 2, "blaze": 3, "crumble": Debris3D.STONES.size()}.get(sheet, rows)  # struck and spent; the flames' heights
 			check_eq(Vector2i(ShotArt.sheet(sheet).get_size()), Vector2i(Burst3D.COLUMNS, rows) * int(cell * MapCam.DOTS_PX), "%s: by the same cells" % sheet)
 			check(foot + radius * sin(MapCam.MA.angle) < cell / 2.0 and radius < cell / 2.0, "%s: its circle has room" % sheet)
 	a.bursts.clear()
@@ -228,6 +229,43 @@ func _check_fall(a: Arena, ground: Ground3D, look: MapCam) -> void:
 	a.roof = was
 	stones.get_parent().remove_child(stones)
 	stones.free()
+
+
+## A wall that was broken: its lumps come down when it is gone from the picture, not while a wide dungeon still shows it; and no other look has them.
+func _check_wall(a: Arena, ground: Ground3D, look: MapCam) -> void:
+	var debris: Debris3D = add_node(Debris3D.new()) as Debris3D
+	debris.ground = ground
+	var one: Burst3D = add_node(Burst3D.new(Burst3D.WALL)) as Burst3D
+	one.debris = debris
+	var deep: Deep3D = Deep3D.new()
+	var c: Vector2i = Vector2i(12, 12)
+	debris.fall_of(c).stone = 1
+	debris.fall_of(c).ore = Debris3D.ORES[2]
+	check_eq(debris.falls.size(), 1, "the wall and its ore: one fall")
+	deep._waiting.append(c)
+	check(not debris.follow(deep) and debris.falls[0].age() < 0, "the dungeon still shows it: nothing comes down")
+	one.follow(a, ground)
+	check(one.cells.is_empty(), "and no lump is seen")
+	deep._waiting.clear()
+	deep._building.append(c)
+	check(not debris.follow(deep), "nor while it is being built anew")
+	deep._building.clear()
+	check(debris.follow(deep) and debris.falls[0].age() == 0, "it is gone: in the same frame it comes down")
+	one.follow(a, ground)
+	check_eq(one.cells, PackedInt32Array([Burst3D.COLUMNS]) if look.dotted else PackedInt32Array(), "from its first picture on, in its own stone")
+	debris.falls[0].began = Engine.get_physics_frames() - Debris3D.FALL_TICKS + 1
+	one.follow(a, ground)
+	check_eq(one.cells, PackedInt32Array([2 * Burst3D.COLUMNS - 1]) if look.dotted else PackedInt32Array(), "to its last")
+	debris.falls[0].began -= 1
+	debris.follow(null)
+	check(debris.falls.is_empty(), "and it is over")
+	deep._waiting.append(c)
+	debris.fall_of(c).told = Engine.get_physics_frames() - Debris3D.HELD_TICKS - 1
+	check(debris.follow(deep), "if the dungeon never shows it, it comes down all the same")
+	deep.free()
+	for n: Node in [one, debris] as Array[Node]:
+		n.get_parent().remove_child(n)
+		n.free()
 
 
 func _falls_seen(a: Arena, ground: Ground3D) -> Dictionary:

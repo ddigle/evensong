@@ -689,6 +689,16 @@ func _check_sparks() -> void:
 func _check_fine_star() -> void:
 	var src: String = ProjectSettings.globalize_path("res://").path_join("../assets/concept/03-pixel/fable-hit-star/hit_star_fine_f01.png")
 	check_eq(FileAccess.get_md5(Feel.STAR_FINE.resource_path), FileAccess.get_md5(src), "a byte copy of fable-hit-star's fine one")
+	check_eq(FileAccess.get_md5(Feel.STAR_SMALL.resource_path), FileAccess.get_md5(src.replace("hit_star_fine", "hit_star_small")), "and of its small one")
+	check_eq(Feel.STAR_SMALL.get_size(), Feel.SPARK.get_size(), "which is on SPARK's own grid")
+	for look: MapCam in [MapCam.OLD, MapCam.MA] as Array[MapCam]:
+		MapCam.use(look)
+		var small: Feel.Spark = _feel._spark(Vector2(40, 40), Feel.CHIP_STONE, Feel.HURT_SCALE)
+		if check(small != null, "a chip's spark"):
+			check(small.texture == (Feel.STAR_SMALL if look.dotted else Feel.SPARK), "a chip's: a star there, not the disc that turns into a wheel")
+			check(is_equal_approx(small.scale.x, Feel.as_dots() if look.dotted else Feel.HURT_SCALE) and small.offset == -Feel.SPARK_ORIGIN, "a px of it is a dot there")
+		_clear()
+	MapCam.use(MapCam.OLD)
 	if not check(Feel.STAR_FINE.get_size() == Feel.STAR.get_size() * Feel.FINE, "on the same grid"):
 		return
 	var old: Image = Feel.STAR.get_image()

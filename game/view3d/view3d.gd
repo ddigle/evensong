@@ -584,6 +584,7 @@ func _start() -> void:
 	for kind: int in Burst3D.OF:
 		for i: int in Burst3D.OF[kind].size():
 			bursts.append(Burst3D.new(kind, i))
+			bursts[-1].debris = debris
 			add_child(bursts[-1])
 	casts = Casts3D.new()
 	add_child(casts)
@@ -1598,6 +1599,10 @@ func _follow(delta: float) -> void:
 			delve.follow_flat(flat)
 		else:
 			relics.follow()
+	if debris.follow(delve):  # in the frame in which the wall is gone
+		for b: Burst3D in bursts:
+			if b.kind == Burst3D.WALL:
+				b.follow(fight, ground)
 			drips.follow(flat)
 		if crumbs != null:
 			crumbs.follow(fight.roof if fight != null else null, flat)

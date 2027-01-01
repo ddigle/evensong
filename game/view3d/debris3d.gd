@@ -80,11 +80,20 @@ const THINGS: Array[int] = [WorldData.PLACEABLE_TORCH, WorldData.PLACEABLE_ALCHE
 	WorldData.PLACEABLE_CHEST, WorldData.PLACEABLE_LANTERN, WorldData.PLACEABLE_LANTERN_OUT, WorldData.PLACEABLE_CIRCLE, WorldData.PLACEABLE_RELIC]
 const ORES: Array[Color] = [ROCK, Color(0.85, 0.42, 0.2), Color(0.62, 0.66, 0.74), Color(0.86, 0.88, 0.95)]  # by Walls.ORE_*
 
+## In a picture of whole dots a wall that breaks comes down in lumps (Burst3D.WALL), as light as newly broken stone is: a row of them for each stone. So many ticks
+## (PROVISIONAL, by eye), and no sooner than the wall itself is gone from the picture: a wide dungeon is built anew on other threads (DeepWork: 7 or 8 ticks),
+## and the bits flew inside a wall that stood. After so many it comes down all the same.
+const STONES: Array[Color] = [ROCK, ROCK_2, BUILT]
+const FALL_TICKS: int = 40
+const HELD_TICKS: int = 60
+
 enum Kind { NONE, HIT, BREAK, PUT }
 
 var ground: Ground3D
 var _frame: int = -1
 var _now: int = 0
+## The walls that come down, or have been broken and still stand in the picture.
+var falls: Array[Fall] = []
 var _sheds: Array[Vector2i] = []  # the frame and the time (ms) of those that still fly
 var _lands: PackedInt32Array = []  # when each skill's that still fly began (ms)
 var _dashed: Dictionary[int, Vector2] = {}  # where each that dashes left dust last, by its instance id
@@ -132,7 +141,10 @@ static func edited(w: GameWorld, e: EditLog.WorldEdit, was: int) -> void:
 	if v.grows != null:
 		v.grows.edited(v, e, was)
 	if e.layer == WorldData.Layer.ORE and was > Walls.ORE_NONE and e.value == Walls.ORE_NONE:
-		v.debris.burst(at, HIT_BITS * 2, ORES[mini(was, ORES.size() - 1)], false)
+		if MapCam.now.dotted:
+			v.debris.fall_of(e.cell).ore = ORES[mini(was, ORES.size() - 1)]
+		else:
+			v.debris.burst(at, HIT_BITS * 2, ORES[mini(was, ORES.size() - 1)], false)
 	elif e.layer == WorldData.Layer.PLACEABLE:
 		if SHRINES.get(was, -1) == e.value:
 			v.debris.burst(at, BREAK_BITS, DARK, true)
@@ -148,9 +160,42 @@ static func edited(w: GameWorld, e: EditLog.WorldEdit, was: int) -> void:
 			Kind.HIT:
 				v.debris.burst(before, HIT_BITS, stone, false)
 			Kind.BREAK:
-				v.debris.burst(at, BREAK_BITS, stone, true)
+				if MapCam.now.dotted and (was & Walls.KIND_MASK) not in [Walls.KIND_DOOR, Walls.KIND_DOOR_OPEN]:
+					v.debris.fall_of(e.cell).stone = STONES.find(stone)
+					v.debris.burst(before, HIT_BITS, stone, false)
+				else:
+					v.debris.burst(at, BREAK_BITS, stone, true)
 			Kind.PUT:
 				v.debris.burst(before, 0, stone, true)
+
+
+## The fall of the wall at tile `c`, just broken.
+func fall_of(c: Vector2i) -> Fall:
+	for f: Fall in falls:
+		if f.cell == c and f.began < 0:
+			return f
+	var f: Fall = Fall.new()
+	f.cell = c
+	f.at = (Vector2(c) + Vector2(0.5, 2.0)) * Config.TILE
+	falls.append(f)
+	return f
+
+
+## Every frame, after the dungeon's own picture (`deep`; null: another's, which is right at once): what is gone from it comes down. Whether any begins to now.
+func follow(deep: Deep3D) -> bool:
+	var now: int = Engine.get_physics_frames()
+	var any: bool = false
+	for i: int in range(falls.size() - 1, -1, -1):
+		var f: Fall = falls[i]
+		if f.began >= 0:
+			if f.age() >= FALL_TICKS:
+				falls.remove_at(i)
+		elif deep == null or not deep.still_stands(f.cell) or now - f.told > HELD_TICKS:
+			f.began = now
+			any = true
+			if f.ore.a > 0.0:
+				burst(f.at, HIT_BITS * 2, f.ore, false)
+	return any
 
 
 ## What flies up when a field is worked: earth from the hoe, water from the can, leaves from the sickle, and what is picked off the ground (PICKED);
@@ -525,3 +570,19 @@ static func _make() -> void:
 	_along.gravity = Vector3.ZERO
 	_gleam = gleams.draw_pass_1 as QuadMesh
 	gleams.free()
+
+
+## A tile of wall that somebody broke: of which stone (STONES; -1: nothing of it shows), its ore's colour (clear: none), since when it comes down (-1: it still
+## stands in the picture).
+class Fall:
+	extends RefCounted
+
+	var cell: Vector2i
+	var at: Vector2  # px: the foot of its face
+	var stone: int = -1
+	var ore: Color = Color.TRANSPARENT
+	var told: int = Engine.get_physics_frames()
+	var began: int = -1
+
+	func age() -> int:
+		return Engine.get_physics_frames() - began if began >= 0 else -1

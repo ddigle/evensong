@@ -23,6 +23,7 @@ extends Splash3D
 ##   blaze  a circle of his goes up (BossFight.circles): flames that stand all over it, each on its own place, so that whoever is in it is before some and behind others.
 ##          Those before the hero go no higher than his waist: he has to see where he can get out
 ##   gather the sparks that come in to his fire while he makes ready
+##   crumble   a tile of wall comes down (no burst either: Debris3D.falls): its lumps break on the floor, and its dust lies low
 enum Where { MIDDLE, SPOTS, RIM, FRONT }
 const SPLAT: int = -1
 ## Of a boss's (BossFight.Flash.what) what is drawn as a burst of that kind too.
@@ -32,11 +33,12 @@ const LIES: int = -3
 const FLARE: int = -4
 const BLAZE: int = -5
 const GATHER: int = -6
+const WALL: int = -7
 const OF: Dictionary[int, Array] = {Arena.BurstKind.BODY_BURST: [["sack", 288.0 / MapCam.DOTS_PX, 44.0 / MapCam.DOTS_PX, 32.0]],
 	FALL: [["roof", 320.0 / MapCam.DOTS_PX, 48.0 / MapCam.DOTS_PX, 32.0], ["roof_big", 384.0 / MapCam.DOTS_PX, 56.0 / MapCam.DOTS_PX, 40.0],
 		 ["shatter", 96.0 / MapCam.DOTS_PX, 18.0 / MapCam.DOTS_PX, NAN, Where.SPOTS]],
 	FLARE: [["flare", 144.0 / MapCam.DOTS_PX, 0.0, NAN]], BLAZE: [["blaze", 160.0 / MapCam.DOTS_PX, 64.0 / MapCam.DOTS_PX, NAN, Where.SPOTS]],
-	GATHER: [["gather", 160.0 / MapCam.DOTS_PX, 0.0, NAN]],
+	GATHER: [["gather", 160.0 / MapCam.DOTS_PX, 0.0, NAN]], WALL: [["crumble", 192.0 / MapCam.DOTS_PX, 44.0 / MapCam.DOTS_PX, NAN]],
 	LIES: [["rubble", 96.0 / MapCam.DOTS_PX, 18.0 / MapCam.DOTS_PX, NAN, Where.SPOTS]],
 	SPLAT: [["splat", 192.0 / MapCam.DOTS_PX, 38.0 / MapCam.DOTS_PX, 0.0]], Arena.BurstKind.ROOT_DUG: [["dug", 192.0 / MapCam.DOTS_PX, 38.0 / MapCam.DOTS_PX, 16.0]],
 	Arena.BurstKind.POOL_CLEAN: [["clear_small", 176.0 / MapCam.DOTS_PX, 30.0 / MapCam.DOTS_PX, 16.0], ["clear", 224.0 / MapCam.DOTS_PX, 38.0 / MapCam.DOTS_PX, 22.0], ["clear_big", 320.0 / MapCam.DOTS_PX, 48.0 / MapCam.DOTS_PX, 34.0]],
@@ -62,6 +64,7 @@ const BLAZES_OUT: float = 0.88
 const BLAZES_LOWER: float = 0.5
 const BLAZES_BEFORE: float = 1.0
 const BLAZES_NEAR: float = 6.0  ## px: and so near to the circle too, or one who has just got out of it behind is hid
+const WALL_BEFORE: float = 10.0  ## PROVISIONAL (by eye): px that a wall's lumps come down nearer than it stood, in depth alone: the walls beside it would hide half of them
 const SPLAT_TICKS: int = 18  ## as long as its strip (HereticArt "spit_hit": six frames, three ticks each)
 
 var kind: int
@@ -69,6 +72,7 @@ var which: int  ## of its kind's pictures
 var where: Where = Where.MIDDLE
 var view: CombatView  ## whose spits have ended (SPLAT; null: nobody's)
 var hero: Vector2 = Vector2.INF  ## where this machine's own player is seen
+var debris: Debris3D  ## whose walls come down (WALL)
 
 
 func _init(p_kind: int, p_which: int = 0) -> void:
@@ -99,6 +103,12 @@ func _look_for(arena: Arena, ground: Ground3D) -> void:
 		return
 	if kind == LIES:
 		_lie(arena, ground)
+		return
+	if kind == WALL:
+		for f: Debris3D.Fall in debris.falls if debris != null else [] as Array[Debris3D.Fall]:
+			if f.stone >= 0 and f.age() >= 0:
+				_breaks(f.at + MapCam.now.on_map(Vector2(0.0, WALL_BEFORE)), f.stone * COLUMNS + clampi(f.age() * COLUMNS / Debris3D.FALL_TICKS, 0, COLUMNS - 1), ground,
+					(f.cell.x + f.cell.y) % 2 != 0, WALL_BEFORE * tan(MapCam.now.angle))
 		return
 	if kind in [FLARE, BLAZE, GATHER]:
 		if arena.boss != null and not arena.boss.saint():
