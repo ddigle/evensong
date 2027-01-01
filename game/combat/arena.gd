@@ -3600,7 +3600,7 @@ func _spawn_rolled(feet: Vector2, c: Vector2i, players: Array[Player]) -> Hereti
 		var first: HereticSim = spawn_heretic(feet, HereticSim.HOUND)
 		_pack_tries = spawn_pack(first, players)
 		return first
-	if pairs_on:
+	if pairs_on and map_id == Config.MAP_DUNGEON:
 		rolled[next_id] = true
 	return spawn_heretic(feet, roll_kind(next_id), take_elite(next_id, c))
 

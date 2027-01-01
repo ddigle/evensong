@@ -84,6 +84,10 @@ func _check_rolls() -> void:
 		o.pairs_on = true
 		o.pair_as = &"priest_flagellant"
 		check(o.day_pair() == &"", "map %d: nowhere else" % map)
+		o.data = a.data
+		o.kinds_on = true
+		o._spawn_rolled(Vector2(200, 200), Vector2i(12, 12), [] as Array[Player])
+		check(o.heretics.size() == 1 and o.rolled.is_empty(), "map %d: nor is it kept who came up" % map)
 
 
 ## Who is left from yesterday: drawn again where he stands if he came by himself, is whole and nobody sees him, once a day; everybody else stays who he is.
