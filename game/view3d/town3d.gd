@@ -82,8 +82,9 @@ const SHEET_STEP: int = 8
 ## Where the altar's nine lamps show how a prayer goes: a row over its front (units from its middle), for the altar's own candles are other ones.
 const LAMP_FROM: Vector3 = Vector3(-0.72, 1.02, 0.62)
 const LAMP_STEP: float = 0.18
-## Through a camera of whole dots each is a lamp in a cup (Flames3D) and stands on the stone: the first's foot, by that front's edge.
-const CUP_FROM: Vector3 = Vector3(-0.72, 1.02, 0.52)
+## Through a camera of whole dots each is a lamp in a cup (Flames3D) and stands on the stone: the first's foot, by that front's edge (the top is 0.95 to 0.98 up
+## there, and ends at 0.34).
+const CUP_FROM: Vector3 = Vector3(-0.72, 0.97, 0.3)
 ## The corners' band has so many parts (a multiple of 8: it reaches the picture's four), and corners.gdshader's lower edge begins here.
 const RING: int = 40
 const FOOT_FROM: float = 0.88
