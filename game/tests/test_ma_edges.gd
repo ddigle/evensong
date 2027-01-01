@@ -94,6 +94,8 @@ func _check_looks() -> void:
 		await await_frames(4)
 		var above: GroundView = main.world.ground
 		check((above.wild != null) == (look == "ma"), "--look=%s" % look)
+		if view.town == null:
+			print("test_ma_edges: the river village's floor is not looked at (its pictures are not here)")
 		for m: ShaderMaterial in [view._floor_mat, view.town.laid if view.town != null else null] as Array[ShaderMaterial]:
 			if m != null:
 				var fine: bool = m.get_shader_parameter(&"ash_fine")
@@ -102,6 +104,8 @@ func _check_looks() -> void:
 		main.travel(Config.MAP_DUNGEON)
 		await await_frames(4)
 		check(main.current_world().ground != above and (above.wild != null) == (look == "ma"), "--look=%s: it waits above while he is below" % look)
+		var below: Variant = view._floor_mat.get_shader_parameter(&"ash_fine") if view._floor_mat != null else null
+		check(typeof(below) == TYPE_NIL or str(below) == "false", "--look=%s: no corrupted land in a dungeon's floor" % look)
 		main.remove_child(view)
 		view.free()
 		await await_frames(1)

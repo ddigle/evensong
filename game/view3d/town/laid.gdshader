@@ -47,9 +47,9 @@ void fragment() {
 	vec2 in_view = step(vec2(0.0), q) * step(q, vec2(1.0));
 	float drawn = in_view.x * in_view.y;
 	vec4 v = (signs_fine ? finer(flat_view, UV - flat_at, ivec4(ivec2(0), textureSize(flat_view, 0))) : textureLod(flat_view, q, 0.0)) * drawn;    // a pool's rim has teeth too
-	float ash = ash_left(v.a);
+	float ash = ash_left(v);
 	bool cut = false;
-	vec4 blade = ash > 0.0 ? ash_blade(flat_view, flat_at, UV, cut) : vec4(0.0);
+	vec4 blade = ash > 0.0 ? ash_blade(flat_view, flat_at, UV, 1.0, cut) : vec4(0.0);
 	if (cut || blade.a > 0.0) {
 		ash = 0.0;
 		v = blade;
