@@ -466,7 +466,7 @@ func _let_go(data: WorldData, kind: StringName, way: Vector2, says: bool) -> voi
 		f.pos = b.pos
 		view.sync()
 		var aside: Vector2 = view.aside_of_bomb(f) if kind == HereticSim.FIREBOMB else view.aside_of_bolt(b)
-		var due: Vector2 = (muzzle - foot + lift) * (1.0 - gone / 40.0) if says else Vector2.ZERO
+		var due: Vector2 = ((muzzle - foot) / Vector2(1.0, cos(MapCam.now.angle)) + lift) * (1.0 - gone / 40.0) if says else Vector2.ZERO
 		check(aside.is_equal_approx(due), "a %s's, %d px on its way to %s: %s from its line, not %s" % [kind, gone, way, due, aside])
 		for part: Node2D in node.get_children():
 			if part is PointLight2D:
@@ -474,6 +474,10 @@ func _let_go(data: WorldData, kind: StringName, way: Vector2, says: bool) -> voi
 			var off: Vector2 = part.position + lift if kind != HereticSim.FIREBOMB else part.position - Vector2(CombatView.flask_offset(f.progress()) + Vector2i(8, 8))
 			check(off.is_equal_approx(due.round()), "and all there is of it (%s, %s)" % [part.name, off])
 		flies._see_flying(a, view)
+		flies._lay()
+		if says and gone == 0.0:
+			var it: Vector2 = _from_feet(Ground3D.new(), h.pos, flies.flying[0].place.origin)
+			check(it.distance_to(muzzle) < TallSheet.DOT, "a %s's is seen to leave it to a dot (%s, not %s)" % [kind, muzzle, it])
 		if kind != HereticSim.ROOT:
 			var high: float = Config.SHOT_DRAW_LIFT_PX if kind == HereticSim.CROSSBOW else CombatView.flask_lift(f.progress())
 			var seen: Vector2 = MapCam.now.in_picture(flies.flying[0].at - b.pos) / Vector2(1.0, Ground3D.per_px()) - Vector2(0.0, flies.flying[0].high - high)
