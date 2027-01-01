@@ -176,6 +176,10 @@ func _check_tilled() -> void:
 	check(not view._tilled_due and view.tilled == given, "it was, into the picture the floors have")
 	check_eq(_told(view), {Vector2i(3, 3): 1, Vector2i(4, 3): 1, FIELD: 1, Vector2i(3, 4): 2} as Dictionary[Vector2i, int], "one tilled and watered, one dry again")
 	check_eq(view.verify()["mismatches"], 0, "the tiles' own pictures are kept as well")
+	var large: WorldData = WorldData.new(SIDE * 2)
+	large.set_value(WorldData.Layer.VEGETATION, SIDE * 2 - Vector2i.ONE, wet)
+	view.setup(large, ground, onto)
+	check(given.get_size() == Vector2(SIDE * 2), "a larger land than before")
 	view.setup(WorldData.new(SIDE / 2), ground, onto)
 	check(view.tilled == given and given.get_size() == Vector2(SIDE / 2) and _told(view).is_empty(), "another land's are told the same way")
 	view.setup(d, ground, onto)
@@ -185,6 +189,24 @@ func _check_tilled() -> void:
 	check(dots.get_width() * 2 == dots.get_height() and dots.get_width() % (Config.TILE * 4) == 0, "dry tiles over as many watered ones, 64 dots each (%s)" % dots.get_size())
 	for n: Node in [view, ground, onto] as Array[Node]:
 		n.queue_free()
+
+
+## The garden that is painted in the village's land: meadow to who draws the ground, no soil to the floors, and a shade where it is watered.
+func _check_garden(world: GameWorld) -> void:
+	var soil: Array[Vector2i] = []
+	for y: int in world.data.size.y:
+		for x: int in world.data.size.x:
+			if VillageFloor.paints(world.data, Vector2i(x, y)) and world.data.terrain_at(Vector2i(x, y)) == Terrain.SOIL:
+				soil.append(Vector2i(x, y))
+	check(not soil.is_empty(), "the village has its garden")
+	if soil.is_empty():
+		return
+	var c: Vector2i = soil[0]
+	world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, Farming.Field.new(0, 0, true).value()))
+	var at: int = c.y * world.data.size.x + c.x
+	check_eq(world.ground._land[at * 2], 0, "the ground is told of no field there")
+	check_eq(world.fields._tilled[at], 0, "nor are the floors, watered or not")
+	check(world.fields.wet[c].visible and world.fields.wet[c].material == FieldView._shade and FieldView._shade != null, "it is only darker")
 
 
 static func _told(view: FieldView) -> Dictionary[Vector2i, int]:
@@ -254,6 +276,8 @@ func _check_looks() -> void:
 			check_between(moon, hour * 2.0 - 1.001, hour * 2.0 - 0.999, "--look=%s: what it makes of the moon's light waits for the night" % look)
 		if view.town != null:
 			check(main.world.village_floor.visible == (look != "ma"), "--look=%s: nothing of the ground is left to cut out of the village's" % look)
+			if look == "ma":
+				_check_garden(main.world)
 		main.travel(Config.MAP_DUNGEON)
 		await await_frames(4)
 		check(main.current_world().ground != above and (above.wild != null) == (look == "ma"), "--look=%s: it waits above while he is below" % look)

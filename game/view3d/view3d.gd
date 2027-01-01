@@ -433,7 +433,7 @@ func _start() -> void:
 	var dotted: bool = MapCam.now.dotted and world.data.map_id == Config.MAP_SURFACE
 	world.builds.run_paved(dotted)
 	world.fields.run_fine(dotted)
-	world.village_floor.run_fine(dotted)
+	world.village_floor.run_fine(dotted and world.ground.wild != null)
 	Solids3D.dress()
 	_lay_out()
 	_take_steps()

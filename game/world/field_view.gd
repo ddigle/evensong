@@ -74,11 +74,11 @@ func setup(p_data: WorldData, p_ground: GroundView, p_entities: Node2D) -> void:
 	data = p_data
 	ground = p_ground
 	entities = p_entities
+	if tilled != null:
+		_till_all()  # first: the land may be larger than the last one
+		_send_tilled()
 	for c: Vector2i in Farming.field_cells(data):
 		update_cell(c)
-	if tilled != null:
-		_till_all()
-		_send_tilled()
 
 
 ## View only: whether the soil is left to who reads the flat picture.

@@ -15,6 +15,7 @@ W, H, PX = 2048, 1024, 512
 # dark to light: the shade between the blades, the turf's four tones, its lit tips
 TONES = np.array([(92, 84, 30), (112, 101, 37), (129, 115, 44), (143, 126, 50), (156, 138, 55), (170, 151, 60), (188, 170, 68), (208, 192, 84)], float)
 PETAL, PETAL_LOW = np.array((244, 240, 226), float), np.array((196, 190, 178), float)
+EYE = np.array((240, 132, 36), float)    # so red that the shaders do not take it for a leaf (leafy, zone.gdshaderinc)
 rnd = np.random.default_rng(127)
 yy, xx = np.mgrid[0:H, 0:W]
 gx, gy = (xx + 0.5) / 4.0, (yy + 0.5) / 2.0
@@ -92,18 +93,24 @@ for y, x in zip(ty, tx):
             q = (r - k) % H, int(x + c + round(lean * k)) % W
             img[q] = int(round(shade - 1.9 + 3.9 * (k + 1) / high))
 
-# --- small white flowers in drifts, two dots by two
-n = 4200
-for y, x in zip(rnd.integers(0, H, n), rnd.integers(0, W, n)):
-    if bloom[y, x] < 0.9 or rnd.random() > 0.5:
+# --- daisies in small groups, each with its eye and leaves under it: single dots looked like stuck ones
+DAISIES = ((".11.", "1331", ".22.", "gddg"), (".1.", "131", ".2.", "gdg"), (".11.", "1331", "1221", ".dd."))
+for y0, x0 in zip(rnd.integers(0, H, 900), rnd.integers(0, W, 900)):
+    if bloom[y0, x0] < 0.9 or rnd.random() > 0.34:
         continue
-    petals[y, x] = petals[y, (x + 1) % W] = petals[(y + 1) % H, x] = 1
-    petals[(y + 1) % H, (x + 1) % W] = 2
-    img[(y + 2) % H, x] = img[(y + 2) % H, (x + 1) % W] = 1
+    for k in range(rnd.integers(2, 6)):
+        y, x = y0 + int(rnd.normal(0, 7)), x0 + int(rnd.normal(0, 15))
+        for dy, row in enumerate(DAISIES[rnd.integers(0, 3)]):
+            for dx, what in enumerate(row):
+                at = (y + dy) % H, (x + dx) % W
+                if what in "123":
+                    petals[at] = int(what)
+                elif what != "." and petals[at] == 0:
+                    img[at] = 6 if what == "g" else 1
 
 img = np.clip(img, 0, len(TONES) - 1)
 out = TONES[img]
-out[petals == 1], out[petals == 2] = PETAL, PETAL_LOW
+out[petals == 1], out[petals == 2], out[petals == 3] = PETAL, PETAL_LOW, EYE
 if __name__ == "__main__":
     print("mean", out.reshape(-1, 3).mean(0).round(1), "sd", out.reshape(-1, 3).std(0).round(1))
     Image.fromarray(out.astype(np.uint8)).quantize(32).save(OUT, optimize=True)

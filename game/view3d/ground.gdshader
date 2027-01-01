@@ -91,7 +91,7 @@ void fragment() {
 	}
 	float grass = 0.0;
 	c = meadow_fine ? on_meadow(v * drawn, UV, stands, grass) : mix(c, v.rgb, drawn * step(0.5, v.a));
-	c = (made ? c : leafy(c)) * mix(vec3(1.0), MOONLIT, moon * grass);
+	c = made ? c : leafy(c);
 	float dark = 0.0;
 	vec4 s = sign_at(UV, dark) * drawn;
 	c *= 1.0 - dark * drawn;
@@ -99,7 +99,7 @@ void fragment() {
 	if (wet > 0.0 && cave < 0.5) {
 		c = rained(c, cell);
 	}
-	ALBEDO = c * (1.0 - s.a) * under_clouds(cell);
+	ALBEDO = c * mix(vec3(1.0), MOONLIT, moon * grass) * (1.0 - s.a) * under_clouds(cell);
 	vec3 lit = zone_dots(cell + 0.5, cell);
 	lit += shine * drawn * (1.0 - smoothstep(0.01, 0.04, abs(v.a - 0.9)));    // glow_mark.gdshader's
 	if (veins > 0.0) {
