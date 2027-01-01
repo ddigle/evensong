@@ -398,6 +398,7 @@ func _check_shown() -> void:
 	for file: String in Town3D.TOLD:
 		var some: Array[ShaderMaterial] = town.told.filter(func(m: ShaderMaterial) -> bool: return m.shader.resource_path.get_file() == file)
 		check(not some.is_empty() and some.all(func(m: ShaderMaterial) -> bool: return m.get_shader_parameter(&"told_land") is Texture2D and m.get_shader_parameter(&"told_box") is Vector4), "%s gives way to a warning, however high the land" % file)
+	check(not town.beds.is_empty() and town.beds.all(func(m: ShaderMaterial) -> bool: return m in town.told), "its beds are known (%d)" % town.beds.size())
 	for m: ShaderMaterial in town.told + view.decor.told():
 		var signs: Texture2D = m.get_shader_parameter(&"signs")
 		var at: Vector2 = m.get_shader_parameter(&"flat_at")
