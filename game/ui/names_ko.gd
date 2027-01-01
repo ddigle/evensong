@@ -191,7 +191,7 @@ const HARE_CAME_BARE: String = "토끼가 제단 쪽으로 뛰어갑니다 · �
 ## 2-3: how an entry is registered, by its rule (Config.COLLECTION_ENTRIES `how`).
 const ENTRY_HOW: Dictionary[String, String] = {
 	"hunt": "들에서 한 마리를 사냥합니다. 누가 잡아도 됩니다.",
-	"capture": "체력을 {cap}% 아래로 낮춘 뒤 {archer}의 올가미로 잡습니다. 올가미는 {archer}가 작업대에서 만듭니다. 잡은 생물은 제단 빛 안에 와서 삽니다.",
+	"capture": "체력을 {cap}% 아래로 낮춰 {archer}가 작업대에서 만든 올가미로 잡습니다. 잡으면 제단 빛 안에 와서 삽니다.",
 	"item": "누구든 처음으로 손에 넣으면 됩니다.",
 	"kills": "짐승을 모두 합쳐 {need}마리 사냥합니다.",
 }
