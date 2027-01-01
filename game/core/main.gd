@@ -2554,6 +2554,8 @@ func step_folk() -> void:
 			visit.alone = not _in_session()
 		else:
 			visit = VillagerTalk.Visit.new(world.data.world_seed, not _in_session(), world.data) if Village.grows(kind) else null
+			if visit != null:
+				visit.renown.mind(vow, player.class_id(), null)  # what he does below before he is first up here is news
 			hello = VillagerHello.new()
 			straw_word = StrawWord.new()
 			lamp_night = LampNight.new()
@@ -2594,6 +2596,7 @@ func step_folk() -> void:
 				and day_clock.ticks < Config.DAY_TICKS
 			visit.deer_tomorrow = DeerHerd.side_of(world.data.world_seed, visit.today + 1) if visit.today >= 0 and DeerHerd.comes_on(visit.today + 1) else -1
 			visit.mind(world_progress())
+			visit.renown.mind(vow, player.class_id(), player.inventory)
 		_village_calls = visit.calls(world_progress(), folk.outside, day_clock.phase() == DayClock.Phase.DUSK) if visit != null and not _first_morning() else &""
 		_tower_calls = visit.share_held(world_progress(), player.inventory, folk.outside) if visit != null else &""
 		for id: StringName in VillageTales.THINGS:
@@ -2766,6 +2769,8 @@ func _step_hello(here: bool) -> void:
 		tonight = visit.tells_of_lamps(id, p)
 	if tonight.is_empty():
 		tonight = visit.tells_of_promise()
+	if tonight.is_empty():
+		tonight = visit.tells_of_arms(id, p, player.inventory)
 	if tonight.is_empty():
 		tonight = visit.tells_of_new_rare(id, p)
 	if tonight.is_empty():
