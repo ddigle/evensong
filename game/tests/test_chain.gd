@@ -108,11 +108,12 @@ func _check_all_or_nothing() -> void:
 	var kept: String = text_of(tight)
 	check(Crafting.enough(by_planks, tight) and Crafting.steps(by_planks, "paladin", tight).is_empty(), "setup: enough for a door, and no step of it offered")
 	check(Crafting.craft(by_planks, "paladin", tight).why == Crafting.WHY_NO_ROOM and text_of(tight) == kept, "no room for what it is all for: no log cut")
-	# Never held a bar: the sword is not known yet.
+	# Never held a bar: the ore told him of it (Crafting.knows).
 	var new_here: Inventory = Inventory.new()
 	new_here.add(&"ore_iron", 5)
 	new_here.add(&"planks", 5)
-	check_eq(Crafting.refusal(sword, "paladin", new_here), Crafting.WHY_LOCKED, "a bar never held: the first one is melted by hand")
+	check_eq(Crafting.refusal(sword, "paladin", new_here), "", "a bar never held: made of the ore all the same")
+	check(not Crafting.steps(sword, "paladin", new_here).is_empty(), "and melted first")
 	# Bars from a friend, but never an ore in his hand: what is short is short, as before.
 	var given: Inventory = bag_for(sword)
 	given.seen.erase(&"ore_iron")

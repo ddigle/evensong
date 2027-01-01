@@ -14,6 +14,7 @@ func run() -> Array[String]:
 	_check_walks_up()
 	_check_mashes()
 	_check_keeps_off()
+	_check_fire()
 	_check_as_ever()
 	_check_what_stands()
 	_check_boss()
@@ -104,6 +105,38 @@ func _check_keeps_off() -> void:
 	pace[0] = 0.0
 	check_eq(_hold(p, HeldBlow.WATCH_TICKS + 1, Vector2i.RIGHT, at, false, backs), 1, "it stands: now")
 	_gone(p)
+
+
+## In a fire or a pool on the ground he walks out before he does anything else, whoever is there; who stands still does as ever.
+func _check_fire() -> void:
+	for id: StringName in [&"sword", &"bow", &"holy_light"] as Array[StringName]:
+		var class_id: String = {&"sword": "paladin", &"bow": "archer", &"holy_light": "cleric"}[id]
+		for pool: bool in [false, true] as Array[bool]:
+			var a: Arena = K.kind_arena(C.open_world(Vector2i(30, 20)))
+			var p: Player = _hand(a, id, class_id)
+			var foe: HereticSim = a.spawn_heretic(p.sim_position + Vector2(20, 0))
+			var what: String = "%s in a %s" % [id, "pool" if pool else "fire"]
+			if pool:
+				a.add_pool(p.sim_position, 20.0, 600, 30, 4)
+			else:
+				a._lay_fire(p.sim_position, 4)
+			var at: Callable = func() -> Vector2: return Combat.body_centre(foe.pos)
+			check(a.burns(p), "%s: it burns him" % what)
+			var out: int = ceili(20.0 / (Config.WALK_SPEED * TICK))
+			check_eq(_hold(p, out, Vector2i.LEFT, at, false), 0, "%s: he walks out first" % what)
+			check(not a.burns(p), "%s: and is out of it (%.1f px)" % [what, p.sim_position.distance_to(C.feet(HERE))])
+			p.teleport(C.feet(HERE))
+			check_eq(_hold(p, 2, Vector2i.ZERO, at, false), 1, "%s: standing still, as ever" % what)
+			_gone(p)
+	var b: Arena = K.kind_arena(C.open_world(Vector2i(30, 20)))
+	var q: Player = _hand(b, &"bow", "archer")
+	q.gear_on = true
+	b.add_pool(q.sim_position, 20.0, 600, 30, 4)
+	q.inventory.armor = ItemStack.new(Config.STEADY_ARMOR[0], 1, 0)
+	check(not b.burns(q), "a pool under one it does not have reel")
+	b._lay_fire(q.sim_position, 4)
+	check(b.burns(q), "a fire does, whatever he wears")
+	_gone(q)
 
 
 ## What waits for nobody.
