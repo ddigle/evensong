@@ -2,7 +2,7 @@ class_name TallSheet
 extends RefCounted
 ## View only (● R124): the pictures of one figure for the turned look (MapCam.dotted), which shows them dot for dot: a dot of theirs is one of the
 ## picture's, a quarter of a px of the game's, 64 to a tile. They are art/tall/<name>.png and .json: a class's by its own, "foe_knife" and "foe_knife_elite" (every
-## HereticSim kind), "farmer" (every Villagers id) and "merchant". This repository has none (● R124: they stay out of
+## HereticSim kind), "farmer" (every Villagers id), "merchant", and "boss_leader" and "boss_saint". This repository has none (● R124: they stay out of
 ## it): who is without them keeps his small body, and one alone may have them.
 ##
 ## The json (every measure in dots):
@@ -36,9 +36,9 @@ extends RefCounted
 ## The rows: the side, the front, the back; and, or it stands in one of those on the diagonals too, the front and the back turned half aside. The side and the two
 ## diagonals look to the right, and are mirrored for the left; a movement may have one row alone (a fall), the same whichever way it looks, or of a figure with eight
 ## two, the front turned to the right and to the left (its work); or, of eight, after those five come the left side, the front turned to the left and the back turned
-## to the left, for a figure whose two sides are not alike. A cell is no larger than Cards3D.TALL round the foot, of all but the classes than Cards3D.MIDDLE.
+## to the left, for a figure whose two sides are not alike. A cell is no larger than Cards3D.TALL round the foot, of all but the classes and the bosses than Cards3D.MIDDLE.
 ## A foe's movements are "attack", which there must be, with "lands": its frames before that are his raised arm, held till the blow; "hurt", "death", and "charge"
-## and "stun" of who does that (TallFoe). "back:load", "front:load": the load of one who carries it off. The village's: "talk", "work", "pray" (TallFolk).
+## and "stun" of who does that (TallFoe). "back:load", "front:load": the load of one who carries it off. A boss's: TallBoss. The village's: "talk", "work", "pray" (TallFolk).
 
 const DIR: String = "res://art/tall/"
 const DOT: float = 1.0 / MapCam.DOTS_PX
@@ -147,11 +147,16 @@ static func of(class_id: String) -> TallSheet:
 	return named(Thief.look(class_id))
 
 
-## The one in art/tall/ by this name, or null: of all but the classes it has to go into a cell of Cards3D.MIDDLE.
+## The one in art/tall/ by this name, or null: of all but the classes and the bosses it has to go into a cell of Cards3D.MIDDLE.
 static func named(who: String) -> TallSheet:
 	if not _known.has(who):
-		_known[who] = _read(who, not Config.CLASSES.has(who))
+		_known[who] = _read(who, not in_large(who))
 	return _known[who]
+
+
+## Whether `who` is drawn in a cell of Cards3D.TALL: a class or a boss.
+static func in_large(who: String) -> bool:
+	return Config.CLASSES.has(who) or TallBoss.SHEETS.find_key(who) != null
 
 
 ## Has the pictures of `classes` read on another thread, before the first of them comes: a friend's would hold up the frame in which he does.

@@ -24,10 +24,12 @@ static func sheets() -> PackedStringArray:
 	return names
 
 
-## Those of them that cannot be shown: no picture beside it, or not in the form TallSheet reads.
+## Those of them that cannot be shown: no picture beside it, or not in the form TallSheet reads, or of a boss and without one of his attacks.
 static func broken() -> PackedStringArray:
 	var bad: PackedStringArray = []
 	for who: String in sheets():
-		if TallSheet.named(who) == null:
+		var s: TallSheet = TallSheet.named(who)
+		var boss: Variant = TallBoss.SHEETS.find_key(who)
+		if s == null or boss != null and not TallBoss.tells(s, StringName(str(boss))):
 			bad.append(who)
 	return bad
