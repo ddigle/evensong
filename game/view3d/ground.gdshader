@@ -98,12 +98,12 @@ void fragment() {
 	vec2 cell = floor(UV);
 	if (wet > 0.0 && cave < 0.5) {
 		c *= 1.0 - 0.3 * wet;
-		float dry = 1.0;
 		if (look_dots < 1.5) {
 			c = rained(c, cell);
 		} else if (!made && (ash > 0.0 || blade.a > 0.0 || v.a * drawn < 0.5)) {    // none stands on a laid floor or a field, nor over what hurts
-			c = puddle(c, UV, rain, moon, dry) * (1.0 - dark * drawn);
-			grass *= dry;
+			vec4 water = puddle(UV, rain, moon);
+			c = c * water.a + water.rgb * (1.0 - dark * drawn);
+			grass *= step(0.5, water.a);
 		}
 	}
 	ALBEDO = c * mix(vec3(1.0), MOONLIT, moon * grass) * (1.0 - s.a) * under_clouds(cell);
