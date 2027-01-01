@@ -5824,6 +5824,7 @@ func _update_next_step() -> void:
 	else:
 		var row: String = _row_under(errand) if errand != null else ""
 		hud.show_next_step(step[1], step[0], row, errand.in_turn if errand != null else "")
+	_count_table_said()
 
 
 ## The broken shrine he stands by with ash round it yet, as last looked (Reclaimed; Walls.NO_CELL: none).
@@ -5987,8 +5988,32 @@ func _brew_says() -> String:
 	_stations_gone()  # a look at what stands
 	for potion: StringName in Crafting.HERB_OF:
 		if inv.count_of(Crafting.HERB_OF[potion]) >= Config.POTION_HERBS and (inv.count_of(potion) == 0 or not _standing.has(Crafting.ALCHEMY)):
-			return _brew_row(potion)
+			return _brew_row(potion) if _may_say_table() else ""
 	return ""
+
+
+## ○ (docs/design/life.md): who was asked for no potion hears of a table he has not got in the village alone, so many turns of the row a day and on so many
+## days of this sitting: a herbalist's bot that made none had it there a hundred times in five days.
+const TABLE_TURNS: int = 3
+const TABLE_DAYS: int = 3
+## Day -> ticks the row stood there on it.
+var _table_said: Dictionary[int, int] = {}
+
+
+func _may_say_table() -> bool:
+	_stations_gone()
+	if _standing.has(Crafting.ALCHEMY):
+		return true
+	var day: int = world_progress().day if world_progress() != null else 1
+	return (not Village.present(player.data) or Village.near(player.data, Aim.feet_cell(player.sim_position))) \
+		and (_table_said.get(day, 0) < TABLE_TURNS * HINT_TURN_TICKS if _table_said.has(day) else _table_said.size() < TABLE_DAYS)
+
+
+## After the line was asked: one tick more of that row, if it is what stands there.
+func _count_table_said() -> void:
+	if _potion_asked.is_empty() and hud.next_step_shown() and [NamesKo.HINT_BREW_TABLE, NamesKo.HINT_BREW_PLACE].any(func(words: String) -> bool: return words == hud.next_hint or hud.next_step.has(words)):
+		var day: int = world_progress().day if world_progress() != null else 1
+		_table_said[day] = _table_said.get(day, 0) + 1
 
 
 func _brew_row(potion: StringName) -> String:
@@ -6762,7 +6787,7 @@ func _errand_hint(e: Errand) -> String:
 		_count_money(e, e.wants)
 	e.brews = player.inventory.count_of(Crafting.HERB_OF[&"potion_healing"]) >= Config.POTION_HERBS
 	if e.up and e.brews and e.wants == &"potion_healing":
-		e.tells = _brew_row(e.wants)
+		e.tells = _brew_row(e.wants) if _may_say_table() else e.tells
 		if _standing.has(Crafting.ALCHEMY):
 			return e.tells  # all it takes is there: before a word of buying
 	if e.tells.is_empty():

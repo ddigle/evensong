@@ -577,6 +577,13 @@ func _check_row(main: Main) -> void:
 	main._ticks_run = Main.HINT_TURN_TICKS
 	check_eq(row.call(&"potion_healing"), NamesKo.HINT_POTIONS.format({"how": NamesKo.HOW_WITHOUT}), "by turns with the potions' advice")
 	main._ticks_run = ran
+	var from: Vector2 = main.player.sim_position
+	var told: Array[bool] = []
+	for c: Vector2i in [Village.rect(main.world.data).get_center(), Village.rect(main.world.data).end + Vector2i(3, 3)] as Array[Vector2i]:
+		main.player.sim_position = Arena.spawn_feet(c)
+		told.append(main._may_say_table())
+	check_eq(told, [true, false] as Array[bool], "not asked: told of the table in the village alone")
+	main.player.sim_position = from
 	bag.clear()
 	bag.add(potion, main.visit.open_request(&"farmer", p).count)
 	check_eq(main.visit.potion_asked(p, bag), &"", "in the bag: no more of it")

@@ -1463,6 +1463,7 @@ func _check_both_told(main: Main, line: Callable) -> void:
 	main._gone_at = -Main.STATIONS_LOOK_TICKS
 	check_eq(line.call(), [leader, NamesKo.HINT_BREW_PLACE], "the table is made: to be put down")
 	_without(bag, [&"alchemy_table"])
+	_check_table_told(main, func() -> String: return line.call()[1])
 	# It stands: what the herbs in the bag make, while he has none of that, and short of healing ones that before a word of the merchant's.
 	var free: Vector2i = Vector2i(9, 2)
 	var stood: int = p.data.get_value(WorldData.Layer.PLACEABLE, free)
@@ -1500,6 +1501,27 @@ func _check_both_told(main: Main, line: Callable) -> void:
 	main._ticks_run = ran
 	bag.seen.assign(seen)
 	bag.slots = had
+
+
+## A table he has not got: so many turns of the row a day, on so many days, and after that no more.
+func _check_table_told(main: Main, row: Callable) -> void:
+	var p: WorldProgress = main.world_progress()
+	var today: int = p.day
+	main._table_said.clear()
+	row.call()
+	check_eq(main._table_said, {today: 1} as Dictionary[int, int], "a tick of it counted")
+	main._table_said[today] = Main.TABLE_TURNS * Main.HINT_TURN_TICKS - 1
+	check_eq([row.call(), row.call()], [NamesKo.HINT_BREW_TABLE, ""], "its turns of today had")
+	for day: int in range(1, Main.TABLE_DAYS):
+		p.day = today + day
+		check_eq(row.call(), NamesKo.HINT_BREW_TABLE, "day %d: again" % day)
+	p.day += 1
+	check_eq(row.call(), "", "the day after those: no more")
+	main._potion_asked = &"potion_buff"
+	check_eq(main._brew_says(), NamesKo.HINT_BREW_TABLE, "asked for a potion: it is said all the same")
+	main._potion_asked = &""
+	p.day = today
+	main._table_said.clear()
 
 
 static func _without(bag: Inventory, ids: Array[StringName]) -> void:
