@@ -5773,7 +5773,7 @@ func _tell_what_waits() -> void:
 		return
 	var d: WorldData = player.data
 	var f: BossFight = boss_fight()
-	if d.chests.keys().any(func(c: Vector2i) -> bool: return d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_BAG) \
+	if d.drops.values().any(func(o: WorldData.Drop) -> bool: return d.get_value(WorldData.Layer.PLACEABLE, o.cell()) == WorldData.PLACEABLE_BAG) \
 			or f != null and f.room != null and f.room.has_room() and player.sim_position.distance_to(f.room.home_feet()) < WAITS_LEADER_TILES * Config.TILE:
 		return
 	_waits_told = true
