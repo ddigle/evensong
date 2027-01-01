@@ -53,7 +53,7 @@ func _go() -> void:
 
 
 func _shot(name: String, f: BossFight, p: Player) -> void:
-	print("FILM %s off=%s hp=%d dashing=%s" % [name, (p.sim_position - f.sim.pos).round(), p.vitals.hp, p.vitals.dashing()])
+	print("FILM %s off=%s hp=%d dashing=%s word=%s" % [name, (p.sim_position - f.sim.pos).round(), p.vitals.hp, p.vitals.dashing(), p.head_name.text if _main.first_slam.shown and p.head_name != null else "-"])
 	if _blind:
 		return
 	paused = true
