@@ -607,6 +607,10 @@ func _check_slam_saves() -> void:
 		steps(a, party, Config.HERETIC_TELEGRAPH_TICKS)
 		check_eq(m.vitals.hp == Config.PLAYER_HP_MAX, slams, "%s: whether the knife misses him" % ("the slam" if slams else "a plain blow"))
 	check(Skills.impact_tick(Skills.GROUND_SLAM) < Config.HERETIC_TELEGRAPH_TICKS, "the slam pressed as the knife begins lands in time")
+	# Its number (combat.md, "첫 10분"): with the heavy strike and a plain blow it fells a knife, and alone it is less than the plain blow it takes the place of.
+	var slam: int = Skills.num_i(Skills.GROUND_SLAM, "damage")
+	var plain: int = Config.WEAPON_ATTACKS[&"pickaxe"][1]
+	check(slam < plain and slam + Skills.num_i(Skills.HEAVY_STRIKE, "damage") + plain >= Config.HERETIC_HP, "the slam costs no blow more on a knife, and wins none")
 
 
 func _check_fan_shot() -> void:
