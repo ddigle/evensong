@@ -6848,7 +6848,7 @@ func _note_friends_down() -> void:
 	_lives_seen = now
 
 
-## The heretics about to shoot at the local player, and those that have just noticed him (ShotMarks shows those out of the picture).
+## The heretics about to shoot at the local player, and those that have just noticed him (ShotMarks shows those out of the picture, and they are heard).
 func _note_shots() -> void:
 	var a: Arena = net.bots.arena_here() if _in_session() else arenas.get(current_map, null)
 	var none: Array[HereticSim] = []
@@ -6860,6 +6860,9 @@ func _note_shots() -> void:
 		if o != player and o.vitals.alive():
 			others.append(o.sim_position)
 	hud.shot_marks.woken.step(a.heretics if a != null else none, player.data.map_id if a != null and player.vitals.alive() else -1, player.sim_position, others, hud.shot_marks.out_of_it)
+	var woke: HereticSim = hud.shot_marks.woken.woke
+	if woke != null and not Sfx.warning():
+		Sfx.play(&"foe_wakes", woke.pos)
 
 
 ## M4b: after continue_offline the local player fights offline: its death, bag and respawn are Main's

@@ -1,5 +1,5 @@
 extends "res://tests/base_test.gd"
-## Woken: a foe that notices the player out of his picture has a mark, for a moment, if it does not come in at once (ShotMarks draws it).
+## Woken: a foe that notices the player out of his picture is heard, and has a mark, for a moment, if it does not come in at once (ShotMarks draws it).
 
 const PM := preload("res://tests/test_prayer_main.gd")
 const C := preload("res://tests/test_combat.gd")
@@ -11,6 +11,7 @@ var _out: Dictionary[int, bool] = {}
 func run() -> Array[String]:
 	_check_times()
 	_check_whose()
+	_check_heard()
 	_check_guest()
 	_check_picture()
 	await _check_main()
@@ -166,6 +167,66 @@ func _check_whose() -> void:
 	check(w.foes.is_empty(), "on another map: whoever is awake there was so before he came")
 
 
+## Who is heard: as it wakes, for that one tick, out of the picture only.
+func _check_heard() -> void:
+	var w: Woken = Woken.new()
+	var all: Array[HereticSim] = _woke(1, w)
+	check_eq(w.woke, all[0], "heard at once")
+	_step(w, all)
+	check_eq(w.woke, null, "and once")
+	all[0].state = HereticSim.State.RETURN
+	_step(w, all, Woken.AGAIN - 1)
+	all[0].state = HereticSim.State.CHASE
+	_step(w, all)
+	check_eq(w.woke, null, "it lost him and has him again soon: not again")
+	all[0].state = HereticSim.State.RETURN
+	_step(w, all, Woken.AGAIN)
+	all[0].state = HereticSim.State.CHASE
+	_step(w, all)
+	check_eq(w.woke, all[0], "long after: again")
+	_step(w, all, 1, [], -1)
+	check_eq(w.woke, null, "he lies there: nobody")
+
+	w = Woken.new()
+	all = [_foe(1)]
+	_out[1] = false
+	_step(w, all)
+	all[0].state = HereticSim.State.CHASE
+	_step(w, all)
+	check_eq(w.woke, null, "in the picture: he sees it")
+	_out[1] = true
+	_step(w, all)
+	check_eq(w.woke, null, "nor as it goes out of it")
+	for row: Array in [[HereticSim.State.HURT, "struck awake"], [HereticSim.State.EDGE, "it waits at the light's edge"]]:
+		var state: HereticSim.State = row[0]
+		w = Woken.new()
+		_woke(1, w, state)
+		check_eq(w.woke, null, "%s: nobody" % row[1])
+	w = Woken.new()
+	all = [_foe(1)]
+	all[0].state = HereticSim.State.CHASE
+	_step(w, all, 2)
+	check_eq(w.woke, null, "awake when he came: nobody")
+
+	w = Woken.new()
+	all = [_foe(1, Vector2(160.0, 0.0)), _foe(2, Vector2(0.0, -130.0)), _foe(3, Vector2(-150.0, 0.0))]
+	_step(w, all)
+	for h: HereticSim in all:
+		h.state = HereticSim.State.CHASE
+	_step(w, all)
+	check_eq(w.woke, all[1], "a pack: the nearest")
+	for row: Array in [[HereticSim.CROSSBOW, false], [HereticSim.FIREBOMB, false], [HereticSim.ROOT, false], [HereticSim.FLAGELLANT, false], [HereticSim.PRIEST, true],
+			[HereticSim.KNIFE, true], [HereticSim.HOUND, true], [HereticSim.BLOATED, true]]:
+		var kind: StringName = row[0]
+		w = Woken.new()
+		all = [_foe(1, Vector2(126.0, 0.0))]
+		all[0].make(kind, false)
+		_step(w, all)
+		all[0].state = HereticSim.State.CHASE
+		_step(w, all)
+		check_eq(w.woke != null, row[1], "%s at 126 px: heard %s (its own warning is next, or not)" % row)
+
+
 ## A host's arena and a guest's picture of it, over a line with a lag: a foe that wakes and one that is there all at once have their marks on both.
 func _check_guest() -> void:
 	var w: NK.Wire = NK.Wire.new(C.open_world(Vector2i(60, 20)), C.open_world(Vector2i(60, 20)), 80)
@@ -175,23 +236,28 @@ func _check_guest() -> void:
 	p.setup(w.host.data, "paladin", me)
 	add_node(p)
 	w.players = [p]
-	var sees: float = float(Config.HERETIC_KINDS[HereticSim.CROSSBOW].sight_px)
-	var h: HereticSim = w.host.spawn_heretic(me + Vector2(sees + 100.0, 0.0), HereticSim.CROSSBOW)
+	var sees: float = float(Config.HERETIC_KINDS[HereticSim.BLOATED].sight_px)
+	var h: HereticSim = w.host.spawn_heretic(me + Vector2(sees + 100.0, 0.0), HereticSim.BLOATED)
 	var at_host: Woken = Woken.new()
 	var at_guest: Woken = Woken.new()
 	var none: Array[Vector2] = []
 	var out: Callable = func(_h: HereticSim) -> bool: return true
 	var first: Dictionary[int, Vector2i] = {h.id: Vector2i(-1, -1)}
+	var heard: Array[Dictionary] = [{}, {}]  # of each, who and when
 	for i: int in 240:
 		if i == 80:
 			h.pos = me + Vector2(sees - 6.0, 0.0)
 			h.home = h.pos
 		elif i == 160:
-			first[w.host.spawn_heretic(me - Vector2(sees - 6.0, 0.0), HereticSim.CROSSBOW).id] = Vector2i(-1, -1)
+			first[w.host.spawn_heretic(me - Vector2(sees - 6.0, 0.0), HereticSim.BLOATED).id] = Vector2i(-1, -1)
 		w.step()
 		at_host.step(w.host.heretics, 1, me, none, out)
 		at_guest.step(w.nc.arena.heretics, 1, me, none, out)
 		for n: int in 2:
+			var woke: HereticSim = [at_host, at_guest][n].woke
+			if woke != null:
+				check(not heard[n].has(woke.id), "heard once (%d)" % n)
+				heard[n][woke.id] = i
 			for f: HereticSim in [at_host, at_guest][n].foes:
 				if first[f.id][n] < 0:
 					first[f.id][n] = i
@@ -199,6 +265,9 @@ func _check_guest() -> void:
 		var came: int = 80 if id == h.id else 160
 		check(first[id].x >= came + Woken.AFTER and first[id].x <= came + Woken.AFTER + 3, "the host has it marked in time (%s, %d)" % [first[id], came])
 		check(first[id].y >= first[id].x and first[id].y <= first[id].x + 20, "and the guest, by the lag later (%s, %d)" % [first[id], came])
+	for n: int in 2:
+		for id: int in first:
+			check_eq(heard[n].get(id, -1), first[id][n] - Woken.AFTER, "%s hears it as it wakes in his own picture, before its mark" % ["the host", "the guest"][n])
 	w.link = null  # what is still on its way holds the wire
 
 
@@ -269,4 +338,44 @@ func _check_main() -> void:
 	a.remove_heretics([h.id] as Array[int])
 	main._note_shots()
 	check(marks.woken.foes.is_empty(), "gone with it")
+	_check_sound(main, a)
 	marks.eye = was
+
+
+## Main has it heard where it is: softer than any warning, never over one, and one for a pack.
+func _check_sound(main: Main, a: Arena) -> void:
+	var was: Sfx = Sfx._live
+	var s: Sfx = Sfx.new(false)
+	add_node(s)
+	s.open = true
+	s.clock_ms = 100000
+	var at: Vector2 = main.player.sim_position
+	var wakes: Callable = func(off: Vector2) -> HereticSim:
+		var h: HereticSim = a.spawn_heretic(at + off, HereticSim.KNIFE)
+		main._note_shots()
+		h.state = HereticSim.State.CHASE
+		main._note_shots()
+		return h
+	var h: HereticSim = wakes.call(Vector2(60.0, 0.0))
+	check_eq(s.played.get(&"foe_wakes", 0), 1, "a foe wakes out of the picture: heard")
+	check(s._voices.any(func(v: Sfx.Voice) -> bool: return v.ev == &"foe_wakes" and v.world.global_position.is_equal_approx(s._heard_at(h.pos))), "where it is")
+	main._note_shots()
+	check_eq(s.played.get(&"foe_wakes", 0), 1, "once")
+	s.clock_ms += 400
+	wakes.call(Vector2(50.0, 0.0))  # a knife nearer than this could strike at once (warns_soon)
+	check_eq(s.played.get(&"foe_wakes", 0), 1, "one of its pack a little later, nearer: the one sound for both")
+	s.clock_ms += SfxTable.gap_ms(&"foe_wakes")
+	Sfx.play(&"crossbow_wind", at)
+	check(Sfx.warning(), "a crossbow is wound")
+	wakes.call(Vector2(-60.0, 0.0))
+	check_eq(s.played.get(&"foe_wakes", 0), 1, "while a warning sounds: not heard")
+	s.clock_ms += 3000
+	check(not Sfx.warning(), "it is over")
+	wakes.call(Vector2(0.0, 60.0))
+	check_eq(s.played.get(&"foe_wakes", 0), 2, "then the next is")
+	check(not Sfx.warning(), "and is no warning itself")
+	for ev: StringName in SfxEars.WARN.values():
+		check(SfxTable.level(&"foe_wakes") <= SfxTable.level(ev) - 5.0, "softer than %s" % ev)
+		for f: String in SfxTable.files(&"foe_wakes"):
+			check(not SfxTable.files(ev).has(f), "and no sound of its")
+	Sfx._live = was
