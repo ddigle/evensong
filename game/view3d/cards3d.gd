@@ -223,7 +223,8 @@ const HIDES: float = 0.6
 const HIDES_STILL: float = 0.45
 ## And for so many ticks on end: a hound that only leaps past before him hides him for 1 to 7, and blinked at each leap (measured).
 const HIDES_TICKS: float = 8.0
-## PROVISIONAL (by eye, on a film of a hound on him: at 0.55 it was still faint): so much of him is drawn then, and all of his outline. A boss's VillageView.BEHIND_ALPHA without one left of a hound
+## PROVISIONAL (by eye, on a film of a hound on him: at 0.55 it was still faint): so much of him is drawn then, and all of his outline; of a boss too, where his outline is left
+## (MapCam.dotted). Elsewhere a boss's is VillageView.BEHIND_ALPHA without one, which left of a hound
 ## no more than dots strewn over the stones.
 const VEIL: float = 0.7
 ## Whoever is see-through in this frame and was in the last one: a boss, or a foe (_veil).
@@ -1009,9 +1010,11 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 				_sheer.append(c)
 			if not MapCam.now.dotted:
 				there = minf(there, rig_there)
-			elif rig_there != c.veil:
-				c.veil = rig_there
-				_see_through(c, 0.0)
+			else:    # as much as a foe is, whose outline is left too: with BEHIND_ALPHA it was an empty one
+				rig_there = 1.0 - (1.0 - rig_there) * (1.0 - VEIL) / (1.0 - VillageView.BEHIND_ALPHA)
+				if rig_there != c.veil:
+					c.veil = rig_there
+					_see_through(c, 0.0)
 		elif n is Heretic:
 			_veil(c, him, delta)
 			if MapCam.now.dotted:  # who comes (CombatView._fade_in) gathers from his feet up, as he goes to ash from his head down: thinned out he was a net
@@ -1132,10 +1135,11 @@ static func marking() -> Shader:
 	return _marks
 
 
-## card.gdshader for the inside of who is seen through (_veil, or the boss): half clear, over what is behind him, in the same light.
+## card.gdshader for the inside of who is seen through (_veil, or the boss): half clear, over what is behind him, in the same light. It marks its px as the
+## others do: the village's shade, a coal's air and the dark under a sign (warn_under.gdshader) are then his or not his all over, not only on his outline.
 static func clear() -> Shader:
 	if _clear == null:
-		_clear = _card_with("render_mode ", "#define WITHIN\nrender_mode depth_draw_never, ")
+		_clear = _card_with("shader_type spatial;\nrender_mode ", "shader_type spatial;\nstencil_mode write, compare_always, 1;\n#define WITHIN\nrender_mode depth_draw_never, ")
 	return _clear
 
 

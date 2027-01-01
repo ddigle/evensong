@@ -706,7 +706,7 @@ func _check_card() -> void:
 		check(c.glows.has(v.tall.parts[&"glow:awake"]), "and his light shines by itself")
 	p.teleport(fight.sim.pos + MapCam.now.on_map(Vector2(0, -50)))
 	await _both(40)
-	check(c.veil < 0.5 and c.there == 1.0 and his.fore > 0.3 and c.fore == 0.0, "one 50 px behind him in the picture is seen through him, not his outline (%.2f, %.2f)" % [c.veil, his.fore])
+	check(absf(c.veil - Cards3D.VEIL) < 0.001 and c.there == 1.0 and his.fore > 0.3 and c.fore == 0.0, "one 50 px behind him in the picture is seen through him, not his outline (%.2f, %.2f)" % [c.veil, his.fore])
 	check(c.mesh.material_override != cards._sheet_mat, "half clear")
 	check_eq(c.mesh.get_instance_shader_parameter(&"veil"), Vector2(c.veil, 0.0), "his halo too")
 	p.teleport(far)

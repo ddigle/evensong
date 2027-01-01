@@ -106,6 +106,7 @@ func _check_seen() -> void:
 	var inside: ShaderMaterial = drawn.next_pass as ShaderMaterial
 	check(drawn.shader == cards._sheet_mat.shader and inside.shader == Cards3D.clear() and inside.next_pass == cards._sheet_mat.next_pass, "what is within is drawn half clear, not as a net")
 	check(Cards3D.clear().code.contains("#define WITHIN\n") and Cards3D.clear().code.contains("depth_draw_never"), "by the same shader, which hides nothing behind it")
+	check(Cards3D.clear().code.contains("stencil_mode write, compare_always, 1;"), "and leaves the folk's mark: what is laid over the ground next to him and not over him stays off him")
 	check_eq(inside.get_shader_parameter(&"sheet"), cards.sheet.get_texture(), "of the same picture")
 	check(foes[0].whole > 0.0 and h.bar.get_parent() == h and h.bar.modulate.a == 1.0 and h.modulate.a == 1.0, "and his bar")
 	_stand(cards, foes, [Vector2(0, 20), far, far])
