@@ -620,6 +620,7 @@ func _sync_strikes() -> void:
 			ring = _sprite_node("Strike_%d" % s.id, _ground_layer())
 			strike_rings[s.id] = ring
 		ring.position = s.pos.round()
+		ring.visible = not MapCam.now.dotted  # there OurRings3D draws it
 		var warn: StringName = SkillVfx.strike_sheet(s.kind)
 		SkillVfx.show(ring.get_node(^"Sprite") as Sprite2D, warn, SkillVfx.once_frame(warn, s.age, s.delay), 0.0, 0.0,
 			SkillVfx.scale_for(warn, s.radius))
@@ -669,6 +670,7 @@ func _sync_zones() -> void:
 			n = _sprite_node("Zone_%d" % z.id, _ground_layer())
 			zones[z.id] = n
 		n.position = z.pos.round()
+		n.visible = not MapCam.now.dotted  # there OurRings3D draws it
 		var loop: StringName = SkillVfx.zone_sheet(z.kind)
 		SkillVfx.show(n.get_node(^"Sprite") as Sprite2D, loop, SkillVfx.loop_frame(loop, z.age), 0.0, 0.0, SkillVfx.scale_for(loop, z.radius))
 	for id: int in zones.keys():

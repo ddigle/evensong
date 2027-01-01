@@ -293,6 +293,12 @@ func _check_view() -> void:
 	check_eq(slam.frame, SkillVfx.frames(&"slam") - 1, "a burst ends on its last frame")
 	check_eq(ring.frame, SkillVfx.frames(&"rain_warn") - 1, "the warning is full just before it lands")
 	check_eq(zone.frame, 1, "the zone loops on")
+	var was: MapCam = MapCam.now
+	for look: MapCam in [MapCam.MA, MapCam.OLD] as Array[MapCam]:
+		MapCam.now = look
+		view.sync(none)
+		check(view.strike_rings[s1.id].visible != look.dotted and view.zones[z1.id].visible != look.dotted, "in the turned look OurRings3D has them, in no other")
+	MapCam.now = was
 	view.clear()
 
 

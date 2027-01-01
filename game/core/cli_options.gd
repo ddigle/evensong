@@ -245,6 +245,7 @@ extends RefCounted
 ##   --bench-warm=<0..600>        the warm-up game time before it (default the scene's Bench.WARM_TICKS)
 ##   --bench-parts                after it, what the 3D picture's GPU time goes into, part by part (core/bench_parts.gd)
 ##   --bench-without=<a,b>        R112, for reading what they are worth: the river village without these of its savings (BenchTown.SAVINGS)
+##   --bench-busy                 the graphics card is given other work beside the game's: a quick one keeps its clock then (Bench.keep_busy)
 ##   --bench-max-fps=<0..1000>    the frame cap while it runs (default Bench.MAX_FPS; 0 = none, vsync only)
 ##
 ## Unknown flags are kept in `unknown` and ignored, each with a line that says so (Cli.left_out; the test runner passes its own flags such as
@@ -460,6 +461,7 @@ var bench_seconds: int = Bench.DEFAULT_SECONDS
 var bench_warm: int = -1
 var bench_max_fps: int = Bench.MAX_FPS
 var bench_parts: bool = false
+var bench_busy: bool = false
 var bench_without: PackedStringArray = []
 ## 2-2: how many user arguments there were (none: the start menu).
 var given: int = 0
@@ -1062,6 +1064,8 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.bench_warm = _parse_range(value, raw, o.errors, 0, Bench.MAX_SECONDS)
 			"bench-parts":
 				o.bench_parts = true
+			"bench-busy":
+				o.bench_busy = true
 			"bench-without":
 				o.bench_without = value.split(",", false)
 				for name: String in o.bench_without:

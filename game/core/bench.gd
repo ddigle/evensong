@@ -11,6 +11,7 @@ extends Node
 ##   --bench-seconds=<1..MAX_SECONDS>                       measured game time (default DEFAULT_SECONDS)
 ##   --bench-warm=<0..MAX_SECONDS>                          warm-up game time before it (default the scene's WARM_TICKS)
 ##   --bench-parts                                          after it, the 3D picture's GPU time part by part (core/bench_parts.gd)
+##   --bench-busy                                           the graphics card is given other work beside the game's (keep_busy)
 ##   --bench-max-fps=<0..MAX_FPS_LIMIT>                     the frame cap while it runs (default MAX_FPS; 0 = none, vsync only)
 ##
 ## Scene keeping, bench only (never in play), as the perf-1211 measurers' probes did so the numbers compare with theirs: the local player's
@@ -18,6 +19,9 @@ extends Node
 ## to BOSS_PHASE2_PCT), the saint's adds called again once they have all been dead ADDS_RECALL_TICKS. The game's print lines are off while
 ## it runs (a console print costs about 1 ms on this desktop's debug build: perf-1211 item [17]), so evensong.exe and the console wrapper
 ## measure the same.
+
+const BUSY_SIZE: Vector2i = Vector2i(2048, 2048)
+const BUSY: String = "shader_type canvas_item; void fragment() { vec2 p = UV * 9.0; for (int i = 0; i < 2800; i++) { p = sin(p.yx * 1.7 + TIME) + cos(p * 0.9); } COLOR = vec4(p, 0.5, 1.0); }"
 
 const SCENES: PackedStringArray = ["surface_night", "dungeon1_boss", "dungeon2_saint"]
 ## The map each scene must be on when the window starts (the report says so when it is not).
@@ -228,6 +232,8 @@ func _ready() -> void:
 	_vp = get_tree().root.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(_vp, true)
 	Engine.max_fps = options.bench_max_fps
+	if options.bench_busy:
+		keep_busy(get_tree().root)
 	_started_msec = Time.get_ticks_msec()
 	_limit_msec = START_LIMIT_MSEC
 	for first: bool in [true, false]:
@@ -472,6 +478,8 @@ func _report(measured: bool) -> String:
 			DisplayServer.screen_get_size(screen).y, DisplayServer.screen_get_refresh_rate(screen),
 			VSYNC_NAMES[vsync] if vsync >= 0 and vsync < VSYNC_NAMES.size() else str(vsync), Engine.max_fps])
 		lines.append("picture   %s" % ("low (--low)" if View3D.low else "full, step %d of %d (%.2f of the window)" % [View3D.eased, View3D.last_step(), root.scaling_3d_scale]))
+		if CliOptions.current().bench_busy:
+			lines.append("busy      the card had other work beside this (--bench-busy)")
 		if not CliOptions.current().bench_without.is_empty():
 			lines.append("without   %s (--bench-without)%s" % [", ".join(CliOptions.current().bench_without),
 				"; squares: this build has no %s" % Town3D.WHOLE if CliOptions.current().bench_without.has("squares") and not ResourceLoader.exists(Town3D.WHOLE) else ""])
@@ -551,3 +559,21 @@ static func _pct(values: PackedFloat64Array, p: int) -> float:
 	var i: int = clampi(ceili(p / 100.0 * sorted.size()) - 1, 0, sorted.size() - 1)
 	return sorted[i]
 
+
+## A picture nobody sees and that costs the graphics card some six milliseconds a frame (measured: an RTX 5090). The game leaves a quick card idle for most of a frame: it then goes up and
+## down between two clocks, and the same scene took 0.31 ms or 0.47. Not for a small machine: there it would only heat it.
+static func keep_busy(root: Window) -> void:
+	var v: SubViewport = SubViewport.new()
+	v.name = &"Busy"
+	v.size = BUSY_SIZE
+	v.disable_3d = true
+	v.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var s: Shader = Shader.new()
+	s.code = BUSY
+	var m: ShaderMaterial = ShaderMaterial.new()
+	m.shader = s
+	var r: ColorRect = ColorRect.new()
+	r.size = Vector2(BUSY_SIZE)
+	r.material = m
+	v.add_child(r)
+	root.add_child.call_deferred(v)

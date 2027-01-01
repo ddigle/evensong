@@ -55,6 +55,7 @@ func _check_flags() -> void:
 func _check_without() -> void:
 	var o: CliOptions = CliOptions.parse(PackedStringArray(["--bench=surface_night", "--map=new", "--bench-without=steps,shade"]))
 	check_eq([o.errors.size(), Array(o.bench_without)], [0, ["steps", "shade"]], "--bench-without: several")
+	check(not o.bench_busy and CliOptions.parse(PackedStringArray(["--bench=surface_night", "--bench-busy"])).bench_busy, "--bench-busy: only when asked for")
 	check_eq(CliOptions.parse(PackedStringArray(["--bench=surface_night", "--bench-without=nothing"])).errors.size(), 1, "one it does not know is an error")
 	var known: Dictionary[String, bool] = {}
 	for kind: String in BenchTown.KINDS:
@@ -68,7 +69,7 @@ func _check_run() -> void:
 	var log_path: String = _dir.path_join("bench.log")
 	var saves: String = _dir.path_join("saves")
 	var args: PackedStringArray = ["--headless", "--path", ProjectSettings.globalize_path("res://"), "--log-file", log_path, "--",
-		"--bench=dungeon2_saint", "--bench-seconds=2", "--bench-warm=0", "--save-dir=" + saves]
+		"--bench=dungeon2_saint", "--bench-seconds=2", "--bench-warm=0", "--bench-busy", "--save-dir=" + saves]
 	var t0: int = Time.get_ticks_msec()
 	var pid: int = OS.create_process(OS.get_executable_path(), args, false)
 	if not check(pid > 0, "the bench started"):
