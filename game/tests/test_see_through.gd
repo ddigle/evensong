@@ -233,7 +233,7 @@ func _check_trunk(cards: Cards3D, his: Cards3D.Card, foes: Array[Cards3D.Card]) 
 			var c: Vector2i = me + Vector2i(x, y)
 			was[c] = d.get_value(WorldData.Layer.PLACEABLE, c)
 			d.set_value(WorldData.Layer.PLACEABLE, c, 0)
-	var rows: Dictionary[Vector2i, bool] = {Vector2i(1, 1): true, Vector2i(1, 0): true, Vector2i(2, 2): false, Vector2i(-1, -1): false, Vector2i(2, -2): false}
+	var rows: Dictionary[Vector2i, bool] = {Vector2i(1, 1): true, Vector2i(1, 0): true, Vector2i(2, 2): false, Vector2i(2, 0): false, Vector2i(-1, -1): false, Vector2i(2, -2): false}
 	for off: Vector2i in rows:
 		var c: Vector2i = me + off
 		d.set_value(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_TREE)
@@ -243,8 +243,13 @@ func _check_trunk(cards: Cards3D, his: Cards3D.Card, foes: Array[Cards3D.Card]) 
 		_stand(cards, foes, [far, far, far])
 		check(not his.roofed, "a stump hides nobody")
 		d.set_value(WorldData.Layer.PLACEABLE, c, 0)
+	d.set_value(WorldData.Layer.PLACEABLE, me + Vector2i(1, 1), WorldData.PLACEABLE_TREE)
+	d.set_value(WorldData.Layer.PLACEABLE, me + Vector2i(1, 0), WorldData.PLACEABLE_WORKBENCH)
+	_stand(cards, foes, [far, far, far])
+	check(not his.roofed, "nor does he show through a tree with a workbench before him too: he would be drawn over the bench")
 	for c: Vector2i in was:
 		d.set_value(WorldData.Layer.PLACEABLE, c, was[c])
+	check_has(Cards3D.through().code, "float himself = past_roof > 0.0 ? 0.0 : 1.0;", "over a trunk he is himself, over a roof a dark shape")
 
 
 ## Each so far (px, in the picture) from the player, long enough.

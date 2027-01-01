@@ -6,7 +6,7 @@ render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
 #include "finer.gdshaderinc"
 #include "halves.gdshaderinc"
 // A picture standing upright, lit as one: its normal looks up and at the camera. Its half-clear px come from card_soft.
-// With WITHIN (Cards3D.clear) only the inside of who is seen through, half clear, in the same light; with THROUGH (Cards3D.through) what a roof hides of him, over it.
+// With WITHIN (Cards3D.clear) only the inside of who is seen through, half clear, in the same light; with THROUGH (Cards3D.through) what a roof, or a trunk, hides of him, over it.
 uniform sampler2D sheet : source_color, filter_linear, repeat_disable;
 uniform float sway = 0.0;
 global uniform float shine;

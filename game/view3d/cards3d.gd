@@ -1188,7 +1188,7 @@ static func clear() -> Shader:
 	return _clear
 
 
-## The same that draws of who is behind a roof what it hides of him (Roofs), and nothing of who is seen anyway: only where something stands before him by more than HIDES_FROM, for
+## The same that draws of who is behind a roof (Roofs), or a trunk, what it hides of him, and nothing of who is seen anyway: only where something stands before him by more than HIDES_FROM, for
 ## the grass at his feet hides them still. (A mark of their own from the buildings, in the stencil, cost up to a tenth more of a frame in the village.)
 static func through() -> Shader:
 	if _through == null:

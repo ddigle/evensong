@@ -19,8 +19,8 @@ const LARGE: Vector2i = Vector2i(24, 45)
 const RIM: Vector2i = Vector2i(12, 40)
 const ARCH_FREE: float = 2.2  ## stones lower than this (units) end beside the arch
 const RAW_BACK: float = 0.72
-## PROVISIONAL (by eye): so far (dots) the stones reach over broken rock beside them, row about row: cut off straight the ore was a board set into the wall. Its lumps
-## begin a little farther in.
+## PROVISIONAL (by eye): so far (dots) the stones reach over broken rock beside them, row about row: cut off straight the ore was a board set into the wall. Some of its
+## lumps sit on them.
 const TEETH: Array[Vector2i] = [Vector2i(0, 2), Vector2i(6, 11)]
 
 var cut: DeepCut
@@ -110,6 +110,7 @@ func _large(s0: int, row: int, v0: int, v1: int, key: int, both: bool) -> void:
 	var run: Vector2i = _run(v1 * DOT)
 	var js: PackedInt32Array = _joints_of(s0, run, row, key, LARGE, not DeepCut.across(_side))
 	var ends: Array[Vector2i] = [_toothed(run, v1 * DOT, row, key), _toothed(run, (v1 + ROW) * DOT, row + 1, key)]
+	var block: Vector2i = _toothed(run, (v1 + ROW) * DOT, (row + 1) >> 1, key)  # two rows high: block about block. By its upper row all of them were the short ones.
 	for i: int in js.size() - 1:
 		var a: int = js[i]
 		var b: int = js[i + 1]
@@ -119,7 +120,7 @@ func _large(s0: int, row: int, v0: int, v1: int, key: int, both: bool) -> void:
 		var chance: float = DeepPlan.hash01(a + 5, key + row)
 		var parted: int = a + int((b - a) * (0.36 + 0.28 * DeepPlan.hash01(a, key + 3)))
 		if both and chance < 0.45:
-			_stone(a if i > 0 else ends[1].x, b if i < js.size() - 2 else ends[1].y, v0, v0 + 2 * ROW, &"block", which, key)
+			_stone(a if i > 0 else block.x, b if i < js.size() - 2 else block.y, v0, v0 + 2 * ROW, &"block", which, key)
 			continue
 		for k: int in 2 if both else 1:
 			var from: int = a if i > 0 else ends[k].x

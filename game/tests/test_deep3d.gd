@@ -25,6 +25,7 @@ func run() -> Array[String]:
 		_check_dug(map)
 		_check_crests(map)
 		_check_teeth(map)
+		_check_no_slits(map)
 		_check_guest(map)
 	for s: int in SEEDS:
 		_check_spots(s)
@@ -261,6 +262,8 @@ func _check_teeth(map: int) -> void:
 	var toothed: int = 0
 	var far: int = 0
 	var over_nothing: int = 0
+	var straight: int = 0
+	var above: int = 0
 	for y: int in d.size.y:
 		for x: int in d.size.x:
 			for side: DeepCut.Facing in [DeepCut.Facing.SOUTH, DeepCut.Facing.EAST] as Array[DeepCut.Facing]:
@@ -269,20 +272,29 @@ func _check_teeth(map: int) -> void:
 					continue
 				var mason: DeepMason = DeepMason.new(cut)
 				var s0: int = x if DeepCut.across(side) else y
-				mason.wall(x, y, side, DeepCut.plane_of(x, y, side), s0, 0.0)
 				var way: Vector2i = DeepCut.along(side)
+				mason.wall(x, y, side, DeepCut.plane_of(x, y, side), s0, 0.0)
+				for back: int in [1, 2] as Array[int]:  # a stone is laid with the tile it begins in
+					var b: Vector2i = Vector2i(x, y) - way * back
+					if not cut.hewn(b.x, b.y, side):
+						break
+					mason.wall(b.x, b.y, side, DeepCut.plane_of(b.x, b.y, side), s0 - back, 0.0)
+				var own: Vector2 = cut.edge(x, y, side)
 				for e: int in [-1, 1] as Array[int]:
 					var c: Vector2i = Vector2i(x, y) + way * e
 					var broken: bool = mason._broken(s0 + e, DeepMason.ROW * DeepMason.DOT)
 					if cut.hewn(c.x, c.y, side):
 						continue
 					var ends: Dictionary[int, bool] = {}
+					var rock: Vector2 = cut.edge(c.x, c.y, side)
 					for p: Vector3 in cut.solid.at:
 						var out: float = ((p.x if DeepCut.across(side) else p.z) - s0 - (1.0 if e > 0 else 0.0)) * e
 						if out > 0.001:
 							ends[roundi(out / DeepMason.DOT)] = true
+							above += int(p.y > minf(rock.x, rock.y) + 0.02)
 					if broken:
 						toothed += int(ends.size() > 1)
+						straight += int(minf(minf(rock.x, rock.y), minf(own.x, own.y)) > 2.0 and ends.keys().all(func(dots: int) -> bool: return dots <= DeepMason.TEETH[0].y))
 					else:
 						over_nothing += int(not ends.is_empty() and not plan.rock(c.x, c.y))
 					for dots: int in ends:
@@ -290,6 +302,47 @@ func _check_teeth(map: int) -> void:
 	check(toothed > 4, "map %d: stones of more than one length reach over the broken rock beside them (%d walls)" % [map, toothed])
 	check_eq(over_nothing, 0, "map %d: no stone hangs where no rock is" % map)
 	check_eq(far, 0, "map %d: none reaches into the ore" % map)
+	check_eq([straight, above], [0, 0], "map %d: walls beside high broken rock whose stones all end short, and stones over the top of it" % map)
+
+
+## Two strips of a broken face share the column between them: what the one's ends at, the other's begins with, point for point. Else the void shows through.
+func _check_no_slits(map: int) -> void:
+	var d: WorldData = _dungeon(map, SEEDS[0])
+	var w: DeepWork = _work(map, SEEDS[0], d)
+	var begins: Dictionary[Vector3i, Dictionary] = {}
+	var ends: Dictionary[Vector3i, Dictionary] = {}
+	for y: int in d.size.y:
+		for x: int in d.size.x:
+			for side: DeepCut.Facing in [DeepCut.Facing.SOUTH, DeepCut.Facing.EAST] as Array[DeepCut.Facing]:
+				var cut: DeepCut = DeepCut.new(w.plan, w.shape)
+				var u: Vector2i = Vector2i(x, y) + DeepShape.STEPS[side]
+				if not w.plan.rock(x, y) or w.plan.rock(u.x, u.y) or cut.hewn(x, y, side):
+					continue
+				var s0: int = x if DeepCut.across(side) else y
+				var plane: float = DeepCut.plane_of(x, y, side)
+				DeepWalls.new(cut)._broken(x, y, side, w.shape.high(x, y), plane, s0, false)
+				var at: PackedVector3Array = cut.solid.at
+				for q: int in range(0, at.size(), 4):
+					var middle: Vector3 = (at[q] + at[q + 1] + at[q + 2] + at[q + 3]) / 4.0
+					var k: int = floori((middle.x if DeepCut.across(side) else middle.z) * 4.0)
+					_note_edge(begins, Vector3i(side, roundi(plane), k), at[q], at[q + 3])
+					_note_edge(ends, Vector3i(side, roundi(plane), k + 1), at[q + 1], at[q + 2])
+	var shared: int = 0
+	var slits: int = 0
+	for c: Vector3i in begins:
+		if ends.has(c):
+			shared += 1
+			slits += int(begins[c] != ends[c])
+	check(shared > 20, "map %d: broken faces were looked at (%d columns)" % [map, shared])
+	check_eq(slits, 0, "map %d: columns that the strips beside them break at other points" % map)
+
+
+func _note_edge(all: Dictionary[Vector3i, Dictionary], c: Vector3i, low: Vector3, high: Vector3) -> void:
+	if low.is_equal_approx(high):
+		return
+	if not all.has(c):
+		all[c] = {}
+	all[c][[low.snappedf(0.001), high.snappedf(0.001)]] = true
 
 
 ## In a function of its own: the engine keeps what an expression passed through until the function it is in ends.

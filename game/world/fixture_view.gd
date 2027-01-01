@@ -582,17 +582,25 @@ static func trees_hiding(d: WorldData, feet: Vector2) -> Array[Vector2i]:
 	return out
 
 
-## Whether a trunk stands right before who has the feet at `feet`, or a little to a side, as the camera has it: it hides his sword or an arm.
+## Whether a trunk stands right before who has the feet at `feet`, or a little to a side, as the camera has it: it hides his sword or an arm. Not with a wall or another thing
+## before him too: what that hides of him would be drawn over it as well.
 static func trunk_before(d: WorldData, feet: Vector2) -> bool:
 	var at: Vector2i = Aim.cell_of(feet)
+	var there: bool = false
 	for y: int in range(maxi(at.y - TRUNK_REACH, 0), mini(at.y + TRUNK_REACH + 1, d.size.y)):
 		for x: int in range(maxi(at.x - TRUNK_REACH, 0), mini(at.x + TRUNK_REACH + 1, d.size.x)):
-			if d.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y)) != WorldData.PLACEABLE_TREE:
+			var c: Vector2i = Vector2i(x, y)
+			var what: int = d.get_value(WorldData.Layer.PLACEABLE, c)
+			var wall: bool = d.get_value(WorldData.Layer.WALL, c) != 0
+			if what == 0 and not wall:
 				continue
-			var off: Vector2 = MapCam.now.in_picture(tree_foot(Vector2i(x, y)) - Vector2(0.0, Config.TILE / 2) - feet)
-			if absf(off.x) < TRUNK_NEAR.x and off.y > 0.0 and off.y < TRUNK_NEAR.y:
-				return true
-	return false
+			var off: Vector2 = MapCam.now.in_picture(tree_foot(c) - Vector2(0.0, Config.TILE / 2) - feet)
+			if absf(off.x) >= TRUNK_NEAR.x or off.y <= 0.0 or off.y >= TRUNK_NEAR.y:
+				continue
+			if wall or what != WorldData.PLACEABLE_TREE:
+				return false
+			there = true
+	return there
 
 
 ## M7b: a chop landed on the tree on tile `c`: its picture shakes (PLACEHOLDER, SHAKE_STEPS).
