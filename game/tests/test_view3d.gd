@@ -9,6 +9,7 @@ func run() -> Array[String]:
 	_check_ground()
 	_check_meshes()
 	_check_places()
+	_check_spared()
 	Village.new_kind = Village.Kind.OAK  # the runner makes plain worlds
 	_check_title()
 	await _check_game()
@@ -70,6 +71,17 @@ func _places(path: String, of: Dictionary[int, String], clash: PackedStringArray
 		var at: int = m.get_string(2).to_int()
 		if of.get_or_add(at, m.get_string(1)) != m.get_string(1):
 			clash.append("%s and %s on %d" % [of[at], m.get_string(1), at])
+
+
+## In the shade by day whoever stands on feet keeps a part of the sun, less and less from the dusk on, and none of the moon.
+func _check_spared() -> void:
+	check(View3D.SPARED > 0.0 and View3D.SPARED < 1.0, "he keeps a part of it")
+	check_eq(View3D.spared_at(0.0), View3D.SPARED, "all day long")
+	check_eq(View3D.spared_at(0.5), View3D.SPARED, "until the dusk")
+	check_between(View3D.spared_at(0.75), 0.01, View3D.SPARED - 0.01, "less as it gets dark")
+	check_eq(View3D.spared_at(1.0), 0.0, "and at night he is as dark as what is round him")
+	var plain: Dictionary = ProjectSettings.get_setting("shader_globals/folk_spared")
+	check_eq(plain.get("value"), 0.0, "where nobody says so (the dungeons, the other looks) it is the engine's own light")
 
 
 ## A player takes no more lamplight than so much, but all of a flash; with 0, and where there is less, all there is. So does a friend; no foe.
