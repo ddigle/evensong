@@ -145,6 +145,11 @@ func _check_game(turned: bool) -> void:
 			await _check_thin(main, view, turned)
 		await _check_sack(main, view, "map %d%s" % [map, ", turned" if turned else ""])
 		await _check_down(main, view, "map %d%s" % [map, ", turned" if turned else ""])
+	var told: int = View3D.edges_told
+	for map: int in [Config.MAP_SURFACE, Config.MAP_DUNGEON, Config.MAP_SURFACE, Config.MAP_DUNGEON] as Array[int]:
+		main.travel(map)
+		await _a_while(3)
+	check_eq(View3D.edges_told, told, "turned %s: up and down twice, and the engine keeps the pipelines it has made" % turned)
 	if turned:  # another world whose village is still read: he may walk in the dark, by the keys of what he will see; and he gives it up
 		view._stop()
 		check(MapCam.now == MapCam.OLD, "setup: nothing is shown")
@@ -375,7 +380,7 @@ func _check_sack(main: Main, view: View3D, where: String) -> void:
 	view.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, had))
 
 
-## A machine this is too much for: the shadows' edge goes, the glow, and last, where the window has dots to spare, their number. "가볍게" is all of it.
+## A machine this is too much for: the leaves' halves go, the glow, and last, where the window has dots to spare, their number. "가볍게" is all of it.
 func _check_steps(view: View3D, where: String) -> void:
 	const DUE: float = 1000.0 / 60.0
 	var glows: bool = view.env.glow_enabled
@@ -394,6 +399,7 @@ func _check_steps(view: View3D, where: String) -> void:
 				check(view.env.glow_enabled == (glows and View3D.eased < View3D.DOT_CHEAP) and View3D.cheap() == (View3D.eased >= View3D.DOT_CHEAP), "%s: step %d and the glow" % [where, View3D.eased])
 				check(MapCam.larger == (MapCam.LARGER if View3D.eased == View3D.DOT_LARGER else 1.0), "%s: step %d and the dots" % [where, View3D.eased])
 				check_eq(View3D.cuts_dots(), View3D.eased < View3D.DOT_PLAIN, "%s: step %d and the leaves' halves" % [where, View3D.eased])
+				check(not View3D.plain_shade(), "%s: step %d and the shadows' edge, whose change would halt the game" % [where, View3D.eased])
 		check_eq(seen, range(last + 1).filter(func(step: int) -> bool: return view.delve == null or step != View3D.DOT_PLAIN), "%s: %s, one step after the other" % [where, window])
 		View3D.eased = 0
 		view._ease_begin()
