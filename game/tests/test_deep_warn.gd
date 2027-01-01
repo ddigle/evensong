@@ -261,7 +261,8 @@ func _check_dark() -> void:
 	var light: ShaderMaterial = w.material_override
 	check(light.next_pass == w.under and w.under.render_priority < light.render_priority, "the dark before all the light")
 	check(light.render_priority < stars.material_override.render_priority, "the stars over both")
-	check(w.under.shader.code.contains("stencil_mode read, write, compare_not_equal"), "and once at any place")
+	check(w.under.shader.code.contains("stencil_mode read, write, compare_greater, 1;"), "and once at any place, and not over the folk, who leave a 2")
+	check(light.shader.code.contains("stencil_mode read, compare_not_equal, 2;"), "nor the light")
 	w.follow(null, Vector2.INF, 0.4)
 	check_eq(w.under.get_shader_parameter(&"lit"), 0.4, "it goes by the skills' light")
 	check_eq(light.get_shader_parameter(&"lit"), 0.4, "as the light over it does")

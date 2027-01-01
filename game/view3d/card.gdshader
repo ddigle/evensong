@@ -6,11 +6,22 @@ render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
 #include "finer.gdshaderinc"
 #include "halves.gdshaderinc"
 // A picture standing upright, lit as one: its normal looks up and at the camera. Its half-clear px come from card_soft.
-// With WITHIN (Cards3D.clear) only the inside of who is seen through, half clear, in the same light.
+// With WITHIN (Cards3D.clear) only the inside of who is seen through, half clear, in the same light; with THROUGH (Cards3D.through) what a roof hides of him, over it.
 uniform sampler2D sheet : source_color, filter_linear, repeat_disable;
 uniform float sway = 0.0;
 global uniform float shine;
 #include "by_look.gdshaderinc"
+#ifdef THROUGH
+// PROVISIONAL (judges, by still pictures): as he is anywhere, half clear, he stood on the roof for them; a dark shape with a pale edge is who is hidden behind it, and with
+// something of his face in it he is still himself. An edge as bright down to his feet was a sticker on the roof.
+uniform vec3 edge_tint = vec3(0.60, 0.68, 0.85);
+const vec3 SHAPE = vec3(0.020, 0.026, 0.060);
+const vec3 SHAPE_TINT = vec3(0.50, 0.56, 0.80);
+const float SHAPE_SEEN = 0.35;    // so much of it is himself
+const vec2 SHAPE_MUCH = vec2(0.80, 0.90);    // how much of it is drawn: inside, its edge
+const float BRIEF = 1.0;    // so high over his feet (units) no grass hides him
+const vec2 SHAPE_LOW = vec2(0.25, 56.0);    // of that, at his feet; and how far over them it is all of it (dots)
+#endif
 global uniform float gale;    // the wind over the ordinary (Weather)
 global uniform float folk_lift;    // more of the light for who and what stands there, not for what grows (Town3D.lift)
 instance uniform vec4 cell : instance_index(0);    // x, y, w, h in px of the sheet
@@ -126,7 +137,12 @@ void vertex() {
 		v.xyz -= mat3(VIEW_MATRIX) * face * BEHIND * clamp(dot(lit, face) * 20.0, -1.0, 1.0) * (sunny ? 1.0 - turning : 1.0);
 	}
 	vec4 p = IN_SHADOW_PASS ? PROJECTION_MATRIX * v : as_far < 0.0 ? on_dots(PROJECTION_MATRIX, v.xyz, (VIEW_MATRIX * vec4(at, 1.0)).xyz, VIEWPORT_SIZE) : on_screen(PROJECTION_MATRIX, v.xyz);
-	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + (IN_SHADOW_PASS ? 0.0 : 0.5 + down + fore), 1.0);
+#ifdef THROUGH
+	float nearer = down + mix(THROUGH, 0.5, (spot.y - at.y) / BRIEF);    // from there up as near as he is drawn himself: at a house's corner there was a strip of neither
+#else
+	float nearer = 0.5 + down + fore;
+#endif
+	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + (IN_SHADOW_PASS ? 0.0 : nearer), 1.0);
 	p.z = q.z / q.w * p.w;
 	if (sunny && turns.y < 0.0) {    // so low that its shadow began a hand's breadth away from it: the dark under it is all it has (Cards3D._shade_plain)
 		p = vec4(2.0, 2.0, 0.0, 1.0);
@@ -175,7 +191,11 @@ void fragment() {
 		discard;    // the grass leaves out the dots before a warning (Flat3D.signs)
 	}
 	bool within = veil.x < 1.0 && UV.y * box.w >= veil.y && !outline(ivec2(bare), ivec4(box));
-#ifdef WITHIN
+#ifdef THROUGH
+	if (c.a < 0.5) {
+		discard;
+	}
+#elif defined(WITHIN)
 	if (!within || c.a < 0.5) {
 		discard;
 	}
@@ -222,7 +242,13 @@ void fragment() {
 		EMISSION += mix(vec3(0.42, 0.48, 0.66), vec3(3.2, 0.30, 0.14), red) * min(open, 1.0) * rim * smoothstep(1.0, 1.9, shine);
 		EMISSION += vec3(0.60, 0.05, 0.03) * (0.06 + dot(c.rgb, vec3(0.3, 0.6, 0.1))) * much * exp(-dot(off, off) / 70.0) * smoothstep(1.0, 1.9, shine);
 	}
-#ifdef WITHIN
+#ifdef THROUGH
+	bool edge = outline(ivec2(bare), ivec4(box));
+	float over_feet = ((1.0 - under) - UV.y) * box.w * (coarse > 0.0 ? 4.0 : 1.0);
+	ALBEDO = vec3(0.0);    // by no light: it is a sign
+	EMISSION = edge ? edge_tint : mix(SHAPE, c.rgb * SHAPE_TINT, SHAPE_SEEN);
+	ALPHA = (edge ? SHAPE_MUCH.y : SHAPE_MUCH.x) * mix(SHAPE_LOW.x, 1.0, smoothstep(0.0, SHAPE_LOW.y, over_feet));
+#elif defined(WITHIN)
 	ALPHA = veil.x;
 #else
 	ALPHA = c.a;

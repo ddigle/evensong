@@ -1,8 +1,10 @@
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, shadows_disabled, fog_disabled, cull_disabled;
+stencil_mode read, compare_not_equal, 2;    // not over the folk (Cards3D.marking): past_roof would draw it before them all
 #include "zone.gdshaderinc"
 #define LIES_UNDER
 #include "warned.gdshaderinc"
+global uniform float past_roof;    // > 0: so much nearer (units) is drawn what warns while this machine's player is behind a roof (Roofs)
 // Pools3D: a corruption pool. Its cloth follows the ground (BurningGround3D.cloth). A dot of the picture is a quarter of a px. Numbers PROVISIONAL (by eye).
 const float PAST = 6.0;    // Pools3D.PAST
 // What the roots spit (fine_tail.gdshaderinc), as light: the palest first.
@@ -28,7 +30,7 @@ void vertex() {
 	// drawn as if it lay a little nearer, as aim_mark.gdshaderinc does
 	vec4 v = VIEW_MATRIX * w;
 	vec4 p = PROJECTION_MATRIX * v;
-	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + 0.2, 1.0);
+	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + 0.2 + past_roof, 1.0);
 	p.z = q.z / q.w * p.w;
 	POSITION = p;
 }
