@@ -285,9 +285,8 @@ func sync(players: Array[Player] = [], force: bool = false) -> void:
 		sp.visible = not Stuck3D.draws()
 		var from: Vector2 = n.get_meta(&"from")
 		if from != Vector2.ZERO:
-			from *= maxf(1.0 - s.pos.distance_to(s.origin) / SHOT_EASE_PX, 0.0)
 			for part: Node2D in n.get_children():
-				part.position = from.round() - Vector2(0, Config.SHOT_DRAW_LIFT_PX)
+				part.position = aside_of(s).round() - Vector2(0, Config.SHOT_DRAW_LIFT_PX)
 			if from == Vector2.ZERO:
 				n.set_meta(&"from", from)
 	for id: int in shots.keys():
@@ -368,7 +367,10 @@ func sync_creatures(force: bool = false) -> void:
 ## How far (px in the picture) shot `s` is drawn from its place now.
 func aside_of(s: Arena.Shot) -> Vector2:
 	var n: Node2D = shots.get(s.id, null)
-	return (n.get_node(^"Sprite") as Sprite2D).position + Vector2(0, Config.SHOT_DRAW_LIFT_PX) if n != null else Vector2.ZERO
+	if n == null:
+		return Vector2.ZERO
+	var from: Vector2 = n.get_meta(&"from")
+	return eased(from, s.origin, s.pos)
 
 
 ## The same of bottle `f`, which leaves the hand of a tall figure (thrown_aside).
@@ -423,7 +425,14 @@ static func _whose(owner_id: int, players: Array[Player]) -> Player:
 static func off(feet: Vector2, origin: Vector2, from: Vector2) -> Vector2:
 	if from == Vector2.INF:
 		return Vector2.ZERO
-	return from + Vector2(0, Config.SHOT_DRAW_LIFT_PX) - MapCam.now.in_picture(origin - feet) / Vector2(1.0, Ground3D.per_px())
+	return Vector2(0, Config.SHOT_DRAW_LIFT_PX) + upright(from - MapCam.now.in_picture(origin - feet) / Vector2(1.0, Ground3D.per_px()))
+
+
+## What is `at` in the picture from a place on the ground (px: to its right, down it), with a height over the ground there for how far up it is: a tall figure's picture is
+## seen dot for dot, and of a height the camera sees less.
+static func upright(at: Vector2) -> Vector2:
+	var cam: MapCam = MapCam.now
+	return at * Vector2(1.0, cam.rise / cos(cam.angle) if cam.dotted else 1.0)
 
 
 func _shot_node(s: Arena.Shot) -> Node2D:

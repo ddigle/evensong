@@ -1033,20 +1033,62 @@ func _check_sent(c: Character, b: Sprite2D, stands: Vector2) -> void:
 	c.tall.show_now()
 
 
+## How far in the picture (px: to its right, down it) place `there` of the world is seen from who stands at `feet`: as his own picture is measured.
+static func _from_feet(ground: Ground3D, feet: Vector2, there: Vector3) -> Vector2:
+	var cam: MapCam = MapCam.now
+	var way: Vector3 = (there - ground.at(feet)) / Ground3D.PX
+	return Vector2(way.dot(cam.turned(Vector3.RIGHT)), -way.dot(cam.turned(Vector3(0.0, cos(cam.angle), -sin(cam.angle)))))
+
+
+## The same of what leaves him at `origin`, drawn `aside` from there (CombatView.off).
+static func _leaves_at(feet: Vector2, origin: Vector2, aside: Vector2) -> Vector2:
+	return MapCam.now.in_picture(origin - feet) * Vector2(1.0, MapCam.now.sine) + Vector2(aside.x, (aside.y - Config.SHOT_DRAW_LIFT_PX) * cos(MapCam.now.angle))
+
+
+## An arrow of his is seen to leave the bow to a dot, as it is drawn in the world, and the rain's that go up; and comes onto its line.
+func _check_shot(main: Main, solid: View3D, p: Player, ally: Player) -> void:
+	var a: Arena = main.arenas[main.current_map]
+	var view: CombatView = main.combat_views[main.current_map]
+	var bow: Vector2 = p.character.tall.muzzle()
+	for who: Player in [p, ally] as Array[Player]:
+		var s: Arena.Shot = Arena.Shot.new()
+		s.id = 9000 + who.character.get_index() + int(who == ally) * 100
+		s.owner_id = who.get_instance_id()
+		s.origin = Combat.body_point(who.sim_position)
+		s.dir = Vector2.RIGHT
+		a.shots.append(s)
+		for gone: float in [0.0, 10.0, 40.0]:
+			s.pos = s.origin + s.dir * gone
+			view.sync([p, ally])
+			solid.stuck.follow(a, null, 1.0 / 60.0, view)
+			var drawn: Array[Stuck3D.Arrow] = solid.stuck.flying
+			if not check_eq(drawn.size(), 1, "one arrow"):
+				continue
+			var seen: Vector2 = _from_feet(solid.ground, who.sim_position, drawn[0].place.origin)
+			var line: Vector2 = _leaves_at(who.sim_position, s.pos, Vector2.ZERO)
+			var due: Vector2 = line if who == ally else line + (bow - _leaves_at(who.sim_position, s.origin, Vector2.ZERO)) * (1.0 - gone / 40.0)
+			check(seen.distance_to(due) < TallSheet.DOT, "%s arrow, %.0f px on its way: seen at %s, not %s" % ["his" if who == p else "his friend's", gone, due, seen])
+			if who == p and gone == 0.0:
+				check(seen.distance_to(bow) < TallSheet.DOT, "it leaves the bow (%s, not %s)" % [bow, seen])
+		a.shots.clear()
+		view.sync([p, ally])
+	var up: Vector3 = Sent.leaves(p.get_instance_id(), false)
+	check(_from_feet(solid.ground, p.sim_position, solid.ground.at(Vector2(up.x, up.y), up.z)).distance_to(bow) < TallSheet.DOT, "and those that go up for a rain (%s)" % up)
+
+
 ## What a tall figure throws leaves the hand he throws with, a bottle and a torch, and comes down where the rules have it; another's as before.
 func _check_thrown(main: Main, solid: View3D, p: Player, ally: Player) -> void:
 	p.character.show_action(RigData.Anim.THROW, 3)
 	p.character.tall.show_now()
 	var origin: Vector2 = Combat.body_point(p.sim_position)
-	var feet: Vector2 = MapCam.now.in_picture(origin - p.sim_position) / Vector2(1.0, Ground3D.per_px())
 	var hand: Vector2 = CombatView.HANDS[p.character.side] * TallSheet.DOT
 	var from: Vector2 = CombatView.thrown_aside(p, origin)
-	check((feet - Vector2(0, Config.SHOT_DRAW_LIFT_PX) + from).is_equal_approx(hand), "way %d: from his hand (%s)" % [p.character.side, from])
+	check(_leaves_at(p.sim_position, origin, from).distance_to(hand) < 0.01, "way %d: from his hand (%s)" % [p.character.side, from])
 	check_eq([CombatView.thrown_aside(ally, origin), CombatView.thrown_aside(null, origin)], [Vector2.ZERO, Vector2.ZERO], "a small body's and nobody's: as before")
 	var side: int = p.character.side
 	for way: int in 8:
 		p.character.side = way
-		var at: Vector2 = feet - Vector2(0, Config.SHOT_DRAW_LIFT_PX) + CombatView.thrown_aside(p, origin)
+		var at: Vector2 = _leaves_at(p.sim_position, origin, CombatView.thrown_aside(p, origin))
 		check(absf(at.x) > 3.0 and (at.x > 0.0) == (way in [0, 1, 2, 6, 7]) and at.y < -6.0 and at.y > -21.5, "way %d: out on that side, between his belt and the top of his head (%s)" % [way, at])
 	p.character.side = side
 	var a: Arena = main.arenas[main.current_map]
@@ -1066,6 +1108,9 @@ func _check_thrown(main: Main, solid: View3D, p: Player, ally: Player) -> void:
 				if check_eq(drawn.size(), 1, "one bottle"):
 					var there: Vector2 = MapCam.now.in_picture(drawn[0].at - f.pos) - Vector2(0.0, drawn[0].high - CombatView.flask_lift(k))
 					check(there.distance_to(from * left) < 0.01 and not bottle.visible, "and so it is drawn (%s)" % there)
+					if who == p and k == 0.0:
+						var seen: Vector2 = _from_feet(solid.ground, p.sim_position, drawn[0].place.origin)
+						check(seen.distance_to(hand) < TallSheet.DOT, "the bottle is seen to leave his hand (%s, not %s)" % [hand, seen])
 			a.flasks.clear()
 			view.sync([p, ally])
 	var there: Vector2i = Aim.cell_of(origin + Vector2(64, 0))
@@ -1222,10 +1267,10 @@ func _check_turned(main: Main, view: View3D) -> void:
 	shot.origin = Combat.body_point(p.sim_position)
 	shot.owner_id = p.get_instance_id()
 	var way: Vector2 = CombatView._aside(shot, [ally, p])
-	var feet: Vector2 = MapCam.now.in_picture(shot.origin - p.sim_position) / Vector2(1.0, Ground3D.per_px())
-	check((feet - Vector2(0, Config.SHOT_DRAW_LIFT_PX) + way).is_equal_approx(p.character.tall.muzzle()), "his shot leaves the bow (%s)" % way)
+	check(_leaves_at(p.sim_position, shot.origin, way).distance_to(p.character.tall.muzzle()) < 0.01, "his shot leaves the bow (%s)" % way)
 	shot.owner_id = ally.get_instance_id()
 	check(CombatView._aside(shot, [p, ally]) == Vector2.ZERO, "and his friend's, close by, does not leave it")
+	_check_shot(main, view, p, ally)
 	p.character.end_action()
 	_check_thrown(main, view, p, ally)
 	_check_told(ally)
