@@ -93,6 +93,7 @@ func _begin(v: AltarRaise) -> void:
 	shaft.add_child(light)
 	ring.visible = false
 	shaft.visible = false
+	light.visible = false  # by itself too: it is counted among the deeds' lights (View3D.falls)
 
 
 func _clear() -> void:

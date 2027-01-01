@@ -34,7 +34,7 @@ func _check_runs(r: Raise3D, flat: Flat3D, last: bool) -> void:
 	var v: AltarRaise = _raise(last)
 	v.hold(10, Callable())
 	r.follow(v, flat)
-	check(r.ring != null and not r.ring.visible and not r.shaft.visible, "ready while it waits for the camera")
+	check(r.ring != null and not r.ring.visible and not r.shaft.visible and not r.light.visible, "ready while it waits for the camera")
 	var ring: MeshInstance3D = r.ring
 	var far: float = 0.0
 	var bright: float = 0.0
