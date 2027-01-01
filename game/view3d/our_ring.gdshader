@@ -5,9 +5,10 @@ render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled, fog_disable
 // OurRings3D: the rings of our own skills on the ground, in the picture's own dots. No line of theirs is as thick as a foe's warning (three dots) nor as bright
 // (162 of 255 as it is seen). PROVISIONAL (by eye), all of it.
 instance uniform vec4 own;    // phase, how far it reaches (px), how soon it lands (0 .. 1), how much of it is there
-instance uniform int kind = 0;    // OurRings3D.Kind: 0 blessing, 1 mist, 2 arrow rain, 3 rockfall
+instance uniform int kind = 0;    // OurRings3D.Kind: 0 blessing, 1 mist, 2 arrow rain, 3 rockfall, 4 a prayer's circle (of `own` the third is how far it has crept, dashes)
 uniform vec3 ivory : source_color = vec3(0.60, 0.56, 0.44);
 uniform vec3 gold : source_color = vec3(0.62, 0.46, 0.18);
+uniform vec3 candle : source_color = vec3(0.68, 0.53, 0.24);
 uniform vec3 leaf : source_color = vec3(0.42, 0.65, 0.30);
 uniform vec3 bone : source_color = vec3(0.58, 0.54, 0.46);
 uniform vec3 sand : source_color = vec3(0.60, 0.49, 0.35);
@@ -36,7 +37,8 @@ void fragment() {
 	mat2 dot_ = mat2(dFdx(at), dFdy(at));    // the px of the map from this dot to the next
 	float one = max(length(vec2(dFdx(r), dFdy(r))), 1e-4);
 	float turn = TIME * 0.012 + own.x;
-	float n = kind == 0 ? 8.0 : kind == 1 ? 12.0 : kind == 2 ? 10.0 : 14.0;    // how many of what is on it
+	float n = kind == 0 ? 8.0 : kind == 1 ? 12.0 : kind == 2 ? 10.0 : kind == 3 ? 14.0 : 16.0;    // how many of what is on it
+	turn = kind == 4 ? -own.z / n : turn;
 	float round_ = atan(at.y, at.x) / TAU;
 	float piece = round_ * n - turn * n;
 	float which = floor(piece + 0.5);    // the nearest of them
@@ -60,6 +62,11 @@ void fragment() {
 		line = whole * step(-2.0, past) * step(past, 0.0);
 		dark = whole * step(-3.0, past) * step(past, 1.0);
 		hue = leaf;
+	} else if (kind == 4) {
+		float whole = step(0.13, off);    // a dash, and a bead in the gap between two
+		line = whole * step(-2.0, past) * step(past, 0.0);
+		dark = whole * step(-3.0, past) * step(past, 1.0);
+		hue = candle;
 	} else {
 		hue = kind == 2 ? bone : sand;
 		float torn = kind == 2 ? 0.0 : (h1(floor(round_ * 60.0) + own.x * 37.0) - 0.5) * 3.0;
@@ -89,6 +96,9 @@ void fragment() {
 		float u = dot(d, to);
 		float v = abs(dot(d, vec2(-to.y, to.x)));
 		on = step(-2.5, u) * step(v, (3.5 - u) * 0.5) * step(u, 3.5);
+	} else if (kind == 4) {
+		on = step(a.x + a.y, 2.5);
+		dark = max(dark, step(a.x + a.y, 3.5));
 	} else {    // a stone that hops the higher the sooner it is
 		d.y += floor(abs(sin(TIME * 14.0 + seed * 40.0)) * (1.0 + 2.5 * own.z) * seed);
 		vec2 half_ = floor(vec2(1.0) + vec2(seed, fract(seed * 7.0)) * 1.6);

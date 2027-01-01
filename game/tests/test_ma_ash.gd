@@ -75,6 +75,7 @@ func _check_land(turned: bool) -> void:
 	_check_dead(view, turned)
 	await _check_shrine(main, view, turned)
 	await _check_candles(view, turned)
+	_check_lamps(view, turned)
 	main.remove_child(view)
 	view.free()
 	_end(main)
@@ -198,6 +199,51 @@ static func _hot(key: StringName) -> AABB:
 	return box
 
 
+## The nine lamps of a prayer: in whole dots each that is not lit shows how it is with the other flames, and with its cup where the altar's model has no nine;
+## in every other look it has its mark.
+func _check_lamps(view: View3D, turned: bool) -> void:
+	var altar: Altar = view.world.altar
+	if not check(altar != null and altar.seen != null, "setup: an altar with its model"):
+		return
+	var looks: PackedInt32Array = [Altar.Look.LIT, Altar.Look.LIT, Altar.Look.GUTTER, Altar.Look.SOOT, Altar.Look.EMBER, Altar.Look.UNLIT, Altar.Look.UNLIT, Altar.Look.UNLIT, Altar.Look.UNLIT]
+	altar.show_lamps(looks)
+	view._mark_lamps()
+	view.flames.follow(view.cards)
+	var marks: int = view._marks.filter(func(m: MeshInstance3D) -> bool: return m.visible).size()
+	var in_town: bool = view.town != null and view.town.altar_here  # a build with the village's own pictures: its altar has no nine
+	check_eq(marks, 0 if turned else 5 if in_town else 3, "a coarse mark for each that is not lit, in the flat game's dots alone")
+	var want: Array[int] = []
+	if turned:
+		for look: int in looks:
+			if in_town:
+				want.append(Flames3D.CUP if look == Altar.Look.LIT else Flames3D.CUP_OUT)
+			if look != Altar.Look.UNLIT and (in_town or look != Altar.Look.LIT):
+				want.append(Flames3D._cell(look))
+	check_eq(_lamp_cells(view), want, "one fails, one smokes, one is asked; the lit burn on the model, where it has the nine")
+	if turned:
+		view.flames.lamps = PackedVector3Array([Vector3.ZERO, Vector3.ONE, Vector3.UP])
+		view.flames.lamp_looks = PackedInt32Array([Altar.Look.LIT, Altar.Look.EMBER, Altar.Look.UNLIT])
+		view.flames.cups = true
+		view.flames.follow(view.cards)
+		check_eq(_lamp_cells(view), [Flames3D.CUP, Flames3D.LAMP, Flames3D.CUP_OUT, Flames3D.ASKED, Flames3D.CUP_OUT] as Array[int], "each in its cup, and in the last no flame")
+		var n: int = view.flames.looks.size()
+		check_eq(view.flames.looks[n - 4].a - view.flames.looks[n - 5].a, 5.0, "a flame stands on the brim, which is five dots up")
+	altar.show_lamps(PackedInt32Array())
+	view._mark_lamps()
+	view.flames.follow(view.cards)
+	check(_lamp_cells(view).is_empty() and view.flames.lamps.is_empty(), "and with the prayer they go")
+
+
+## The first cell of each lamp's picture that is drawn.
+static func _lamp_cells(view: View3D) -> Array[int]:
+	var out: Array[int] = []
+	for v: Color in view.flames.looks:
+		var cell: int = int(v.r)
+		if cell >= Flames3D.LAMP:
+			out.append(cell if cell >= Flames3D.CUP else cell - cell % Flames3D.FRAMES)
+	return out
+
+
 ## The stones round the rare zone stand in whole dots alone, and the candle of each burns on its wick: counted in dots from the stone's foot, as its card is laid (fine_arrow.gdshaderinc).
 func _check_candles(view: View3D, turned: bool) -> void:
 	var w: GameWorld = view.world
@@ -208,7 +254,7 @@ func _check_candles(view: View3D, turned: bool) -> void:
 	check_eq(w.rare_view.standing.size(), w.rare_view.spots.size() if turned else 0, "its stones stand in whole dots alone")
 	var lit: Array[int] = []
 	for i: int in view.flames.burning.size():
-		if int(view.flames.looks[i].r) >= Flames3D.CANDLE:
+		if int(view.flames.looks[i].r) / Flames3D.FRAMES == Flames3D.CANDLE / Flames3D.FRAMES:
 			lit.append(i)
 	check_eq(lit.size(), w.rare_view.standing.size(), "a candle on each")
 	for i: int in mini(lit.size(), w.rare_view.standing.size()):

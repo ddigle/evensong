@@ -1640,7 +1640,7 @@ func _follow(delta: float) -> void:
 		aim_mark.follow(p, hero, main.marker, ghost.top_at, fight, delve != null, casts.lit, flat, ghost.place(), ghost.may(), ghost.home())
 		aim_mark.follow_friends([main.ally_mark, main.raise_mark] as Array[AllyMark], p)
 		burning.follow(fight, flat)
-		our_rings.follow(fight, flat, cards)
+		our_rings.follow(fight, flat, cards, main.prayer_view if main.current_map == Config.MAP_SURFACE else null)
 		pools.follow(fight, flat)
 	_calm_folk(delta)
 	_mark_lamps()
@@ -1762,6 +1762,9 @@ func _mark_lamps() -> void:
 	var a: Altar = world.altar
 	var n: int = a.looks.size() if a != null and a.seen != null else 0
 	var in_town: bool = town != null and town.altar_here  # its flames are no nine: a mark for a lit one too
+	if Flames3D.draws():
+		_fine_lamps(a, n, in_town)
+		n = 0
 	for i: int in n:
 		if i >= _marks.size():
 			var q: QuadMesh = QuadMesh.new()
@@ -1783,6 +1786,20 @@ func _mark_lamps() -> void:
 			((_marks[i].mesh as QuadMesh).material as StandardMaterial3D).albedo_color = _mark_color(look)
 	for i: int in range(n, _marks.size()):
 		_marks[i].visible = false
+
+
+## The same in the picture's own dots, drawn with the other flames; where its model has the nine, those that are lit burn there already.
+func _fine_lamps(a: Altar, n: int, in_town: bool) -> void:
+	var feet: PackedVector3Array = []
+	var looks: PackedInt32Array = []
+	for i: int in n:
+		if in_town or a.looks[i] != Altar.Look.LIT:
+			var p: Vector3 = a.lamp_at(i)
+			feet.append(town.lamp_at(i) if in_town else ground.at(a.position, p.z) + Vector3(p.x, 0.0, p.y / MapCam.OLD.sine) * Ground3D.PX)
+			looks.append(a.looks[i])
+	flames.lamps = feet
+	flames.lamp_looks = looks
+	flames.cups = in_town
 
 
 ## The candles on the stones round the rare zone (RareZoneView): no solid has them.

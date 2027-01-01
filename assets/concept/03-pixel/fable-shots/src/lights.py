@@ -1,6 +1,7 @@
 # 새 구도(MapCam.dotted)의 빛나는 것들: 한 px이 네 도트인 화면이라 네 배 잘게 그린다. build.py가 부른다.
 # 원본: 이 파일의 글자 지도와 그리는 규칙뿐이다(생성 0회). 출력:
-#   ../fire_f01.png  칸 64x64 × 16: 횃불의 불꽃 여덟 장, 던진 횃불이 도는 여덟 장 (view3d/flames3d.gd)
+#   ../fire_f01.png  칸 64x64 × 16 × 6줄: 횃불의 불꽃 여덟 장, 던진 횃불이 도는 여덟 장; 이단의 큰 불과 작은 불; 아궁이와 초; 기도의 등불(켜짐, 지금 답하는 불씨),
+#                    (꺼지며 흔들림, 꺼진 심지의 연기), 그 등잔 둘(켜진 것, 꺼진 것)과 빈 칸 열넷 (view3d/flames3d.gd)
 #   ../star_f01.png  칸 41x41 × 5: 재능의 별, 살이 긴 것부터 (actors/talent_light.gd)
 #   ../call_f01.png  칸 192x192 × 8: 도발하는 칼끝의 빛 (actors/tall/tall_figure.gd)
 #   ../bits_f01.png  칸 15x15 × 8 × 15줄: 도는 잎, 십자, 빛 알, 작은 별, 회복하는 자리의 십자, 반딧불이, 먼지, 재, 흙먼지, 돌 셋, 빛 조각 셋. 밝기만 있고 색은 게임이 준다 (view3d/speck.gdshader)
@@ -18,6 +19,7 @@ HERESY = [(255, 154, 58), (255, 122, 26), (216, 66, 28), (163, 34, 26), (90, 16,
 CANDLE = [(255, 246, 220), (244, 201, 93), (201, 147, 43)]
 WOOD = [(128, 84, 58), (94, 60, 44), (64, 40, 34)]    # as dark as the one in his hand
 WRAP = [(84, 72, 66), (52, 44, 44)]    # charred
+SMOKE = (78, 74, 84)    # as dark as it may be and be seen: it is lit as the fire is
 FIRE_CELL, STAR_CELL, CALL_CELL, BIT_CELL = 64, 41, 192, 15
 FRAMES = 8
 RAYS = (17, 14, 11, 8, 5)
@@ -355,6 +357,63 @@ def bit(rows):
     return im
 
 
+# ---- the nine lamps of a prayer: eight dots from one to the next, so none is wider than seven
+CUP = ["kmmmmmk", "konnnnk", "kommnnk", ".komnk.", "..kkk.."]
+CUP_LIT = {"k": INK, "o": (236, 178, 84), "m": (190, 126, 52), "n": (126, 78, 34)}
+CUP_OUT = {"k": INK, "o": (74, 64, 62), "m": (58, 48, 48), "n": (40, 33, 35)}
+
+
+def cup(pal):
+    im, foot = blank(FIRE_CELL, FIRE_CELL), FIRE_CELL // 2 + FOOT
+    for y, r in enumerate(CUP):
+        for x, ch in enumerate(r):
+            if ch != ".":
+                im.putpixel((FIRE_CELL // 2 - 3 + x, foot - len(CUP) + 1 + y), pal[ch] + (255,))
+    return im
+
+
+def small(k, tall, wide, tones):
+    """{(x, y): colour} of a flame `tall` dots high and about `wide` wide, its foot on the cell's: a drop that leans."""
+    t, foot, mid, on = k / FRAMES * math.tau, FIRE_CELL // 2 + FOOT, FIRE_CELL // 2, {}
+    high = tall * (1 + 0.1 * math.sin(t) + 0.06 * math.sin(2 * t + 1))
+    for y in range(int(foot - high), foot + 1):
+        u = (foot - y) / high
+        half = wide / 2 * (math.sqrt(max(0.0, 1 - ((0.3 - u) / 0.38) ** 2)) if u < 0.3 else max(0.0, 1 - (u - 0.3) / 0.7) ** 0.8)
+        c = mid + 1.3 * u * u * math.sin(t + 0.7)
+        for x in range(mid - 5, mid + 6):
+            d = abs(x - c) / max(half, 0.01)
+            if d <= 1.0 or abs(x - c) <= 0.5:
+                on[(x, y)] = tones[0 if d < 0.45 and u < 0.5 else 1 if d < 0.8 and u < 0.78 else 2]
+    return on
+
+
+def smoke(k, on, tone, thin=1.0):
+    """A thread that rises from the wick and parts."""
+    foot, mid = FIRE_CELL // 2 + FOOT, FIRE_CELL // 2
+    for j in range(15):
+        f = (j / 15 + k / FRAMES) % 1.0
+        x, y = mid + (0.6 + 2.2 * f) * math.sin(f * 7.0 - k / FRAMES * math.tau), foot - 2 - 17 * f
+        if f < 0.72 * thin or (j + k) % 2 == 0 and f < 0.95 * thin:
+            on.setdefault((round(x), round(y)), tone)
+    return on
+
+
+def asked(k):
+    """The wick of the one whose turn it is: it glows, swells, and sends up sparks."""
+    foot, mid, on = FIRE_CELL // 2 + FOOT, FIRE_CELL // 2, {}
+    much = 0.5 - 0.5 * math.cos(k / FRAMES * math.tau)
+    r = 1.3 + 1.5 * much
+    for y in range(-4, 1):
+        for x in range(-4, 5):
+            d = math.hypot(x, (y + 1.5) * 1.1) / r
+            if d <= 1:
+                on[(mid + x, foot + y)] = FIRE[1 if d < 0.45 else 2 if d < 0.85 else 3]
+    for j in range(3):
+        f = (k / FRAMES + j / 3) % 1.0
+        on.setdefault((mid + round(2.6 * math.sin(f * 4 + j * 2.1)), foot - 4 - round(11 * f)), FIRE[1 if f < 0.35 else 2 if f < 0.7 else 3])
+    return on
+
+
 LAMP = [
     "....kkkk....",
     "...kmmmmk...",
@@ -396,7 +455,10 @@ def sheets():
     return {
         "fire_f01": [[flame(k) for k in range(FRAMES)] + [thrown(k) for k in range(FRAMES)],
                      [flame(k, 1.06, HERESY) for k in range(FRAMES)] + [flame(k, 0.62, HERESY) for k in range(FRAMES)],
-                     [hearth(k) for k in range(FRAMES)] + [candle(k) for k in range(FRAMES)]],
+                     [hearth(k) for k in range(FRAMES)] + [candle(k) for k in range(FRAMES)],
+                     [shown(small(k, 11, 5.4, CANDLE)) for k in range(FRAMES)] + [shown(asked(k)) for k in range(FRAMES)],
+                     [shown(smoke(k, small(k, (6, 3, 7, 4, 2, 6, 3, 5)[k], 4.4, FIRE[2:]), SMOKE, 0.7)) for k in range(FRAMES)] + [shown(smoke(k, {}, SMOKE)) for k in range(FRAMES)],
+                     [cup(CUP_LIT), cup(CUP_OUT)] + [blank(FIRE_CELL, FIRE_CELL)] * 14],
         "star_f01": [[lined(star(r, ROSE, STAR_CELL), STAR_CELL, STAR_CELL) for r in RAYS]],
         "call_f01": [[call(k) for k in range(FRAMES)]],
         "bits_f01": [[bit(r) for r in rows] for rows in (LEAF, CROSS, GRAIN, SPARK, PLUS, FLY, MOTE, ASH)]

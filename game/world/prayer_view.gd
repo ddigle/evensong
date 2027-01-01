@@ -5,7 +5,7 @@ extends Node2D
 ## so it reads on the lit grass and its yellow flecks; DASH of every DASH + GAP of RING_STEPS points round it are drawn. The dashes
 ## creep round during the gather (joining is open: one step every CREEP_TICKS) and stand still during the turns. A PLACEHOLDER drawn
 ## in code (no art), unshaded. Main puts it between the ground and the entities of the surface world (like the AllyMark) and shows
-## it from the prayer every tick (offline). Layout values are IMPL.
+## it from the prayer every tick (offline). Through a camera of whole dots OurRings3D draws it, by what is said here. Layout values are IMPL.
 
 const RING_STEPS: int = 512
 const DASH: int = 24
@@ -57,7 +57,7 @@ func show_circle(on: bool, at: Vector2 = Vector2.ZERO, s: int = 0) -> void:
 	shown = on
 	centre = at
 	shift = s
-	visible = on
+	visible = on and not MapCam.now.dotted  # there OurRings3D draws it
 	queue_redraw()
 
 

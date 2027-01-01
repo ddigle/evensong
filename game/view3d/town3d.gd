@@ -82,6 +82,9 @@ const SHEET_STEP: int = 8
 ## Where the altar's nine lamps show how a prayer goes: a row over its front (units from its middle), for the altar's own candles are other ones.
 const LAMP_FROM: Vector3 = Vector3(-0.72, 1.02, 0.62)
 const LAMP_STEP: float = 0.18
+## Through a camera of whole dots each is a lamp in a cup (Flames3D) and stands on the stone: the first's foot, by that front's edge (the top is 0.95 to 0.98 up
+## there, and ends at 0.34).
+const CUP_FROM: Vector3 = Vector3(-0.72, 0.97, 0.3)
 ## The corners' band has so many parts (a multiple of 8: it reaches the picture's four), and corners.gdshader's lower edge begins here.
 const RING: int = 40
 const FOOT_FROM: float = 0.88
@@ -526,7 +529,7 @@ func set_altar_light(much: float) -> void:
 
 ## Where the altar's lamp `i` shows how the prayer goes (units from the map's corner).
 func lamp_at(i: int) -> Vector3:
-	return position + LAMP_FROM + Vector3(LAMP_STEP * i, 0.0, 0.0)
+	return position + (CUP_FROM if Flames3D.draws() else LAMP_FROM) + Vector3(LAMP_STEP * i, 0.0, 0.0)
 
 
 ## The hour `v` (View3D's): the looks it lies between.
