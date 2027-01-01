@@ -51,14 +51,25 @@ float by_cut(float open_by, float tone, vec3 w) {
 	return rim_at(tone, w) - open_by < mix(CUT.y, CUT.z, 2.0 * sqrt(open_by * (1.0 - min(open_by, 1.0)))) ? CUT.x : 1.0;
 }
 // The same no larger than he is himself, for a thing one is to know by its shape: a tree's trunk too, or its crown hung in the air over him who fells it.
-float body_at(vec3 w, vec3 cam, vec3 hero_) {
+float slim_at(vec3 w, vec3 cam, vec3 hero_, float half_) {
 	vec3 ray = normalize(hero_ - cam);
 	vec3 off = w - cam;
 	off -= ray * dot(off, ray);
 	float aside = dot(off, vec3(look_turn.x, 0.0, look_turn.y));
 	float up = sqrt(max(dot(off, off) - aside * aside, 0.0));
-	return smoothstep(1.0, 0.78, length(vec2(aside / 0.62, up / 0.95))) * smoothstep(0.0, 0.2, by_look(w.xz - hero_.xz).y);    // PROVISIONAL (by eye)
+	return smoothstep(1.0, 0.78, length(vec2(aside / half_, up / 0.95))) * smoothstep(0.0, 0.2, by_look(w.xz - hero_.xz).y);    // PROVISIONAL (by eye)
 }
-float trunk_at(vec3 w, vec3 cam, vec3 hero_) {
-	return look_dots > 1.5 ? body_at(w, cam, hero_) * step(hero_.y - 0.2, w.y) : window_at(w, cam, hero_);
+float body_at(vec3 w, vec3 cam, vec3 hero_) {
+	return slim_at(w, cam, hero_, 0.62);
+}
+// PROVISIONAL (by eye): he stands so near to the middle behind a trunk (units aside) that it is cut through, all of it and none; and how far to his side it gives way where it is
+// not: no more than his shoulder, for of a trunk half a unit wide a thorn was left.
+const vec3 CUT_THROUGH = vec3(0.31, 0.36, 0.42);
+// `foot`: where the trunk stands. Cut through, its upper end goes with the leaves, for it hung over his head.
+float trunk_at(vec3 w, vec2 foot, vec3 cam, vec3 hero_) {
+	float all = window_at(w, cam, hero_);
+	if (look_dots < 1.5) {
+		return all;
+	}
+	return max(slim_at(w, cam, hero_, CUT_THROUGH.z) * step(hero_.y - 0.2, w.y), all * smoothstep(CUT_THROUGH.y, CUT_THROUGH.x, abs(by_look(foot - hero_.xz).x)));
 }
