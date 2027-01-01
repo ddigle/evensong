@@ -580,7 +580,13 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	if batch != null and batch.times == 0:
 		batch = null
 	var c: Content = Content.new(NamesKo.recipe(r), r.icon())
-	c.line(NamesKo.recipe_does(r, class_id))
+	var does: String = NamesKo.recipe_does(r, class_id)
+	var does_short: String = NamesKo.element_does(r.output) if r.enchants() else ""
+	if r.enchants() and Gear.two_to_enchant(inv, r.inputs[0].items()):  # which of them, in the place of what becomes of it once broken
+		var held: ItemStack = inv.stack_at(inv.selected)
+		does_short += " " + (NamesKo.ENCHANTS_HELD if held != null and held == Gear.to_enchant(inv, r.inputs[0].items()) else NamesKo.ENCHANTS_HOLD)
+		does = does_short
+	c.line(does)
 	if r.is_upgrade() and progress != null and progress.altar_tier > r.from_tier():
 		c.line(NamesKo.UPGRADE_DONE, UiText.DIM)  # playtest 12-11 (dungeon2-10): done, nothing short; the next relic while there is one
 		for n: Crafting.Recipe in Crafting.recipes() if progress.can_raise() else []:
@@ -633,8 +639,8 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		c.line(NamesKo.refusal(why, "recipe"), BAD)
 	if not change.is_empty() and height_of(c, rows_of(c).size()) > BESIDE_MAX_H:
 		# Of its words what the numbers do not say stays (the sickle reaps, what the new element does).
-		var rest: String = NamesKo.element_does(r.output) if r.enchants() else "" if r.is_repair() else NamesKo.item_does_too(r.output, r.out_grade)
-		c.reword(NamesKo.recipe_does(r), rest)
+		var rest: String = does_short if r.enchants() else "" if r.is_repair() else NamesKo.item_does_too(r.output, r.out_grade)
+		c.reword(does, rest)
 		if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:
 			change.remove_at(0)  # what it is set beside
 		_fit(c, BESIDE_MAX_H, [rest])
@@ -674,7 +680,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	if not r.vow.is_empty() and not r.day:
 		vow_words(c, r, class_id)
 	if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:  # materials of three digits, each with its chest's share in a line of its own
-		c.leave_out([NamesKo.recipe_does(r)])
+		c.leave_out([does])
 	return c
 
 

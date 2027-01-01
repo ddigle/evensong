@@ -53,6 +53,9 @@ const ELEMENT_GOES: String = "부서지면 원소가 사라집니다."
 const MOVE_ROW: String = "%s 옮기기"
 const MOVE_DOES: String = "결정 없이 원소를 옮깁니다."  # one row: with a long name's rows under it no more fits (InfoCard.BESIDE_MAX_H)
 const MOVE_COSTS: String = "{from} 원소가 없어지고, 되돌릴 수 없습니다."
+## Which of two pieces an enchant goes on (Gear.to_enchant): the one in hand, or, with neither there, how to choose.
+const ENCHANTS_HELD: String = "손에 쥔 것에 입힙니다."
+const ENCHANTS_HOLD: String = "손에 쥐면 그것에 입힙니다."
 const MOVE_NOTE: String = "마법진에서 {from}의 {element} 원소를 {to} 옮길 수 있습니다"
 
 ## 2-3: [what it does, who uses it / where it comes from] of every item. The stations it is a material for are added from the recipes
