@@ -44,6 +44,7 @@ func run() -> Array[String]:
 	_check_corners()
 	_check_back()
 	_check_fire()
+	_check_torn()
 	_check_hand()
 	_check_over()
 	_check_all()
@@ -169,6 +170,34 @@ func _check_fire() -> void:
 	p.free()
 
 
+## In a fire: once he has turned straight round in it he takes the shortest way out and keeps to it (a miner went to and fro in one by a wall till he was down).
+func _check_torn() -> void:
+	var p: Player = Player.new()
+	p.setup(C.open_world(Vector2i(40, 40)), "miner", Vector2(320, 320))
+	p.inventory.add(&"pickaxe", 1)
+	PlayerBot.dress(p, "iron", {})
+	var a: Arena = K.kind_arena(p.data)
+	var bot: PlayerBot = PlayerBot.new(null, a, p, "novice", "iron", 1)
+	bot._foe = a.spawn_heretic(p.sim_position + Vector2(0, -60), &"firebomb")
+	var f: Arena.Fire = Arena.Fire.new()
+	f.pos = p.sim_position - Vector2(0, 4)
+	f.radius = 20.0
+	f.ticks = 100000
+	a.fires.append(f)
+	var none: Array[PlayerBot.Threat] = []
+	var to: Vector2i = bot._best_dir(none, true)
+	check(to.y < 0 and bot._off_fire() == Vector2i(0, 1), "to his foe through it, the shortest way out is the other (%s, %s)" % [to, bot._off_fire()])
+	check_eq(bot._best_dir(none, true), to, "and so on")
+	bot._goes = -to
+	check_eq(bot._best_dir(none, true), Vector2i(0, 1), "turned round: the shortest way")
+	p.sim_position += Vector2(0, 3)
+	check_eq(bot._best_dir(none, true), Vector2i(0, 1), "and on till he is out")
+	p.sim_position = f.pos + Vector2(0, 30)
+	bot._best_dir(none, true)
+	check(not bot._torn, "out of it he weighs again")
+	p.free()
+
+
 ## No bot is broken by what another was given (those that build on fight_bot.gd are in no other test).
 func _check_all() -> void:
 	for file: String in DirAccess.get_files_at("res://tools"):
@@ -214,7 +243,8 @@ func _check_hand() -> void:
 	p.free()
 
 
-## A skill that is ready as he swings: after the swing, or (--over) in the place of the rest of it, and never before that has landed.
+## A skill that is ready as he swings: after the swing, or (--over) in the place of the rest of it, and never before that has landed. What he cut off he owes his
+## next swing: till then he does not click, for a click that waits cannot be taken back. And a drink he needs goes before the skill.
 func _check_over() -> void:
 	var at: Array[int] = []
 	for over: bool in [false, true]:
@@ -242,6 +272,30 @@ func _check_over() -> void:
 			if not p.action_skill.is_empty():
 				at.append(t - swings)
 				break
+		p.skills.cooldowns[Skills.Slot.WEAPON] = 100000
+		var owing: int = 0
+		for t: int in 200:
+			foe.pos = p.sim_position + Vector2(20, 0)
+			foe.state = HereticSim.State.IDLE
+			bot.play()
+			owing += int(p.owed > 0)
+			if p.owed > 0 and p._buffer_use > 0:
+				owing = -1000
+			if p.owed == 0 and p.action_skill.is_empty() and p.action_anim >= 0:
+				break
+		check(owing > 0 if over else owing == 0, "what he owes, he waits for before he clicks (%d)" % owing)
+		if over:
+			p.potions_on = true
+			p.inventory.add(&"potion_healing", 1)
+			for t: int in 60:
+				foe.pos = p.sim_position + Vector2(20, 0)
+				foe.state = HereticSim.State.IDLE
+				p.vitals.hp = 30
+				p.skills.cooldowns[Skills.Slot.WEAPON] = 0
+				bot.play()
+				if not p.action_skill.is_empty() or p.action_anim == Config.DRINK_ANIM:
+					break
+			check(p.action_skill.is_empty() and p.action_anim == Config.DRINK_ANIM, "badly hurt he drinks over it first")
 		p.free()
 	check_eq(at.size(), 2, "he cast both times")
 	if at.size() == 2:
