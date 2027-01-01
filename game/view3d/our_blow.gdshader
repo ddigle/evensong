@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled, fog_disabled, cull_disabled;
 #include "zone.gdshaderinc"
 #include "warned.gdshaderinc"
+global uniform float past_roof;    // > 0: so much nearer (units) is drawn what warns while this machine's player is behind a roof (Roofs)
 // OurRings3D: what a blow of our own leaves on the ground for as long as it is seen (Config.SKILL_BURST_TICKS), in the picture's own dots: lines of one to four of them, where
 // the flat game's strips (SkillVfx.GROUND) had eight to twenty. Each goes as its strip went, as far and as fast. No line is less than a dot, however small the blow (the third
 // of a sword has the slam's, 14 px wide). A foe's warning is over it. PROVISIONAL (by eye), all of it.
@@ -56,7 +57,7 @@ void vertex() {
 	// drawn as if it lay a little nearer, as our_ring.gdshader
 	vec4 v = VIEW_MATRIX * w;
 	vec4 p = PROJECTION_MATRIX * v;
-	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + 0.38, 1.0);
+	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + 0.38 + past_roof, 1.0);
 	p.z = q.z / q.w * p.w;
 	POSITION = p;
 }

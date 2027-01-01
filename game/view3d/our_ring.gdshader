@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled, fog_disabled, cull_disabled;
 #include "zone.gdshaderinc"
 #include "warned.gdshaderinc"
+global uniform float past_roof;    // > 0: so much nearer (units) is drawn what warns while this machine's player is behind a roof (Roofs)
 // OurRings3D: the rings of our own skills on the ground, in the picture's own dots. No line of theirs is as thick as a foe's warning (three dots) nor as bright
 // (162 of 255 as it is seen). PROVISIONAL (by eye), all of it.
 instance uniform vec4 own;    // phase, how far it reaches (px), how soon it lands (0 .. 1), how much of it is there
@@ -30,7 +31,7 @@ void vertex() {
 	// drawn as if it lay a little nearer: a stair's steps stand over the slope the ground is (FootShade3D.NEARER)
 	vec4 v = VIEW_MATRIX * w;
 	vec4 p = PROJECTION_MATRIX * v;
-	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + 0.38, 1.0);
+	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + 0.38 + past_roof, 1.0);
 	p.z = q.z / q.w * p.w;
 	POSITION = p;
 }

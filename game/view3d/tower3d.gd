@@ -9,6 +9,8 @@ const SCENE: String = "res://art/river_village/belfry/belfry.scn"
 const BELL: StringName = &"belfry_bell"
 ## From this stage on nothing grows on its plot, so far from the middle (units: 3 x 2 tiles but for a hand's breadth at the rim).
 const CLEARED: int = 1
+## From this one on it is under its roof.
+const ROOFED: int = 3
 const PLOT: Vector2 = Vector2(1.45, 0.95)
 
 ## The stage that shows (-1: none does).

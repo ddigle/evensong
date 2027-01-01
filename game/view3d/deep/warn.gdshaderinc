@@ -26,6 +26,7 @@ uniform float wide = 2.1;    // how wide a sign has to be for it (units)
 uniform sampler2D land : filter_linear, repeat_disable, hint_default_black;    // how high the ground is (px, Ground3D.heights): DeepWarn.over
 global uniform vec2 flat_origin;    // as in zone.gdshaderinc: the picture's own world is laid about the village's middle (View3D._set_middle)
 global uniform float ground_depth;
+global uniform float past_roof;    // > 0: so much nearer (units) is drawn what warns while this machine's player is behind a roof (Roofs)
 uniform vec4 land_at = vec4(0.0);    // its corner and size (units, x and z, as Ground3D.at tells them); no size: a floor
 const float RUNS_OUT = 8.0;    // Ground3D.FADE_PX (units)
 const float ICE = -0.09;    // Ground3D.ICE_TOP: over water a sign lies where ice would, be there any or not
@@ -51,7 +52,7 @@ void vertex() {
 	up_ = (UV - 0.5) * vec2(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[2].xyz));
 	// drawn as if it lay a little nearer: over grave slabs and the footing, never over a person's shoes (their cards do the same)
 	vec4 here = PROJECTION_MATRIX * VIEW_MATRIX * vec4(wp, 1.0);
-	vec4 near = PROJECTION_MATRIX * VIEW_MATRIX * vec4(wp + normalize(CAMERA_POSITION_WORLD - wp) * 0.26, 1.0);
+	vec4 near = PROJECTION_MATRIX * VIEW_MATRIX * vec4(wp + normalize(CAMERA_POSITION_WORLD - wp) * (0.26 + past_roof), 1.0);
 	here.z = near.z / near.w * here.w;
 	POSITION = here;
 #ifdef UNDER
