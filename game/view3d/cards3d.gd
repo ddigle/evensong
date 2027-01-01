@@ -1270,13 +1270,17 @@ func _part_bars(delta: float) -> void:
 
 
 ## An elite's name that lies on this machine's player, on the marks over his head or on what is told of him there lets them be seen (HeadName.make_way).
+## Where the picture is of whole dots, on any number: another foe's white one was lost in the name's own letters. (In the older looks his own begins on his name.)
 func _thin_names(delta: float) -> void:
 	if _named.is_empty():
 		return
-	var his: Array[Rect2] = []
 	var own: Card = _of.get(hero) if hero != null and is_instance_valid(hero) and hero.is_visible_in_tree() else null
-	if own != null:
+	var his: Array[Rect2] = []
+	if MapCam.now.dotted:
+		his = Feel.told_of(null)
+	elif own != null:
 		his = Feel.told_of(hero)
+	if own != null:
 		his.append(_hero_place(own))
 	for c: Card in _named:
 		var h: Heretic = c.node
