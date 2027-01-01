@@ -4,6 +4,27 @@
 #include "res://view3d/by_look.gdshaderinc"
 uniform sampler2D ash_dots : filter_nearest, repeat_disable;    // sRGB, as it is
 uniform bool ash_fine = false;
+// The floor pieces as well (assets/concept/04-env/fable-stations/src/floors_fine.py): their slabs, and a texel a tile, 0 or 1 + its sides where the paving goes on
+// (BuildView.paved).
+uniform sampler2D slabs : filter_nearest, repeat_disable;    // sRGB, as it is
+uniform sampler2D paved : filter_nearest, repeat_disable, hint_default_black;
+const ivec2 SLABS_AT = ivec2(0, 704);    // BuildView.FLOORS_Y, in its dots
+const float SLAB_BLADES = 0.7;    // how high the meadow's blades stand before a floor, of what they do before the corrupted land. PROVISIONAL (by eye)
+
+// 0: no floor piece at world px `px`.
+int paved_at(vec2 px) {
+	ivec2 c = ivec2(floor(px / 16.0));
+	return c == clamp(c, ivec2(0), textureSize(paved, 0) - 1) ? int(texelFetch(paved, c, 0).r * 255.0 + 0.5) : 0;
+}
+
+// From the middle of the picture's dot `px` is in, as the land's are: by the place alone, which goes with whoever walks, every fourth dot was another one at each step.
+vec3 slab_at(int piece, vec2 px) {
+	ivec2 c = ivec2(floor(px / 16.0));
+	vec2 dot_ = (floor(by_look(px) * vec2(4.0, 2.0)) + 0.5) / vec2(4.0, 2.0);
+	vec2 on = dot_.x * look_turn + dot_.y * vec2(-look_turn.y, look_turn.x);
+	ivec2 tile = ivec2(piece - 1, (c.x & 3) + (c.y & 3) * 4);    // BuildView.floor_rect
+	return texelFetch(slabs, SLABS_AT + tile * 64 + clamp(ivec2((on - vec2(c) * 16.0) * 4.0), ivec2(0), ivec2(63)), 0).rgb;
+}
 
 // How much of the land is to be seen where the picture is `v`; 0: none, or another ground. Two plates of ice, one over the other on a bank, hide as much, but they are blue.
 float ash_left(vec4 v) {
@@ -13,6 +34,10 @@ float ash_left(vec4 v) {
 
 // The picture's colour `c` (sRGB, times its alpha) at world px `px` with the land's dots where its one colour was.
 vec3 ash_under(vec3 c, float left, vec2 px) {
+	int piece = paved_at(px);
+	if (piece > 0) {
+		return max(c + left * (slab_at(piece, px) - ASH_FLAT * ASH_SHARE), 0.0);
+	}
 	ivec2 whole = textureSize(ash_dots, 0);
 	ivec2 at = ivec2(floor(by_look(px) * vec2(4.0, 2.0)));    // 30 degrees over the ground, a px toward the camera is half as high as one across is wide
 	at = ((at % whole) + whole) % whole;
@@ -27,7 +52,7 @@ float ash_hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 vec4 ash_blade(sampler2D picture, vec2 corner, vec2 px, float curve, out bool cut) {
 	float column = floor(by_look(px).x * 4.0);
 	float tuft = ash_hash(floor(column / 6.0) + 31.0);
-	float high = 3.6 * tuft * (0.35 + 0.65 * ash_hash(column));    // px of the ground: two dots each
+	float high = 3.6 * tuft * (0.35 + 0.65 * ash_hash(column)) * (paved_at(px) > 0 ? SLAB_BLADES : 1.0);    // px of the ground: two dots each
 	vec2 down = vec2(-look_turn.y, look_turn.x);
 	ivec2 most = textureSize(picture, 0) - 1;
 	vec4 root = texelFetch(picture, clamp(ivec2(floor(px + down * high - corner)), ivec2(0), most), 0);
