@@ -8,7 +8,7 @@ extends RefCounted
 ##                                replicated like a real edit (late joiners get it)
 ##   mark:<name>                  write the marker file <net-out>/<net-name>.<name>.marker
 ##   leave                        client: leave the session (exit 0)
-##   close                        M13 review, test only: press the window's close button (Main.request_close: a client leaves its
+##   close                        M13 review, test only: press the window's close button (Main.request_close: the host's world is saved, a client leaves its
 ##                                host, then the game quits)
 ##   stall:<ms>                   test only: block the whole process that long after this tick, in
 ##                                the process step (NetSession._process): a long frame, the kind
