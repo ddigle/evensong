@@ -17,6 +17,8 @@ extends RefCounted
 ##                  without the better weapon has "basic"'s; of what it has none at all, its hand is empty (but in a movement that has "body:armed" alone he is seen
 ##                  with his weapon, whatever he holds). "glow:iron", or "glow" that is always there: the dots
 ##                  that shine by themselves, by night too (a lantern's panes, a torch's flame); as dark as they are by day
+##                  "top:iron", "hat:silver" and the like are what he has on, over "body"; "top:iron@torch" over "body:torch". The iron is not that in his hand.
+##                  None of it is shown yet
 ##   rows           8: it has pictures of its own to the left too, in all of anims, and nothing of it is mirrored; without it, it has five of them, or three
 ##   anims          by name; "idle" there must be, "walk" and "run" each stands in for the other, and idle for both. What it does goes by TallActs.SHOWN, and
 ##                  by "dash", "drink", "hurt", and "down", or "death" where that is not; of what it has not, it stands. Of each:
@@ -51,6 +53,7 @@ const RUN: StringName = &"run"
 const BODY: StringName = &"body"
 const ARMED: StringName = &"body:armed"
 const GLOW: String = "glow"
+const WORN: PackedStringArray = ["top", "hat"]
 ## The weapon of its class as the smith leaves it (Gear.tier), and a hand with nothing in it.
 const NONE: StringName = &"none"
 const BASIC: StringName = &"basic"
@@ -127,14 +130,19 @@ var reads: bool = false  # asked for, and not come yet: spot() finds nothing til
 var _spots: Dictionary[Array, Vector2] = {}
 
 
-## What in its hand layer `l` belongs to; &"": it is always there, or a body.
+## What in its hand layer `l` belongs to; &"": it is always there, or a body, or what he has on.
 static func kind_of(l: StringName) -> StringName:
-	return StringName(String(l).get_slice(":", 1)) if String(l).contains(":") and not is_body(l) else &""
+	return StringName(String(l).get_slice(":", 1)) if String(l).contains(":") and not is_body(l) and not is_worn(l) else &""
 
 
 ## Whether layer `l` is all of him, of which one alone is seen (Move.body).
 static func is_body(l: StringName) -> bool:
 	return String(l).get_slice(":", 0) == String(BODY)
+
+
+## Whether layer `l` is what he has on.
+static func is_worn(l: StringName) -> bool:
+	return WORN.has(String(l).get_slice(":", 0))
 
 
 ## Whether layer `l` shines by itself.

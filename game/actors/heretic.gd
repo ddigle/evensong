@@ -516,18 +516,25 @@ func _show_fx(n: Node2D, fx: String, on: bool, ticks: int, lift: float) -> void:
 	n.visible = on
 	if not on:
 		return
+	n.position = Vector2(0.0, -lift)
+	var base: Sprite2D = n.get_node(^"Base") as Sprite2D
+	var lit: Sprite2D = n.get_node(^"Glow") as Sprite2D
+	base.visible = tall == null
+	lit.scale = Vector2.ONE * (1.0 if tall == null else TallSheet.DOT)
+	if tall != null:
+		lit.visible = true
+		lit.texture = HereticArt.fine_fx(fx)
+		lit.region_rect = HereticArt.fine_rect(fx, ticks)
+		return
 	var r: Dictionary = HereticArt.fx_row(fx)
 	var file: String = HereticArt.text(r, "file")
 	var rect: Rect2 = Rect2(HereticArt.fx_rect(fx, ticks))
-	var base: Sprite2D = n.get_node(^"Base") as Sprite2D
-	var lit: Sprite2D = n.get_node(^"Glow") as Sprite2D
 	base.texture = HereticArt.texture(file)
 	base.region_rect = rect
 	var g: Texture2D = HereticArt.glow(file, HereticArt.text(r, "emissive"))
 	lit.visible = g != null
 	lit.texture = g
 	lit.region_rect = rect
-	n.position = Vector2(0.0, -lift)
 
 
 ## 2-3: an effect picture's node: a shaded sprite (the actors' light) and its glow unshaded on top, centred.

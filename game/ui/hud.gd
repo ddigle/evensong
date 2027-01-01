@@ -2368,7 +2368,7 @@ func skills_key() -> String:
 
 
 ## Playtest 12-11 (night-12): whether skill slot `slot` of `p` is dim: R without the meter for its cost, 2 without the class weapon in hand or
-## with it broken (Skills.refusal's own answers), the herbalist's throw without a potion in hand. A cooldown is its veil, not this.
+## with it broken (Skills.refusal's own answers), the herbalist's throw without a potion in hand or poison on the hotbar. A cooldown is its veil, not this.
 static func skill_dim(p: Player, slot: int) -> bool:
 	if slot == Skills.Slot.SIGNATURE:
 		return not Skills.can_spend_signature(p)
@@ -2376,7 +2376,7 @@ static func skill_dim(p: Player, slot: int) -> bool:
 		var why: String = Skills.refusal(p, slot)
 		return why == Skills.WHY_NO_WEAPON or why == Skills.WHY_BROKEN
 	if Skills.slot_skill(p, slot) == Skills.POTION_THROW:
-		return not Potions.throw_refusal(p.class_id(), p.inventory.selected_stack()).is_empty()
+		return not Potions.throw_refusal(p.class_id(), p.inventory.stack_at(Skills.throw_slot(p))).is_empty()
 	return false
 
 
