@@ -4,8 +4,10 @@ extends RefCounted
 ## meet nobody and nothing. A blow holds the feet till it ends (Config.ACTION_LOCKS_MOVEMENT) and a held button began the next one in the same tick, so who held
 ## it from three tiles off stood where he was and cut the air, and never came to one that keeps its distance. Who clicks as fast as he can did the same: a click
 ## so soon after the last one (MASH_TICKS) is the button held on.
+## And whatever his weapon, in a fire or a pool on the ground he walks out first: that has him reel every half second, each blow begun in between held him there
+## for the next, and so he never came out of it ("불에서 먼저 나온다").
 ##   not      a click by itself (it swings at once, as ever), nor the button held while he stands still
-##   nor      what flies (a bow, a staff), nor what is no weapon (an axe, a hoe)
+##   nor      elsewhere what flies (a bow, a staff), nor what is no weapon (an axe, a hoe)
 ## Asked by the machine whose hand it is as it makes its frame (Player.make_frame): of a frame without a blow nobody else hears, so no rule and no wire knows.
 
 ## PROVISIONAL: how long it watches a foe's walk to say where it will be as the blade comes down (ticks): a step of its eight ways, not a flinch.
@@ -60,7 +62,11 @@ func _on(id: int, pos: Vector2) -> PackedVector2Array:
 func waits(a: Arena, p: Player, held: ItemStack, aim: int, cell: Vector2i) -> bool:
 	var item: StringName = held.id if held != null else &""
 	var blow: Combat.Attack = Combat.attack_of(p, item)
-	if off or a == null or blow == null or blow.kind != Combat.Kind.MELEE:
+	if off or a == null or blow == null:
+		return false
+	if a.burns(p):
+		return true
+	if blow.kind != Combat.Kind.MELEE:
 		return false
 	if Farming.is_harvest_swing(a.data, item, cell) or Combat.is_mining_swing(a.data, item, cell):
 		return false
