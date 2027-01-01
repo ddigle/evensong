@@ -74,6 +74,10 @@ void fragment() {
 			if (!aside && abs(wn.y) < 0.8) { vec2 px = vec2(at.x, -at.y) * 32.0; vec2 seam = floor(px + 0.5); uv = (seam + clamp((px - seam) / max(fwidth(px), vec2(1e-5)), -0.5, 0.5)) / vec2(768.0, 192.0) - vec2(0.0, 0.02); }
 			c = textureLod(raw_, uv, 0.0);
 			d = texture(raw_n, uv).xyz * 2.0 - 1.0;
+			if (UV2.y > 0.0) {    // its joints are wide: where one met the edge over ore the wall ended in a black piece with straight sides. Up there the stone under it goes on, and the edge itself catches the light, as the hewn stones' does
+				vec3 under = max(textureLod(raw_, uv + vec2(0.0, 14.0 / 192.0), 0.0).rgb, textureLod(raw_, uv + vec2(0.0, 25.0 / 192.0), 0.0).rgb);
+				c.rgb = mix(c.rgb, max(c.rgb, under * 0.9), smoothstep(0.1, 0.5, UV2.y)) * (1.0 + 0.35 * smoothstep(0.84, 0.9, UV2.y));    // PROVISIONAL (by eye)
+			}
 			if (row > 865.0) { c.rgb *= 0.62; }
 		} else {
 			vec2 uv = UV + vec2(turn.x, -turn.y) * 32.0 / vec2(textureSize(atlas, 0));

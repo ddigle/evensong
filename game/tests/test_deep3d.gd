@@ -155,6 +155,14 @@ func _check_map(map: int, s: int) -> void:
 	for l: DeepLot in w.lots.values():
 		lit += l.lamps.size()
 	check(lit >= torches, "%s: they burn (%d of %d)" % [what, lit, torches])
+	var edge: int = 0
+	var other: int = 0
+	for l: DeepLot in w.lots.values():  # the upper edge of a broken face is told to the shader, of nothing else
+		for i: int in l.cut.solid.uv2.size():
+			if l.cut.solid.uv2[i].y > 0.0:
+				edge += int(l.cut.solid.uv2[i].y == 1.0)
+				other += int(l.cut.solid.uv[i].y * DeepCut.SIZE.y < DeepCut.RAW_ROW - 0.5 or l.cut.solid.uv[i].y * DeepCut.SIZE.y > 962.5)
+	check(edge > 0 and other == 0, "%s: broken faces have an upper edge (%d corners, %d of other stones)" % [what, edge, other])
 	check(p.stairs.has_area(), "%s: the way out" % what)
 	check(not p.pillars.is_empty() and p.pillars.all(func(c: Vector2i) -> bool: return not p.rock(c.x, c.y)), "%s: the pillars stand on floor" % what)
 
