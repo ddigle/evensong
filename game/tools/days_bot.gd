@@ -334,13 +334,6 @@ class Newcomer:
 
 	var _told_of_table: bool = false
 
-	static func _of_brewing(row: String) -> bool:
-		return [NamesKo.HINT_BREW, NamesKo.HINT_BREW_PLACE, NamesKo.HINT_BREW_TABLE].any(func(words: String) -> bool: return _fits(row, words))
-
-	## That row stands by turns with the advice of the potions: he still is to have them.
-	func _potions_first(words: String) -> bool:
-		return super(words) or _of_brewing(words) and main.player.inventory.count_of(&"potion_healing") < Main.LEADER_POTIONS
-
 	## The line, its row, and what that says by turns with it.
 	func _said() -> PackedStringArray:
 		return main.hud.next_step + PackedStringArray([main.hud.next_hint, main.hud.next_hint_other])
