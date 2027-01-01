@@ -222,6 +222,27 @@ func _check_pools(h: KindsTest) -> void:
 	h._tick(r, r.delay + 2)
 	h.seen_now(r, c)
 	check(t < 1200 and c.dungeon2.data.pools.is_empty(), "it dries up there too")
+	# A root's spit that ends in a bloated one (Config.SPIT_BURSTS_BLOATED): on a guest's machine it ends there too, it does not fly on through it.
+	var root: HereticSim = a.spawn_heretic(m.player.sim_position + Vector2(0, -110), HereticSim.ROOT)
+	var belly: HereticSim = a.spawn_heretic(m.player.sim_position + Vector2(0, -50), HereticSim.BLOATED)
+	a.stun_heretic(belly, 100000)
+	var flew: int = 0
+	var past: float = -INF
+	t = h.tick_until(r, func() -> bool:
+		for b: BossFight.Bolt in h.seen_now(r, c).spits:
+			flew += 1
+			past = maxf(past, b.pos.y - belly.pos.y)
+		return not belly.alive(), 400)
+	for i: int in 30:
+		h._tick(r, 1)
+		for b: BossFight.Bolt in h.seen_now(r, c).spits:
+			past = maxf(past, b.pos.y - belly.pos.y)
+	check(t < 400 and flew > 0, "setup: it spat, and the guest saw it fly (%d ticks)" % t)
+	check(past < 12.0, "the guest's ends in the bloated one (%.1f px past it)" % past)
+	a.heretics.erase(root)
+	a.heretics.erase(belly)
+	a.pools.clear()
+	h._tick(r, r.delay + 2)
 	# Holy water on a pool with no corrupted tile under it.
 	var spot: Vector2i = Aim.feet_cell(m.player.sim_position) + Vector2i(0, 2)
 	clean_around(r, spot, Config.HOLY_WATER_RADIUS_TILES + 2)
