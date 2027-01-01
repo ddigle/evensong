@@ -422,6 +422,11 @@ func _draw_ground() -> void:
 		SaintView.draw_ground(ground, fight)  # 2-3
 
 
+## Where the sparks gather while he draws his fire together: on it, wherever the picture has it (boss.fire_at).
+func gathers_at() -> Vector2:
+	return boss.position + moved(boss.position, 0.0, boss.fire_at)
+
+
 ## The bursts behind his figure (the ground layer, under him) or the others (over the figures).
 func _draw_bursts(ci: CanvasItem, behind: bool) -> void:
 	for b: Burst in bursts:
@@ -475,7 +480,7 @@ func _draw_above() -> void:
 	var b: BossSim = fight.sim
 	if not fight.saint() and b.state == BossSim.State.ATTACK and not b.stunned() and b.state_ticks < BossSim.picture_blow_tick(b.attack):
 		LeaderArt.draw_fx(above, LeaderArt.GATHER, (ticks / LeaderArt.FRAME_TICKS) % LeaderArt.frames(LeaderArt.GATHER),
-			boss.position + moved(boss.position, 0.0, boss.fire_at))
+			gathers_at())
 	for bolt: BossFight.Bolt in fight.bolts:
 		var from: Vector2 = bolts_from.get(bolt.id, bolt.pos)
 		LeaderArt.draw_bolt(above, bolt, from.distance_to(bolt.pos), ticks, aside_of)

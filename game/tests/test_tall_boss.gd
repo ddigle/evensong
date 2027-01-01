@@ -34,6 +34,7 @@ func run() -> Array[String]:
 	_check_ways_of()
 	_check_heights()
 	_check_lets_go()
+	_check_gathers()
 	_check_behind()
 	_check_guest()
 	BossFightView.up_of = up_of
@@ -401,6 +402,31 @@ func _see_clots(s: Stage, out: Vector2, nm: String) -> void:
 	s.view.sync()
 	check(not s.view.thrown.has(7777), "%s: but not one of another attack" % nm)
 	f.circles.erase(other)
+
+
+## The sparks he gathers are on his fire, the small one's too: in the picture, whichever way the ground is turned under it.
+func _check_gathers() -> void:
+	for turned: bool in [true, false]:
+		MapCam.use(MapCam.MA if turned else MapCam.OLD)
+		BossFightView.up_of = _stub_up_of if turned else Callable()
+		var a: Arena = _fight(BossSim.LEADER)
+		var s: Stage = _stage(a)
+		a.boss.sim.facing = RigData.Dir.EAST
+		a.boss.sim.state = BossSim.State.CHASE
+		s.view.sync()
+		var fire: Vector2 = s.view.boss.fire_at
+		check(absf(fire.x) > 3.0 and fire.y < -10.0, "setup: it is beside him (%s)" % fire)
+		var due: Vector2 = _pic(s.view.boss.position, -fire.y) + Vector2(fire.x, 0.0) if turned else s.view.boss.position + fire
+		check(s.view.gathers_at().distance_to(due) < 0.01, "%s: at %s, not %s" % ["turned" if turned else "the old look", due, s.view.gathers_at()])
+		if turned:
+			s.view.boss.be_tall(true)
+			s.view.sync()
+			var tall: TallBoss = s.view.boss.tall
+			check(s.view.gathers_at().distance_to(_pic(s.view.boss.position, 0.0) + tall.shining()) < 0.01 and tall.shining() != Vector2.INF, "and on what shines of a figure of his own (%s)" % tall.shining())
+		s.view.clear()
+		_end(s.host)
+	MapCam.use(MapCam.MA)
+	BossFightView.up_of = Callable()
 
 
 ## Who stands behind him is looked for in the picture, in which the ground lies half as deep.
