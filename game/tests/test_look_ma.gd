@@ -556,11 +556,21 @@ func _check_fine(main: Main, view: View3D, where: String) -> void:
 	w.items.update_drop(990002)
 	w.data.drops[990003] = WorldData.Drop.new(990003, &"crystal_earth", 1, 0, (c + Vector2i(1, 0)) * Config.TILE)  # in the very same place
 	w.items.update_drop(990003)
+	var stone: Vector2i = c + Vector2i(0, 1)
+	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, stone, WorldItems.GATHERABLES.find(&"stone_a") + 1))
 	await _a_while(3)
 	_check_lying(view, where, (c + Vector2i(1, 0)) * Config.TILE)
 	var found: int = 0
 	for card: Cards3D.Card in view.cards._plain:
 		var s: Sprite2D = card.node as Sprite2D
+		if s.name == StringName("Gather_%d_%d" % [stone.x, stone.y]):
+			found += 1
+			var m: ShaderMaterial = card.mesh.material_override as ShaderMaterial
+			if MapCam.now.dotted:
+				check(card.mesh.mesh == Cards3D.unit() and m.get_shader_parameter(&"sheet") == FineFinds.sheet() and card.as_far == -1.0, "%s: a stone is a picture, dot for dot" % where)
+			else:
+				check(card.mesh.mesh == Solids3D.mesh(&"stone_a", "props"), "%s: a stone is a solid" % where)
+			continue
 		var crop: bool = s.region_enabled and s.texture == FieldView.crop_sheet(false) and Aim.cell_of(s.position - Vector2(0.0, 1.0)) == c
 		if not crop and s.name != &"Drop_990002":
 			continue
@@ -570,7 +580,8 @@ func _check_fine(main: Main, view: View3D, where: String) -> void:
 		check(worn == (s.texture if not turned else FinePlants.sheet() if crop else FineDrops.dropped(&"log")), "%s: %s out of its own sheet" % [where, s.name])
 		check((card.glint != null) == (turned and not crop), "%s: %s glints" % [where, s.name])
 		check(card.as_far == (-1.0 if turned else 0.0), "%s: %s dot for dot" % [where, s.name])
-	check_eq(found, 2, "%s: the crop and the log have cards" % where)
+	check_eq(found, 3, "%s: the crop, the log and the stone have cards" % where)
+	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, stone, 0))
 	w.apply_edit(EditLog.WorldEdit.drop_remove(990002))
 	w.apply_edit(EditLog.WorldEdit.drop_remove(990003))
 	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, 0))

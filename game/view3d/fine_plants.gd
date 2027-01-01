@@ -45,15 +45,15 @@ static func cell_of(s: Sprite2D) -> Rect2:
 				row = kind - 1
 	if row < 0:
 		return Rect2()
-	return Rect2(Vector2(column, row * VARIANTS + int(_drawn(s, 0) * VARIANTS)) * CELL, Vector2(CELL, CELL))
+	return Rect2(Vector2(column, row * VARIANTS + int(drawn(s, 0) * VARIANTS)) * CELL, Vector2(CELL, CELL))
 
 
 ## Whether it is turned over: twice as many plants.
 static func turned(s: Sprite2D) -> bool:
-	return _drawn(s, 1) < 0.5
+	return drawn(s, 1) < 0.5
 
 
 ## By its tile: the same plant as long as it stands, on every machine.
-static func _drawn(s: Sprite2D, what: int) -> float:
+static func drawn(s: Sprite2D, what: int) -> float:
 	var tile: Vector2i = Vector2i((s.position / Config.TILE - Vector2(0.0, 0.5)).floor())
 	return WangTable.hash01(tile.x + 613 + 97 * what, tile.y + 227)
