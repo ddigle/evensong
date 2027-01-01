@@ -1,6 +1,6 @@
 extends SceneTree
 ## --look=ma: the band a tall figure's blow leaves in the air (SwingArc), each of his weapon's blows in turn (Strokes) eight ways as it lands, and its next two
-## steps to the side and to the eye. Last with a foe before him, and in silver; and the blade of his second key's skill five ways. Where the game has no figure of his class, a plain one. OUT/<class>_<way>_<blow>_<step>.png
+## steps to the side and to the eye. Last with a foe before him, in silver, and with each element on it; and the blade of his second key's skill five ways. Where the game has no figure of his class, a plain one. OUT/<class>_<way>_<blow>_<step>.png
 const TALL: String = "res://tests/test_tall.gd"  # an exported game has no tests
 const NAMES: PackedStringArray = ["right", "down_right", "down", "down_left", "left", "up_left", "up", "up_right"]  # in the picture
 var _main: Main
@@ -48,6 +48,13 @@ func _go() -> void:
 	p.inventory.slots[0] = ItemStack.new(silver, 1, Gear.max_durability(silver))
 	p.inventory.select(0)
 	await _blow(0, "silver_right", 1)
+	for element: StringName in Element.ALL:  # its going half has the colour of what is on it (SwingArc.TINTS)
+		var with: StringName = StringName("%s_t1_%s" % [Config.CLASS_WEAPONS[p.class_id()], element])
+		p.inventory.slots[0] = ItemStack.new(with, 1, Gear.max_durability(with))
+		p.inventory.select(0)
+		await _blow(0, "%s_right" % element, 3)
+	p.inventory.slots[0] = ItemStack.new(silver, 1, Gear.max_durability(silver))
+	p.inventory.select(0)
 	for way: int in [0, 2, 4, 5, 7] as Array[int]:
 		await _skill(way)
 	print("FILM done")
