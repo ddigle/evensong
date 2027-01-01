@@ -41,10 +41,12 @@ const BEHIND_GROW_PX: float = 4.0
 const BEHIND_KEEP_PX: float = 4.0
 
 
-## Where a bolt that is gone was, the syncs since, and whether it only goes out (nothing stopped it: its range was over, or he died).
+## Where a bolt that is gone was (and how far in the picture from there it was seen), the syncs since, and whether it only goes out (nothing stopped it: its
+## range was over, or he died).
 class Burst:
 	extends RefCounted
 	var pos: Vector2 = Vector2.ZERO
+	var aside: Vector2 = Vector2.ZERO
 	var age: int = 0
 	var out: bool = false
 
@@ -62,6 +64,10 @@ var looks: PackedInt32Array = PackedInt32Array()
 ## The syncs so far (the loops' clock), where each bolt was first seen, the bolts of the last sync, and the bursts of those that are gone.
 var ticks: int = 0
 var bolts_from: Dictionary[int, Vector2] = {}
+## How far in the picture from its line each of them left a figure of his own (TallBoss.muzzle); none: on it.
+var bolts_aside: Dictionary[int, Vector2] = {}
+## Where each clot he threw left that figure's hand: the ground under it, and how high over that (px). Of one he was not seen to throw there is none.
+var thrown: Dictionary[int, Vector3] = {}
 var _hides: bool = false  # someone_behind(), at the last sync
 var bolts_at: Dictionary[int, BossFight.Bolt] = {}
 var bursts: Array[Burst] = []
@@ -89,6 +95,8 @@ func setup(p_fight: BossFight, p_entities: Node2D) -> void:
 	if fight.saint():
 		SaintArt.warm()  # 2-3
 	LeaderArt.warm()
+	if MapCam.asked:
+		TallSheet.want([TallBoss.SHEETS[fight.sim.id]])
 	BossView.warm()  # the glow textures and flame points now, not on the boss's first frame (README "M12 보스 그림")
 	ground = Node2D.new()
 	ground.name = &"BossGround"
@@ -154,6 +162,8 @@ func clear() -> void:
 		_free(r)
 	rises.clear()
 	bolts_from.clear()
+	bolts_aside.clear()
+	thrown.clear()
 	bolts_at.clear()
 	bursts.clear()
 	_free(boss)
@@ -182,6 +192,7 @@ func sync() -> void:
 	_hides = someone_behind()
 	VillageView.fade(boss.rig, _hides, CombatView.steps)  # quality 12-11
 	_sync_bursts()
+	_sync_thrown()
 	if entities != null and entities.is_inside_tree() and not entities.is_visible_in_tree():
 		bursts.clear()  # review (12-12): CombatView's catch-up of a map coming back: what burst out of sight is not played late
 	var looked: bool = false
@@ -272,7 +283,7 @@ static func reach_on(data: WorldData, cells: Array, from: Vector2, dir: Vector2,
 ## Quality 12-11: a player (this machine's or a friend) stands behind the living boss's figure: north of its feet, his middle in its box
 ## (VillageView.covers; the box is its hit box, Config.BOSS / BOSS2 hit_radius_px and hit_height_px: the picture's body width and tallest
 ## frame, grown BEHIND_GROW_PX). Its body and fire then fade as a village building does (sync: VillageView.fade on the rig; its marks and
-## shadow stay), so he is not lost behind it fighting from its north side;
+## shadow stay), so he is not lost behind it fighting from its north side. Where both have figures of their own it is what those hide (TallView.hides);
 ## the 3D view draws whoever is there before it meanwhile (Cards3D.before_boss).
 func someone_behind() -> bool:
 	var b: BossSim = fight.sim
@@ -284,7 +295,16 @@ func someone_behind() -> bool:
 	var more: float = BEHIND_KEEP_PX if _hides else 0.0
 	for n: Node in entities.get_children():
 		var p: Player = n as Player
-		if p != null and p.visible and p.character.visible and VillageView.covers(box, b.pos.y + more, p.sim_position, BEHIND_GROW_PX + more):
+		if p == null or not p.visible or not p.character.visible:
+			continue
+		var off: Vector2 = MapCam.now.in_picture(p.sim_position - b.pos)
+		if MapCam.now.turns != 0:
+			off.y *= MapCam.now.sine  # so far up in the picture he stands who is that far behind: half as far
+		if boss.tall == null or p.character.tall == null:
+			if VillageView.covers(box, b.pos.y + more, b.pos + MapCam.now.on_map(off), BEHIND_GROW_PX + more):
+				return true
+		elif off.y < 0.0 and -off.y < boss.tall.high and absf(off.x) < Cards3D.SHEER_REACH.x \
+				and boss.tall.hides(p.character.tall, -off) >= (Cards3D.HIDES_STILL if _hides else Cards3D.HIDES):
 			return true
 	return false
 
@@ -308,14 +328,39 @@ func _sync_bursts() -> void:
 		now[bolt.id] = bolt
 		if not bolts_from.has(bolt.id):
 			bolts_from[bolt.id] = bolt.pos
+			bolts_aside[bolt.id] = CombatView.off(fight.sim.pos, bolt.origin, boss.tall.muzzle(BossSim.Attack.VOLLEY)) if boss.tall != null else Vector2.ZERO
 	for id: int in bolts_at:
 		if not now.has(id):
 			var b: Burst = Burst.new()
 			b.pos = bolts_at[id].pos
+			b.aside = aside_of(bolts_at[id], b.pos)
 			b.out = bolts_at[id].stopped_by in ["quiet", "spent"]
 			bursts.append(b)
 			bolts_from.erase(id)
+			bolts_aside.erase(id)
 	bolts_at = now
+
+
+## How far in the picture from its line bolt `b` is seen at `at` of its way.
+func aside_of(b: BossFight.Bolt, at: Vector2) -> Vector2:
+	var from: Vector2 = bolts_aside.get(b.id, Vector2.ZERO)
+	return CombatView.eased(from, b.origin, at)
+
+
+## Takes down whence a clot goes that leaves his hand now.
+func _sync_thrown() -> void:
+	var b: BossSim = fight.sim
+	var from: Vector2 = Vector2.INF
+	if boss.tall != null and b.state == BossSim.State.ATTACK and b.attack == BossSim.Attack.SCATTER and not b.stunned():
+		from = CombatView.upright(boss.tall.muzzle(b.attack))
+	var now: Dictionary[int, Vector3] = {}
+	for c: BossFight.Circle in fight.circles:
+		if thrown.has(c.id):
+			now[c.id] = thrown[c.id]
+		elif from != Vector2.INF and c.pool and not c.erupted and c.age == b.state_ticks and c.age >= BossSim.picture_blow_tick(b.attack):
+			var under: Vector2 = b.pos + MapCam.now.on_map(Vector2(from.x, 0.0))
+			now[c.id] = Vector3(under.x, under.y, -from.y)
+	thrown = now
 
 
 func _sync_rises() -> void:
@@ -361,7 +406,7 @@ func _draw_ground() -> void:
 					if not DeepWarn.tells:
 						LeaderArt.warn_cleave(ground, b)
 				else:
-					LeaderArt.draw_sweep(ground, b, t - BossSim.strike_tick(b.attack), boss.rig.scale.x < 0.0)
+					LeaderArt.draw_sweep(ground, b, t - BossSim.strike_tick(b.attack), boss.mirrored())
 			BossSim.Attack.VOLLEY:
 				if t < BossSim.strike_tick(b.attack) and not DeepWarn.tells:
 					LeaderArt.warn_volley(ground, fight, self)
@@ -377,11 +422,16 @@ func _draw_ground() -> void:
 		SaintView.draw_ground(ground, fight)  # 2-3
 
 
+## Where the sparks gather while he draws his fire together: on it, wherever the picture has it (boss.fire_at).
+func gathers_at() -> Vector2:
+	return boss.position + moved(boss.position, 0.0, boss.fire_at)
+
+
 ## The bursts behind his figure (the ground layer, under him) or the others (over the figures).
 func _draw_bursts(ci: CanvasItem, behind: bool) -> void:
 	for b: Burst in bursts:
 		if LeaderArt.behind(b.pos, fight.sim.pos) == behind:
-			LeaderArt.draw_burst(ci, b.pos + (Vector2.ZERO if behind else moved(b.pos, Config.SHOT_DRAW_LIFT_PX)), b.age, b.out)
+			LeaderArt.draw_burst(ci, b.pos + (Vector2.ZERO if behind else moved(b.pos, Config.SHOT_DRAW_LIFT_PX, b.aside)), b.age, b.out)
 
 
 ## How far his circles on the ground are full (WarnFills): the pools and fires coming, the slam. None where a wide dungeon's picture draws the warnings (DeepWarn).
@@ -426,14 +476,14 @@ func _draw_above() -> void:
 	if fight == null or fight.sim == null:
 		return
 	if fight.saint():
-		SaintView.draw_above(above, fight)  # 2-3
+		SaintView.draw_above(above, fight, thrown)  # 2-3
 	var b: BossSim = fight.sim
 	if not fight.saint() and b.state == BossSim.State.ATTACK and not b.stunned() and b.state_ticks < BossSim.picture_blow_tick(b.attack):
 		LeaderArt.draw_fx(above, LeaderArt.GATHER, (ticks / LeaderArt.FRAME_TICKS) % LeaderArt.frames(LeaderArt.GATHER),
-			boss.position + boss.fire_at + moved(boss.position + Vector2(boss.fire_at.x, 0.0), -boss.fire_at.y))
+			gathers_at())
 	for bolt: BossFight.Bolt in fight.bolts:
 		var from: Vector2 = bolts_from.get(bolt.id, bolt.pos)
-		LeaderArt.draw_bolt(above, bolt, from.distance_to(bolt.pos), ticks)
+		LeaderArt.draw_bolt(above, bolt, from.distance_to(bolt.pos), ticks, aside_of)
 	_draw_bursts(above, false)
 	for p: BossFight.Pillar in fight.pillars:
 		if p.falling >= 0:
@@ -447,12 +497,11 @@ func _draw_above() -> void:
 static var up_of: Callable = Callable()
 
 
-## How far what is drawn `high` px over the ground at `at` is moved in the layer over the figures.
-static func moved(at: Vector2, high: float) -> Vector2:
-	if not up_of.is_valid():
-		return Vector2.ZERO
-	var up: Vector2 = up_of.call(at, high)
-	return -up
+## How far what is drawn `high` px over the ground at `at` is moved in the layer over the figures; `aside` (px, in the picture: to its right, down it) from there.
+static func moved(at: Vector2, high: float, aside: Vector2 = Vector2.ZERO) -> Vector2:
+	var by: Vector2 = MapCam.now.on_map(Vector2(aside.x, 0.0))
+	var up: Vector2 = up_of.call(at + by, high - aside.y) if up_of.is_valid() else Vector2.ZERO
+	return by + Vector2(0.0, aside.y) - up
 
 
 ## How far over the ground from under a bolt the line that tells of it is drawn (a crossbow's, the volley's lanes): where the bolt is seen, lifted like a

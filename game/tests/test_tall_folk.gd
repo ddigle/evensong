@@ -19,6 +19,7 @@ func run() -> Array[String]:
 	MapCam.asked = true
 	MapCam.use(MapCam.MA)
 	_check_foe()
+	_check_effects()
 	_check_two()
 	_check_folk()
 	_check_faces()
@@ -206,6 +207,33 @@ func _check_foe() -> void:
 		"as he is now, and not as he was when he took the other (%s)" % [back])
 	v.queue_free()
 	_check_kinds()
+
+
+## A priest's shield and heal on him are drawn dot for dot where he has his own figure, in the small body's place and as large as they say they are.
+func _check_effects() -> void:
+	TallSheet._known[FOE] = _made(foe())
+	var v: Heretic = add_node(Heretic.new()) as Heretic
+	var h: HereticSim = _sim(HereticSim.KNIFE)
+	h.shield = 5
+	h.shield_ticks = 100
+	h.heal_ticks = 100
+	for own: bool in [false, true, false] as Array[bool]:
+		v.be_tall(own)
+		v.show_sim(h)
+		for fx: String in HereticArt.FX_FINE:
+			var n: Node2D = v.shield_fx if fx == "shield" else v.heal_fx
+			var lit: Sprite2D = n.get_node(^"Glow") as Sprite2D
+			check(n.visible and lit.visible and (n.get_node(^"Base") as Sprite2D).visible == not own, "%s, his own figure %s: it shows" % [fx, own])
+			check((lit.texture == HereticArt.fine_fx(fx)) == own and is_equal_approx(lit.scale.x, TallSheet.DOT if own else 1.0), "%s: by his dots (%s)" % [fx, lit.scale])
+			check_eq(n.position, Vector2(0.0, -Heretic.FX_LIFT_PX), "%s: about his middle" % fx)
+	for fx: String in HereticArt.FX_FINE:
+		var tex: Texture2D = HereticArt.fine_fx(fx)
+		check_eq(tex.get_width(), HereticArt.FX_FINE[fx] * tex.get_height(), "%s: as many frames as are shown" % fx)
+		var seen: Dictionary[Rect2i, bool] = {}
+		for t: int in HereticArt.FX_FINE[fx] * HereticArt.FX_FRAME_TICKS + 5:
+			seen[HereticArt.fine_rect(fx, t)] = true
+		check(seen.size() == HereticArt.FX_FINE[fx] and seen.keys().all(func(r: Rect2i) -> bool: return Rect2i(Vector2i.ZERO, tex.get_size()).encloses(r)), "%s: each of them in its turn" % fx)
+	TallSheet._known[FOE] = null
 
 
 ## ● R131: two figures of a kind, mixed in one pack by their ids alone.
@@ -438,7 +466,7 @@ func _let_go(data: WorldData, kind: StringName, way: Vector2, says: bool) -> voi
 		f.pos = b.pos
 		view.sync()
 		var aside: Vector2 = view.aside_of_bomb(f) if kind == HereticSim.FIREBOMB else view.aside_of_bolt(b)
-		var due: Vector2 = (muzzle - foot + lift) * (1.0 - gone / 40.0) if says else Vector2.ZERO
+		var due: Vector2 = ((muzzle - foot) / Vector2(1.0, cos(MapCam.now.angle)) + lift) * (1.0 - gone / 40.0) if says else Vector2.ZERO
 		check(aside.is_equal_approx(due), "a %s's, %d px on its way to %s: %s from its line, not %s" % [kind, gone, way, due, aside])
 		for part: Node2D in node.get_children():
 			if part is PointLight2D:
@@ -446,6 +474,10 @@ func _let_go(data: WorldData, kind: StringName, way: Vector2, says: bool) -> voi
 			var off: Vector2 = part.position + lift if kind != HereticSim.FIREBOMB else part.position - Vector2(CombatView.flask_offset(f.progress()) + Vector2i(8, 8))
 			check(off.is_equal_approx(due.round()), "and all there is of it (%s, %s)" % [part.name, off])
 		flies._see_flying(a, view)
+		flies._lay()
+		if says and gone == 0.0:
+			var it: Vector2 = _from_feet(Ground3D.new(), h.pos, flies.flying[0].place.origin)
+			check(it.distance_to(muzzle) < TallSheet.DOT, "a %s's is seen to leave it to a dot (%s, not %s)" % [kind, muzzle, it])
 		if kind != HereticSim.ROOT:
 			var high: float = Config.SHOT_DRAW_LIFT_PX if kind == HereticSim.CROSSBOW else CombatView.flask_lift(f.progress())
 			var seen: Vector2 = MapCam.now.in_picture(flies.flying[0].at - b.pos) / Vector2(1.0, Ground3D.per_px()) - Vector2(0.0, flies.flying[0].high - high)

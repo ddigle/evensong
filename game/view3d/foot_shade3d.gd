@@ -2,7 +2,7 @@ class_name FootShade3D
 extends MultiMeshInstance3D
 ## The dark where a figure touches the ground, on every map: the players, the folk, the foes, the beasts and the bosses alike. It is as wide as the feet are in
 ## the very picture that is drawn (feet_in), so another sheet or a larger figure needs no number here. Cards3D fills it anew in every frame; and a second one, for
-## what grows and lies in the open (FinePlants, FineFinds), whenever that is another.
+## what grows and lies in the open (FinePlants, FineFinds, FineDrops), whenever that is another.
 
 const MOST: int = 96
 const MOST_LYING: int = 768
@@ -86,7 +86,7 @@ static func body_of(n: Node2D) -> Sprite2D:
 	if n is MerchantView:
 		return (n as MerchantView).body if (n as MerchantView).tall == null else (n as MerchantView).tall.body()
 	if n is BossView:
-		return (n as BossView).body
+		return (n as BossView).body if (n as BossView).tall == null else (n as BossView).tall.body()
 	return null
 
 

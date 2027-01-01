@@ -15,6 +15,7 @@ extends Node2D
 ##   - dead: the lying frames' brazier still shows its flame pixels unshaded, and its embers keep a faint light (_show_light)
 ##   - the ground shadow (SHADOW_SIZE: the new robe's hem; ember-tinted while exposed), the hit flash on the body and its fire, the effect
 ##     marks (stun, slow, taunt, poison) MARKS_GAP rows over the tallest picture
+## Where there is a figure of his own for the turned look (TallBoss) it stands in the place of the body and the fire, and the marks go by its height.
 ## The node sits on the feet in the y-sorted entities.
 
 ## --- the sheets' layout (IMPL "M12 보스 그림 시트": the art step's, 03-pixel prompts.md 17차 "game/에 넘길 것") ---
@@ -30,9 +31,9 @@ const ACTION_AT: Vector2i = Vector2i(4, 6)
 ## gap over it (rows), their lift over a heretic's (EffectMarks.MARK_Y): the icons' bottom row MARKS_GAP rows clear of the hood.
 const TALLEST_PX: int = 45
 const MARKS_GAP: int = 2
-## IMPL (2-1a, Feel): the hit spark's height on the body and where its damage number starts (px up from the feet).
+## IMPL (2-1a, Feel): the hit spark's height on the body (px up from the feet) and how far over its head its damage number starts.
 const FEEL_BODY_UP: int = 22
-const FEEL_HEAD_UP: int = TALLEST_PX + 4
+const FEEL_OVER: int = 4
 const MARKS_LIFT: int = TALLEST_PX + MARKS_GAP + EffectMarks.MARK_Y + EffectMarks.SIZE
 ## A mask pixel at least this opaque burns (FixtureView's rule).
 const GLOW_MIN_ALPHA: int = 128
@@ -50,6 +51,8 @@ const NO_FIRE: Vector2 = Vector2(INF, INF)
 var stands: Vector2 = Vector2.INF  # where he is, not on whole px as the node (Cards3D.stands)
 var rig: Node2D
 var body: Sprite2D
+## His figure for the turned look, in the small body's place (be_tall); null: he has none.
+var tall: TallBoss = null
 var glow: Sprite2D
 var shadow: Node2D
 var light: PointLight2D
@@ -194,6 +197,9 @@ var _snd_hp: int = -1
 var _snd_poisoned: bool = false
 var _looks: WayShown = WayShown.new()
 var _hitstop: int = 0
+## As he was shown last: the fight's own, and the way he looked in the picture (Aim.Sector).
+var _sim: BossSim = null
+var _side: int = Aim.Sector.SOUTH
 
 
 ## 2-3: what its HP going down sounds like: its death, a blow its pool halved (the saint's ward), any other.
@@ -210,7 +216,7 @@ func show_sim(b: BossSim) -> void:
 	if _snd_hp >= 0 and b.hp < _snd_hp and is_visible_in_tree():
 		Sfx.play(hit_event(b), b.pos)  # 2-1a (Sfx)
 		_hitstop = Feel.foe_hit(self, b.pos, _snd_hp - b.hp, not b.alive(), Feel.poison_tick(_snd_poisoned or b.poisoned(),
-			_snd_hp - b.hp, b.own("exposed_damage_pct") if exposed or b.exposed() else 100.0), FEEL_BODY_UP, FEEL_HEAD_UP, true, b.ward_ticks > 0, Element.Foe.BOSS, b.hurt_by, b.hurt_how)
+			_snd_hp - b.hp, b.own("exposed_damage_pct") if exposed or b.exposed() else 100.0), middle_up(), head_up() + FEEL_OVER, true, b.ward_ticks > 0, Element.Foe.BOSS, b.hurt_by, b.hurt_how)
 	_snd_hp = b.hp
 	_snd_poisoned = b.poisoned()
 	rig.position = Feel.jitter(_hitstop)
@@ -218,7 +224,8 @@ func show_sim(b: BossSim) -> void:
 	stands = b.pos
 	position = b.pos.round()
 	# Asleep the leader has his back to us, at his prayers like those of the chapel: he turns round as he wakes.
-	var facing: int = RigData.Dir.NORTH if b.state == BossSim.State.SLEEP and b.id == BossSim.LEADER \
+	var asleep: bool = b.state == BossSim.State.SLEEP
+	var facing: int = RigData.Dir.NORTH if asleep and b.id == BossSim.LEADER \
 		else _looks.of(b.pos, b.facing, b.attack_dir if b.state == BossSim.State.ATTACK else Vector2.ZERO, not b.alive())
 	var row: int = RigData.sheet_row(facing)
 	var mirror: float = -1.0 if RigData.is_mirrored(facing) else 1.0
@@ -228,6 +235,11 @@ func show_sim(b: BossSim) -> void:
 	body.modulate = Player.HIT_FLASH if b.flash_ticks > 0 and alive else Color.WHITE
 	_step_fire(b)
 	glow.modulate = Color(body.modulate * fire, body.modulate.a)
+	_sim = b
+	_side = MapCam.now.side(_looks.sector) if not asleep else Aim.Sector.NORTH if b.id == BossSim.LEADER else Aim.Sector.SOUTH
+	if tall != null:
+		_show_tall()
+	marks.put_bottom(-head_up() - MARKS_GAP)
 	_show_light(b)
 	if exposed != b.exposed():
 		exposed = b.exposed()
@@ -244,6 +256,49 @@ func show_sim(b: BossSim) -> void:
 	if not alive:
 		kinds.clear()
 	marks.show_kinds(kinds)
+
+
+## Which boss it shows (BossSim.id).
+func who() -> StringName:
+	return BossSim.LEADER
+
+
+## Shows his own figure (`on`: there is one, TallBoss.sheet_for), or the small body again.
+func be_tall(on: bool) -> void:
+	if on == (tall != null):
+		return
+	if on:
+		tall = TallBoss.new(TallBoss.sheet_for(who()))
+		add_child(tall)
+		move_child(tall, rig.get_index() + 1)
+		if _sim != null:  # and as he is now: he may have his arms up
+			_show_tall()
+	else:
+		remove_child(tall)
+		tall.queue_free()
+		tall = null
+	rig.visible = not on
+
+
+func _show_tall() -> void:
+	tall.modulate = body.modulate
+	tall.show_sim(_sim, _side, rig.position)
+	var lit: Vector2 = tall.shining()
+	fire_at = CombatView.upright(lit if lit != Vector2.INF else Vector2(0.0, -middle_up()))
+
+
+## How high over its feet (px) it ends as it is seen now, and where a blow's spark is on it.
+func head_up() -> int:
+	return TALLEST_PX if tall == null else ceili(tall.high)
+
+
+func middle_up() -> int:
+	return FEEL_BODY_UP if tall == null else tall.stands / 2
+
+
+## Whether it is drawn by a picture turned round.
+func mirrored() -> bool:
+	return rig.scale.x < 0.0 if tall == null else tall.mirrored()
 
 
 ## Its fire goes down as it sleeps, and flares up as it wakes; the first look finds it as it is.

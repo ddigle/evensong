@@ -15,8 +15,8 @@ const BIG: Vector2i = Vector2i(256, 204)
 const BIG_FOOT: Vector2i = Vector2i(128, 168)
 const BIG_COLS: int = 2
 const BIG_ROWS: int = 5
-## The cell of a figure of a class's own (TallFigure): a small one's, but a px in as many dots as the turned look has (MapCam.DOTS_PX). Rows of them lie under the
-## others once there is such a figure: as many as may play together (Config.MAX_PLAYERS), and one.
+## The cell of a figure of a class's own (TallFigure), or of a boss's (TallBoss): a small one's, but a px in as many dots as the turned look has (MapCam.DOTS_PX). Rows of
+## them lie under the others once there is such a figure: as many as may play together (Config.MAX_PLAYERS), and the boss.
 const FINE: int = int(MapCam.DOTS_PX)
 ## PROVISIONAL: what lies farther than this from the player (px) presses no grass down: it is out of the picture.
 const LIES_WITHIN: float = 224.0
@@ -463,10 +463,10 @@ func _dress(n: Node2D) -> void:
 	c.mesh.visible = false
 	_take_lights(c)
 	c.big = _is_big(n)
-	c.grows = n is Player or n is Heretic or n is VillagerView or n is MerchantView
+	c.grows = n is Player or n is Heretic or n is VillagerView or n is MerchantView or n is BossView
 	if c.grows and MapCam.now.dotted:
 		TallView.sheet_of(n)  # read now, not when he comes near
-	c.middle = not n is Player
+	c.middle = not n is Player and not n is BossView
 	c.walks = FootShade3D.body_of(n)
 	c.glides = n is Heretic or n is CreatureView or n is VillagerView or n is BossView
 	if n is Heretic or n is CreatureView:
@@ -813,6 +813,7 @@ func _show_plain(c: Card) -> void:
 	if c.tex != s.texture or c.dots_of != MapCam.now:
 		c.tex = s.texture
 		c.dots_of = MapCam.now
+		_under_old = true
 		c.fine_find = finds
 		c.fine_plant = MapCam.now.dotted and not finds and FinePlants.cell_of(s).has_area()
 		c.fine_drop = MapCam.now.dotted and not finds and not c.fine_plant and not s.region_enabled and s.texture.get_width() == Config.TILE \
@@ -833,12 +834,12 @@ func _show_plain(c: Card) -> void:
 		c.rests = plant  # the bank's reeds under the jetty, not on it
 		var grows: bool = plant or s.name.begins_with("Gather_") and not finds or s.name.begins_with("Crop_")
 		c.mesh.material_override = material(FineFinds.sheet() if finds else FinePlants.sheet() if c.fine_plant else c.fallen if c.fallen != null else FineDrops.of(s.texture) if c.fine_drop else s.texture, PLANT_SWAY if grows else 0.0)
-		c.mesh.set_instance_shader_parameter(&"turns", Vector2(0.0, -1.0 if finds or c.fine_plant else 0.0))
+		c.mesh.set_instance_shader_parameter(&"turns", Vector2(0.0, -1.0 if finds or c.fine_plant or c.fallen != null else 0.0))
 		c.mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if plant else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if s.modulate.a != c.there:  # a building or tree picture before someone behind it (VillageView.show_behind)
 		c.there = s.modulate.a
 		c.mesh.set_instance_shader_parameter(&"there", c.there)
-	_shows(c, FineFinds.cell_of(s) if finds else FinePlants.cell_of(s) if c.fine_plant else Rect2())
+	_shows(c, FineFinds.cell_of(s) if finds else FinePlants.cell_of(s) if c.fine_plant else Rect2(Vector2.ZERO, c.fallen.get_size()) if c.fallen != null else Rect2())
 	if finds:
 		_lay(c, s.position, FineFinds.BOX, c.shown)
 		return
@@ -846,7 +847,7 @@ func _show_plain(c: Card) -> void:
 		_lay(c, s.position, FinePlants.BOX, c.shown, FinePlants.turned(s))
 		return
 	if c.fallen != null:
-		_lay(c, FineDrops.foot(c.fallen, s.position - Vector2(0.0, 0.5 * Config.TILE)), FineDrops.box(c.fallen), Rect2(Vector2.ZERO, c.fallen.get_size()))
+		_lay(c, _stands(c), FineDrops.box(c.fallen), c.shown)
 		return
 	if c.fine_drop:
 		_lay(c, s.position, FineDrops.BOX, Rect2(Vector2.ZERO, FineDrops.of(s.texture).get_size()))
@@ -872,6 +873,9 @@ func _shade_plain() -> void:
 	for c: Card in _plain:
 		if not c.shown.has_area():
 			continue
+		if _feet(c).y < 0.0:  # its picture is still asked for (FineDrops)
+			_under_old = true
+			continue
 		var spot: Transform3D = _under(c)
 		under_plain.put(spot.origin, spot.basis.orthonormalized(), spot.basis.x.length(), 1.0)
 	under_plain.end()
@@ -879,12 +883,21 @@ func _shade_plain() -> void:
 
 ## What of the ground is under such a card: where the middle of its feet is, the ground's two directions there, and the first as long as they are wide (units).
 func _under(c: Card) -> Transform3D:
-	var at: Vector2 = c.node.position
-	var feet: Vector3 = FineFinds.feet(c.shown) if c.fine_find else FinePlants.feet(c.shown)
+	var at: Vector2 = _stands(c)
+	var feet: Vector3 = _feet(c)
 	var turn: Basis = Basis(Vector3.UP, MapCam.now.yaw)
 	var lies: Basis = ground.lies(at, FootShade3D.SLOPE_PX) * turn
 	lies.x *= feet.y * Ground3D.PX
 	return Transform3D(lies, _foot(c, at) + turn.x * feet.x * (-1.0 if c.mesh.scale.x < 0.0 else 1.0) * Ground3D.PX)
+
+
+## Where on the map the foot of such a card is, and the feet in its picture (FootShade3D.feet_in, from its middle).
+func _stands(c: Card) -> Vector2:
+	return c.node.position if c.fallen == null else FineDrops.foot(c.fallen, c.node.position - Vector2(0.0, 0.5 * Config.TILE))
+
+
+func _feet(c: Card) -> Vector3:
+	return FineDrops.feet(c.fallen) if c.fallen != null else FineFinds.feet(c.shown) if c.fine_find else FinePlants.feet(c.shown)
 
 
 ## Plain picture `n` stands `much` as high as it is for this frame, and the wider the lower (Grows3D). Null, or one without a card: nothing.

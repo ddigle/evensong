@@ -229,8 +229,11 @@ func _check_dropped() -> void:
 		if icon == null:
 			continue
 		var tex: Texture2D = FineDrops.dropped(id)
-		check_eq(tex.get_size(), icon.get_size() * (2.0 if FineDrops.big(id) else 1.0), "%s: its size" % id)
-		check(FineDrops.big(id) or tex == icon, "%s: a palm's is the icon itself" % id)
+		check_eq(tex.get_size(), icon.get_size() * 2.0 if FineDrops.big(id) else icon.get_size() + Vector2(2.0, 2.0), "%s: its size" % id)
+		if not FineDrops.big(id):
+			_check_rim(id, LightGen.to_rgba8(icon.get_image()))
+		var feet: Vector3 = FineDrops.feet(tex)
+		check(feet.y > 1.0 and absf(feet.x) + feet.y / 2.0 <= FineDrops.box(tex).size.x / 2.0 + 0.01, "%s: how wide it lies on the ground (%s)" % [id, feet])
 		var at: Vector2 = Vector2(200.0, 120.0)
 		var shown: Vector2 = MapCam.now.in_picture(FineDrops.foot(tex, at) - at) * Vector2(1.0, sin(MapCam.now.angle)) + FineDrops.box(tex).get_center()
 		check(shown.length() < 0.27 * FineDrops.box(tex).size.y and is_zero_approx(shown.x), "%s: about its place (%s)" % [id, shown])
@@ -252,6 +255,22 @@ func _check_dropped() -> void:
 			var whole: Image = FineDrops.twice(LightGen.to_rgba8(ItemIcons.texture_for(id).get_image()))
 			check_eq(_pieces(FineDrops.thinned(whole)), _pieces(whole), "%s: nothing of it comes apart" % id)
 	MapCam.use(MapCam.OLD)
+
+
+## What fits a palm has a light line over it and on its left, a dot wide, and is else the icon itself.
+func _check_rim(id: StringName, icon: Image) -> void:
+	var out: Image = FineDrops.rimmed(icon)
+	var wrong: int = 0
+	var lit: int = 0
+	for i: int in out.get_width() * out.get_height():
+		var p: Vector2i = Vector2i(i % out.get_width(), i / out.get_width())
+		var was: Vector2i = p - Vector2i.ONE
+		var here: bool = FineDrops._there(icon, was)
+		var beside: bool = FineDrops._there(icon, was + Vector2i.DOWN) or FineDrops._there(icon, was + Vector2i.RIGHT)
+		var c: Color = out.get_pixelv(p)
+		lit += int(not here and beside)
+		wrong += int(c != icon.get_pixelv(was) if here else c != FineDrops.RIM if beside else c.a8 > 0)
+	check(wrong == 0 and lit > 12, "%s: a line of %d dots on it, %d dots are wrong" % [id, lit, wrong])
 
 
 ## How many pieces `im` is in (dots that touch, by a corner too, are one).

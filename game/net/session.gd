@@ -461,6 +461,7 @@ func _physics_process(_delta: float) -> void:
 	if role == Role.HOST:
 		host.tick(action, now)
 	else:
+		client.count_silence(transport.word_came())
 		client.tick(action)
 	_count_traffic()
 

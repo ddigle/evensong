@@ -677,6 +677,7 @@ func _skill_frame(f: NetProtocol.InputFrame, slot: int, mouse: Vector2) -> void:
 		_refuse_skill(slot, prep.id, prep.why)
 		return
 	f.cell = aim_cell
+	f.cuts = mid_action()
 	f.skill = prep.id
 	f.skill_slot = slot
 	f.skill_target = prep.target.get_instance_id() if prep.target != null else prep.foe
@@ -811,23 +812,24 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		elif _buffer_skill_key == BUFFER_KEY_1 and _buffer_skill_slot != inventory.selected \
 				and Skills.kit_skill(class_id(), Skills.Slot.IDENTITY) == Skills.POTION_THROW:
 			_buffer_skill = 0  # nor was that throw for this potion
+		var owes: bool = owes_swing(inventory.selected_stack())
 		var skill_waits: bool = _skill_waits()
 		if dash and _buffer_skill == 1:
 			_buffer_skill = 0  # he gets away instead
 			skill_waits = false
-		var skill_fires: bool = not skill_waits and _buffer_fires(_buffer_skill, act_ready and not dash)
+		var skill_fires: bool = not skill_waits and _buffer_fires(_buffer_skill, (act_ready or swing_over()) and not dash)
 		skill = skill_fires and _buffer_skill_key == BUFFER_KEY_1
 		skill_slot = _buffer_skill_key if skill_fires and _buffer_skill_key != BUFFER_KEY_1 else -1
 		_buffer_skill = 0 if skill_fires else maxi(_buffer_skill - 1, 1 if skill_waits else 0)
 		# The dash wins a tick (PlayerSim), a skill key too: the click waits it out (a key refused starts nothing, so the click goes next).
-		var drink_waits: bool = _buffer_use == 1 and _drink_waits()
+		var drink_waits: bool = _buffer_use == 1 and (_drink_waits() or owes)
 		if dash and _buffer_use == 1:
 			_buffer_use = 0
 			drink_waits = false
 		# Nor does one start in the last ticks of the cooldown a key waits for: the skill would wait for the whole of it too.
 		var makes_way: bool = skill_waits and act_ready
 		aiming = aiming or use_held  # (he keeps facing the mouse)
-		use_held = use_held and not makes_way
+		use_held = use_held and not makes_way and not owes
 		# The drink key goes before a click (with the attack held down it is the drink that starts, not the next blow), and says at once what is against it.
 		if drink:
 			var why_not_heal: String = heal_refusal()
@@ -840,7 +842,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		var heal_waits: bool = _buffer_drink == 1 and (skill_fires or makes_way or _heal_waits())
 		drink = not heal_waits and _buffer_fires(_buffer_drink, act_ready and not dash and not skill_fires and not makes_way)
 		_buffer_drink = 0 if drink else 1 if heal_waits else maxi(_buffer_drink - 1, 0)
-		use_pressed = not drink_waits and _buffer_fires(_buffer_use, act_ready and not dash and not skill_fires and not makes_way)
+		use_pressed = not drink_waits and _buffer_fires(_buffer_use, act_ready and not dash and not skill_fires and not makes_way and not owes)
 		_buffer_use = 0 if use_pressed else 1 if drink_waits else maxi(_buffer_use - 1, 0)
 	f.dash = dash
 	# F still held from before going down (a revive, the altar's lift) is no give-up: that takes a new press.
@@ -1110,8 +1112,10 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 		# M10a: a meditating player standing still faces the altar (a move breaks the meditation, Prayer).
 		var look: int = prayer_face if prayer_role == Prayer.Role.MEDITATING and frame.dir == Vector2i.ZERO and frame.look < 0 \
 			else frame.look
+		if frame.cuts:
+			owe()
 		events = st.step(data, frame.dir, look, frame.anim, frame.cell, delta, frame.dash and not Thief.bound(self), frame.interact, frame.aim,
-			frame.channel, dash_cost())
+			frame.channel, dash_cost(), frame.cuts)
 	if frame.op == NetProtocol.Op.AIM and events & PlayerSim.STARTED == 0:
 		st.turn_arrow(action_item, frame.aim)
 	load_sim(st)
@@ -1124,6 +1128,8 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 		skills.end_hold(false)
 	if drawing.follow != DrawAim.Follow.OFF and action_anim >= 0 and DrawAim.draws(action_item):
 		_draw_on(frame, events & PlayerSim.STARTED != 0)
+	if not skills_clock_external:
+		pay_owed()
 	Thief.step(self)
 	if events & PlayerSim.DASHED:
 		Thief.dashed(self)
@@ -1535,8 +1541,36 @@ func clear_input_buffer() -> void:
 ## its cooldown (ready_soon). What is refused for another reason says so in time.
 func _skill_waits() -> bool:
 	var slot: int = _buffer_skill_key if _buffer_skill_key != BUFFER_KEY_1 else int(Skills.Slot.IDENTITY)
-	return skills_on and _buffer_skill > 0 and (_busy_left() > 0 or skills.cooldown(slot) > 0) and action_skill_slot != slot and ready_soon(slot) \
+	return skills_on and _buffer_skill > 0 and (_busy_left() > 0 and not swing_over() or skills.cooldown(slot) > 0) and action_skill_slot != slot and ready_soon(slot) \
 		and Skills.refusal(self, slot) in ["", Skills.WHY_BUSY, Skills.WHY_COOLDOWN]
+
+
+## Whether the swing playing has landed, so that a skill may begin in the place of the rest of it (Config.SKILL_CUTS_SWING). A skill's own rest stays.
+func swing_over() -> bool:
+	return Config.SKILL_CUTS_SWING and mid_action() and action_skill.is_empty() and Combat.attack_for(action_item) != null and action_tick >= _lands_at(action_item)
+
+
+## The ticks the next swing still waits for what a skill cut off the last one. They run while he does nothing else; a blow he reels from ends them, as it
+## would have ended that swing. Each machine counts its own (never sent): a session's host by its clock, as the cooldowns (SessionHost._tick_skills).
+var owed: int = 0
+
+
+## A skill begins now in the place of the rest of the swing playing.
+func owe() -> void:
+	owed = _busy_left()
+
+
+## Whether the next swing with `with` waits for more than `slack` ticks yet.
+func owes_swing(with: ItemStack, slack: int = 0) -> bool:
+	return owed > slack and with != null and Combat.attack_for(with.id) != null
+
+
+## A tick of them.
+func pay_owed() -> void:
+	if vitals.staggered() or not vitals.alive():
+		owed = 0
+	elif action_anim < 0 and not vitals.dashing():
+		owed = maxi(owed - 1, 0)
 
 
 ## The ticks till the action playing, or the blow he reels from, lets him begin another.
