@@ -1,7 +1,7 @@
 class_name TracksView
 extends Node2D
 ## A rare creature's tracks on the ground (RareTracks): drawn in code, some ten px each. It lies among the ground's pictures, below the decals and the
-## entities, so the hour lights it like the grass.
+## entities, so the hour lights it like the grass. Through a camera of whole dots Prints3D draws them, of what is said here.
 
 ## PROVISIONAL (by eye): the pressed ground of a print, the shimmer the kind leaves round it, and how plain both are at the most.
 const PRESSED: Color = Color(0.11, 0.08, 0.09, 0.78)
@@ -58,7 +58,7 @@ func show_prints(p_kind: StringName, p_prints: Array[RareTracks.Print], plain: f
 
 
 func _draw() -> void:
-	if kind.is_empty():
+	if kind.is_empty() or MapCam.now.dotted:  # there Prints3D draws them
 		return
 	for p: RareTracks.Print in prints:
 		var pressed: Dictionary[Vector2i, bool] = pressed_px(kind, p.way.angle())

@@ -22,6 +22,7 @@ func run() -> Array[String]:
 	_check_when()
 	_check_none()
 	await _check_shown()
+	_check_fine()
 	return failures
 
 
@@ -175,6 +176,44 @@ func _check_none() -> void:
 
 
 ## In the game: everybody sees them in the morning; caught, they are gone, and with the map hidden.
+## Through a camera of whole dots each print is a picture pressed into the ground where the flat game has it, the grass down round it; they go with the tracks.
+func _check_fine() -> void:
+	var src: String = ProjectSettings.globalize_path("res://").path_join("../assets/concept/04-env/fine-plants/prints_f01.png")
+	check(FileAccess.get_md5(Prints3D.SHEET) == FileAccess.get_md5(src), "the picture is a byte copy of fine-plants")
+	check_eq(Vector2i((load(Prints3D.SHEET) as Texture2D).get_size()), Vector2i(Prints3D.CELL * Prints3D.KINDS.size(), Prints3D.CELL), "a column for each kind")
+	for k: StringName in RareTracks.ENTRIES:
+		check(Prints3D.KINDS.has(k), "%s has one" % k)
+	var v: TracksView = TracksView.new()
+	var fine: Prints3D = Prints3D.new()
+	add_node(fine)
+	var ground: Ground3D = Ground3D.new()
+	var flat: Flat3D = Flat3D.new()
+	var line: Array[RareTracks.Print] = []
+	for i: int in RareTracks.LEAST:
+		var p: RareTracks.Print = RareTracks.Print.new()
+		p.at = Vector2(100 + 11 * i, 100)
+		p.way = Vector2.RIGHT
+		line.append(p)
+	v.show_prints(&"ash_owl", line, 0.5)
+	fine.follow(v, ground, flat)
+	check(fine.laid.is_empty() and not fine.visible and fine.under(16).is_empty(), "in every other look the flat game's are all there is")
+	MapCam.use(MapCam.MA)
+	fine.follow(v, ground, flat)
+	check(fine.visible and fine.laid.size() == line.size(), "one for each print")
+	for i: int in mini(fine.laid.size(), line.size()):
+		var at: Vector3 = ground.at(line[i].at)
+		check(Vector2(fine.laid[i].position.x - at.x, fine.laid[i].position.z - at.z).length() < 0.001, "where it is")
+		check_eq(fine.laid[i].get_instance_shader_parameter(&"own"), Vector4(1.0, 0.0, 2.0, 0.5), "its way, its kind and how plain it is")
+	check_eq(fine.under(16).size(), line.size(), "and the grass lies down for each")
+	check_eq(fine.under(2).size(), 2, "as many as there is room for")
+	v.show_prints(&"ash_owl", line, 0.0)
+	fine.follow(v, ground, flat)
+	check(not fine.visible and fine.under(16).is_empty(), "before noon they are gone")
+	MapCam.use(MapCam.OLD)
+	v.free()
+	flat.free()
+
+
 func _check_shown() -> void:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	add_node(main)
