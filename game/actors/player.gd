@@ -481,12 +481,13 @@ func mouse_used() -> bool:
 
 
 ## 2-1a (Feel): its own hit landed: the frame of the pose that is shown now stays `ticks` syncs longer than it would have. (From the blow on they would
-## not be seen: a frame lasts Config.ACTION_FRAME_TICKS as it is.) A flurry's blows leave no time for it.
+## not be seen: a frame lasts Config.ACTION_FRAME_TICKS as it is.) A tall figure's pictures go by faster, and its blow leaves a band that goes too (SwingArc):
+## it stops at once, as what it struck shudders. A flurry's blows leave no time for it.
 func hold_pose(ticks: int = Config.HITSTOP_TICKS) -> void:
 	_hold = maxi(_hold, ticks)
 	if action_anim >= 0 and _hold_to < 0 and heard_item() != Thief.FLURRY:
 		_hold_from = action_tick
-		_hold_to = (action_frame() + 1) * Config.ACTION_FRAME_TICKS
+		_hold_to = (action_frame() + 1) * Config.ACTION_FRAME_TICKS if character == null or character.tall == null else action_tick + 1
 
 
 ## The tick of the action under way that its picture shows, once a sync: its own, but for a pose that is held. What comes after that goes by the

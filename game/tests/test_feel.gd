@@ -23,6 +23,7 @@ func run() -> Array[String]:
 	_check_whose()
 	_check_guest()
 	_check_pose()
+	_check_tall_pose()
 	_check_falls()
 	_check_rocks()
 	_check_held()
@@ -55,6 +56,54 @@ func _check_pose() -> void:
 	var sword: Array = ["a sword", &"sword_t1", RigData.Anim.SWORD]
 	check(_frames_of(sword, 4, 20).count(3) == Config.ACTION_FRAME_TICKS + 4, "a guest's, who hears of it later: the frame he is at then")
 	check(_frames_of(sword, 4, 46).size() == Player.action_ticks(RigData.Anim.SWORD), "at its very end: no longer for that")
+
+
+## A tall figure stops in the very picture in which its blow lands, with all of the band that leaves, for as long as what it struck shudders; then the rest goes by
+## the faster, nothing of it left out, and ends with the action. Who strikes nobody is seen as ever.
+func _check_tall_pose() -> void:
+	var known: Dictionary[String, TallSheet] = TallSheet._known.duplicate()
+	for row: Array in [["paladin", &"sword_t1", RigData.Anim.SWORD, "sword", 2], ["herbalist", &"sickle_t1", RigData.Anim.SICKLE, "sickle", 2], ["miner", &"pickaxe_t1", RigData.Anim.PICKAXE, "pickaxe", 3]]:
+		var class_id: String = row[0]
+		var move: String = row[3]
+		var in_it: int = row[4]
+		var of: Dictionary = T.said({"idle": [2, 24.0, 0.0], "run": [8, 0.0, 160.0], move: [8, 0.0, 0.0]})
+		of["anims"][move]["lands"] = float(in_it)
+		TallSheet._known[class_id] = TallSheet.made(T.picture(of), of, "test")
+		for holds: int in [0, 4, 6]:
+			for late: int in [0, 5]:
+				var p: Player = Player.new()
+				p.setup(C.open_world(Vector2i(40, 30)), class_id, AT)
+				add_node(p)
+				p.character.be_tall(true)
+				p.character.tall.set_process(false)
+				p.action_item = row[1]
+				p.action_anim = row[2]
+				var all: int = Player.action_ticks(p.action_anim)
+				var struck: int = p.landing_tick() + late
+				var ticks: PackedInt32Array = []
+				var whole: int = 0
+				var lands: int = 0
+				for t: int in all:
+					p.action_tick = t
+					if holds > 0 and t == struck:
+						p.hold_pose(holds)
+					p._sync_view()
+					p.character.tall.show_now()
+					ticks.append(p.character.tick)
+					whole += 1 if p.swing_arc.visible and p.swing_arc.step == 0 else 0
+					lands += 1 if p.character.tall._shown == in_it else 0
+				var what: String = "%s, held %d, %d after it landed" % [class_id, holds, late]
+				check_eq(ticks.slice(0, struck), PackedInt32Array(range(struck)), "%s: the same till then" % what)
+				check_eq(ticks.count(struck), 1 + holds, "%s: and there it stops" % what)
+				for i: int in range(1, all):
+					check(ticks[i] - ticks[i - 1] in [0, 1, 2], "%s: nothing is left out (%s)" % [what, ticks])
+				check(ticks[-1] >= all - 2, "%s: to its end (%d)" % [what, ticks[-1]])
+				if late == 0:
+					check_eq(whole, SwingArc.STEP_TICKS + holds, "%s: the whole band, ticks" % what)
+					check(lands > holds, "%s: in the picture of its blow (%d)" % [what, lands])
+				p.get_parent().remove_child(p)
+				p.free()
+	TallSheet._known = known
 
 
 func _lands(row: Array) -> int:

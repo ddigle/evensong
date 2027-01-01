@@ -70,6 +70,7 @@ func _blow(way: int, what: String, blow: String, offs: Array[Vector2], hp: int =
 		await physics_frame
 	var since: int = -100
 	var most: float = 0.0
+	var whole: int = 0
 	for t: int in 60:
 		_step(way, t == 0)
 		await physics_frame
@@ -80,9 +81,10 @@ func _blow(way: int, what: String, blow: String, offs: Array[Vector2], hp: int =
 		var view: Heretic = _seen(foes[0].id)
 		if view != null:
 			most = maxf(most, view.position.distance_to(foes[0].pos))
+		whole += 1 if p.swing_arc.visible and p.swing_arc.step == 0 else 0
 		if since in [-2, 1, 8, 14]:
 			await _shot("%s_%s_%d" % [what, blow, since])
-	print("FILM %s %s: %s, lost %d, went %.1f px" % [what, blow, "falls" if not foes[0].alive() else "stands", hp - foes[0].hp, most])
+	print("FILM %s %s: %s, lost %d, went %.1f px, the whole band for %d ticks" % [what, blow, "falls" if not foes[0].alive() else "stands", hp - foes[0].hp, most, whole])
 	a.heretics.clear()
 	await _wait(5)
 
