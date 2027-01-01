@@ -7,7 +7,7 @@ render_mode blend_mul, depth_draw_never, shadows_disabled, fog_disabled, ambient
 // laid.gdshader, whose next pass this is, can only add light.
 const vec3 GAIN = vec3(5.0, 3.9, -1.0);    // of zone_light()'s red: less blue than there was, or the night's blue stays as it is. PROVISIONAL (by eye and by how far the edge stands out of soil, grass and stone)
 const vec3 GAIN_MORE = vec3(5.0, 3.0, 0.5);    // and so much more under a closed sky, when the moon lights less: twice the same made the sand yellow
-const float LAMPS = 18.0;    // PROVISIONAL (by eye): how much a lamp takes of it, right beside it only. Sand there is bright as it is, and lit as much as dark soil it burnt out
+const vec3 LAMPS = vec3(0.35, 0.65, 0.2);    // PROVISIONAL (by eye): from so much of a lamp's light on, and from so much on no more than this share. Sand beside one is bright as it is: lit as dark soil is it burnt out
 uniform float nearer = 0.12;    // as laid.gdshader's
 global uniform float overcast;    // View3D._set_sky
 varying vec3 more;    // by so much the land is lit
@@ -32,10 +32,8 @@ void fragment() {
 	EMISSION = vec3(1.0) + more;
 }
 
-void light() {    // each lamp takes some of what is left of it
+void light() {    // beside a lamp little of it is left
 	if (!LIGHT_IS_DIRECTIONAL) {
-		float lamp = ATTENUATION * LIGHT_COLOR.r / PI;
-		lamp *= lamp;
-		DIFFUSE_LIGHT = (more + DIFFUSE_LIGHT) / (1.0 + LAMPS * lamp * lamp) - more;
+		DIFFUSE_LIGHT = (more + DIFFUSE_LIGHT) * mix(1.0, LAMPS.z, smoothstep(LAMPS.x, LAMPS.y, ATTENUATION * LIGHT_COLOR.r / PI)) - more;
 	}
 }
