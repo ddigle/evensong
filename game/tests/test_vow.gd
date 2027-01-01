@@ -33,7 +33,7 @@ func run() -> Array[String]:
 
 
 func _check_table() -> void:
-	var all: Array[Crafting.Recipe] = Crafting.recipes().filter(func(r: Crafting.Recipe) -> bool: return not r.day and not r.for_him())  # those came after: test_day_vow
+	var all: Array[Crafting.Recipe] = Crafting.recipes().filter(func(r: Crafting.Recipe) -> bool: return not r.day and not r.for_him() and not Config.SILVER_TOOL_BASE.has(r.output))  # those came after: test_day_vow
 	var first: int = all.size() - Config.VOWS.size() - all.filter(func(r: Crafting.Recipe) -> bool: return r.moves()).size()
 	for i: int in all.size():
 		var after: bool = i >= first + Config.VOWS.size()
