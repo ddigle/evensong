@@ -1029,7 +1029,16 @@ func _check_notes(hud: Hud) -> void:
 	check(hud.notes_at().y > Hud.boss_bar_at(view).y + Hud.BOSS_BAR.y, "in a boss fight the notes stand under its bar: %s" % hud.notes_at())
 	hud.player.vitals.life = Vitals.Life.DOWN
 	check(hud.notes_at().y > Hud.centre_stack_end(), "down: under the down bars and their words: %s" % hud.notes_at())
-	var widest: int = UiText.width(NamesKo.down_line(false))
+	hud.down_alone = true
+	check_eq(hud.down_help(), NamesKo.DOWN_ALONE, "alone, and nobody knows by what")
+	hud.player.felled_by = &"cleave"
+	check(hud.down_help().contains(GameSettings.action_label(&"dash")) and hud.down_help() != NamesKo.DOWN_ALONE, "to a blow without a dash: what would have helped (%s)" % hud.down_help())
+	var widest: int = maxi(UiText.width(NamesKo.down_line(false)), UiText.width(hud.down_help()))
+	hud.raising = 0.5
+	check_eq(hud.down_help(), NamesKo.DOWN_LIGHT, "but not while a light is about to raise him")
+	hud.raising = 0.0
+	hud.down_alone = false
+	check_eq(hud.down_help(), NamesKo.DOWN_HELP, "nor with a friend who could come")
 	for by: StringName in NamesKo.FELLED_BY:
 		widest = maxi(widest, UiText.width(NamesKo.down(by, 30)))
 	for boss: bool in [false, true]:
