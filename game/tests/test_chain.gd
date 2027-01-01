@@ -82,6 +82,35 @@ func _check_as_by_hand() -> void:
 				raws.append(id)
 
 
+## Home from below with a full bag and ore for bars: what gives nothing new, a repair and a talent, needs no slot, whoever holds the ore.
+func _check_mends_full() -> void:
+	for row: Array in [[&"repair_hat_t2", &"hat_t2", &"ore_silver"], [&"repair_sword_t1", SWORD, &"ore_iron"]] as Array[Array]:
+		var id: StringName = row[0]
+		var piece: StringName = row[1]
+		var ore: StringName = row[2]
+		for by_chest: bool in [false, true] as Array[bool]:
+			var r: Crafting.Recipe = Crafting.recipe(id)
+			var inv: Inventory = Inventory.new()
+			inv.add(piece, 1)
+			inv.slots[0].durability = 7
+			inv.seen[ore] = true
+			var chest: WorldData.Chest = WorldData.Chest.new()
+			if by_chest:
+				chest.slots[0] = ItemStack.new(ore, 9, 0)
+			else:
+				inv.add(ore, 9)
+			for i: int in inv.size():
+				if inv.slots[i] == null:
+					inv.slots[i] = ItemStack.new(&"axe", 1, 0)
+			var need: int = r.inputs[0].count
+			check(inv.free_slots() == 0 and Crafting.recipe(r.inputs[0].item) != null, "setup: %s, full" % r.id)
+			check_eq(Crafting.steps(r, "paladin", inv, null, null, [chest]).size(), need, "%s: the card shows what is made first" % r.id)
+			var o: Crafting.Outcome = Crafting.craft(r, "paladin", inv, null, null, [chest])
+			check(o.ok() and inv.slots[0].durability == inv.slots[0].max_durability(), "%s, ore in the chest %s: mended (%s)" % [r.id, by_chest, o.why])
+			check_eq([inv.count_of(ore) + (chest.slots[0].count if by_chest else 0), inv.count_of(r.inputs[0].item), inv.count_of(&"axe"), o.stored], [9 - need, 0, inv.size() - (1 if by_chest else 2), need if by_chest else 0],
+				"%s: so much ore went, no bar lies about, and what came of the chest is counted once" % r.id)
+
+
 func _check_all_or_nothing() -> void:
 	var sword: Crafting.Recipe = Crafting.recipe(SWORD)
 	# One ore short, or no planks: missing, and the ore stays.
@@ -90,13 +119,22 @@ func _check_all_or_nothing() -> void:
 		inv.remove(inv.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == id), 1)
 		var was: String = text_of(inv)
 		check(Crafting.craft(sword, "paladin", inv).why == Crafting.WHY_MISSING and text_of(inv) == was and Crafting.steps(sword, "paladin", inv).is_empty(), "short of %s: nothing spent" % id)
-	# No room for the bar, though there would be for the sword.
+	# A full bag, which the planks leave a slot of: the bars lie in none on their way, and the sword goes there.
 	var full: Inventory = bag_for(sword, 0, 3)
 	for i: int in full.size():
 		if full.slots[i] == null:
 			full.slots[i] = ItemStack.new(&"axe", 1, 0)
+	full.slots[full.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == &"planks")].count = 1
+	var ore: int = full.count_of(&"ore_iron")
+	full.seen.erase(&"ingot_iron")
+	check(ore > 2 and full.free_slots() == 0 and Crafting.craft(sword, "paladin", full).ok(), "a full bag: made all the same")
+	check_eq([full.count_of(SWORD), full.count_of(&"ore_iron"), full.count_of(&"ingot_iron"), full.has_seen(&"ingot_iron"), full.gained.has(&"ingot_iron")], [1, ore - 2, 0, true, true],
+		"and no bar left of it, though he has had one now")
+	# One plank more, and no slot goes free for it: refused, nothing spent.
+	full.slots[full.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == SWORD)] = ItemStack.new(&"planks", 2, 0)
 	var held: String = text_of(full)
-	check(Crafting.craft(sword, "paladin", full).why == Crafting.WHY_NO_ROOM and text_of(full) == held, "a full bag: nothing spent, and that is why")
+	check(Crafting.craft(sword, "paladin", full).why == Crafting.WHY_NO_ROOM and text_of(full) == held, "no slot for the sword itself: nothing spent, and that is why")
+	_check_mends_full()
 	# One slot free: four planks go into it, the door takes three, and has no slot itself.
 	var by_planks: Crafting.Recipe = Crafting.recipe(&"door")
 	var tight: Inventory = bag_for(by_planks, 0, 3)
