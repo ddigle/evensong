@@ -407,7 +407,7 @@ var _beasts_data: WorldData
 var _tracks: Array[RareTracks.Print] = []  # this morning's (step_tracks), and what they were laid for
 var _tracks_for: Array = []
 var _beasts_met: bool = false  # they were stepped once: whoever comes from then on is new
-## The hare of the first dungeon, or of the village it was brought to (step_hare).
+## The hare of the dungeon, or of the village it was brought to (step_hare).
 var hare: LostHare = LostHare.new()
 ## The young deer that stayed behind (step_fawn).
 var fawn: LostFawn = LostFawn.new()
@@ -772,7 +772,7 @@ func travel(to: int) -> bool:
 		say_refused(AltarMove.WHY_CARRYING, "travel")
 		return false
 	var from: int = current_map
-	var led: bool = from == Config.MAP_DUNGEON and to == Config.MAP_SURFACE and world_progress() != null and hare.is_out()
+	var led: bool = from != Config.MAP_SURFACE and to == Config.MAP_SURFACE and world_progress() != null and hare.is_out()
 	var with_him: bool = led and hare.goes_up(player.sim_position)
 	_show_map(to)
 	var w: GameWorld = worlds[to]
@@ -3009,8 +3009,8 @@ func step_hare() -> void:
 			hare.at_home(w.entities, w.data, feet)
 		else:
 			hare.rest()
-	elif w.data.map_id == Config.MAP_DUNGEON and not _in_session() and (p.day >= LostHare.FROM_DAY or CliOptions.current().test_hare == "below"):
-		var a: Arena = arenas.get(Config.MAP_DUNGEON)
+	elif w.data.map_id == hare.below_in(p) and not _in_session() and (LostHare.gone(p) or CliOptions.current().test_hare == "below"):
+		var a: Arena = arenas.get(w.data.map_id)
 		if hare.below(w.entities, w.data, feet, Meal.foes_by(player, a)) and hud != null:
 			hud.note(NamesKo.HARE_LOST, Config.NOTE_GOAL_MS)
 	else:
@@ -3046,7 +3046,7 @@ func step_fawn() -> void:
 			hud.note(NamesKo.FAWN_GOES_ON, Config.NOTE_GOAL_MS)
 
 
-## He took the stairs from the first dungeon, the hare with him (LostHare.goes_up) or not.
+## He took the stairs from a dungeon, the hare with him (LostHare.goes_up) or not.
 func _hare_after_stairs(with_him: bool) -> void:
 	if with_him:
 		LostHare.settle(world_progress())
@@ -10233,14 +10233,14 @@ func put_test_greet(by_it: bool) -> void:
 	print("EVENSONG_TEST_GREET no place")
 
 
-## --test-hare: the local player beside the hare (LostHare), in the first dungeon's room it sits in, whatever the day, or `home`, in the village it lives in.
+## --test-hare: the local player beside the hare (LostHare), in the room of the dungeon it sits in (LostHare.map_of), whatever the day, or `home`, in the village it lives in.
 func put_test_hare(home: bool) -> void:
 	if _in_session() or world_progress() == null:
 		return
 	if home:
 		LostHare.settle(world_progress())
-	elif current_map != Config.MAP_DUNGEON:
-		travel(Config.MAP_DUNGEON)
+	elif current_map != LostHare.map_of(world_progress()):
+		travel(LostHare.map_of(world_progress()))
 	step_hare()
 	if hare.seat.is_finite():
 		for way: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.DOWN, Vector2.UP] as Array[Vector2]:  # below it he would hide it
