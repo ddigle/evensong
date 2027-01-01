@@ -39,6 +39,7 @@ func _check_table() -> void:
 		check(now.size() <= NetProtocol.ITEMS_MAX, "in one byte still (%d)" % now.size())
 		ItemDB.set_trial(false)
 		check(ItemDB.ids() == before and not ItemDB.has(&"dagger_t2_fire") and not ItemDB.trial(), "put away")
+	check_eq(ItemDB._trial_from, 0, "and off is what it reads as before the table's own values are set, for the recipes may be built by then")
 
 
 ## The rows of the anvil and the circle: his after all the others, as the swords' are.
