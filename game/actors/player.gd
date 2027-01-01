@@ -794,6 +794,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	var mashes: bool = held_blow.mashes(use_pressed)
 	var fight: Arena = arena_provider.call() if (input != Vector2i.ZERO or use_held or use_pressed or _buffer_use > 0 or skill or skill_slot >= 0 or _buffer_skill > 0) and arena_provider.is_valid() else null
 	held_blow.watch(fight, sim_position)
+	held_blow.walks(sim_position, input, vitals.alive() and not vitals.dashing() and not mid_action() and not vitals.staggered())
 	click_waits = false
 	_press_taken = false
 	# 2-1b: the input buffer (Config.INPUT_BUFFER_TICKS) holds a press until it can start, or until it runs out (then it goes through
@@ -1602,7 +1603,7 @@ func _skill_walks_on(fight: Arena, mouse: Vector2) -> bool:
 	var id: StringName = Skills.slot_skill(self, slot)
 	if not id in HeldBlow.SKILLS or not Skills.refusal(self, slot) in ["", Skills.WHY_BUSY]:
 		return false
-	return held_blow.skill_waits(fight, self, id, _aim_at(mouse, false))
+	return held_blow.skill_waits(fight, self, id, _aim_at(mouse, false), _skill_walks)
 
 
 ## Whether the swing playing has landed, so that a skill or a drink may begin in the place of the rest of it (Config.SKILL_CUTS_SWING). Their own rest stays.
@@ -1737,8 +1738,9 @@ var felled_by: StringName = &""
 const FELLED_TICKS: int = 3 * 60
 ## PROVISIONAL (docs/design/combat.md): who has not dashed in so many ticks before he fell is told that a dash goes through it (missed_the_dash).
 const DASH_KNOWN_TICKS: int = 10 * 60
-## And what no dash helps against: the ground, which one walks out of.
-const NO_DASH_HELPS: Array[StringName] = [&"", &"fire_hits", &"pool_hits"]
+## And what no dash through it helps against: the ground, which one walks out of; and what goes off all around its maker or along a line from it, where a dash
+## at it ends still inside (the saint's two have words of their own: NamesKo.DOWN_HOW).
+const NO_DASH_HELPS: Array[StringName] = [&"", &"fire_hits", &"pool_hits", &"burst_hits", &"cross", &"slam"]
 var _blows: Array[Blow] = []  # of the last FELLED_TICKS, the oldest first
 var _dealt: int = 0  # by the last take_hit that landed
 var _clock: int = 0

@@ -344,6 +344,7 @@ static func _build_chain() -> void:
 	_add_talents()
 	for class_id: String in Config.CLASSES:
 		_add_gleam(Vow.silver(class_id), class_id)
+	_add_rows(Config.SILVER_TOOL_RECIPES)
 	if ItemDB.trial():
 		_build_blades()
 

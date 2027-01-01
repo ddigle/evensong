@@ -53,6 +53,19 @@ func _check_shares() -> void:
 	p.tales[Belfry.KEY] = Belfry.SIXTEEN
 	var r: VillagerTalk.Request = Belfry.share(p, &"farmer")
 	check_eq([r.item, r.count], [&"log", 20], "the first stage's logs")
+	# The silver axe's card at the anvil says what it is good for while wood is asked for, from the second stage on, and it fits; the sword's never does.
+	var metal: Inventory = _bag({&"ingot_silver": 4, &"planks": 1})
+	var now: int = Belfry.SIXTEEN
+	for row: Array in [[0, false], [1, false], [2, true], [4, true], [5, false]] as Array[Array]:
+		var at: int = row[0]
+		var wants: bool = row[1]
+		p.tales[Belfry.KEY] = now * at
+		check(_says_wood(&"axe_t2", metal, p) == wants and not _says_wood(&"sword_t2", metal, p), "stage %d" % at)
+	p.tales[Belfry.KEY] = now * 2 + Belfry._bit(&"farmer")
+	check(_says_wood(&"axe_t2", metal, p), "the planks still")
+	p.tales[Belfry.KEY] = now * 2 + Belfry._bit(&"farmer") + Belfry._bit(&"miller")
+	check(not _says_wood(&"axe_t2", metal, p), "both given: nothing more to fell for")
+	p.tales[Belfry.KEY] = now
 	p.people = 4
 	check_eq([Belfry.share(p, &"farmer").count, Belfry.share(p, &"smith").count], [35, 6], "four players: 1.75 times, a part counts as one")
 	p.people = 1
@@ -79,6 +92,12 @@ func _check_shares() -> void:
 	check(Belfry.stands(d.progress) and Belfry.left(d.progress).is_empty() and not Belfry.dawn(d), "it stands, and asks for nothing more")
 	check_eq(all, {&"log": 120, ItemDB.MONEY: 700, &"ingot_copper": 18, &"planks": 120} as Dictionary[StringName, int], "all of it together")
 	check(d.progress.tale(Belfry.KEY) <= WorldProgress.TALE_MAX, "its number fits the file's cell")
+
+
+func _says_wood(id: StringName, inv: Inventory, p: WorldProgress) -> bool:
+	var c: InfoCard.Content = InfoCard.of_recipe(Crafting.recipe(id), "paladin", inv, p)
+	check(InfoCard.height_of(c, InfoCard.rows_of(c).size()) <= InfoCard.BESIDE_MAX_H, "%s: the card fits" % id)
+	return c.blocks.any(func(b: Array) -> bool: return b[0][0] == NamesKo.TOWER_AXE)
 
 
 func _check_begins() -> void:

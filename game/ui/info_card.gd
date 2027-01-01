@@ -656,7 +656,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		c.reword(says, short)
 	var extras: Array[Array] = []
 	if not r.is_upgrade() and not r.is_repair() and not r.enchants() and not r.sets_fight():
-		extras = [[NamesKo.item_warns(r.output), BAD], [with_hat(ItemStack.new(r.output, 1, r.out_grade), inv), UiText.INK], ["" if NamesKo.only_made(r) or Building.PIECES.has(r.output) else NamesKo.item_note(r.output), UiText.DIM]]
+		extras = [[NamesKo.TOWER_AXE if Forest.fells(r.output) > 0 and progress != null and Belfry.wants_wood(progress) else "", UiText.INK], [NamesKo.item_warns(r.output), BAD], [with_hat(ItemStack.new(r.output, 1, r.out_grade), inv), UiText.INK], ["" if NamesKo.only_made(r) or Building.PIECES.has(r.output) else NamesKo.item_note(r.output), UiText.DIM]]
 	elif from.is_empty() and r.inputs.any(func(i: Crafting.Ingredient) -> bool: return i.item == Config.SAINT_RELIC and Crafting.have_input(inv, i) < i.count):
 		extras = [[NamesKo.SAINT_RELIC_FROM, UiText.DIM]]
 	elif r.rune > 0:
