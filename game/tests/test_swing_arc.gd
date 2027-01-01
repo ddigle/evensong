@@ -78,7 +78,7 @@ func _check_goes(with: StringName, does: StringName, way: int, middle: Array[Vec
 		SwingArc.CUT:
 			check(_reaches(with, far), what + "to where its end belongs (%.1f dots)" % far)
 			check(middle[0].y < middle[1].y and middle[1].y < middle[2].y, what + "it comes down (%s)" % [middle])
-			var right: Vector2 = ahead.orthogonal() * -1.0  # ● 2027-01-01: from over the right down to the left (○ his own)
+			var right: Vector2 = ahead.orthogonal() * -1.0  # ● 2027-01-01: from over the right down to the left, his own
 			var from: Vector3 = SwingArc.round_at(does, way, SwingArc.CUTS.x)
 			var end: Vector3 = SwingArc.end_of(with, does, way)
 			check(Vector2(from.x, from.y).dot(right) > 0.4 and from.z > 0.8, what + "from over his right shoulder (%s)" % from)
