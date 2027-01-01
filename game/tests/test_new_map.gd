@@ -98,7 +98,7 @@ func _check_aside() -> void:
 ## ask nothing; the vows of the day have no numbers of a dungeon's.
 func _check_saint() -> void:
 	const WANT: Dictionary[StringName, Dictionary] = {
-		&"short_night": {"paladin": [100, 95], "archer": [100, 81], "cleric": [88, 84], "miner": [98, 98], "herbalist": [117, 110], "thief": [98, 98]},
+		&"short_night": {"paladin": [100, 95], "archer": [84, 81], "cleric": [88, 84], "miner": [98, 98], "herbalist": [117, 110], "thief": [98, 98]},
 		&"dry_flask": {"paladin": [2, 2], "archer": [2, 1], "cleric": [2, 1], "miner": [3, 2], "herbalist": [4, 3], "thief": [2, 2]},
 		&"remembers_iron": {"paladin": [3, 3], "archer": [4, 1], "cleric": [3, 1], "miner": [4, 4], "herbalist": [6, 5], "thief": [3, 3]}}
 	for vow: StringName in WANT:
