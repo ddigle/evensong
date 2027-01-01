@@ -216,6 +216,7 @@ var road: Road3D  # as well
 var feast: Feast3D  # likewise
 var wild: Wild3D  # null in a dungeon
 var rite: Rite3D
+var raised: Raise3D
 var fall: Fall3D
 var glints: Glints3D
 var stuck: Stuck3D
@@ -548,6 +549,9 @@ func _start() -> void:
 	add_child(rite)
 	rite.setup(world.purify_view, ground)
 	rite.ready_all()
+	raised = Raise3D.new()
+	add_child(raised)
+	raised.setup(ground, rite)
 	glints = Glints3D.new()
 	add_child(glints)
 	glints.setup(ground, func() -> float: return _hour)
@@ -822,6 +826,7 @@ func _stop(for_good: bool = false) -> void:
 	solids = null
 	debris = null
 	rite = null
+	raised = null
 	fall = null
 	glints = null
 	stuck = null
@@ -1645,6 +1650,8 @@ func _follow(delta: float) -> void:
 		burning.follow(fight, flat)
 		our_rings.follow(fight, flat, cards, main.prayer_view if main.current_map == Config.MAP_SURFACE else null, main.ghost)
 		pools.follow(fight, flat)
+	if raised != null:
+		raised.follow(world.raise_view if is_instance_valid(world.raise_view) else null, flat)
 	_calm_folk(delta)
 	_mark_lamps()
 
