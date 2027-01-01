@@ -243,7 +243,7 @@ func _check_hand() -> void:
 	p.free()
 
 
-## A skill that is ready as he swings: after the swing, or (--over) in the place of the rest of it, and never before that has landed. What he cut off he owes his
+## A skill that is ready as he swings: after the swing, or (as he does by himself) in the place of the rest of it, and never before that has landed. What he cut off he owes his
 ## next swing: till then he does not click, for a click that waits cannot be taken back. And a drink he needs goes before the skill.
 func _check_over() -> void:
 	var at: Array[int] = []
@@ -256,6 +256,7 @@ func _check_over() -> void:
 		p.skills_on = true
 		var a: Arena = K.kind_arena(d)
 		var bot: PlayerBot = PlayerBot.new(null, a, p, "novice", "basic", 1)
+		check(bot.casts_over, "he does not wait a swing out by himself")
 		bot.casts_over = over
 		var foe: HereticSim = a.spawn_heretic(p.sim_position + Vector2(20, 0), &"knife")
 		foe.hp = 10000

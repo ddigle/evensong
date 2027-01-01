@@ -4,7 +4,7 @@ extends SceneTree
 ## it does beside him (each_tick) and when he has won (won).
 ##   ... -- [--hands=novice,ordinary] [--classes=paladin,archer] [--gears=basic,iron,silver] [--seeds=1,2,3,4] [--potions=3] [--poison=0] [--herbs=0] [--react=20] [--dash=0.7]
 ##          [--choice=upheaval] [--only=sweep] [--never=heal,blessing] [--stand=84] [--cancels[=after]] [--minds=1.0] [--cares=1.0] [--soup] [--page] [--zeal=0] [--maps=old|new] [--look=old|ma] [--stats] [--views] [--eyes=now [--hunts=seen]] [--closes[=off]] [--leads] [--taunts] [--swings]
-##          [--runes=spits,wide] [--draw=off|all|near|held] [--lag=8] [--shake=4] [--over]
+##          [--runes=spits,wide] [--draw=off|all|near|held] [--lag=8] [--shake=4] [--over=off]
 ## --classes: also thief (the trial class), --gears: also iron-weapon and iron-armour, the one without the other, silver-weapon, silver-iron (that weapon over iron armour and hat), iron-top and iron-hat, that weapon and the one piece. --hands: of PlayerBot.HANDS, --potions: healing potions, --poison and --herbs: the herbalist's own bottles, and herbs for the mist
 ## (three each; with none of either a herbalist has the weapon's skill alone), --react: how many ticks he takes to see what is coming, --dash: how often he manages the dash he needs,
 ## --views: a line for every blow, with whether its dealer was on the screen as it began (view_log.gd), --eyes: he notices only what that picture of it shows, --hunts=seen: strikes only whom it shows, and goes for those first (with nobody on it he still knows where the others are),
@@ -14,7 +14,7 @@ extends SceneTree
 ## --taunts: a paladin taunts whenever he can and somebody is near (left to himself he never does, alone), --swings: what his plain blows came to (swing_log.gd),
 ## --runes: what is cut into his silver gear (RUNES), each into the first piece it fits; its line then ends with the elites he felled of each kind and the second he had felled so many as open their talents (hidden only draws: it changes nothing for a bot),
 ## --draw: whether his arrow goes with the mouse till it leaves the string (the game's own --test-draw; without it as a game is), --lag: his mouse is so many ticks behind his foe, --shake: and so many degrees off (one standard deviation, each way for about a sixth of a second),
-## --over: he casts, throws and drinks in the place of what is left of a swing that has landed, as the game lets him (Config.SKILL_CUTS_SWING), and does not wait it out,
+## --over=off: he waits out what is left of a swing that has landed before he casts, throws or drinks, as in the tables up to 2027-01-01; else he does it in its place, as the game lets him (Config.SKILL_CUTS_SWING),
 ## --choice: the skill in slot 3 (of the class or classes that have it), --only: the one skill he casts, --never: those he leaves alone,
 ## --stand: how far off he stands with a bow or the holy light (px), --cancels: he dashes out of every swing that has landed (=after: only once it is over), --minds: between a novice (0) and an ordinary hand
 ## (1), the share of the attacks he minds, and, if --cares gives no other, of the time he keeps his distance and holds his blows, --soup: he has just eaten one, --page: his class's page of the collection is full (its benefit is lit, and what any five rows light: one more armour), --zeal: percent more on what he lands (the altar's), --maps=new: the wide dungeons a new world has, --stats: what the arena counted, a line a fight. Exit 0 when every fight ran.
@@ -55,7 +55,7 @@ var runes: PackedStringArray = []
 var draw: String = ""
 var lag: int = 0
 var shake: float = 0.0
-var over: bool = false
+var over: bool = true
 var stand: float = PlayerBot.FAR_PX
 var max_seconds: int = 120
 
@@ -171,7 +171,10 @@ func _initialize() -> void:
 				else:
 					shake = value.to_float()
 			"--over":
-				over = true
+				if arg.contains("=") and value not in ["on", "off"]:
+					_wrong("%s: --over or --over=off" % arg)
+					return
+				over = value != "off"
 			"--closes":
 				closes = value if arg.contains("=") else "on"
 				if closes not in ["on", "off"]:
