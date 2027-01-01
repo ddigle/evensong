@@ -974,7 +974,7 @@ func run_frame(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	elif frame.op == NetProtocol.Op.USE:
 		var why: Array[String] = []
 		var anim: int = WorldItems.use_action(p.sim_position, p.inventory, frame.slot, frame.cell, why)
-		if anim >= 0 and busy(p):
+		if anim >= 0 and (busy(p) or p.owes_swing(p.inventory.stack_at(frame.slot), Config.NET_OWED_SLACK_TICKS)):
 			anim = -1
 			why.append(WHY_BUSY)
 		if anim >= 0:
@@ -1384,7 +1384,7 @@ func _throw(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		why = Skills.WHY_NO_SKILL
 	if why.is_empty() and not WorldItems.in_reach(p.sim_position, frame.cell):
 		why = WorldItems.WHY_REACH
-	if why.is_empty() and busy(p):
+	if why.is_empty() and busy(p) and not (p.skills_on and p.swing_over()):
 		why = WHY_BUSY
 	if why.is_empty() and p.skills_on and frame.dash:
 		why = Skills.WHY_BUSY
@@ -1407,6 +1407,7 @@ func _throw(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	frame.anim = RigData.Anim.THROW
 	frame.item = st.id
 	if p.skills_on:
+		frame.cuts = p.mid_action()
 		frame.skill = Skills.POTION_THROW
 		frame.skill_slot = Skills.Slot.IDENTITY
 		frame.skill_target = target.get_instance_id() if target != null else 0
@@ -3847,6 +3848,7 @@ func _tick_skills() -> void:
 		var p: Player = m.player
 		if p.skills_on and p.skills_clock_external:
 			p.skills.tick(m.class_id, p.walking or p.vitals.dashing(), p.vitals.alive())
+			p.pay_owed()
 			m.skills_copy.tick(m.class_id, m.skills_copy_moving, m.skills_copy_alive)  # its client's copy runs alike
 
 
@@ -3888,6 +3890,7 @@ func _skill(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	frame.item = prep.item if prep.id == Skills.POTION_THROW else prep.id
 	# frame.slot stays the request's: the weapon skill's stack (its tier-1 damage and wear), the thrown potion's.
 	frame.throw_to = prep.throw_to  # a point skill's point, a throw's landing point
+	frame.cuts = p.mid_action()
 	frame.skill = prep.id
 	frame.skill_target = prep.target.get_instance_id() if prep.target != null else 0
 
