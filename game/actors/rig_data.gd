@@ -85,7 +85,7 @@ const TORSO_RADIUS: int = 4
 const HEAD_RADIUS: int = 8
 const ANCHOR_TOLERANCE: int = 60
 
-## Layer slots. Back = carried on the back (pickaxe, bow, lamp staff), arm = strapped to the arm (shield),
+## Layer slots. Back = carried on the back (pickaxe, bow, staff), arm = strapped to the arm (shield),
 ## waist = at the hip (pouch), float = floating outside the frame (no class has one now; its empty sprite stays in the rig).
 const SLOT_BODY: StringName = &"body"
 const SLOT_BACK: StringName = &"back"
@@ -131,14 +131,14 @@ static var _signatures: Dictionary[String, Signature] = {}
 static var _costumes: Dictionary[String, Array] = {}
 
 
-## Class -> signature layer (● R21, brief §5.6; fable-surface src/actions.py "sigs"). The cleric's lamp staff (the user's pick of 12-24) is worn
-## on the back.
+## Class -> signature layer (● R21, brief §5.6; fable-surface src/actions.py "sigs"). The cleric's staff (the user's pick of 12-24; R134: a pale stone in a
+## fork, no lamp) is worn on the back.
 static func signature_for(class_id: String) -> Signature:
 	if _signatures.is_empty():
 		_signatures["paladin"] = Signature.new(&"shield", SLOT_ARM, ART_DIR + "sig_paladin_shield_f01.png")
 		_signatures["miner"] = Signature.new(&"pickaxe", SLOT_BACK, ART_DIR + "sig_miner_pickaxe_f01.png")
 		_signatures["archer"] = Signature.new(&"bow", SLOT_BACK, ART_DIR + "sig_archer_bow_f01.png")
-		_signatures["cleric"] = Signature.new(&"lamp", SLOT_BACK, ART_DIR + "sig_cleric_lamp_f01.png")
+		_signatures["cleric"] = Signature.new(&"staff", SLOT_BACK, ART_DIR + "sig_cleric_staff_f01.png")
 		_signatures["herbalist"] = Signature.new(&"pouch", SLOT_WAIST, ART_DIR + "sig_herbalist_pouch_f01.png")
 	return _signatures.get(class_id, null)
 
