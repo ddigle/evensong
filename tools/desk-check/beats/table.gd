@@ -35,16 +35,21 @@ func _go() -> void:
 	_at = Arena.spawn_feet(Vector2i(60, 74))
 	p.teleport(_at)
 	await _wait(240)
+	await _go_on()
+	for row: String in _rows:
+		print("BEAT %s %s | ways %s" % [p.class_id(), row, _rows[row]])
+	print("BEAT done: %d late" % _late)
+	quit()
+
+
+func _go_on() -> void:
+	var p: Player = _main.player
 	var turns: Array = Config.WEAPON_STROKES.get(Config.CLASS_WEAPONS[p.class_id()], [&"only"])
 	var n: int = turns.size()
 	for way: int in 8:
 		for k: int in n:
 			await _blow(way)
 		await _wait(160)
-	for row: String in _rows:
-		print("BEAT %s %s | ways %s" % [p.class_id(), row, _rows[row]])
-	print("BEAT done: %d late" % _late)
-	quit()
 
 
 func _way(way: int) -> Vector2:
