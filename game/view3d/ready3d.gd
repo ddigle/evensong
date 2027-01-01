@@ -92,6 +92,7 @@ static func read_ahead(tree: SceneTree) -> void:
 	for path: String in ON.keys() + FLAT.keys():
 		await tree.process_frame
 		_read(path)
+	Cards3D.clear().get_rid()
 
 
 ## The engine begins to work on a shader once somebody has its id.
@@ -124,6 +125,7 @@ func make() -> void:
 	for path: String in ON:
 		for on: On in ON[path]:
 			add_child(_one(_read(path), on))
+	add_child(_one(Cards3D.clear(), On.CARD))
 	add_child(Flats.picture())
 
 
