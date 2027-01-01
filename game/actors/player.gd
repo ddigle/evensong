@@ -1760,8 +1760,8 @@ func _light_body() -> void:
 func _sync_view() -> void:
 	_near_missed = _near_missed and vitals.dashing()
 	position = sim_position.round()
-	_sounds()
 	strokes.see(self, Engine.get_physics_frames())
+	_sounds()
 	character.stroke = strokes.shows
 	# perf [16]: Character's direction and walking setters redraw the rig every time (about 5 us each); only a change, or a walk/idle
 	# that is not the one shown, goes through (the same value redraws what is already drawn).
@@ -1877,7 +1877,7 @@ func _sounds() -> void:
 				Sfx.play(&"bow_draw_third", sim_position)
 			elif from < 0 and action_anim == RigData.Anim.BOW and action_tick <= SHOWN_LATE_TICKS:
 				Sfx.play(&"bow_draw", sim_position)
-			var ev: StringName = Sfx.action_event(action_anim, heard_item(), _tool_bites()) if not shown_casts else &""
+			var ev: StringName = Sfx.action_event(action_anim, heard_item(), _tool_bites(), strokes.seen_on(character)) if not shown_casts else &""
 			var land: int = landing_tick()
 			if not ev.is_empty() and from < land and land <= action_tick:
 				Sfx.play(ev, sim_position)
