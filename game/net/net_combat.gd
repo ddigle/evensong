@@ -1986,6 +1986,7 @@ func _sample_skills(t_fresh: float, t_draw: float, positions: Dictionary[int, Ve
 		z.radius = zt.radius
 		z.duration = zt.duration
 		z.age = age3
+		z.owner_id = bodies.get(zt.owner, 0)
 		arena.zones.append(z)
 	arena.casts.list.clear()
 	for id: int in casts_on.keys():

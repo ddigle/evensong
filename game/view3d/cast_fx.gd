@@ -69,6 +69,7 @@ class Show:
 	var root: Node3D = Node3D.new()
 	var of: ChoiceCasts.Cast
 	var done: int = 0
+	var sown: bool = false
 	var blade: MeshInstance3D
 	var ring: MeshInstance3D
 	var sky: MeshInstance3D
