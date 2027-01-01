@@ -4,7 +4,8 @@ extends Node2D
 ## pixel size (UiText), wrapped at Config.BUBBLE_TEXT_W, unshaded so it reads at night, over every figure. The node stands at the speaker's
 ## head: the point under the bubble stays there, the bubble itself slides to keep inside the screen (box) and beside the local player's own figure (aside), who would be gone under what is
 ## said to him by someone south of him, and over the hotbar (View3D.seen_px). With no room over the head, up at the screen's top, it stands under the feet
-## and points up. It goes by itself after a time from the text's length (seconds_for).
+## and points up. It keeps clear of what the HUD has in the top corners (clear_of), and is not shown while its speaker is out of the picture. It goes by
+## itself after a time from the text's length (seconds_for).
 
 const PAD: Vector2i = Vector2i(6, 4)
 ## IMPL: the point under it, px high.
@@ -24,6 +25,8 @@ const SLIP: int = 6
 ## PROVISIONAL: it changes sides once the other is nearer by so much, and slides there at so many px a second.
 const STAY_PX: int = 32
 const SLIDE: float = 600.0
+## PROVISIONAL: so long (s) what is said waits for a speaker who went out of the picture to come back into it.
+const WAITS: float = 8.0
 
 ## PROVISIONAL (by eye): the least width of words worth folding to beside an open panel; with less room than that they stay as wide as they were.
 const ROOM_LEAST: int = 90
@@ -45,6 +48,10 @@ var _under: bool = false
 var _beside: Rect2i = Rect2i()
 var _west: bool = false
 var _low: bool = false
+## Its speaker is out of the picture, and for how long (s); and how far it goes aside for the HUD's corners (px).
+var _away: bool = false
+var _away_for: float = 0.0
+var _off: Vector2 = Vector2.ZERO
 
 
 func _init() -> void:
@@ -62,9 +69,9 @@ func _init() -> void:
 static var _last: SpeechBubble = null
 
 
-## Whether somebody who stands in `place` speaks: who has something to say of his own accord waits for that.
+## Whether somebody who stands in `place` speaks: who has something to say of his own accord waits for that. Nobody waits for one out of the picture.
 static func anyone(place: Node) -> bool:
-	return is_instance_valid(_last) and _last.visible and _last._place() == place and not _last.get_parent().is_queued_for_deletion()
+	return is_instance_valid(_last) and _last.visible and not _last._away and _last._place() == place and not _last.get_parent().is_queued_for_deletion()
 
 
 ## The bubble of whoever speaks in `place` (null: nobody, or it has not settled yet where it stands).
@@ -87,6 +94,8 @@ func say(text: String) -> void:
 	left = seconds_for(text)
 	told = false
 	_new = true
+	_away = false
+	_away_for = 0.0
 	visible = not lines.is_empty()
 	modulate.a = 1.0
 	queue_redraw()
@@ -103,6 +112,15 @@ func talking() -> bool:
 
 func _process(delta: float) -> void:
 	if not visible:
+		return
+	var was_away: bool = _away
+	_away = not _pictured()
+	_new = _new or was_away and not _away  # he is back: it settles as if only just said
+	if _away:
+		_away_for += delta
+		modulate.a = 0.0
+		if _away_for > WAITS:
+			hush()
 		return
 	left -= delta
 	if left <= 0.0:
@@ -123,6 +141,10 @@ func _process(delta: float) -> void:
 		_under = false
 	var to: float = aside(_box(screen), screen, _him(), 0 if _new else signi(roundi(_by)))
 	_by = to if _new else move_toward(_by, to, delta * SLIDE)
+	var b: Rect2i = _box(screen)
+	b.position.x += roundi(to)
+	var off: Vector2 = _clear(b, screen)
+	_off = off if _new else _off.move_toward(off, delta * SLIDE)
 	_new = false
 	queue_redraw()
 
@@ -155,6 +177,59 @@ func _fold() -> void:
 func _taken() -> Rect2i:
 	var px: float = View3D.live.cards.said
 	return Rect2i(Rect2(Vector2(_beside.position) / px - shown_at(), Vector2(_beside.size) / px))
+
+
+## What the HUD has at `r` (its px), in this node's space: every pixel it touches there, the two not being of one size.
+func _here(r: Rect2i) -> Rect2i:
+	var px: float = View3D.live.cards.said
+	var from: Vector2i = Vector2i((Vector2(r.position) / px - shown_at()).floor())
+	return Rect2i(from, Vector2i((Vector2(r.end) / px - shown_at()).ceil()) - from)
+
+
+## Whether anything of the speaker, from his feet to his head, is in the picture.
+func _pictured() -> bool:
+	if View3D.live == null or not get_parent() is Node2D:
+		return true
+	var head: Vector2 = shown_at()
+	return Rect2(Vector2.ZERO, View3D.live.cards.window / View3D.live.cards.said).intersects(Rect2(head - Vector2(HIM.x / 2.0, 0.0), Vector2(HIM.x, _feet())))
+
+
+## How far a bubble at `b` goes to leave the HUD's corners clear: and the local player and the speaker himself, if it can.
+func _clear(b: Rect2i, screen: Rect2i) -> Vector2:
+	if View3D.live == null or View3D.live.main.hud == null:
+		return Vector2.ZERO
+	var kept: Array[Rect2i] = []
+	kept.assign(View3D.live.main.hud.top_corners().map(_here))
+	if not kept.any(func(r: Rect2i) -> bool: return r.intersects(b)):
+		return Vector2.ZERO
+	var him: Array[Rect2i] = [_him()]
+	var both: Array[Rect2i] = him + ([Rect2i(-HIM.x, 0, 2 * HIM.x, _feet())] as Array[Rect2i])
+	for more: Array[Rect2i] in [both, him, [] as Array[Rect2i]] as Array[Array]:
+		var out: Vector2i = clear_of(b, kept + more, screen)
+		if out != NOWHERE:
+			return out
+	return Vector2.ZERO
+
+
+const NOWHERE: Vector2i = Vector2i(0x7FFF, 0x7FFF)
+
+
+## The shortest way (px) a bubble at `b` goes to lie on none of `kept`, inside `screen` (NOWHERE: there is no such place).
+static func clear_of(b: Rect2i, kept: Array[Rect2i], screen: Rect2i) -> Vector2i:
+	var free: Rect2i = screen.grow(-Config.BUBBLE_MARGIN_PX)
+	var xs: Array[int] = [0]
+	var ys: Array[int] = [0]
+	for r: Rect2i in kept:
+		xs.append_array([r.end.x + GAP - b.position.x, r.position.x - GAP - b.end.x])
+		ys.append_array([r.end.y + GAP - b.position.y, r.position.y - GAP - b.end.y])
+	var best: Vector2i = NOWHERE
+	for x: int in xs:
+		for y: int in ys:
+			var by: Vector2i = Vector2i(x, y)
+			var to: Rect2i = Rect2i(b.position + by, b.size)
+			if by.length_squared() < best.length_squared() and free.encloses(to) and not kept.any(func(r: Rect2i) -> bool: return r.intersects(to)):
+				best = by
+	return best
 
 
 ## `text` in as few lines as `wide` px allow, those as even as they go (no word left alone on the last).
@@ -240,7 +315,7 @@ func _feet() -> int:
 ## Where it is drawn now, in this node's space.
 func place() -> Rect2i:
 	var b: Rect2i = _box(_screen())
-	return Rect2i(b.position + Vector2i(roundi(_by), 0), b.size)
+	return Rect2i(b.position + Vector2i(roundi(_by), 0) + Vector2i(_off.round()), b.size)
 
 
 ## The same on the screen, in the HUD's px (View3D.seen_px's way back), its point with it.
@@ -274,7 +349,7 @@ func _screen() -> Rect2i:
 
 
 func _draw() -> void:
-	if lines.is_empty():
+	if lines.is_empty() or _away:
 		return
 	var b: Rect2i = place()
 	# the edge with its corners cut, the paper, a shade along its foot

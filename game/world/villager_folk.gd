@@ -263,7 +263,7 @@ func say(id: StringName, text: String) -> void:
 			v.say(text)
 
 
-## Who may say hello (VillagerHello) to a player at `player_feet` (world px): the nearest in its reach of those `may` allows that is wholly there, sees him
+## Who may say hello (VillagerHello) to a player at `player_feet` (world px): the nearest in its reach and in the picture of those `may` allows that is wholly there, sees him
 ## and does not dance, run, see to a lamp or have enough of waiting for him; &"" for nobody, and while anybody speaks.
 func greeter(data: WorldData, player_feet: Vector2, may: Callable) -> StringName:
 	var best: StringName = &""
@@ -275,7 +275,7 @@ func greeter(data: WorldData, player_feet: Vector2, may: Callable) -> StringName
 		if not is_instance_valid(v) or not v.visible:
 			continue
 		var far: float = v.position.distance_to(player_feet)
-		if far <= minf(least, _hello_px(i)) and _free(i) and may.call(v.id) and Combat.ground_clear(data, v.position, player_feet):
+		if far <= minf(least, _hello_px(i)) and _free(i) and View3D.pictured(v.position) and may.call(v.id) and Combat.ground_clear(data, v.position, player_feet):
 			least = far
 			best = v.id
 	return best
@@ -285,7 +285,7 @@ func greeter(data: WorldData, player_feet: Vector2, may: Callable) -> StringName
 func can_say(id: StringName, player_feet: Vector2, within: float) -> bool:
 	for i: int in views.size():
 		if is_instance_valid(views[i]) and views[i].id == id:
-			return views[i].visible and _free(i) and views[i].position.distance_to(player_feet) <= within and not SpeechBubble.anyone(views[i].get_parent())
+			return views[i].visible and _free(i) and View3D.pictured(views[i].position) and views[i].position.distance_to(player_feet) <= within and not SpeechBubble.anyone(views[i].get_parent())
 	return false
 
 
