@@ -21,17 +21,17 @@ const CUT: StringName = &"cut"
 const SIDE: StringName = &"side"
 const THRUST: StringName = &"thrust"
 const FALL: StringName = &"fall"
-## Measured on the pictures of 2027-01-01 (the second of that day: three ways of striking, ●), by weapon and blow, and by the way he looks in the picture
+## Measured on the pictures of 2027-01-01 (the third of that day: every cut ends at his own left, ●), by weapon and blow, and by the way he looks in the picture
 ## (Aim.Sector): where the tool's end is as the blow lands, dots to the right of his feet and up. For other pictures measure them again, and the bands end there.
 const TIPS: Dictionary[StringName, Dictionary] = {
 	&"sword": {
-		CUT: [Vector2(60, -1), Vector2(56, 2), Vector2(44, -9), Vector2(-56, -5), Vector2(-56, -2), Vector2(-56, 4), Vector2(-38, 5), Vector2(28, -1)],
+		CUT: [Vector2(60, -1), Vector2(56, 2), Vector2(44, -9), Vector2(52, 3), Vector2(-56, -2), Vector2(-56, 4), Vector2(-38, 5), Vector2(-48, -2)],
 		SIDE: [Vector2(-46, -1), Vector2(-62, 7), Vector2(-68, 46), Vector2(-64, 86), Vector2(-36, 110), Vector2(58, 75), Vector2(72, 42), Vector2(62, 11)],
 		THRUST: [Vector2(82, 48), Vector2(68, 4), Vector2(-2, -24), Vector2(-66, 6), Vector2(-78, 53), Vector2(-66, 84), Vector2(14, 96), Vector2(60, 102)],
 	},
 	&"sickle": {
-		CUT: [Vector2(32, 12), Vector2(28, 10), Vector2(30, 8), Vector2(-48, 12), Vector2(-44, 9), Vector2(-34, 10), Vector2(-20, 8), Vector2(30, 5)],
-		SIDE: [Vector2(-48, 24), Vector2(-56, 22), Vector2(-60, 56), Vector2(-58, 54), Vector2(-54, 73), Vector2(36, 87), Vector2(44, 55), Vector2(46, 8)],
+		CUT: [Vector2(28, 8), Vector2(30, 7), Vector2(34, 8), Vector2(26, 3), Vector2(-44, 6), Vector2(-20, 11), Vector2(-22, 7), Vector2(-26, 10)],
+		SIDE: [Vector2(-48, 38), Vector2(-58, 39), Vector2(-60, 61), Vector2(-50, 66), Vector2(-42, 83), Vector2(52, 63), Vector2(48, 47), Vector2(38, 15)],
 	},
 	&"pickaxe": {
 		FALL: [Vector2(56, 8), Vector2(50, 2), Vector2(-2, -18), Vector2(-40, -1), Vector2(-54, 11), Vector2(-46, 15), Vector2(-2, 72), Vector2(50, 15)],
