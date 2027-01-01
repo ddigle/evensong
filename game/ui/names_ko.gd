@@ -1144,6 +1144,10 @@ const FIELD_DONE: String = "첫 수확 · 조제대에서 약초 둘로 회복 �
 const HINT_POTIONS: String = "물약은 셋쯤 챙기면 든든합니다 · {how}"
 const HOW_PRICE: String = "상인에게 {price}닢씩"
 const HINT_POTIONS_OUT: String = "상인의 물약이 다 팔렸습니다 · 없이 가도 됩니다"
+## Instead of that, to who has no armour and something towards it (Main.coat_way). PROVISIONAL words, as the two ways after it.
+const HINT_COAT: String = "철 갑옷이면 덜 아픕니다 · {how}"  # shorter than LACKS_ARMOR: what the bag brings may have three figures
+const HOW_ANVIL: String = "모루에서"
+const HOW_MORE: String = "{of} {have}/{need}"
 const HINT_OUT: String = "상인의 것은 다 팔렸습니다"  # there is another way to it
 const HINT_BACK_IN: String = "다 팔렸습니다 · " + BACK_IN
 const BACK_IN: String = "상인에게 {when} 다시 들어옵니다"
