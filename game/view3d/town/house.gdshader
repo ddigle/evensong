@@ -86,7 +86,8 @@ void vertex() {
 	wn = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 }
 void fragment() {
-	if (house_open(VERTEX, INV_VIEW_MATRIX, FRAGCOORD.xy)) { discard; }
+	float sawn = house_left(VERTEX, INV_VIEW_MATRIX, FRAGCOORD.xy);
+	if (sawn == 0.0) { discard; }
 	vec2 size = vec2(textureSize(atlas, 0));
 	vec2 px = UV * size;
 	vec2 seam = floor(px + 0.5);
@@ -126,6 +127,8 @@ void fragment() {
 	ALPHA = shy > 0.5 && dice(floor(px + 0.01)) < fore * 1.02 ? 0.0 : c.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	{ float y_ = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y; EMISSION += ALBEDO * AO * (sky_a + y_ * (sky_b + y_ * (sky_c + y_ * sky_d))); }
+	ALBEDO *= sawn;
+	EMISSION *= sawn;
 }
 void light() {
 	float d = dot(NORMAL, LIGHT);

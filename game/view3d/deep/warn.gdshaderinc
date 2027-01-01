@@ -22,6 +22,17 @@ uniform float paving = 0.17;    // how light the paving is on the whole
 uniform float pools = 0.0;
 uniform float grain = 0.8;    // 0 none .. 1 as the stones are; none about to land, when all of it is to light up. PROVISIONAL (by eye and measured: crowd/grain.txt)
 uniform float wide = 2.1;    // how wide a sign has to be for it (units)
+uniform sampler2D land : filter_linear, repeat_disable, hint_default_black;    // how high the ground is (px, Ground3D.heights): DeepWarn.over
+global uniform vec2 flat_origin;    // as in zone.gdshaderinc: the picture's own world is laid about the village's middle (View3D._set_middle)
+global uniform float ground_depth;
+uniform vec4 land_at = vec4(0.0);    // its corner and size (units, x and z, as Ground3D.at tells them); no size: a floor
+const float RUNS_OUT = 8.0;    // Ground3D.FADE_PX (units)
+const float ICE = -0.09;    // Ground3D.ICE_TOP: over water a sign lies where ice would, be there any or not
+float land_high(vec2 p) {
+	vec2 in_ = clamp(p - land_at.xy, vec2(0.0), land_at.zw);
+	vec2 dots = vec2(textureSize(land, 0));
+	return max(textureLod(land, (in_ / land_at.zw * (dots - 1.0) + 0.5) / dots, 0.0).r / 16.0, ICE) * (1.0 - smoothstep(0.0, RUNS_OUT, distance(p - land_at.xy, in_)));
+}
 varying flat vec4 c_;
 varying flat vec4 k_;
 varying flat vec3 from_;
@@ -32,6 +43,10 @@ void vertex() {
 	k_ = COLOR;
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	from_ = MODEL_MATRIX[3].xyz;
+	if (land_at.z > 0.0) {
+		vec2 asked = (c_.x > 5.5 && c_.x < 6.5 ? from_.xz : wp.xz) + flat_origin / vec2(16.0, 16.0 * ground_depth);    // the flash stands on one place
+		wp.y += land_high(asked);
+	}
 	up_ = (UV - 0.5) * vec2(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[2].xyz));
 	// drawn as if it lay a little nearer: over grave slabs and the footing, never over a person's shoes (their cards do the same)
 	vec4 here = PROJECTION_MATRIX * VIEW_MATRIX * vec4(wp, 1.0);

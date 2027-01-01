@@ -1,6 +1,6 @@
 class_name DeepWarn
 extends MultiMeshInstance3D
-## What a fight writes on a wide dungeon's floor (Deep3D): the way of a bolt or a run, the reach of a swing, where fire, a pool or a pillar comes down, and a
+## What a fight writes on the ground, in a wide dungeon (Deep3D) and through a camera of whole dots (MapCam.dotted) everywhere (over()): the way of a bolt or a run, the reach of a swing, where fire, a pool or a pillar comes down, and a
 ## quiet ring round the player at this machine. When they show, how long and how far they reach are the fight's own (HereticSim, BossSim, BossFight): signs() reads them,
 ## and only the look is another one than the flat game's, whose drawing of the same rests while `tells`.
 ## What the flat game does not warn of on the ground, the knife's stab, has no sign here either.
@@ -25,11 +25,20 @@ const NEARER: float = 0.16  ## IMPL: how much nearer than who threatens it is (u
 ## the leader's swing. In the flask's and the run's they hid how full it is; of those between (a pillar's fall, the bloated one's burst) there is no picture yet.
 const STONES_FROM: float = 34.0
 
+## IMPL: over a land: into how many parts a sheet is cut each way to lie on a slope, and their turn among what is half clear: after
+## the village's shafts of light (22), with AimMark3D, which gives way to them, and before what is about to be put down.
+const PARTS: int = 23
+const TURN: int = 23
+
 ## While the picture shown has these signs: HereticKindsView, BossFightView and SaintView leave theirs out.
 static var tells: bool = false
 
 var under: ShaderMaterial  ## the dark under all the signs, laid before their light
 var warns: bool = false  ## something threatens now: there is more than quiet rings
+var mask: WarnMask  ## over a land (over()): what gives way to them there
+var _high: Image  # how high the land is (Ground3D.heights), null: it is flat
+var _land: ImageTexture
+var _lies: Rect2  # where that is (px)
 
 
 func _init() -> void:
@@ -58,6 +67,47 @@ func setup(size: Vector2) -> void:
 	custom_aabb = AABB(Vector3(0, -1, 0), Vector3(size.x, 6, size.y))
 
 
+## Over a land instead of a wide dungeon's floor: as `ground` rises and falls, after the trees' shade and the shafts of light that are laid over the whole picture, and what
+## stands or lies there gives way to it.
+func over(ground: Ground3D) -> void:
+	mask = WarnMask.new()
+	add_child(mask)
+	(multimesh.mesh as PlaneMesh).subdivide_width = PARTS
+	(multimesh.mesh as PlaneMesh).subdivide_depth = PARTS
+	var look: ShaderMaterial = material_override
+	look.render_priority = TURN + 1
+	under.render_priority = TURN
+	look.set_shader_parameter(&"grain", 0.0)
+	setup(Vector2.ONE * 4096.0)
+	_high = ground.heights()
+	if _high == null:
+		return
+	_lies = Rect2(ground.origin, ground.size)
+	for r: Rect2 in ground.decks:
+		_planks(r)
+	_land = ImageTexture.create_from_image(_high)
+	var from: Vector3 = ground.rest(_lies.position)
+	var wide: Vector3 = ground.rest(_lies.end) - from
+	for part: ShaderMaterial in [look, under] as Array[ShaderMaterial]:
+		part.set_shader_parameter(&"land", _land)
+		part.set_shader_parameter(&"land_at", Vector4(from.x, from.z, wide.x, wide.z))
+
+
+## Planks have come to lie over `r` (px; Ground3D.decks).
+func raised(r: Rect2) -> void:
+	if _high != null:
+		_planks(r)
+		_land.update(_high)
+
+
+func _planks(r: Rect2) -> void:
+	var dot: Vector2 = _lies.size / Vector2(_high.get_size() - Vector2i.ONE)
+	var on: Rect2i = Rect2i(Rect2((r.position - _lies.position) / dot, r.size / dot).grow(1.0)).intersection(Rect2i(Vector2i.ZERO, _high.get_size()))
+	for y: int in range(on.position.y, on.end.y):
+		for x: int in range(on.position.x, on.end.x):
+			_high.set_pixel(x, y, Color(maxf(_high.get_pixel(x, y).r, Ground3D.DECK_TOP / PX), 0.0, 0.0))
+
+
 ## What it lies on (DeepLook.under_signs): the light alone takes its drawing, the dark is the same everywhere.
 func lies_on(ground: Dictionary[StringName, Variant]) -> void:
 	for k: StringName in ground:
@@ -72,7 +122,9 @@ func follow(a: Arena, me: Vector2, lit: float = 0.0, ringed: bool = true) -> voi
 	var all: Array[DeepSign] = []
 	if a != null:
 		all = signs(a)
-	warns = all.size() > (1 if a != null and a.chapel != null and a.chapel.ring_px() > 0.0 else 0)
+	warns = all.size() > (1 if a != null and HereticKindsView.at_prayer(a) != null else 0)
+	if mask != null:
+		mask.show_all(all)
 	if me != Vector2.INF and ringed:
 		all.append(DeepSign.ring(me, OWN_RING))
 	if all.size() > MOST:
@@ -120,8 +172,9 @@ static func signs(a: Arena) -> Array[DeepSign]:
 				var s: DeepSign = DeepSign.circle(LooseRoof.middle(site), LooseRoof.radius_px(), 1.0 - float(left) / Config.ROOF_WARN_TICKS)
 				s.great = true
 				out.append(s)
-	if a.chapel != null and a.chapel.ring_px() > 0.0:
-		out.append(DeepSign.ring(a.chapel.priest.pos, a.chapel.ring_px(), true))
+	var prays: HereticSim = HereticKindsView.at_prayer(a)
+	if prays != null:
+		out.append(DeepSign.ring(prays.pos, HereticKindsView.ring_at_prayer(a), true))
 	return out
 
 
