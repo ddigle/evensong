@@ -67,6 +67,11 @@ static func picture(of: Dictionary) -> ImageTexture:
 	for name: String in of["anims"]:
 		var cells: Array = of["anims"][name]["cells"]["body"]
 		high += cells.size() * PIC.y
+	return drawn(high)
+
+
+## So high a picture, a figure with two feet in every cell.
+static func drawn(high: int) -> ImageTexture:
 	var img: Image = Image.create_empty(PIC.x, high, false, Image.FORMAT_RGBA8)
 	for y: int in range(0, high, PIC.y):
 		img.fill_rect(Rect2i(0, y, PIC.x, HIGH - 20), Color.DARK_RED)
@@ -1292,7 +1297,7 @@ func _check_turned(main: Main, view: View3D) -> void:
 	await _check_hand(p)
 	check(mine.glows.has(p.character.tall.parts[&"glow:basic"]) and not mine.glows.has(p.character.tall.parts[&"front:basic"]), "what shines of his staff does on his card, and no more")
 	# The body that holds his staff, and with a torch the other: his card goes by the one that is seen.
-	TallSheet._known[WHO] = bare(bodied())
+	TallSheet._known[WHO] = TallSheet.made(drawn(30 * PIC.y), bodied(), "test")  # one with feet: under an empty picture the dark goes
 	p.character.tall.wear()
 	for row: Array in [[&"basic", TallSheet.ARMED, false], [&"torch", TallSheet.BODY, true]]:
 		p.character.wields = row[0]
