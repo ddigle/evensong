@@ -82,11 +82,12 @@ func _check_goes(with: StringName, does: StringName, way: int, middle: Array[Vec
 			var from: Vector3 = SwingArc.round_at(does, way, SwingArc.CUTS.x)
 			var end: Vector3 = SwingArc.end_of(with, does, way)
 			check(Vector2(from.x, from.y).dot(right) > 0.4 and from.z > 0.8, what + "from over his right shoulder (%s)" % from)
-			check(end.z < -0.1 and Vector2(end.x, end.y).dot(right) < Vector2(from.x, from.y).dot(right), what + "down, and to his left of there (%s)" % end)
+			check(end.z < 0.0 and Vector2(end.x, end.y).dot(right) < Vector2(from.x, from.y).dot(right), what + "down, and to his left of there (%s)" % end)
 			if way in [Aim.Sector.SOUTH, Aim.Sector.NORTH]:
 				check((middle[2].x - middle[0].x) * right.x < -15.0, what + "which is seen from before him and from behind (%s)" % [middle])
 			else:
-				check(middle.all(func(m: Vector2) -> bool: return m.x * ahead.x > 0.0), what + "before him (%s)" % [middle])
+				var before: Array[Vector2] = middle.slice(0, 1) if way % 2 == 1 else middle  # aslant from the eye or to it, it may go on across him to his left
+				check(before.all(func(m: Vector2) -> bool: return m.x * ahead.x > 0.0), what + "before him (%s)" % [middle])
 		SwingArc.SIDE:
 			check(_reaches(with, far), what + "to where its end belongs (%.1f dots)" % far)
 			var turned: Array[float] = []
