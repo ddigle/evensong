@@ -73,7 +73,7 @@ func _go() -> void:
 func _spit(a: Arena, middle: Vector2) -> void:
 	a.heretics.clear()
 	_stands = middle + MapCam.now.on_map(Vector2(60.0, 20.0))
-	_friend = middle + MapCam.now.on_map(Vector2(0.0, 44.0))
+	_friend = middle + MapCam.now.on_map(Vector2(72.0, 46.0))  # farther from it than he is
 	var root_at: HereticSim = a.spawn_heretic(middle + MapCam.now.on_map(Vector2(-60.0, -20.0)), HereticSim.ROOT)
 	var belly: HereticSim = a.spawn_heretic((root_at.pos + _stands) / 2.0, HereticSim.BLOATED)
 	a.stun_heretic(belly, 100000)
