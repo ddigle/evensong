@@ -69,7 +69,8 @@ float slim_at(vec3 w, vec3 cam, vec3 hero_, float half_) {
 	off -= ray * dot(off, ray);
 	float aside = dot(off, vec3(look_turn.x, 0.0, look_turn.y));
 	float up = sqrt(max(dot(off, off) - aside * aside, 0.0));
-	return smoothstep(1.0, 0.78, length(vec2(aside / half_, up / 0.95))) * smoothstep(0.0, 0.2, by_look(w.xz - hero_.xz).y);    // PROVISIONAL (by eye)
+	float tall = off.y < 0.0 ? 0.7 : 0.95;    // his feet are 0.54 under this middle of him: what is before them and lower in the picture stays
+	return smoothstep(1.0, 0.78, length(vec2(aside / half_, up / tall))) * smoothstep(0.0, 0.2, by_look(w.xz - hero_.xz).y);    // PROVISIONAL (by eye)
 }
 float body_at(vec3 w, vec3 cam, vec3 hero_) {
 	return slim_at(w, cam, hero_, 0.62);

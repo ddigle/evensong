@@ -71,6 +71,8 @@ const TURN_STONE: float = PI / 2.0
 const TURN_MUSHROOM: float = 0.35
 ## Solids lower than this (px) have no hole where the player stands behind them: he looks over them. PROVISIONAL (by eye).
 const LOW_PX: float = 33.0
+## PROVISIONAL (by eye): a foe so near the player (px) is seen through what stands by itself before both (_open_wide).
+const FOE_BESIDE: float = 48.0
 ## How far toward the viewer (px) a solid's own fire burns, from its origin (FLAMES in the models' src): the picture with the flame lies that deep.
 const FIRE_AT: Dictionary[StringName, float] = {&"relic_bench": -12.7, &"floor_torch": -2.6, &"wall_torch": 3.2, &"shrine": -3.8, &"sack": 0.0,
 	&"evening_pot": -2.7}
@@ -164,6 +166,7 @@ class Card:
 	var burns: Array[int] = []
 	var thrown: bool = false  # a torch in the air (TorchThrow.Flight), drawn by that too
 	var turned: float = 0.0
+	var opens: float = 0.0  # a solid's: solid.gdshaderinc's `veils` (_open_wide)
 	var alone: bool = false  # the solid is all there is to see: no picture needed
 	var alone_of: int = -1  # `alone` was looked at with this many children
 	var glows: Array = []  # what the flat game draws unshaded: marked for card.gdshader
@@ -638,7 +641,8 @@ func _show_body(c: Card) -> void:
 		var px: Vector2 = is_a[1]
 		var file: String = is_a[3]
 		c.body.mesh = Solids3D.cold(key, file) if Flames3D.draws() and BURNS_ITSELF.has(key) else Solids3D.mesh(key, file)
-		c.body.set_instance_shader_parameter(&"veils", _veils(c.body.mesh))
+		c.opens = _veils(c.body.mesh)
+		c.body.set_instance_shader_parameter(&"veils", c.opens)
 		c.body.set_instance_shader_parameter(&"veins", 1.0 if String(key).begins_with("pillar_saint") else 0.0)
 		_give_wheel(c, key)
 		var how: int = is_a[2]
@@ -679,9 +683,21 @@ func _turn_wheel(c: Card, delta: float) -> void:
 	c.wheel.basis = Basis.from_scale(Vector3.ONE / c.body.scale) * Basis(Vector3.BACK, -c.turned)
 
 
-## Whether solid `m` is high enough to hide who stands behind it.
+## The hole in solid `c`, which stands by itself at `at`: as wide as a wall's while a foe is behind it beside this machine's player, or that foe came out of the stone.
+func _open_wide(c: Card, at: Vector2, delta: float) -> void:
+	var to: float = 2.0
+	if at.distance_to(hero_at) < FOE_BESIDE * 2.0:
+		for foe: Vector2 in foes_at():
+			if foe.distance_to(hero_at) < FOE_BESIDE and MapCam.now.in_picture(foe - at).y < 0.0:
+				to = 1.0
+	if to != c.opens:
+		c.opens = move_toward(c.opens, to, VillageView.BEHIND_STEP * Config.NET_TICK_RATE * delta)
+		c.body.set_instance_shader_parameter(&"veils", c.opens)
+
+
+## solid.gdshaderinc's `veils` of solid `m`, which stands by itself: 0 if it is too low to hide who stands behind it, else 2, a hole as large as he is and no larger.
 func _veils(m: Mesh) -> float:
-	return 0.0 if m == null or m.get_aabb().size.y < LOW_PX * Ground3D.PX / MapCam.OLD.rise else 1.0
+	return 0.0 if m == null or m.get_aabb().size.y < LOW_PX * Ground3D.PX / MapCam.OLD.rise else 2.0
 
 
 func _stand(at: Vector2, how: int) -> Vector3:
@@ -985,6 +1001,8 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		if c.body != null:
 			c.body.visible = true
 			_show_body(c)
+			if c.opens > 0.0 and MapCam.now.dotted:
+				_open_wide(c, at, delta)
 			if c.wheel != null:
 				_turn_wheel(c, delta)
 			if _alone(c):
