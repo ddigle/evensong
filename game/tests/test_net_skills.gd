@@ -38,6 +38,7 @@ func run() -> Array[String]:
 	await _check_skill_requests()
 	await _check_heal_on_the_right_ally()
 	await _check_ally_after_travel()
+	await _check_cuts_swing()
 	await _check_taunt_pulls()
 	await _check_cut_is_said()
 	await _check_own_is_known()
@@ -1121,6 +1122,61 @@ func _check_cut_is_said() -> void:
 			check_eq(began, [] as Array[StringName] if when == "none" else [Skills.kit_skill(MINER, Skills.Slot.IDENTITY)] as Array[StringName],
 				"%s (delay %d): the skill's name, once as it starts on the client" % [when, delay])
 			_free_rig(r)
+
+
+## A skill of a guest begins in the place of the rest of his swing on both screens, and the swing after it comes as much later on both (Player.owed is never
+## sent: each counts its own), near and far.
+func _check_cuts_swing() -> void:
+	for row: Array in [["paladin", 0], ["archer", 4], ["miner", 4], ["herbalist", 4]]:
+		var class_id: String = row[0]
+		var r: Rig = _rig("cleric")
+		r.delay = row[1]
+		await await_frames(1)
+		var c: Client = _join(r, 101, class_id, Arena.spawn_feet(south_of_altar(r, 6)))
+		var m: NetMember = hm(r, c)
+		m.player.inventory.slots[3] = ItemStack.new(&"potion_poison", 2, ItemDB.Grade.COMMON)
+		m.inventory_dirty = true
+		_tick(r, 60)
+		var mine: Player = c.s.local.player
+		var before: int = c.s.client.prediction.action_corrections
+		for slot: int in [Skills.Slot.WEAPON, Skills.Slot.IDENTITY]:
+			var what: String = "%s %d ticks away, key %d: " % [class_id, r.delay, slot]
+			var seen: Array[Array] = [[], []]  # his screen's, the host's: [what began, how long after the one before]
+			var last: Array[int] = [-1, -1]
+			var pressed: bool = false
+			var foe: HereticSim = (r.host.arenas[Config.MAP_SURFACE] as Arena).spawn_heretic(mine.sim_position + Vector2(20, 0), HereticSim.KNIFE)
+			foe.hp = 9999
+			foe.stun_ticks = 9999
+			for t: int in 220:
+				var key: bool = not pressed and seen[0].size() == 2 and mine.action_tick == Player.impact_tick_of(mine.action_item, mine.action_anim) + 2
+				pressed = pressed or key
+				c.action = key_at(slot, mine.sim_position + Vector2(20, 0)) if key else NetBot.Action.new()
+				c.action.mouse = mine.sim_position + Vector2(20, 0)
+				c.action.aiming = true
+				c.action.use_held = t < 180
+				_tick(r)
+				for i: int in 2:
+					var p: Player = [mine, m.player][i]
+					if p.action_anim >= 0 and p.action_tick == 0 and (last[i] < 0 or r.s.tick > last[i] + 1):
+						seen[i].append([p.action_item, r.s.tick - last[i] if last[i] >= 0 else 0])
+						last[i] = r.s.tick
+			c.action = null
+			_tick(r, 60)
+			(r.host.arenas[Config.MAP_SURFACE] as Arena).heretics.erase(foe)
+			check(seen[0].size() >= 4 and mine.skills != null, what + "setup: %s" % [seen[0]])
+			if seen[0].size() < 4:
+				continue
+			var swung: StringName = seen[0][0][0]
+			var lands: int = Player.impact_tick_of(swung, ItemDB.get_def(swung).action)
+			check_eq(seen[0][2][1], lands + 3, what + "it begins in the place of the rest of the swing (%s)" % [seen[0]])
+			var alike: bool = seen[1].size() == seen[0].size()
+			for i: int in seen[0].size() if alike else 0:
+				var apart: int = seen[1][i][1] - seen[0][i][1]
+				alike = alike and seen[1][i][0] == seen[0][i][0] and absi(apart) <= 1  # (his frames go out two at a time)
+			check(alike, what + "on the host as on his screen, and the swing after it as late (%s, %s)" % [seen[1], seen[0]])
+		check_eq(c.s.client.prediction.action_corrections, before, class_id + ": his machine foresaw it all")
+		check(m.ops_refused.is_empty(), class_id + ": the host refuses none of it: %s" % m.ops_refused)
+		_free_rig(r)
 
 
 ## A heretic chasing a client archer: the host's paladin taunts it; it turns to him on the host, every client sees it taunted.

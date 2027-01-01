@@ -1173,6 +1173,8 @@ func tick(action: NetBot.Action) -> void:
 	if f.op != NetProtocol.Op.NONE:
 		s.request_made.emit(f)  # 2-3
 	me.tell_draw(f)
+	if f.cuts:
+		me.owe()
 	var frame: NetProtocol.InputFrame = prediction.step_frame(f, me.dash_cost())
 	_select_again(frame)
 	if frame != null and frame.op == NetProtocol.Op.LEAVE:
@@ -1183,6 +1185,7 @@ func tick(action: NetBot.Action) -> void:
 	if begun:
 		me.plays(f)
 	_show_predicted(true)
+	me.pay_owed()
 	me.look_on(f)
 	_feel_dust(me, f)
 	_feel_torch(me, f)
