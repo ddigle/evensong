@@ -105,7 +105,8 @@ void fragment() {
 		bool pier = abs(lp.x) > (lp.y < 2.1 ? 1.93 : 1.82) && (lp.y < 1.93 || lp.z > 0.17);
 		if (gate_gone(FEET, pier) > (float(int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)[(int(FRAGCOORD.x) & 3) + 4 * (int(FRAGCOORD.y) & 3)]) + 0.5) / 16.0) { discard; }
 	}
-	if (house_open(VERTEX, INV_VIEW_MATRIX, FRAGCOORD.xy)) { discard; }
+	float sawn = house_left(VERTEX, INV_VIEW_MATRIX, FRAGCOORD.xy);
+	if (sawn == 0.0) { discard; }
 	vec2 size = vec2(textureSize(atlas, 0));
 	vec2 px = UV * size;
 	vec2 seam = floor(px + 0.5);
@@ -172,6 +173,8 @@ void fragment() {
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	{ float y_ = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y; EMISSION += ALBEDO * AO * (sky_a + y_ * (sky_b + y_ * (sky_c + y_ * sky_d))); }
+	ALBEDO *= sawn;
+	EMISSION *= sawn;
 }
 void light() {
 	float d = rocky > 0.5 ? dot(normalize(mat3(VIEW_MATRIX) * wn), LIGHT) : dot(NORMAL, LIGHT);
