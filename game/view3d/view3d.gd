@@ -1485,7 +1485,7 @@ func _follow(delta: float) -> void:
 	if ice != null:
 		ice.follow(delta)
 	solids.follow(delta)
-	walls.follow()
+	walls.follow(world.revision)
 	rite.follow()
 	_follow_ash()
 	fall.follow(world.data.boss_fight)
