@@ -633,6 +633,7 @@ func _check_spit_in_belly() -> void:
 				break
 		check(spit != null and spit.done, "%s: setup: it spat" % what)
 		check_eq(spit.stopped_by, "foe" if ends else "player", "%s: where the spit ends" % what)
+		check_eq(NetProtocol.FOE_BOLT_STOPS[NetProtocol.foe_bolt_end_of(spit, 1).why], "spent" if ends else "player", "%s: as a guest is told (\"gone\" has no splash)" % what)
 		check_eq(p.vitals.hp, Config.PLAYER_HP_MAX - (0 if ends else root.num_i("damage")), "%s: what he takes of it" % what)
 		check_eq([between.alive(), between.burst_in > 0, a.stat("elite_kills")], [not ends, ends, int(ends)], "%s: whether it swells, one elite killed" % what)
 		check(not ends or between.killer == p.get_instance_id() and absf(spit.pos.x - between.pos.x) <= Config.BODY_HIT_RADIUS_PX + 2.0, "%s: for him, and in its belly (%s)" % [what, spit.pos])
