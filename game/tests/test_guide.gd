@@ -1303,10 +1303,10 @@ func _check_both_told(main: Main, line: Callable) -> void:
 	check_eq(line.call(), [leader, ""], "all three: the leader")
 	var worn: ItemStack = bag.armor
 	bag.armor = null
-	bag.add(&"ore_iron", 2)
-	check_eq(line.call(), [leader, NamesKo.HINT_COAT.format({"how": NamesKo.HOW_MORE.format({"of": NamesKo.item(&"ingot_copper"), "have": 0, "need": 1})})], "no armour, and some of it there: what is short yet")
+	bag.add(&"ore_copper", 1)  # no iron: with that his anvil comes first
+	check_eq(line.call(), [leader, NamesKo.HINT_COAT.format({"how": NamesKo.HOW_MORE.format({"of": NamesKo.item(&"ingot_iron"), "have": 0, "need": 2})})], "no armour, and some of it there: what is short yet")
 	bag.armor = worn
-	_without(bag, [&"ore_iron"])
+	_without(bag, [&"ore_copper"])
 	_without(bag, [Config.HERBALIST_MATERIAL_ITEM])  # a mist takes them
 	check_eq([line.call(), line.call(NetSession.Role.CLIENT)], [[leader, ""], [leader, ""]], "spent: he is not sent for them again")
 	_without(bag, [&"potion_healing"])
