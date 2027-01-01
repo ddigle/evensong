@@ -9,7 +9,8 @@ instance uniform vec4 own;    // phase, how far it reaches (px), its age (0 .. 1
 instance uniform int kind = 7;    // OurRings3D.Kind: 7 the ground slammed, 8 the heavy blow, 9 the light broke, 10 the arrows came down, 11 the rocks, 12 the oath, 13 the taunt, 14 an animal is
                                    // caught, 15 a snare can take this one (no blow: for as long as it can; the third counts half seconds).
                                    // And the foes': 16 the corrupted saint's slam, 17 where what he threw landed, 18 a bloated one burst, 19 a beam of his
-                                   // cross (UV: px along it and off its middle; own: phase, its length, its age, half its width)
+                                   // cross (UV: px along it and off its middle; own: phase, its length, its age, half its width), 20 the fire the leader's staff leaves
+                                   // (own: which way its fan lies, its reach, its age, half the fan; below 0: it goes round the other way), 21 what burns under his circle's flames
 
 // The cracks, in px round where it landed for a blow of 24: each piece from (x, y) to (z, w), and how far along the crack it begins and ends.
 const int PIECES = 28;
@@ -44,6 +45,7 @@ const vec3 LEAF = vec3(0.690, 0.769, 0.282);
 const vec3 MOSS = vec3(0.471, 0.573, 0.196);
 const vec3 VIOLET = vec3(0.58, 0.38, 0.76);
 const vec3 PLUM = vec3(0.30, 0.17, 0.42);
+const vec3 BLAZE[5] = { vec3(1.000, 0.863, 0.541), vec3(1.000, 0.627, 0.243), vec3(0.957, 0.439, 0.110), vec3(0.808, 0.227, 0.102), vec3(0.478, 0.102, 0.086) };    // fine_tail.gdshaderinc's
 
 float h1(float x) { return fract(sin(x * 12.9898) * 43758.5453); }
 
@@ -281,7 +283,37 @@ void fragment() {
 		float line = floor(off / px);
 		put(on, live && past <= -2.0 && q > 0.3 && mod(line, 3.0) < 0.5 && fract(u / 23.0 - age * 2.1 + floor(line / 3.0) * 0.37) < 0.16, PALE, 1.0);
 		on.a *= 1.0 - clamp((age - 0.8) / 0.2, 0.0, 1.0) * 0.5;
+	} else if (kind == 20) {
+		float half_ = abs(own.w);
+		float turn = mod(atan(at.y, at.x) - own.x + PI, TAU) - PI;
+		float k = (sign(own.w) * turn + half_) / (2.0 * half_);    // 0 where it began
+		bool there = k >= 0.0 && k <= min(1.0, (age * 18.0 + 1.5) / 5.0) && r <= reach;
+		float old = clamp(age - k * 0.2, 0.0, 1.0);
+		float wave = sin(k * 21.0 + own.x * 3.0 - age * 5.0) * 0.5 + sin(k * 47.0 + own.x * 7.0 + age * 9.0) * 0.3 + sin(k * 90.0 + own.x * 5.0) * 0.2;
+		float thick = max(reach * (0.46 - 0.40 * pow(old, 0.8)) * pow(clamp(k * 5.0 + 0.15, 0.0, 1.0), 0.6) * (1.0 + 0.34 * wave), 0.01);
+		float q = (reach - r) / thick;
+		float bit = h1(floor(k * 60.0) + floor(r / 1.2) * 3.7);
+		float hot = q * 0.75 + old * 1.05 + 0.10 * sin(k * 60.0 + r);
+		put(on, there && q <= 1.0 && bit > clamp((old - 0.42) * 1.9, 0.0, 1.0), BLAZE[hot < 0.30 ? 0 : hot < 0.55 ? 1 : hot < 0.82 ? 2 : hot < 1.1 ? 3 : 4], 1.0);
+		float past = (thick - (reach - r)) / one;
+		put(on, there && past < 0.0 && past > -1.2 && old < 0.6, vec3(0.10, 0.05, 0.05), 0.7);
+		put(on, there && reach - r < one * (age < 0.4 ? 1.6 : 0.8) && bit > clamp(old - 0.3, 0.0, 1.0), BLAZE[age < 0.35 ? 1 : 3], 1.0);
+		for (int i = 0; i < 14; i++) {    // embers it dropped
+			float n = float(i);
+			float on_way = h1(n * 2.3);
+			float since = age - on_way * 0.2;
+			if (on_way * 5.0 <= age * 18.0 + 1.5 && since >= 0.0 && since <= 0.9) {
+				float way = own.x + (on_way * 2.0 - 1.0) * own.w;
+				vec2 d = abs(here - to_dots * (vec2(cos(way), sin(way)) * reach * (0.35 + 0.5 * h1(n * 4.1))) + vec2(0.0, 14.0 * sin(min(since * 2.0, 1.0) * PI)));
+				put(on, d.x + d.y <= 2.4 * (1.0 - since), BLAZE[since < 0.4 ? 1 : 3], 1.0);
+			}
+		}
+	} else if (kind == 21) {    // all of it at once; it dies down in patches
+		float edge = reach * (1.0 + 0.035 * sin(round_ * TAU * 11.0 + age * 8.0) + 0.03 * sin(round_ * TAU * 17.0 - age * 16.0));
+		float hot = r / reach + 0.13 * sin(at.x * 0.76 + age * 10.0) * sin(at.y * 0.76 - age * 8.0) + 1.2 * age;
+		float worn = 0.5 + 0.5 * sin(at.x * 1.2 + 2.0 * sin(at.y * 0.9)) * sin(at.y * 1.3 + 1.5 * sin(at.x * 0.7));
+		put(on, r <= edge && worn >= (age - 0.42) * 1.6, BLAZE[hot < 0.5 ? 0 : hot < 0.8 ? 1 : hot < 1.05 ? 2 : hot < 1.34 ? 3 : 4], 1.0);
 	}
 	ALBEDO = kind >= 16 ? pow((on.rgb + 0.055) / 1.055, vec3(2.4)) : on.rgb;
-	ALPHA = on.a * (kind == 19 ? 1.0 : own.w) * (1.0 - step(0.4, warned(map)));
+	ALPHA = on.a * (kind == 19 || kind == 20 ? 1.0 : own.w) * (1.0 - step(0.4, warned(map)));
 }

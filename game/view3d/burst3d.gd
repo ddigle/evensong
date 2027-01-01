@@ -19,15 +19,24 @@ extends Splash3D
 ##   roof, roof_big   a loose roof or a boss's pillar came down (no burst either: LooseRoofView.landed, BossFight.debris): its dust rolls out to the circle, and soon is bare in
 ##          the middle; each of its stones breaks as the rocks do
 ##   rubble what lies where the roof hangs loose, and what lies there when it came down (LooseRoofView.pieces): each piece is before whoever stands well behind it, and under every warning
+##   flare, spent   where a fire bolt of the leader's ended (BossFightView.bursts, no burst of the arena's), as high as it flew: on what it struck, or at the end of its range
+##   blaze  a circle of his goes up (BossFight.circles): flames that stand all over it, each on its own place, so that whoever is in it is before some and behind others.
+##          Those before the hero go no higher than his waist: he has to see where he can get out
+##   gather the sparks that come in to his fire while he makes ready
 enum Where { MIDDLE, SPOTS, RIM, FRONT }
 const SPLAT: int = -1
 ## Of a boss's (BossFight.Flash.what) what is drawn as a burst of that kind too.
 const FLASHES: Dictionary[int, StringName] = {Arena.BurstKind.ROOT_DUG: &"rise", Arena.BurstKind.SLAM: &"slam"}
 const FALL: int = -2
 const LIES: int = -3
+const FLARE: int = -4
+const BLAZE: int = -5
+const GATHER: int = -6
 const OF: Dictionary[int, Array] = {Arena.BurstKind.BODY_BURST: [["sack", 288.0 / MapCam.DOTS_PX, 44.0 / MapCam.DOTS_PX, 32.0]],
 	FALL: [["roof", 320.0 / MapCam.DOTS_PX, 48.0 / MapCam.DOTS_PX, 32.0], ["roof_big", 384.0 / MapCam.DOTS_PX, 56.0 / MapCam.DOTS_PX, 40.0],
 		 ["shatter", 96.0 / MapCam.DOTS_PX, 18.0 / MapCam.DOTS_PX, NAN, Where.SPOTS]],
+	FLARE: [["flare", 144.0 / MapCam.DOTS_PX, 0.0, NAN]], BLAZE: [["blaze", 160.0 / MapCam.DOTS_PX, 64.0 / MapCam.DOTS_PX, NAN, Where.SPOTS]],
+	GATHER: [["gather", 160.0 / MapCam.DOTS_PX, 0.0, NAN]],
 	LIES: [["rubble", 96.0 / MapCam.DOTS_PX, 18.0 / MapCam.DOTS_PX, NAN, Where.SPOTS]],
 	SPLAT: [["splat", 192.0 / MapCam.DOTS_PX, 38.0 / MapCam.DOTS_PX, 0.0]], Arena.BurstKind.ROOT_DUG: [["dug", 192.0 / MapCam.DOTS_PX, 38.0 / MapCam.DOTS_PX, 16.0]],
 	Arena.BurstKind.POOL_CLEAN: [["clear_small", 176.0 / MapCam.DOTS_PX, 30.0 / MapCam.DOTS_PX, 16.0], ["clear", 224.0 / MapCam.DOTS_PX, 38.0 / MapCam.DOTS_PX, 22.0], ["clear_big", 320.0 / MapCam.DOTS_PX, 48.0 / MapCam.DOTS_PX, 34.0]],
@@ -46,12 +55,20 @@ const SHAPES: int = 4  ## of the heaps and of the motes: a row of their sheet fo
 const AT_MOST: int = 72
 const LIE_AT_MOST: int = 140  ## PROVISIONAL: six loose roofs' pieces, within LIE_NEAR of each other
 const LIE_NEAR: float = 22.0 * Config.TILE  ## px from the hero: what lies farther is out of the picture
+## PROVISIONAL (by eye): how many flames there are in one of his circles, how far out they stand (share of it), from where the lower ones do, and how far before
+## the hero one is (px, down the picture) that is held down.
+const BLAZES: int = 15
+const BLAZES_OUT: float = 0.88
+const BLAZES_LOWER: float = 0.5
+const BLAZES_BEFORE: float = 1.0
+const BLAZES_NEAR: float = 6.0  ## px: and so near to the circle too, or one who has just got out of it behind is hid
 const SPLAT_TICKS: int = 18  ## as long as its strip (HereticArt "spit_hit": six frames, three ticks each)
 
 var kind: int
 var which: int  ## of its kind's pictures
 var where: Where = Where.MIDDLE
 var view: CombatView  ## whose spits have ended (SPLAT; null: nobody's)
+var hero: Vector2 = Vector2.INF  ## where this machine's own player is seen
 
 
 func _init(p_kind: int, p_which: int = 0) -> void:
@@ -82,6 +99,10 @@ func _look_for(arena: Arena, ground: Ground3D) -> void:
 		return
 	if kind == LIES:
 		_lie(arena, ground)
+		return
+	if kind in [FLARE, BLAZE, GATHER]:
+		if arena.boss != null and not arena.boss.saint():
+			_fire(arena.boss, view.boss_view if view != null else null, ground)
 		return
 	if kind == FALL:
 		for d: BossFight.Debris in fallen(arena):
@@ -130,6 +151,34 @@ func _round(arena: Arena, pos: Vector2, radius: float, id: int, frame: int, gone
 ## How much of its way the front has gone `age` ticks after the blow.
 static func out_at(age: int) -> float:
 	return 1.0 - pow(1.0 - clampf((age + 0.5) / Config.SKILL_BURST_TICKS, 0.0, 1.0), FRONT_EASES)
+
+
+## What the leader's fire does (FLARE, BLAZE, GATHER).
+func _fire(f: BossFight, his: BossFightView, ground: Ground3D) -> void:
+	if kind == BLAZE:
+		for c: BossFight.Circle in f.circles:
+			if c.erupted and not c.pool:
+				_goes_up(c, ground)
+		return
+	if his == null:
+		return
+	if kind == FLARE:
+		for b: BossFightView.Burst in his.bursts:
+			var age: int = clampi(b.age * COLUMNS / LeaderArt.burst_ticks(b.out), 0, COLUMNS - 1)
+			_breaks(b.pos + MapCam.now.on_map(Vector2(b.aside.x, 0.0)), int(b.out) * COLUMNS + age, ground, int(b.pos.x) % 2 == 1, Config.SHOT_DRAW_LIFT_PX - b.aside.y)
+	elif LeaderArt.gathers(f.sim):  # a little before him, or it would be in his fire
+		_breaks(his.boss.position + MapCam.now.on_map(Vector2(his.boss.fire_at.x, 1.0)), his.ticks / LeaderArt.FRAME_TICKS % COLUMNS, ground, false, -his.boss.fire_at.y)
+
+
+## The flames of circle `c`.
+func _goes_up(c: BossFight.Circle, ground: Ground3D) -> void:
+	var age: int = (c.age - c.telegraph) * COLUMNS / maxi(c.show, 1)
+	var within: bool = hero.distance_to(c.pos) < c.radius + BLAZES_NEAR
+	for i: int in BLAZES:
+		var out: float = sqrt((i + 0.35) / BLAZES) * BLAZES_OUT
+		var at: Vector2 = c.pos + Vector2.from_angle(i * 2.399963 + c.id) * out * c.radius
+		var row: int = 2 if within and MapCam.now.in_picture(at - hero).y > BLAZES_BEFORE else int(out > BLAZES_LOWER)
+		_breaks(at, row * COLUMNS + clampi(age + i % 3 - 1, 0, COLUMNS - 1), ground, i % 2 == 1)
 
 
 ## The same of the saint's slam (our_blow.gdshader, kind 16): it hurt all within at once, so it is out sooner.

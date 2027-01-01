@@ -54,6 +54,7 @@ func run() -> Array[String]:
 	_check_light(rings, flat)
 	_check_blows(rings, a, flat)
 	_check_saint(rings, a, flat, ground)
+	_check_leader(rings, a, flat)
 	_check_snare(rings, a, flat, ground)
 	MapCam.use(MapCam.OLD)
 	flat.free()
@@ -148,6 +149,49 @@ func _check_saint(rings: OurRings3D, a: Arena, flat: Flat3D, ground: Ground3D) -
 	var source: String = FileAccess.get_file_as_string("res://view3d/our_blow.gdshader")
 	for kind: int in range(OurRings3D.Kind.SLAM, OurRings3D.Kind.size()):
 		check(source.contains("kind == %d" % kind), "%s: the shader has a picture for it" % OurRings3D.Kind.find_key(kind))
+
+
+## The leader's: the fire of his staff's blow over the fan it hurts, from the tick it does and as long as its strip, the other way round where he is drawn so; and
+## under the flames of a circle that went up all of that circle.
+func _check_leader(rings: OurRings3D, a: Arena, flat: Flat3D) -> void:
+	a.boss = BossFight.new()
+	var b: BossSim = BossSim.new()
+	b.pos = Vector2(200, 200)
+	b.state = BossSim.State.ATTACK
+	b.attack = BossSim.Attack.CLEAVE
+	b.attack_dir = Vector2.from_angle(0.7)
+	a.boss.sim = b
+	var strike: int = BossSim.strike_tick(b.attack)
+	var seen: Array[int] = []
+	for t: int in strike + OurRings3D.SWEEP_TICKS + 4:
+		b.state_ticks = t
+		rings.follow(a, flat)
+		if rings._rings.has(OurRings3D.SWEEP):
+			seen.append(t - strike)
+	check_eq(seen, range(OurRings3D.SWEEP_TICKS), "his sweep: from the tick it hurts, and as long as it is seen")
+	check_eq(OurRings3D.SWEEP_TICKS, LeaderArt.frames(LeaderArt.SWEEP) * LeaderArt.FRAME_TICKS, "as long as the flat game's")
+	b.state_ticks = strike + 4
+	rings.follow(a, flat)
+	var own: Vector4 = _own(rings._rings[OurRings3D.SWEEP])
+	check(absf(own.x - 0.7) < 1e-4 and own.y == BossSim.attack_num(b.attack, "reach_px") and absf(own.w - deg_to_rad(BossSim.attack_num(b.attack, "arc_deg") / 2.0)) < 1e-4,
+		"over the fan it hurts (%s)" % own)
+	b.attack = BossSim.Attack.VOLLEY
+	for erupted: bool in [false, true]:
+		var c: BossFight.Circle = BossFight.Circle.new()
+		c.id = 5 + int(erupted)
+		c.pos = Vector2(260, 200)
+		c.radius = 18.0
+		c.telegraph = 60
+		c.show = 24
+		c.age = 72 if erupted else 50
+		c.erupted = erupted
+		a.boss.circles.append(c)
+	rings.follow(a, flat)
+	check_eq(rings._rings.keys(), [OurRings3D.BLAZE | 6], "of his circles the one that went up, and no other blow has the sweep")
+	own = _own(rings._rings[OurRings3D.BLAZE | 6])
+	check(own.y == 18.0 and absf(own.z - 12.5 / 24.0) < 1e-3, "as wide as it hurt, as old as it is (%s)" % own)
+	a.boss = null
+	rings.follow(a, flat)
 
 
 ## An animal a snare can take has its ring, as wide as it is, which blinks; one that is held has a rope to the hand that threw it, and the flat game draws neither.

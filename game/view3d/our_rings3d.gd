@@ -8,10 +8,11 @@ extends Node3D
 ## a shrine for each who keeps it (ShrineWard.rings), whole and violet; it warns of nothing. It follows the ground; what stands before it hides it; a warning is over it.
 ## And what a blow of ours leaves on the ground while it is seen (BLOWS, our_blow.gdshader), in place of the flat game's strip of it (SkillVfx.GROUND); and the ring
 ## under an animal a snare can take. And what the foes' greatest blows leave there: the corrupted saint's slam, where what he threw landed, the beams of his cross
-## (SaintView draws none of them then), and the front of what runs out of a bloated one.
+## (SaintView draws none of them then), and the front of what runs out of a bloated one; the fire the leader's staff leaves over its fan, and what burns under the
+## flames of his circles (Burst3D.BLAZE).
 
 enum Kind {BLESSING, MIST, RAIN, ROCKS, PRAYER, LIGHT, KEPT, SLAM, HEAVY, HOLY, RAIN_LANDS, ROCKS_LAND, OATH, TAUNT, TAKEN, SNARE,
-	SAINT_SLAM, SAINT_LANDS, SACK, BEAM}
+	SAINT_SLAM, SAINT_LANDS, SACK, BEAM, SWEEP, BLAZE}
 
 ## Arena.BurstKind -> what of it is drawn here.
 const BLOWS: Dictionary[int, Kind] = {Arena.BurstKind.SLAM: Kind.SLAM, Arena.BurstKind.HEAVY: Kind.HEAVY, Arena.BurstKind.HOLY: Kind.HOLY,
@@ -40,6 +41,9 @@ const BLOW: int = 1 << 43  ## and with its id, a blow's
 const SNARE: int = 1 << 44  ## and with the animal's id, one a snare can take
 const FLASH: int = 1 << 45  ## and with its id, one of a boss's (FLASHES)
 const BEAM: int = 1 << 46
+const SWEEP: int = 1 << 47
+const BLAZE: int = 1 << 48  ## and with its id, a circle's of the leader's
+const SWEEP_TICKS: int = 18  ## as long as its strip (LeaderArt: six frames, three ticks each)
 const LEVEL: int = 24  ## at so many places round it the ground is asked for its height: where all of it is level the ring is only moved
 
 var _ground: Ground3D
@@ -68,8 +72,9 @@ static func has_blow(kind: int) -> bool:
 
 
 ## `a`: the fight on the map shown (null: none); `cards`: who is drawn, for one that goes with him (null: it is where the rules have it, which is ahead of him);
-## `prayer`: the circle round the altar (null: not on this map); `carried`: the altar he carries.
-func follow(a: Arena, flat: Flat3D, cards: Cards3D = null, prayer: PrayerView = null, carried: AltarGhost = null) -> void:
+## `prayer`: the circle round the altar (null: not on this map); `carried`: the altar he carries; `his`: how the boss is seen.
+func follow(a: Arena, flat: Flat3D, cards: Cards3D = null, prayer: PrayerView = null, carried: AltarGhost = null,
+		his: BossFightView = null) -> void:
 	var seen: Dictionary[int, bool] = {}
 	if prayer != null and prayer.shown and MapCam.now.dotted:
 		var by: int = posmod(prayer.shift - _shift, PrayerView.DASH + PrayerView.GAP)
@@ -102,6 +107,10 @@ func follow(a: Arena, flat: Flat3D, cards: Cards3D = null, prayer: PrayerView = 
 			for m: BossFight.Beam in a.boss.beams:
 				if m.struck:
 					_show_beam(m, seen)
+			for c: BossFight.Circle in a.boss.circles:
+				if c.erupted and not c.pool:
+					_show(BLAZE | c.id, Kind.BLAZE, c.pos, c.radius, (c.age - c.telegraph + 0.5) / maxi(c.show, 1), 1.0, seen)
+			_show_sweep(a.boss.sim, his != null and his.boss != null and his.boss.mirrored(), seen)
 		for c: CreatureSim in (a.herd.list if a.herd != null else [] as Array[CreatureSim]):
 			if c.can_be_taken():
 				var wide: float = c.num_f("hit_radius_px") + CreatureView.GLOW_MARGIN_PX
@@ -172,6 +181,20 @@ func _show_beam(b: BossFight.Beam, seen: Dictionary[int, bool]) -> void:
 		ring.position = _ground.at(b.from) + Vector3(0.0, UP, 0.0)
 		ring.set_instance_shader_parameter(&"kind", int(Kind.BEAM))
 	_rings[key].set_instance_shader_parameter(&"own", Vector4(BurningGround3D.phase(key), b.length, (b.shown + 0.5) / maxi(b.show, 1), b.half_width))
+
+
+## The fire over the fan of his staff's blow: it goes round as the staff went, the other way where he is drawn turned round.
+func _show_sweep(b: BossSim, mirrored: bool, seen: Dictionary[int, bool]) -> void:
+	if b == null or b.state != BossSim.State.ATTACK or b.attack != BossSim.Attack.CLEAVE or b.stunned():
+		return
+	var age: int = b.state_ticks - BossSim.strike_tick(b.attack)
+	if age < 0 or age >= SWEEP_TICKS:
+		return
+	var reach: float = BossSim.attack_num(b.attack, "reach_px")
+	var half: float = deg_to_rad(BossSim.attack_num(b.attack, "arc_deg")) / 2.0
+	var share: float = (age + 0.5) / SWEEP_TICKS
+	_show(SWEEP, Kind.SWEEP, b.pos, reach, share, 1.0, seen)
+	_rings[SWEEP].set_instance_shader_parameter(&"own", Vector4(b.attack_dir.angle(), reach, share, -half if mirrored else half))
 
 
 func _is_level(pos: Vector2, radius: float) -> bool:

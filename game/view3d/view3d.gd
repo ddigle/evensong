@@ -1535,6 +1535,7 @@ func _follow(delta: float) -> void:
 	splash.follow(fight, ground)
 	for b: Burst3D in bursts:
 		b.view = shots
+		b.hero = hero
 		b.follow(fight, ground)
 		flat.tell_signs(b.told())
 	casts.follow(fight, main.choice_plays(), delta)
@@ -1686,7 +1687,8 @@ func _follow(delta: float) -> void:
 		aim_mark.follow(p, hero, main.marker, ghost.top_at, fight, delve != null, casts.lit, flat, ghost.place(), ghost.may(), ghost.home())
 		aim_mark.follow_friends([main.ally_mark, main.raise_mark] as Array[AllyMark], p)
 		burning.follow(fight, flat)
-		our_rings.follow(fight, flat, cards, main.prayer_view if main.current_map == Config.MAP_SURFACE else null, main.ghost)
+		our_rings.follow(fight, flat, cards, main.prayer_view if main.current_map == Config.MAP_SURFACE else null, main.ghost,
+			shots.boss_view if shots != null else null)
 		pools.follow(fight, flat)
 	if raised != null:
 		raised.follow(world.raise_view if is_instance_valid(world.raise_view) else null, flat)
