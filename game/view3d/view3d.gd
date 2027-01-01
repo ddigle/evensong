@@ -194,6 +194,7 @@ var debris: Debris3D
 var cards: Cards3D
 var walls: Walls3D
 var ghost: Ghost3D
+var warn: DeepWarn  # the warnings over the ground where it is not a wide dungeon's floor, which has its own (Deep3D.warn); with the next
 var aim_mark: AimMark3D  # these two only through a camera of whole dots (MapCam.dotted), else null
 var burning: BurningGround3D
 var our_rings: OurRings3D
@@ -524,6 +525,11 @@ func _start() -> void:
 		crumbs.setup(world.data, ground)
 	else:
 		_build_wood()
+	if MapCam.now.dotted and delve == null:
+		warn = DeepWarn.new()
+		add_child(warn)
+		warn.over(ground)
+		DeepWarn.tells = true
 	solids.players = cards.players
 	var d: WorldData = world.data
 	solids.burnt = func(foot: Vector2) -> bool: return d.get_value(WorldData.Layer.PLACEABLE, Vector2i(((foot - Vector2(0.0, 1.0)) / Config.TILE).floor())) == WorldData.PLACEABLE_BURNT
@@ -861,6 +867,9 @@ func _stop(for_good: bool = false) -> void:
 	cards = null
 	walls = null
 	ghost = null
+	if warn != null:
+		DeepWarn.tells = false
+	warn = null
 	aim_mark = null
 	burning = null
 	our_rings = null
@@ -1578,7 +1587,8 @@ func _follow(delta: float) -> void:
 		_dusk.visible = true
 	ghost.data = world.data
 	ghost.deep = delve != null
-	ghost.threat = delve != null and delve.warn.warns
+	var signs: DeepWarn = delve.warn if delve != null else warn
+	ghost.threat = signs != null and signs.warns
 	ghost.follow(WorldProgress.tier_of(world.data), Village.kind_of(world.data) != Village.Kind.FRONT)
 	ghost.point(main.marker, world.data)
 	flat.tell_signs(ghost.told())
@@ -1641,6 +1651,8 @@ func _follow(delta: float) -> void:
 		var planks: Rect2 = ground.decks[_decked]
 		_decked += 1
 		_sign_sheet(Rect2(planks.position + Vector2(0, 4), planks.size - Vector2(0, 8)), Ground3D.DECK_TOP)
+		if warn != null:
+			warn.raised(planks)
 	if look.share == 0.0:
 		_over.position = cards.lies(flat.above_corner + Vector2(flat.size) / 2.0)
 	cam.position = cards.eye
@@ -1712,6 +1724,8 @@ func _follow(delta: float) -> void:
 		_shine(ground.at(hero), delta)
 	elif cave != null:
 		_shadows(at)
+	if warn != null:
+		warn.follow(HereticKindsView.shown_arena(), hero, casts.lit, false)
 	if aim_mark != null:
 		aim_mark.follow(p, hero, main.marker, ghost.top_at, fight, delve != null, casts.lit, flat, ghost.place(), ghost.may(), ghost.home())
 		aim_mark.follow_friends([main.ally_mark, main.raise_mark] as Array[AllyMark], p)

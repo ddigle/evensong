@@ -282,7 +282,7 @@ func _check_shown(map: int) -> void:
 	main.travel(Config.MAP_SURFACE)
 	await await_frames(3)
 	check(BossFightView.moved(Vector2(0, 500), 14.0) == Vector2.ZERO, "map %d: and nothing is moved up there" % map)
-	check(view.delve == null and not DeepWarn.tells, "map %d: up again, gone with its warnings" % map)
+	check(view.delve == null and DeepWarn.tells == (view.warn != null), "map %d: up again, gone with its warnings" % map)
 	# down again: the same picture, with what somebody dug there meanwhile
 	var at: Vector2i = _a_wall(delve.plan)
 	main.worlds[map].apply_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, at, 0))
