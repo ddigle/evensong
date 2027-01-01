@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode ambient_light_disabled, cull_back, specular_disabled;
+#include "res://view3d/by_look.gdshaderinc"
 uniform vec3 sky_a = vec3(0.0);
 uniform vec3 sky_b = vec3(0.0);
 uniform vec3 sky_c = vec3(0.0);
@@ -19,6 +20,10 @@ uniform float dusk = 1.0;    // how light the paint stays in this hour
 varying vec3 wp;
 varying vec3 wn;
 vec4 crisp(sampler2D tex, vec2 uv) {
+	if (look_dots > 1.5) {    // as town/ground.gdshader's
+		ivec2 many = textureSize(tex, 0);
+		return texelFetch(tex, clamp(ivec2(floor(uv * vec2(many))), ivec2(0), many - 1), 0);
+	}
 	vec2 size = vec2(textureSize(tex, 0));
 	vec2 px = uv * size;
 	vec2 w = fwidth(px);
