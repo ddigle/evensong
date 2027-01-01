@@ -2,6 +2,8 @@ shader_type spatial;
 render_mode blend_premul_alpha, depth_draw_never, specular_disabled, diffuse_lambert_wrap;
 #include "res://view3d/zone.gdshaderinc"
 #include "res://view3d/signed.gdshaderinc"
+#include "res://view3d/veins.gdshaderinc"
+#include "res://view3d/ash.gdshaderinc"
 // What the game draws lying on the river village's land (Flat3D's picture, from which VillageFloor has cut the grass): tilled and watered soil, ash, blood, drops' shades,
 // and over it, without light, its signs (as ground.gdshader has them); and what the rain and the edge of the altar's safe zone do to the land. The land itself is drawn under it. UV is in world px.
 uniform sampler2D flat_view : filter_linear, repeat_disable;
@@ -12,6 +14,7 @@ global uniform float wet;
 const float RAIN_SHADE = 0.24;    // how much darker the wet land is. PROVISIONAL (by eye)
 const float EDGE = 2.4;    // of zone_light(), on the land the altar's safe zone ends on: its own painting is lit by the town's lamps, so only the last EDGE_PX show the rule's edge. PROVISIONAL (by eye)
 const float EDGE_PX = 40.0;
+uniform float veins = 0.0;    // as ground.gdshader's
 uniform float nearer = 0.12;    // in depth only: it lies on every stone of the paving, and no blade of grass under it shows through (units)
 
 float seed(ivec2 c) {
@@ -44,6 +47,15 @@ void fragment() {
 	vec2 in_view = step(vec2(0.0), q) * step(q, vec2(1.0));
 	float drawn = in_view.x * in_view.y;
 	vec4 v = (signs_fine ? finer(flat_view, UV - flat_at, ivec4(ivec2(0), textureSize(flat_view, 0))) : textureLod(flat_view, q, 0.0)) * drawn;    // a pool's rim has teeth too
+	float ash = ash_left(v);
+	bool cut = false;
+	vec4 blade = ash > 0.0 ? ash_blade(flat_view, flat_at, UV, 1.0, cut) : vec4(0.0);
+	if (cut || blade.a > 0.0) {
+		ash = 0.0;
+		v = blade;
+	} else if (ash > 0.0) {
+		v = vec4(ash_under(v.rgb, ash, UV), 1.0);
+	}
 	vec3 c = v.rgb / max(v.a, 0.01);    // over nothing each drawing left its colour times its alpha
 	c = mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)) * (1.0 - 0.3 * wet);
 	float dark = 0.0;
@@ -58,7 +70,10 @@ void fragment() {
 	if (max(max(there, s.a), max(rain, rim.r)) < 0.004) {
 		discard;
 	}
-	float glows = shine * (1.0 - smoothstep(0.01, 0.04, abs(v.a - 0.9)));    // glow_mark.gdshader's
+	vec3 glows = vec3(shine * (1.0 - smoothstep(0.01, 0.04, abs(v.a - 0.9))));    // glow_mark.gdshader's
+	if (ash > 0.0) {
+		glows += vein_light(floor(UV * 4.0) * 0.25, TIME) * vein_of(c) * veins / max(dot(c, vec3(0.4)), 0.05);
+	}
 	ALBEDO = c * v.a * (1.0 - dark) * left;
 	EMISSION = ALBEDO * (ends + glows) + s.rgb + rim * (1.0 - there);
 	ALPHA = 1.0 - (1.0 - there) * left * (1.0 - rain);
