@@ -197,6 +197,7 @@ var aim_mark: AimMark3D  # these two only through a camera of whole dots (MapCam
 var burning: BurningGround3D
 var our_rings: OurRings3D
 var pools: Pools3D
+var prints: Prints3D
 var cave: Cave3D  # null on the surface
 var delve: Deep3D  # it too, where a wide dungeon has its own picture (else null)
 var decor: Decor3D  # null in a dungeon
@@ -482,6 +483,8 @@ func _start() -> void:
 		pools = Pools3D.new()
 		add_child(pools)
 		pools.setup(ground, world.data.map_id == Config.MAP_SURFACE)
+		prints = Prints3D.new()
+		add_child(prints)
 	if below and _caves_kept.has(_data.map_id):
 		cave = _caves_kept[_data.map_id]
 		_caves_kept.erase(_data.map_id)
@@ -843,6 +846,7 @@ func _stop(for_good: bool = false) -> void:
 	burning = null
 	our_rings = null
 	pools = null
+	prints = null
 	cave = null
 	delve = null
 	relics = null
@@ -1561,6 +1565,9 @@ func _follow(delta: float) -> void:
 		decor.tread(cards.walkers(), delta)
 		var flat_grass: Dictionary[int, Vector2] = ghost.under()
 		flat_grass.merge(cards.lying(maxi(Decor3D.PRESSED - flat_grass.size(), 0)))
+		if prints != null:
+			prints.follow(world.tracks, ground, flat)
+			flat_grass.merge(prints.under(maxi(Decor3D.PRESSED - flat_grass.size(), 0)))
 		decor.press(flat_grass, delta)
 	cards.follow(middle, delta)
 	_candles()
