@@ -1,4 +1,4 @@
-// Where the altar's safe zone ends on the river village's land (zone.gdshaderinc first): laid.gdshader and zone_rim.gdshader.
+// Where the altar's safe zone ends on the river village's land (zone.gdshaderinc and by_look.gdshaderinc first): laid.gdshader and zone_rim.gdshader.
 uniform vec2 rim_lies;    // how high the feet are at the lower and the upper water's rim (VillageLand): no zone's edge is drawn there, on the waves it is only noise
 varying float high;
 const float EDGE_PX = 40.0;
@@ -15,6 +15,12 @@ vec3 zone_crumbs(vec2 cell) {
 	vec2 px = cell + 0.5;
 	float band = clamp((zone.z - distance(px, zone.xy)) / 16.0, 0.0, 1.0);
 	return zone_light(px) * step(0.03 + 0.47 * (seed(ivec2(cell)) + seed(ivec2(floor(cell / vec2(2.0, 3.0))) + 7919)), band);
+}
+
+// By day the disc is faint and its edge as it was; at dusk and by night the land's own colours are lit, where the picture is of whole dots (zone_rim.gdshader). The two are
+// the zone's strength by day and at dusk (View3D: AltarLight's energy, ZONE_GAIN, the hour).
+float rim_lights() {
+	return look_dots > 1.5 ? smoothstep(0.04, 0.27, zone.w) : 0.0;
 }
 
 // How much of the edge shows at the px `cell`: all of it at the end, none EDGE_PX inside.
