@@ -5865,7 +5865,7 @@ func _row_under(e: Errand) -> String:
 	var own: String = _aside(false) if says.is_empty() and e.aside else says
 	if not e.up or not e.advises() or e.way.is_empty() and not says.is_empty():
 		return own
-	var village: PackedStringArray = _village_says(own if e.wants.is_empty() else e.hint())
+	var village: PackedStringArray = _village_says(own if e.wants.is_empty() or e.brews and _standing.has(Crafting.ALCHEMY) else e.hint())
 	if village[0].is_empty():
 		return own
 	e.in_turn = village[1]
@@ -5970,23 +5970,25 @@ func _village_says(own: String = "") -> PackedStringArray:
 		return [calls, ""]
 	if calls.is_empty():
 		calls = own
-	if calls.is_empty():
+	if calls.is_empty() or calls == brew:
 		return [brew, ""]
 	return [calls, brew] if _second_turn() else [brew, calls]
 
 
 ## How he comes by a potion without the merchant, whom five bots paid twelve for each in five days while they sold him the herbs for two (docs/design/life.md,
-## ○): on the day somebody asks for one; and a herbalist, who throws them, from when he can build the table and has herbs for one.
+## ○): on the day somebody asks for one; and a herbalist, who throws them, from when he can build the table and has herbs for one. With it up, that one is
+## named while he has none of it.
 func _brew_says() -> String:
 	if not _potion_asked.is_empty():
 		return _brew_row(_potion_asked)
 	var inv: Inventory = player.inventory
 	if player.class_id() != Farming.HERB_CLASS or not inv.has_seen(&"planks"):
 		return ""
-	if not Crafting.HERB_OF.values().any(func(herb: StringName) -> bool: return inv.count_of(herb) >= Config.POTION_HERBS):
-		return ""
 	_stations_gone()  # a look at what stands
-	return "" if _standing.has(Crafting.ALCHEMY) else _brew_row(&"potion_healing")
+	for potion: StringName in Crafting.HERB_OF:
+		if inv.count_of(Crafting.HERB_OF[potion]) >= Config.POTION_HERBS and (inv.count_of(potion) == 0 or not _standing.has(Crafting.ALCHEMY)):
+			return _brew_row(potion)
+	return ""
 
 
 func _brew_row(potion: StringName) -> String:
@@ -6761,6 +6763,8 @@ func _errand_hint(e: Errand) -> String:
 	e.brews = player.inventory.count_of(Crafting.HERB_OF[&"potion_healing"]) >= Config.POTION_HERBS
 	if e.up and e.brews and e.wants == &"potion_healing":
 		e.tells = _brew_row(e.wants)
+		if _standing.has(Crafting.ALCHEMY):
+			return e.tells  # all it takes is there: before a word of buying
 	if e.tells.is_empty():
 		return e.hint()
 	var second: bool = _second_turn()

@@ -341,10 +341,14 @@ class Newcomer:
 	func _potions_first(words: String) -> bool:
 		return super(words) or _of_brewing(words) and main.player.inventory.count_of(&"potion_healing") < Main.LEADER_POTIONS
 
+	## The line, its row, and what that says by turns with it.
+	func _said() -> PackedStringArray:
+		return main.hud.next_step + PackedStringArray([main.hud.next_hint, main.hud.next_hint_other])
+
 	func _brew() -> String:
-		if not _told_of_table and (_of_brewing(main.hud.next_hint) or watch.had.has("note" + NamesKo.FIELD_DONE_TABLE)):
+		if not _told_of_table and (Array(_said()).any(_of_brewing) or watch.had.has("note" + NamesKo.FIELD_DONE_TABLE)):
 			_told_of_table = true
-			watch.say("told-table", main.hud.next_hint)
+			watch.say("told-table", " / ".join(_said()))
 		if not _told_of_table or main.current_map != Config.MAP_SURFACE or _clock() >= Config.DAY_TICKS:
 			return ""
 		var inv: Inventory = main.player.inventory
@@ -359,6 +363,10 @@ class Newcomer:
 				if short > 0:
 					return _errand(ing.item, short)
 			return _at_station(WorldData.PLACEABLE_WORKBENCH, [&"alchemy_table"] as Array[StringName])
+		for potion: StringName in Crafting.HERB_OF:  # another that is named there: one
+			if potion != &"potion_healing" and inv.count_of(potion) == 0 and inv.count_of(Crafting.HERB_OF[potion]) >= Config.POTION_HERBS \
+					and _said().has(Main.brew_row(potion, true, false)) and _once("brews %s" % potion, 4):
+				return _at_station(WorldData.PLACEABLE_ALCHEMY, _times(StringName("%s_%s" % [potion, ItemDB.GRADE_NAMES[ItemDB.Grade.COMMON]]), 1))
 		@warning_ignore("integer_division")
 		var n: int = mini(Main.LEADER_POTIONS - inv.count_of(&"potion_healing"), inv.count_of(BREWS[&"potion_healing"]) / Config.POTION_HERBS)
 		return _at_station(WorldData.PLACEABLE_ALCHEMY, _times(&"potion_healing_common", n)) if n > 0 and _once("brews", 8) else ""

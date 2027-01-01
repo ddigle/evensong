@@ -1463,6 +1463,24 @@ func _check_both_told(main: Main, line: Callable) -> void:
 	main._gone_at = -Main.STATIONS_LOOK_TICKS
 	check_eq(line.call(), [leader, NamesKo.HINT_BREW_PLACE], "the table is made: to be put down")
 	_without(bag, [&"alchemy_table"])
+	# It stands: what the herbs in the bag make, while he has none of that, and short of healing ones that before a word of the merchant's.
+	var free: Vector2i = Vector2i(9, 2)
+	var stood: int = p.data.get_value(WorldData.Layer.PLACEABLE, free)
+	p.data.set_value(WorldData.Layer.PLACEABLE, free, WorldData.PLACEABLE_ALCHEMY)
+	main._gone_at = -Main.STATIONS_LOOK_TICKS
+	check_eq(line.call(), [leader, ""], "it stands, and he has healing potions: nothing of it")
+	bag.add(&"wild_poison", Config.POTION_HERBS)
+	check_eq(line.call(), [leader, Main.brew_row(&"potion_poison", true, false)], "herbs for one he has none of")
+	bag.add(&"potion_poison", 1)
+	check_eq(line.call(), [leader, ""], "that one brewed")
+	_without(bag, [&"wild_poison", &"potion_poison", &"potion_healing"])
+	for turn: int in 2:
+		main._ticks_run = turn * Main.HINT_TURN_TICKS
+		check_eq([line.call(), main.hud.next_hint_other], [[leader, Main.brew_row(&"potion_healing", true, false)], ""], "turn %d, no potions: to brew them, not to buy them" % turn)
+	main._ticks_run = ran
+	bag.add(&"potion_healing", Main.LEADER_POTIONS)
+	p.data.set_value(WorldData.Layer.PLACEABLE, free, stood)
+	main._gone_at = -Main.STATIONS_LOOK_TICKS
 	bag.seen.erase(&"planks")
 	check_eq(line.call(), [leader, ""], "before he has sawn a plank, not a word of it")
 	var worn: ItemStack = bag.armor
