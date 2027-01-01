@@ -10,6 +10,9 @@ const TOP_PX: float = 19.0
 const TOP_BACK: float = 0.75
 const ALTAR_TOP_PX: float = 29.0
 const ALTAR_TOP_BACK: float = 0.5
+## PROVISIONAL (by eye): how much of its colours there is in a picture of whole dots, out on the grass and below ground.
+const DIM_OUT: float = 0.8
+const DIM_BELOW: float = 0.6
 
 var _ground: Ground3D
 var _ties: Array[MeshInstance3D] = []
@@ -34,6 +37,7 @@ func follow(a: Arena) -> void:
 			+ Vector3(0.0, 0.0, -TOP_BACK if small else -ALTAR_TOP_BACK)
 		var m: ShaderMaterial = _ties[n].material_override
 		m.set_shader_parameter(&"head", top)
+		m.set_shader_parameter(&"dim", DIM_OUT if a.data.map_id == Config.MAP_SURFACE else DIM_BELOW)
 		m.set_shader_parameter(&"back", _ground.at(h.pos, CHEST_PX / MapCam.now.rise) - top)
 		_ties[n].visible = true
 		n += 1
