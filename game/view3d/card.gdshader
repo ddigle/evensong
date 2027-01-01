@@ -19,6 +19,7 @@ const vec3 SHAPE = vec3(0.020, 0.026, 0.060);
 const vec3 SHAPE_TINT = vec3(0.50, 0.56, 0.80);
 const float SHAPE_SEEN = 0.35;    // so much of it is himself
 const vec2 SHAPE_MUCH = vec2(0.80, 0.90);    // how much of it is drawn: inside, its edge
+const float BRIEF = 1.0;    // so high over his feet (units) no grass hides him
 const vec2 SHAPE_LOW = vec2(0.25, 56.0);    // of that, at his feet; and how far over them it is all of it (dots)
 #endif
 global uniform float gale;    // the wind over the ordinary (Weather)
@@ -137,9 +138,11 @@ void vertex() {
 	}
 	vec4 p = IN_SHADOW_PASS ? PROJECTION_MATRIX * v : as_far < 0.0 ? on_dots(PROJECTION_MATRIX, v.xyz, (VIEW_MATRIX * vec4(at, 1.0)).xyz, VIEWPORT_SIZE) : on_screen(PROJECTION_MATRIX, v.xyz);
 #ifdef THROUGH
-	down += THROUGH;
+	float nearer = down + mix(THROUGH, 0.5, (spot.y - at.y) / BRIEF);    // from there up as near as he is drawn himself: at a house's corner there was a strip of neither
+#else
+	float nearer = 0.5 + down + fore;
 #endif
-	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + (IN_SHADOW_PASS ? 0.0 : 0.5 + down + fore), 1.0);
+	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + (IN_SHADOW_PASS ? 0.0 : nearer), 1.0);
 	p.z = q.z / q.w * p.w;
 	if (sunny && turns.y < 0.0) {    // so low that its shadow began a hand's breadth away from it: the dark under it is all it has (Cards3D._shade_plain)
 		p = vec4(2.0, 2.0, 0.0, 1.0);

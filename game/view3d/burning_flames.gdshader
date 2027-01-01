@@ -2,7 +2,6 @@ shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled, fog_disabled, cull_disabled;
 #include "zone.gdshaderinc"
 #include "warned.gdshaderinc"
-global uniform float past_roof;    // > 0: so much nearer (units) is drawn what warns while this machine's player is behind a roof (Roofs)
 // BurningGround3D: a flame that stands on the ground, in the drawn picture's own dots, the like of a wide dungeon's (deep/flame.gdshader). INSTANCE_CUSTOM: its
 // phase, how high it is (dots).
 const float FULL = 17.0;    // as high as that one's shape is told for
@@ -24,7 +23,7 @@ void vertex() {
 	// as deep as if it stood upright, a little nearer than its foot
 	vec3 w = MODEL_MATRIX[3].xyz + vec3(0.0, max(off.y, 0.0) / 64.0 / INV_VIEW_MATRIX[1].y, 0.0);
 	vec4 v = VIEW_MATRIX * vec4(w, 1.0);
-	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + 0.12 + past_roof, 1.0);
+	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + 0.12, 1.0);
 	POSITION = vec4((foot + off * vec2(1.0, -1.0)) / VIEWPORT_SIZE * 2.0 - 1.0, q.z / q.w, 1.0);
 	vec3 eye = CAMERA_POSITION_WORLD;
 	vec3 seen = w + INV_VIEW_MATRIX[0].xyz * off.x / 64.0;

@@ -12,22 +12,26 @@ const HALF: Array[Vector2] = [Vector2(2.5, 2.0), Vector2(1.93, 1.54), Vector2(1.
 const HIGH: Array[Vector2] = [Vector2(0.0, 4.9), Vector2(0.0, 3.75), Vector2(0.0, 3.91), Vector2(0.0, 3.99), Vector2(0.0, 3.73), Vector2(0.0, 2.6), Vector2(1.2, 8.4),
 	Vector2(1.2, 5.2), Vector2(1.2, 4.96), Vector2(1.2, 6.3)]
 const TOWER: int = 9
+const ALL: int = (1 << 10) - 1
 ## veil.gdshaderinc's GOES: a building that would only lie along the picture's lower edge is gone by then, and nobody is behind it.
 const GOES: Vector2 = Vector2(0.3, 0.7)
-## How much nearer (units, in depth alone) a warning on the ground is drawn then: more than any building is deep along the camera's way.
-const PAST: float = 12.0
+## How much nearer (units, in depth alone) a warning on the ground is drawn then: more than from anybody's feet to the roof before him (16.6, behind the mill).
+const PAST: float = 20.0
 ## From so much of `behind` on he is taken to be.
 const HIDES: float = 0.02
 
 
-## How far (0 .. 1) one whose feet are at `at` (the village's own units) is behind a building and under its ridge in the picture; `tower`: the bell tower stands.
-static func behind(at: Vector3, tower: bool) -> float:
+## How far (0 .. 1) one whose feet are at `at` (the village's own units) is behind a building and under its ridge in the picture; `stands`: which
+## of them there are, a bit each.
+static func behind(at: Vector3, stands: int) -> float:
 	var turn: Vector2 = Vector2(cos(MapCam.now.yaw), -sin(MapCam.now.yaw))
 	var way: Vector2 = Vector2(-turn.y, turn.x)
 	var steep: float = MapCam.now.back().y / Vector2(MapCam.now.back().x, MapCam.now.back().z).length()
 	var edge: Vector2 = MapCam.now.edge()
 	var out: float = 0.0
-	for i: int in AT.size() - (0 if tower else 1):
+	for i: int in AT.size():
+		if stands & (1 << i) == 0:
+			continue
 		var to: Vector2 = AT[i] - Vector2(at.x, at.z)
 		var half: Vector2 = HALF[i]
 		var rel: Vector2 = Vector2(to.dot(turn), to.dot(way))
@@ -47,4 +51,15 @@ static func behind(at: Vector3, tower: bool) -> float:
 			if at.y - HIGH[i].x > 0.9:
 				gone = maxf(gone, smoothstep(5.0, 6.4, absf(rel.x)))
 		out = maxf(out, before * smoothstep(0.05, 0.6, hides) * (1.0 - smoothstep(GOES.x, GOES.y, gone)))
+	return out
+
+
+## Which of them stand in `data`, but for the tower (Tower3D tells of it): those without a plot do from the beginning.
+static func standing(data: WorldData) -> int:
+	var l: Village.Layout = Village.layout_of(data)
+	var out: int = 0
+	for i: int in TOWER:
+		var c: Vector2i = Vector2i((AT[i] + l.land.middle + Vector2(0.5, 0.5)).floor())
+		if not l.plot_at.has(c) or Village.raised(data, l.plot_at[c].id):
+			out |= 1 << i
 	return out

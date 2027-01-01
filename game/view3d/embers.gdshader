@@ -3,7 +3,6 @@ render_mode unshaded, blend_premul_alpha, fog_disabled, cull_disabled, shadows_d
 // What a heretic is seen by at night (Embers3D): a coal in an iron cup with two sparks and the red air round it, or that air alone. Dots as large as his own:
 // where he is four times as fine (MapCam.dotted), the cup is a picture, a dot of it one of the drawn ones.
 global uniform float shine;
-global uniform float past_roof;    // > 0: so much nearer (units) is drawn what warns while this machine's player is behind a roof (Roofs)
 const float DOTS = 16.0;    // a unit
 uniform bool fine = false;
 uniform float air_much = 1.0;    // how much of the red air there is where this draws (Embers3D._apart)
@@ -20,7 +19,7 @@ void vertex() {
 	vec3 w = MODEL_MATRIX[3].xyz + INV_VIEW_MATRIX[0].xyz * VERTEX.x + INV_VIEW_MATRIX[1].xyz * VERTEX.y;
 	vec4 v = VIEW_MATRIX * vec4(w, 1.0);
 	vec4 p = PROJECTION_MATRIX * v;
-	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + 1.1 + past_roof, 1.0);    // nearer in depth only: neither the ground nor the flowers at his feet cut it off
+	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + 1.1, 1.0);    // nearer in depth only: neither the ground nor the flowers at his feet cut it off
 	p.z = q.z / q.w * p.w;
 	POSITION = p;
 	vec4 m = PROJECTION_MATRIX * VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0);

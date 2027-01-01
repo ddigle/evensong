@@ -20,12 +20,12 @@ func run() -> Array[String]:
 	_check_spare()
 	_check_beds()
 	_check_air()
+	_check_veil()
 	await _check_let_go()
 	if not Town3D.is_drawn(KIND):
 		check(true, "no art here: nothing of it is asked")
 		return failures
 	_check_camera()
-	_check_veil()
 	_check_files()
 	_check_mixed()
 	await _check_shown()
@@ -122,6 +122,14 @@ func _check_veil() -> void:
 	for i: int in 10:
 		_near([x[i], z[i], half[i], deep[i], low[i], top[i]], [Roofs.AT[i].x, Roofs.AT[i].y, Roofs.HALF[i].x, Roofs.HALF[i].y, Roofs.HIGH[i].x, Roofs.HIGH[i].y], "house %d" % i)
 	_near(goes, [Roofs.GOES.x, Roofs.GOES.y], "and when one is gone")
+	# and of those on a plot none before the plot is up: the chapel and the farm stand from the beginning
+	var d: WorldData = SurfaceGen.generate(5, Config.MAP_SIZE, KIND)
+	d.progress = WorldProgress.new()
+	check_eq(Roofs.standing(d), 0b11, "a new world has two of them")
+	d.progress.altar_tier = 2
+	for e: EditLog.WorldEdit in Village.raise_edits(d, 2, [] as Array[Vector2], WorldItems.reserved_feet(d)):
+		EditLog.apply_to_data(d, e)
+	check_eq(Roofs.standing(d), Roofs.ALL & ~(1 << Roofs.TOWER), "in the end all but the tower, of which Tower3D tells")
 	for i: int in 9:
 		var c: Vector2i = Vector2i((Vector2(x[i], z[i]) + l.land.middle + Vector2(0.5, 0.5)).floor())
 		check(l.solid.has(c) or l.plot_at.has(c), "house %d stands on blocked ground (%s)" % [i, c])
@@ -382,7 +390,7 @@ func _check_spare() -> void:
 	t.told.append(pools)
 	t._spare_folk(pools)
 	var on: ShaderMaterial = pools.next_pass as ShaderMaterial
-	check("stencil_mode read, compare_equal, 1;\n#define ON_FOLK" in on.shader.code and not "#include \"cam" in on.shader.code, "it is laid on the folk alone")
+	check("stencil_mode read, compare_equal, 2;\n#define ON_FOLK" in on.shader.code and not "#include \"cam" in on.shader.code, "it is laid on the folk alone")
 	check_eq(on.get_shader_parameter(&"crown"), 0.5, "as deep as the first")
 	check_eq(on.get_meta(&"hours"), pools.get_meta(&"hours"), "and by the same hours")
 	check(t._mats.has(on) and t.told.has(on) and not t._far_mats.has(on), "whoever tells the first tells it too")
