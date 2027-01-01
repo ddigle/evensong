@@ -3857,10 +3857,11 @@ static func foe_bolt_of(b: BossFight.Bolt, sub: int) -> ShotEvent:
 	return e
 
 
-## Its end on host tick `tick`, where it is, why (Bolt.stopped_by; one that stopped by nothing is "gone").
+## Its end on host tick `tick`, where it is, why (Bolt.stopped_by; one that stopped by nothing is "gone"; a spit in a bloated one's belly, "foe", goes as one that came to its end:
+## a guest sees it splash there).
 static func foe_bolt_end_of(b: BossFight.Bolt, tick: int) -> ShotEvent:
 	var e: ShotEvent = _foe_event(ShotEvent.Kind.FOE_BOLT_END, b.id, tick, b.pos)
-	var why: int = FOE_BOLT_STOPS.find(b.stopped_by)
+	var why: int = FOE_BOLT_STOPS.find("spent" if b.stopped_by == "foe" else b.stopped_by)
 	e.why = why if why >= 0 else FOE_BOLT_STOPS.find("gone")
 	if b.stopped_by == "struck":
 		e.owner = b.knocked_by
