@@ -617,6 +617,14 @@ func lay(ground: Ground3D, flat: Flat3D, builds: BuildView) -> void:
 			add_child(n)
 
 
+## Its beds give way to who walks through them (`feet`: Decor3D.feet), where the picture is drawn in dots.
+func tread(feet: PackedVector4Array, many: int) -> void:
+	for m: ShaderMaterial in beds:
+		m.set_shader_parameter(&"trod_n", many if MapCam.now.dotted else 0)
+		if MapCam.now.dotted:
+			m.set_shader_parameter(&"trod_by", feet)
+
+
 ## The haze and the blur behind and before the player, who stands `deep` before the camera; `mist` 0..1 brings the haze near.
 func depth_into(env: Environment, cam: Camera3D, deep: float, mist: float) -> void:
 	var haze: Vector2 = _now(air, "fog")
@@ -713,14 +721,6 @@ func mixed(by: Array) -> Variant:
 	if typeof(a) == typeof(b) and typeof(a) in [TYPE_FLOAT, TYPE_VECTOR2, TYPE_VECTOR3, TYPE_VECTOR4, TYPE_COLOR]:
 		return lerp(a, b, share)
 	return b if share >= 0.5 else a
-
-
-## Its beds give way to who walks through them (`feet`: Decor3D.feet), where the picture is drawn in dots.
-func tread(feet: PackedVector4Array, many: int) -> void:
-	for m: ShaderMaterial in beds:
-		m.set_shader_parameter(&"trod_n", many if MapCam.now.dotted else 0)
-		if MapCam.now.dotted:
-			m.set_shader_parameter(&"trod_by", feet)
 
 
 ## Once a frame.
