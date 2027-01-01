@@ -1170,6 +1170,7 @@ const HINT_COAT: String = "철 갑옷이면 덜 아픕니다 · {how}"  # shorte
 const HINT_SILVER: String = "이곳 벽의 은광석으로 은 장비를 만듭니다 · {have}/{need}"
 const HINT_SILVER_TOO: String = "이곳 벽의 은광석으로 {item}도 만듭니다 · {have}/{need}"  # the armour and the hat, once he has the weapon
 const HINT_SILVER_ALL: String = "은이 모였습니다 · {where}에서 {item}"
+const HINT_SILVER_SHORT: String = "은이 모였습니다 · {item}에는 {more}"
 const UP_ANVIL: String = "지상의 모루"
 ## The same row when nothing else is left for it, to who has an element's crystal and none on his weapon (Main.element_way). PROVISIONAL words.
 const HINT_ELEMENT: String = "{crystal} {have}/{need} · 모이면 {weapon}에 입힙니다"

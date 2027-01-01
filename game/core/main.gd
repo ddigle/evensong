@@ -6239,7 +6239,7 @@ func _held_to_iron() -> bool:
 
 
 ## What is told of silver to who never had the piece `item` of it ("": he had, or up here not ore enough yet): down in its dungeon what its walls are good
-## for and how far he is with it; once he has enough, where to. An ore counts as its bar.
+## for and how far he is with it; once he has enough, where to, or what it takes besides. An ore counts as its bar.
 static func silver_way(inv: Inventory, item: StringName, stores: Dictionary[StringName, Array], map: int) -> String:
 	var r: Crafting.Recipe = Crafting.recipe(item) if not item.is_empty() else null
 	if r == null:
@@ -6248,6 +6248,10 @@ static func silver_way(inv: Inventory, item: StringName, stores: Dictionary[Stri
 	var have: int = count_with(stores, item, inv, bars) + count_with(stores, bars.item, inv, Crafting.recipe(bars.item).inputs[0])
 	var down: bool = map == Config.MAP_DUNGEON2
 	if have >= bars.count:
+		for more: Crafting.Ingredient in r.inputs.slice(1):  # a weapon's plank: who comes up out of a dungeon may have none
+			var had: int = count_with(stores, item, inv, more)
+			if had < more.count:
+				return NamesKo.HINT_SILVER_SHORT.format({"item": NamesKo.item(item), "more": NamesKo.HOW_MORE.format({"of": NamesKo.ingredient(more), "have": had, "need": more.count})})
 		return NamesKo.HINT_SILVER_ALL.format({"where": NamesKo.station(Crafting.ANVIL) if map == Config.MAP_SURFACE else NamesKo.UP_ANVIL, "item": NamesKo.with_key(NamesKo.item(item))})
 	return (NamesKo.HINT_SILVER_TOO if Gear.is_armor(item) else NamesKo.HINT_SILVER).format({"item": NamesKo.item(item), "have": have, "need": bars.count}) if down else ""
 
