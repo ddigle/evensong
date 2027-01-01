@@ -280,6 +280,14 @@ static func pool_fx(radius: float) -> String:
 	return "pool" if near <= absf(HereticArt.num(HereticArt.fx_row("pool_big"), "radius") - radius) else "pool_big"
 
 
+## Where `h` of arena `a` threatens from in the picture shown (TallFoe.threatens: px from his feet); INF: nobody says.
+static func threatens(a: Arena, h: HereticSim) -> Vector2:
+	var ref: Object = _shown.get_ref() if _shown != null else null
+	var view: HereticKindsView = ref as HereticKindsView
+	var v: Heretic = view.foes.get(h.id, null) if view != null and view.arena == a else null
+	return v.tall.threatens() if v != null and v.tall != null else Vector2.INF
+
+
 ## How far in the picture from its line what a foe of `kind` let go at `origin` begins (CombatView.off): in the bow, the mouth or the hand his own sheet has
 ## for him. By where he stands, for a guest hears of a shot, not whose it is.
 func _leaves(kind: StringName, origin: Vector2) -> Vector2:
