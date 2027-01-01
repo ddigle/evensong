@@ -670,10 +670,14 @@ const ROW_REGISTERED: int = 0x80
 ## format-29: the bosses' cells between the defeated byte and the tick, WorldProgress.BOSSES of them (the leader, the saint, the third
 ## dungeon's), WORLD_BOSS_SIZE each: u8 1 = it was called back and is not killed since (BossFight.called: it stands
 ## asleep in its room till somebody wakes it; 0 or 1), u16 the classes that paid for its call (WorldProgress.paid: bit i = Config.CLASSES[i]).
+## The first byte's bits 1 and 2: the boss's relic lies on the ground of some map, is in a storage chest of one (WorldProgress.relic_places, the host's
+## look at all of them). Any bit more refuses the message, and these two of a boss without a relic.
 const WORLD_TIER_AT: int = 0
 const WORLD_DEFEATED_AT: int = 1
 const WORLD_BOSSES_AT: int = 2
 const WORLD_BOSS_SIZE: int = 3
+const WORLD_BOSS_CALLED: int = 1
+const WORLD_BOSS_RELIC_SHIFT: int = 1
 const WORLD_TICK_AT: int = WORLD_BOSSES_AT + WorldProgress.BOSSES * WORLD_BOSS_SIZE
 const WORLD_CLOCK_AT: int = WORLD_TICK_AT + 4
 const WORLD_DAY_AT: int = WORLD_CLOCK_AT + 4
@@ -1344,6 +1348,8 @@ class WorldState:
 	var third_defeated: bool = false
 	var called: int = 0
 	var paid: PackedInt32Array = [0, 0, 0]
+	## Where the relics the altar still wants are (WorldProgress.relic_at).
+	var relics: int = 0
 	## 2-4a: the surface's clock (DayClock.ticks) at host tick `tick`; pinned: it stands still there (--time).
 	var tick: int = 0
 	var clock: int = 0
@@ -4403,8 +4409,9 @@ static func lane_list(progress: WorldProgress) -> PackedInt32Array:
 ## M12c: the world message: progress `progress` (null = tier 0, nothing defeated). format-29: without the collection (encode_rows).
 ## 2-4a: the surface's clock `day` as it stands after host tick `tick`. format-29: and the day's cells (null = the first day, nobody served,
 ## no favours, no road), the lanes' money up to the last that has any (lane_list). format-29: `called` the bosses that lie called back (bit i:
-## WorldProgress.BOSS_*; the sender's fights know, not the progress), and beside each the classes that paid for its call.
-static func encode_world(progress: WorldProgress, tick: int, day: DayClock, called: int, set_out: int = 0, lamps: int = 0) -> PackedByteArray:
+## WorldProgress.BOSS_*; the sender's fights know, not the progress), and beside each the classes that paid for its call; `relics`: WorldProgress.relic_places.
+static func encode_world(progress: WorldProgress, tick: int, day: DayClock, called: int, set_out: int = 0, lamps: int = 0,
+		relics: int = 0) -> PackedByteArray:
 	var tales: PackedByteArray = tale_list(progress)
 	var lanes: PackedInt32Array = lane_list(progress)
 	var out: PackedByteArray = PackedByteArray()
@@ -4414,7 +4421,8 @@ static func encode_world(progress: WorldProgress, tick: int, day: DayClock, call
 		| (DEFEATED_SAINT if progress != null and progress.boss2_defeated else 0)
 		| (DEFEATED_THIRD if progress != null and progress.boss3_defeated else 0))
 	for i: int in WorldProgress.BOSSES:
-		out.encode_u8(WORLD_BOSSES_AT + i * WORLD_BOSS_SIZE, 1 if (called & (1 << i)) != 0 else 0)
+		out.encode_u8(WORLD_BOSSES_AT + i * WORLD_BOSS_SIZE, (WORLD_BOSS_CALLED if (called & (1 << i)) != 0 else 0)
+			| WorldProgress.relic_at(relics, WorldProgress.RELICS[i]) << WORLD_BOSS_RELIC_SHIFT)
 		out.encode_u16(WORLD_BOSSES_AT + i * WORLD_BOSS_SIZE + 1, progress.paid_by(i) if progress != null else 0)
 	out.encode_u32(WORLD_TICK_AT, tick)
 	out.encode_u32(WORLD_CLOCK_AT, day.ticks | (CLOCK_PINNED if day.pinned else 0))
@@ -4442,7 +4450,7 @@ static func encode_world(progress: WorldProgress, tick: int, day: DayClock, call
 ## villagers it counts, or a byte after its end: not one), and a day that is none (0, past WORLD_DAY_MAX), a day's tier past the altar's
 ## most, a served bit or a favour of a villager VillagerTalk.IDS has not, a last favour of 0 (the list ends at the last who has had any), and
 ## the same of the lanes: one more than Config.SHOP_LANES has, a last one of 0.
-## format-29: a boss's call byte other than 0 or 1, a paying class Config.CLASSES has not.
+## format-29: a boss's first byte with a bit that is neither its call nor its relic's, a paying class Config.CLASSES has not.
 static func decode_world(bytes: PackedByteArray) -> WorldState:
 	var w: WorldState = WorldState.new()
 	if bytes.size() < WORLD_SIZE_MIN:
@@ -4456,9 +4464,11 @@ static func decode_world(bytes: PackedByteArray) -> WorldState:
 	for i: int in WorldProgress.BOSSES:
 		var call: int = bytes.decode_u8(WORLD_BOSSES_AT + i * WORLD_BOSS_SIZE)
 		w.paid[i] = bytes.decode_u16(WORLD_BOSSES_AT + i * WORLD_BOSS_SIZE + 1)
-		if call == 1:
+		if (call & WORLD_BOSS_CALLED) != 0:
 			w.called |= 1 << i
-		cells = cells and call <= 1 and (w.paid[i] & ~WorldProgress.class_bits()) == 0
+		var relic: int = call >> WORLD_BOSS_RELIC_SHIFT
+		w.relics |= relic << i * WorldProgress.RELIC_BITS
+		cells = cells and relic <= (0 if WorldProgress.RELICS[i].is_empty() else WorldProgress.RELIC_LIES | WorldProgress.RELIC_STORED) and (w.paid[i] & ~WorldProgress.class_bits()) == 0
 	w.tick = bytes.decode_u32(WORLD_TICK_AT)
 	var clock: int = bytes.decode_u32(WORLD_CLOCK_AT)
 	w.pinned = (clock & CLOCK_PINNED) != 0

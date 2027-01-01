@@ -130,6 +130,46 @@ static func boss_on(map: int) -> int:
 	return -1
 
 
+## The relic boss `boss` leaves, which raises the altar from tier RELIC_FROM[boss] (&"": the third leaves none yet).
+const RELICS: Array[StringName] = [Config.BOSS_RELIC, Config.SAINT_RELIC, &""]
+const RELIC_FROM: Array[int] = [0, 1, -1]
+## Where a relic is that is in nobody's bag (relic_places): on the ground of some map, in a storage chest of one.
+const RELIC_LIES: int = 1
+const RELIC_STORED: int = 2
+const RELIC_BITS: int = 2
+
+
+## Where the relics this world's altar is still to be raised with are on `maps`, RELIC_BITS a boss (relic_at). A session's host looks for all who play:
+## a guest has the map he is on alone.
+func relic_places(maps: Array[WorldData]) -> int:
+	var bits: int = 0
+	for boss: int in BOSSES:
+		var relic: StringName = RELICS[boss]
+		if relic.is_empty() or altar_tier > RELIC_FROM[boss]:
+			continue
+		for d: WorldData in maps:
+			for drop: WorldData.Drop in d.drops.values():
+				if drop.item == relic:
+					bits |= RELIC_LIES << boss * RELIC_BITS
+					break
+			if in_a_chest(d, relic):
+				bits |= RELIC_STORED << boss * RELIC_BITS
+	return bits
+
+
+static func relic_at(places: int, relic: StringName) -> int:
+	var boss: int = RELICS.find(relic)
+	return 0 if boss < 0 or relic.is_empty() else places >> boss * RELIC_BITS & (RELIC_LIES | RELIC_STORED)
+
+
+static func in_a_chest(d: WorldData, relic: StringName) -> bool:
+	for chest: WorldData.Chest in d.chests.values():
+		for st: ItemStack in chest.slots:
+			if st != null and st.id == relic:
+				return true
+	return false
+
+
 ## format-29: the bits of a `paid` cell that are a class's (bit i = Config.CLASSES[i]).
 static func class_bits() -> int:
 	return (1 << Config.CLASSES.size()) - 1
