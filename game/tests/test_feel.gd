@@ -540,6 +540,7 @@ func _check_face() -> void:
 			_feel._frame = -1
 			Feel.chip(p, c, true)
 			var s: Feel.Spark = _feel.get_child(_feel.get_child_count() - 1) as Feel.Spark
+			check(s != null and s.modulate == Feel.CHIP_WOOD, "of wood")
 			check(s != null and (s.feet.is_equal_approx(mid + way * Feel.BARK_PX)) == (look == MapCam.MA), "%s: a chip on the side of who swings from %s (%s)" % ["turned" if look == MapCam.MA else "as ever", way, s.feet - mid if s != null else Vector2.INF])
 	MapCam.use(before)
 	_clear()

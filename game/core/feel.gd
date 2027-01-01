@@ -503,7 +503,7 @@ static func chip(host: CanvasItem, c: Vector2i, wood: bool) -> void:
 	elif MapCam.now.dotted and wood and host is Player:  # beside the middle it lay on the ground behind the trunk there
 		face = at + at.direction_to((host as Player).sim_position) * BARK_PX
 	if face != Vector2.INF:
-		_live._spark(face - Vector2(0.0, FACE_UP), CHIP_STONE, HURT_SCALE, face)
+		_live._spark(face - Vector2(0.0, FACE_UP), CHIP_WOOD if wood else CHIP_STONE, HURT_SCALE, face)
 	else:
 		_live._spark(at + Vector2(_live._side_away(host as Player, at), 0.0), CHIP_WOOD if wood else CHIP_STONE, HURT_SCALE)
 	var me: Player = local_player()

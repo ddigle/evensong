@@ -72,7 +72,8 @@ const vec2 WANDER = vec2(0.5, 3.2);
 const vec4 BEHIND = vec4(0.62, 0.34, 0.35, 0.6);
 // PROVISIONAL (judges): half the width of the arch a crown opens over who is behind its trunk, how high over his middle, and how far that goes past itself in the bays.
 const vec3 ARCH = vec3(1.15, 1.1, 0.3);
-const vec2 NO_TRUNK = vec2(1.0e4);    // of a bush
+const vec2 ARCH_NEAR = vec2(4.2, 2.9);    // PROVISIONAL (by eye): so far before him (units) the tree stands for which it has closed, and is whole: three tiles off it was all the crown
+const vec2 NO_TRUNK = vec2(1.0e4, -1.0e4);    // of a bush: far aside, from either look (1, 1 is the way to the turned camera)
 // The window through the leaves over a trunk that stands at `foot` (NO_TRUNK: a bush's). Where the picture is of whole dots it is no larger than he is, by the clumps: as
 // wide as a wall's it took the underside off every tree he stood beside with his axe, though it hung over his head and hid nothing of him. Right behind a trunk, which is
 // cut there, the crown is an arch over him instead, and under its spring nothing is left: a strand of leaves hung down at his side.
@@ -92,7 +93,9 @@ float crown_at(vec3 w, vec2 foot, vec3 cam, vec3 hero_) {
 	off -= ray * dot(off, ray);
 	float side = dot(off, vec3(look_turn.x, 0.0, look_turn.y));
 	float up = sqrt(max(dot(off, off) - side * side, 0.0));
-	float arch = smoothstep(1.0, 0.8, length(off.y > 0.0 ? vec2(side / ARCH.x, up / ARCH.y) : vec2(side / (ARCH.x + up), 0.0)) - ARCH.z * wild);
+	float near = max(smoothstep(ARCH_NEAR.x, ARCH_NEAR.y, by_look(foot - hero_.xz).y), 0.05);
+	float round_ = off.y > 0.0 ? length(vec2(side / ARCH.x, up / ARCH.y)) / near : max(abs(side) / (ARCH.x + up) / near, up / (0.7 + 2.5 * near));    // to his feet as it closes, or a slit was left
+	float arch = smoothstep(1.0, 0.8, round_ - ARCH.z * wild) * step(0.051, near);
 	arch *= behind * smoothstep(0.0, 0.2, lies.y) * step(hero_.y - 0.2, w.y);
 	return max(max(slim_at(w, cam, hero_, 0.5, 0.0), slim_at(w, cam, hero_, 0.72, WANDER.x * wild) * max(beside, behind)), arch);
 }
