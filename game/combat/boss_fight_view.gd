@@ -328,7 +328,7 @@ func _sync_bursts() -> void:
 		now[bolt.id] = bolt
 		if not bolts_from.has(bolt.id):
 			bolts_from[bolt.id] = bolt.pos
-			bolts_aside[bolt.id] = CombatView.off(fight.sim.pos, bolt.origin, upright(boss.tall.muzzle(BossSim.Attack.VOLLEY))) if boss.tall != null else Vector2.ZERO
+			bolts_aside[bolt.id] = CombatView.off(fight.sim.pos, bolt.origin, boss.tall.muzzle(BossSim.Attack.VOLLEY)) if boss.tall != null else Vector2.ZERO
 	for id: int in bolts_at:
 		if not now.has(id):
 			var b: Burst = Burst.new()
@@ -352,7 +352,7 @@ func _sync_thrown() -> void:
 	var b: BossSim = fight.sim
 	var from: Vector2 = Vector2.INF
 	if boss.tall != null and b.state == BossSim.State.ATTACK and b.attack == BossSim.Attack.SCATTER and not b.stunned():
-		from = upright(boss.tall.muzzle(b.attack))
+		from = CombatView.upright(boss.tall.muzzle(b.attack))
 	var now: Dictionary[int, Vector3] = {}
 	for c: BossFight.Circle in fight.circles:
 		if thrown.has(c.id):
@@ -502,11 +502,6 @@ static func moved(at: Vector2, high: float, aside: Vector2 = Vector2.ZERO) -> Ve
 	var by: Vector2 = MapCam.now.on_map(Vector2(aside.x, 0.0))
 	var up: Vector2 = up_of.call(at + by, high - aside.y) if up_of.is_valid() else Vector2.ZERO
 	return by + Vector2(0.0, aside.y) - up
-
-
-## Point `at` of a tall figure's picture (px from its feet), which is seen as high as it is drawn, in px of a height over the ground, of which the camera sees less.
-static func upright(at: Vector2) -> Vector2:
-	return at * Vector2(1.0, MapCam.now.rise / cos(MapCam.now.angle))
 
 
 ## How far over the ground from under a bolt the line that tells of it is drawn (a crossbow's, the volley's lanes): where the bolt is seen, lifted like a
