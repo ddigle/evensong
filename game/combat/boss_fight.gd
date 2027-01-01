@@ -779,6 +779,8 @@ func _step_awake(players: Array[Player]) -> void:
 	_grow(players.size())
 	if record != null:
 		record.step(players)
+		for p: Player in players:
+			p.fights(record)
 	b.state_ticks += 1
 	b.fight_ticks += 1
 	if b.flash_ticks > 0:

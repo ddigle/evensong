@@ -1063,7 +1063,18 @@ func _check_notes(hud: Hud) -> void:
 	hud.dead_bag = true
 	check(hud.notes_at().y >= Hud.COUNT_TOP + 5 * Hud.COUNT_SCALE + Hud.DEAD_BAG_GAP + UiText.LINE, "dead with a bag: the notes under its line: %s"
 		% hud.notes_at())
+	hud.player.worst = &"cleave"
+	hud.player.worst_blows = 12
+	check_eq(hud.dead_lines(), PackedStringArray([NamesKo.DEAD_BAG]), "what the down screen cannot tell him how to get out of: nothing more")
+	for by: StringName in NamesKo.DOWN_HOW:
+		hud.player.worst = by
+		var told: PackedStringArray = hud.dead_lines()
+		check(told.size() == 2 and told[0].contains(NamesKo.FELLED_BY[by]) and told[0].contains("12") and told[1] == NamesKo.DEAD_BAG, "what took the most, over the bag's line: %s" % told)
+		check(UiText.width(told[0]) <= UiText.width(NamesKo.DEAD_BAG), "no wider than that (%d px)" % UiText.width(told[0]))
+		check(hud.notes_at().y >= Hud.COUNT_TOP + 5 * Hud.COUNT_SCALE + Hud.DEAD_BAG_GAP + Hud.DEAD_ROW + UiText.LINE, "the notes under both: %s" % hud.notes_at())
+	hud.player.worst = &""
 	hud.dead_bag = false
+	check(hud.dead_lines().is_empty(), "nothing to say: nothing")
 	hud.player.vitals.life = Vitals.Life.ALIVE
 	hud.show_boss(-1.0, 0, false)
 	# Playtest 12-11 (dungeon1-2): the relic watcher. A bag first seen with a relic says nothing; one more relic says what it is for (the

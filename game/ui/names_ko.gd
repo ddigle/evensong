@@ -1237,6 +1237,8 @@ const DOWN_WAKE: String = "제단에서 깨어나기"
 const PROMPT_PRAY: String = "기도 시작"
 const PROMPT_PRAY_SHORT: String = "기도 시작 · 신앙 {have}/{need}"
 ## Under the respawn countdown when a bag fell (● gameplay-design §2.6).
+## Over it, or in its place: what took the most of him in the whole fight with a boss, where that is not what put him down (Player.worst). PROVISIONAL words.
+const DEAD_WORST: String = "이 싸움에서는 %s %d번 맞아 가장 많이 다쳤습니다"
 const DEAD_BAG: String = "재료·소모품의 절반을 전투불능이 된 자리에 떨어뜨렸습니다"
 ## The surface's evening (the world's first one says what the night does, in two notes), and the morning.
 const DUSK_FIRST: String = "해가 집니다 · 밤에는 이단이 늘어납니다"

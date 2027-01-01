@@ -1360,6 +1360,7 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Eleme
 	_dealt = amount
 	if events & PlayerSim.DOWNED:
 		felled_by = &""
+		worst = &""
 	ward_saved += saved
 	if armored and gear_on:
 		Gear.wear_armor(inventory)
@@ -1741,6 +1742,16 @@ const DASH_KNOWN_TICKS: int = 10 * 60
 ## And what no dash through it helps against: the ground, which one walks out of; and what goes off all around its maker or along a line from it, where a dash
 ## at it ends still inside (the saint's two have words of their own: NamesKo.DOWN_HOW).
 const NO_DASH_HELPS: Array[StringName] = [&"", &"fire_hits", &"pool_hits", &"burst_hits", &"cross", &"slam"]
+## What took more than half of all he lost in the fight with a boss that he fell in, in WORST_BLOWS blows or more, where that is another thing than put him down (&"":
+## nothing did, or he fell elsewhere), and in how many blows. Hud.worst_line. A guest does not know it.
+var worst: StringName = &""
+var worst_blows: int = 0
+## PROVISIONAL (docs/design/combat.md).
+const WORST_BLOWS: int = 3
+const FIGHT_GONE_TICKS: int = 30  # so long after the last tick of one he is not in it
+var _fight: FightRecord = null
+var _fought_at: int = 0
+var _lost: Dictionary[StringName, Vector2i] = {}  # in _fight: what took how much (x) in how many blows (y)
 var _blows: Array[Blow] = []  # of the last FELLED_TICKS, the oldest first
 var _dealt: int = 0  # by the last take_hit that landed
 var _clock: int = 0
@@ -1767,6 +1778,9 @@ func struck_by(what: StringName, ev: int) -> void:
 	while not _blows.is_empty() and _clock - _blows[0].at > FELLED_TICKS:
 		_blows.pop_front()
 	_blows.append(Blow.new(what, _dealt, _clock))
+	var fights_on: bool = _fight != null and _clock - _fought_at <= FIGHT_GONE_TICKS
+	if fights_on:
+		_lost[what] = _lost.get(what, Vector2i.ZERO) + Vector2i(_dealt, 1)
 	if ev & PlayerSim.DOWNED == 0:
 		return
 	var of: Dictionary[StringName, int] = {}
@@ -1777,6 +1791,26 @@ func struck_by(what: StringName, ev: int) -> void:
 		if of[k] > of[felled_by]:
 			felled_by = k
 	_blows.clear()
+	if fights_on:
+		_find_worst()
+
+
+## A tick of the fight `r` with a boss where he is (FightRecord.step). One that woke anew, as after everybody left it, is another.
+func fights(r: FightRecord) -> void:
+	if r != _fight:
+		_fight = r
+		_lost.clear()
+	_fought_at = _clock
+
+
+func _find_worst() -> void:
+	var all: int = 0
+	for k: StringName in _lost:
+		all += _lost[k].x
+	for k: StringName in _lost:
+		if _lost[k].x * 2 > all and _lost[k].y >= WORST_BLOWS and k != felled_by:
+			worst = k
+			worst_blows = _lost[k].y
 
 
 ## Start of a simulation tick (every physics tick, before anything steps this player; code that
