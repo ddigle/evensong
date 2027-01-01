@@ -56,6 +56,7 @@ const LEAF_OTHER: Vector3 = Vector3(0.9, 1.7, 1.0)
 const CHIP_OTHER: Vector3 = Vector3(0.66, 0.66, 0.7)
 static var _bits: Dictionary[int, ShaderMaterial] = {}
 const CLOUDS: float = 0.3  # PROVISIONAL (by eye): how much of the day's light a cloud takes
+const SPARED: float = 0.5  ## PROVISIONAL (judges; three quarters and all of it looked yellow there): so much of the sun whoever stands on feet keeps in the shade: at noon a dark cloak was lost in it
 const TURN_NO_MORE: float = 0.8  ## PROVISIONAL (by eye): from the dusk (0.5) to here the figures' shadows on the old maps go back to their flat cards'
 const CAVE_DARK: Dictionary[int, Color] = {Config.MAP_DUNGEON: Color(0.35, 0.30, 0.30), Config.MAP_DUNGEON2: Color(0.33, 0.28, 0.36)}
 const CAVE_LAMP_GAIN: float = 4.6
@@ -1742,6 +1743,12 @@ func _darken(share: float) -> void:
 	env.ambient_light_energy = _plain.y * (1.0 - share)
 
 
+## card.gdshader's folk_spared at this hour (0 day, 0.5 dusk, 1 night): by the moon nobody is spared, whoever goes in the dark is to be dark; nor `below`, where
+## there is no sun, nor in the other looks.
+static func spared_at(hour: float, below: bool) -> float:
+	return 0.0 if below or not MapCam.now.dotted else SPARED * clampf(2.0 - 2.0 * hour, 0.0, 1.0)
+
+
 ## The hour and every lamp as the flat game's Lighting has them.
 func _light(_delta: float) -> void:
 	var l: Lighting = world.lighting
@@ -1758,6 +1765,7 @@ func _light(_delta: float) -> void:
 		if town == null:  # else Town3D.air_into's. By this night's faint moon nobody turns to it (card.gdshader): his own lamp would light one side of him
 			var turning: float = smoothstep(TURN_NO_MORE, 0.5, hour) if sun.visible and sun.shadow_enabled else 0.0
 			RenderingServer.global_shader_parameter_set(&"town_sun", sun.global_basis.z * turning)
+		RenderingServer.global_shader_parameter_set(&"folk_spared", spared_at(hour, cave != null))
 		_set_sky()
 	if casts.dark != _dark:
 		_darken(casts.dark)
