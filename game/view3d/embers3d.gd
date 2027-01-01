@@ -11,7 +11,7 @@ const MOST: int = 64
 ## looks to and up: the coal, a hound's head (of one that runs away too), the torch as drawn; how much of its red falls on him, and on a hound.
 const SIZE: float = 2.7
 const HAND: Vector2 = Vector2(8.0, 10.0)
-const HIP: Vector2 = Vector2(4.25, 5.5)  # of a tall one: the ring of its chains is where a hand that hangs down is
+const HIP: Vector2 = Vector2(2.25, 5.5)  # of a tall one: its hook is at his belt. 9 dots from his middle the slimmest body still is under it; at 17 it hung in the air
 const HEAD: Vector2 = Vector2(9.0, 12.0)
 const HEAD_AWAY: Vector2 = Vector2(5.0, 21.0)
 const TORCH: Vector2 = Vector2(8.0, 17.0)
