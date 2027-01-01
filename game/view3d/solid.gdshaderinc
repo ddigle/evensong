@@ -25,10 +25,13 @@ float grain_at(vec2 frag) {
 	return (bayer[b.y * 4 + b.x] + 0.5) / 16.0;
 }
 
+const float RIM_TONE = 1.3;    // PROVISIONAL (by eye): hardly any stone is white (window.gdshaderinc's rim_at)
+
 // Whether the point `w`, of the colour `c`, is left out so that the player behind it shows (from `cam`).
 bool holed(vec3 w, vec3 cam, float grain, vec3 c) {
 	if (veils < 0.5) {
 		return false;
 	}
-	return window_at(w, cam, hero) > (look_dots > 1.5 ? rim_at(1.3 * sqrt(dot(c, vec3(0.3, 0.6, 0.1))), w) : grain);
+	float open_by = window_at(w, cam, hero);
+	return look_dots > 1.5 ? opens(open_by, RIM_TONE * sqrt(dot(c, vec3(0.3, 0.6, 0.1))), w) : open_by > grain;
 }

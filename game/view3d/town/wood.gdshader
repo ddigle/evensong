@@ -15,6 +15,7 @@ uniform vec3 moon = vec3(0.0);
 uniform float night = 0.0;
 uniform vec2 crisp = vec2(21.0, 1.15);    // as in leaf.gdshader
 uniform float hushed = 1.0;    // night: the shade's own light sinks
+const float RIM_TONE = 2.0;    // PROVISIONAL (by eye): these pictures are dark ones (window.gdshaderinc's rim_at)
 varying flat float kind;
 varying vec3 real_n;
 #include "cam.gdshaderinc"
@@ -42,7 +43,11 @@ void fragment() {
 	vec3 at_ = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float seen_ = IN_SHADOW_PASS ? 0.0 : window_at(at_, CAMERA_POSITION_WORLD, hero);    // the player behind it shows
 	if (look_dots > 1.5) {
-		if (far_open(gone_k, FRAGCOORD.xy) || seen_ > rim_at(2.0 * textureLod(bark, UV, 0.0).g, at_)) discard;
+		if (far_open(gone_k, FRAGCOORD.xy)) discard;
+		if (seen_ > RIM_FROM.x) {
+			vec4 own_ = kind > 1.5 && kind < 2.5 ? textureLod(needles, UV, 0.0) : kind > 0.5 && kind < 1.5 ? textureLod(birch, UV, 0.0) : textureLod(bark, UV, 0.0);
+			if (opens(seen_, RIM_TONE * own_.g, at_)) discard;
+		}
 	} else if (far_open(max(gone_k, seen_), FRAGCOORD.xy)) {
 		discard;
 	}

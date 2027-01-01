@@ -79,7 +79,6 @@ varying float lit;
 varying float tone_;
 varying float hue;
 varying vec3 ball_n;
-varying flat ivec4 cell;
 void vertex() {
 	gone_k = 0.0;
 	float k = INSTANCE_CUSTOM.x;
@@ -89,7 +88,6 @@ void vertex() {
 	k = mod(k, 128.0);
 	lobed = step(lobe_from, k);
 	vec4 r = rects[int(k)];
-	cell = ivec4(r);
 	vec3 at = MODEL_MATRIX[3].xyz;
 	mid = at;
 	crown = MODEL_MATRIX[2].xyz;
@@ -122,16 +120,17 @@ void vertex() {
 vec3 dusky(vec3 c) {
 	return mix(c, dot(c, vec3(0.3, 0.6, 0.1)) * night_tint, 0.8 * night);
 }
-vec4 leaf_dot(ivec2 p) {
+vec4 leaf_dot(ivec2 p, ivec4 cell) {
 	return all(greaterThanEqual(p, cell.xy)) && all(lessThan(p, cell.xy + cell.zw)) ? texelFetch(leaves, p, 0) : vec4(0.0);
 }
 vec4 leaf_halves(vec2 uv) {
 	vec2 px = uv * sheet;
 	ivec2 p = ivec2(floor(px));
-	vec4 c = leaf_dot(p);
-	vec4 up = leaf_dot(p - ivec2(0, 1));
-	vec4 down = leaf_dot(p + ivec2(0, 1));
-	vec4 t = quarter(c, up, down, leaf_dot(p - ivec2(1, 0)), leaf_dot(p + ivec2(1, 0)), fract(px), ALIKE);
+	ivec4 cell = ivec4(rects[int(mod(cu.x, 128.0))]);    // as vertex() has it: no varying more, of which there are as many as some graphics cards take
+	vec4 c = leaf_dot(p, cell);
+	vec4 up = leaf_dot(p - ivec2(0, 1), cell);
+	vec4 down = leaf_dot(p + ivec2(0, 1), cell);
+	vec4 t = quarter(c, up, down, leaf_dot(p - ivec2(1, 0), cell), leaf_dot(p + ivec2(1, 0), cell), fract(px), ALIKE);
 	t.r += EDGE * brink(c, up, down, fract(px), ALIKE);
 	return t;
 }
@@ -143,7 +142,7 @@ void fragment() {
 	ALPHA = t.a > 0.5 ? 1.0 : 0.0;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	float seen_ = IN_SHADOW_PASS ? 0.0 : window_at(wp, CAMERA_POSITION_WORLD, hero);    // the player behind it shows
-	if (look_dots > 1.5 ? far_open(gone_k, FRAGCOORD.xy) || seen_ > rim_at(t.r, wp) : far_open(max(gone_k, seen_), FRAGCOORD.xy)) discard;
+	if (look_dots > 1.5 ? far_open(gone_k, FRAGCOORD.xy) || opens(seen_, t.r, wp) : far_open(max(gone_k, seen_), FRAGCOORD.xy)) discard;
 	if (!IN_SHADOW_PASS) {
 		vec4 a = rule_a[row];
 		float green = rule_c[row].z;

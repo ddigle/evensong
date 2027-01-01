@@ -131,6 +131,11 @@ bool outline(ivec2 at, ivec4 of) {
 			|| texelFetch(sheet, at + ivec2(0, 1), 0).a < 0.5 || texelFetch(sheet, at - ivec2(0, 1), 0).a < 0.5;
 }
 
+// A dot of the cell `of`, or nothing: a clump goes to the edges of its cell.
+vec4 beside_it(ivec2 at, ivec4 of) {
+	return all(greaterThanEqual(at, of.xy)) && all(lessThan(at, of.xy + of.zw)) ? px_of(sheet, at, of) : vec4(0.0);
+}
+
 
 void fragment() {
 	ivec2 b = ivec2(FRAGCOORD.xy / 2.0) % 4;
@@ -147,11 +152,11 @@ void fragment() {
 	vec4 c = coarse > 0.0 && !IN_SHADOW_PASS ? finer(sheet, bare, ivec4(box)) : textureLod(sheet, px / size, 0.0);
 	if (many && box.x >= fine_from && box.x < clumps_to && look_dots > 1.5 && !IN_SHADOW_PASS) {
 		ivec2 p = ivec2(floor(bare));
-		vec4 up = px_of(sheet, p - ivec2(0, 1), ivec4(box));
-		vec4 down = px_of(sheet, p + ivec2(0, 1), ivec4(box));
+		vec4 up = beside_it(p - ivec2(0, 1), ivec4(box));
+		vec4 down = beside_it(p + ivec2(0, 1), ivec4(box));
 		c = px_of(sheet, p, ivec4(box));
 		float lit = brink(c, up, down, fract(bare), ALIKE);
-		c = quarter(c, up, down, px_of(sheet, p - ivec2(1, 0), ivec4(box)), px_of(sheet, p + ivec2(1, 0), ivec4(box)), fract(bare), ALIKE);
+		c = quarter(c, up, down, beside_it(p - ivec2(1, 0), ivec4(box)), beside_it(p + ivec2(1, 0), ivec4(box)), fract(bare), ALIKE);
 		c.rgb *= 1.0 + EDGE * lit;
 	}
 	if (many && !IN_SHADOW_PASS && c.a >= 0.5 && warned(ground_behind(spot, CAMERA_POSITION_WORLD, root, flat_origin, ground_depth)) > 0.4) {
