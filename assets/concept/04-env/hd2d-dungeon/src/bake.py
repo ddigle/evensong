@@ -48,7 +48,8 @@ def fine_atlas(had):
     """the atlas AT packed, every patch and its rim finer.TIMES as fine (the same uv); had: how many dots to a px a patch is, by its number (1)"""
     n = finer.TIMES; W, H = AT.size; im = np.zeros((H * n, W * n, 4), np.uint8)
     for i, (x, y) in AT.at.items():
-        q = np.pad(finer.finer(AT.p[i], had.get(i, 1)), ((n, n), (n, n), (0, 0)), "edge"); im[(y - 1) * n:(y - 1) * n + q.shape[0], (x - 1) * n:(x - 1) * n + q.shape[1]] = q
+        own = AT.dots.get(i) if i not in AT.plain else None      # painted in dots by its material (mesh3d.skin)
+        q = np.pad(finer.finer(AT.p[i], had.get(i, 1)) if own is None else own, ((n, n), (n, n), (0, 0)), "edge"); im[(y - 1) * n:(y - 1) * n + q.shape[0], (x - 1) * n:(x - 1) * n + q.shape[1]] = q
     return im
 
 

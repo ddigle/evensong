@@ -34,7 +34,7 @@ ATLAS_W = 2048; STEP = 4
 
 
 class Atlas:
-    def __init__(s): s.p, s.seen = [], {}
+    def __init__(s): s.p, s.seen, s.dots, s.plain = [], {}, {}, set()
     def add(s, a):
         k = (a.shape, a.tobytes())
         if k not in s.seen: s.seen[k] = len(s.p); s.p.append(a)
@@ -58,6 +58,18 @@ def paint(o, fa, p, shape, extra=0., mask=None):
     lv = o["base"] + np.broadcast_to(np.asarray(o["mat"](fa, p, o["h"]), float), (len(p),)) + extra + (0 if o["glow"] else LIFT)
     c = o["pal"].rgb[np.clip(np.round(lv), 0, len(o["pal"].rgb) - 1).astype(int)]; a = np.full(len(p), 255) if mask is None else mask * 255
     return np.dstack([c.reshape(*shape, 3), a.reshape(shape)]).astype(np.uint8)
+
+
+DOTS = 4                # dots to a px, in the sheet of the look that shows them (hd2d-dungeon/src/finer.py TIMES)
+
+
+def skin(o, shape, at, extra=0.):
+    """the number of a face's patch; at(n): the face's axis and points, n times as close. A material that has a picture of its own in dots (mat.dots, a function of the
+    same px, asked DOTS times as close) leaves that in AT.dots, unless a face that has none has the same patch (AT.plain)"""
+    t = AT.add(paint(o, *at(1), shape, extra)); dots = getattr(o["mat"], "dots", None)
+    if dots is None: AT.plain.add(t)
+    elif t not in AT.dots: AT.dots[t] = paint({**o, "mat": dots}, *at(DOTS), (shape[0] * DOTS, shape[1] * DOTS), extra)
+    return t
 
 
 class Mesh:
@@ -84,15 +96,17 @@ def add_box(M, o, sway):
         for sg in (-1, 1):
             n = R[:, a] * sg
             if n[2] < UNDER: continue
-            nu, nv = max(1, round(2 * h[u])), max(1, round(2 * h[v])); gu, gv = np.meshgrid(grid(nu, h[u]), grid(nv, h[v])); p = np.zeros((nu * nv, 3)); p[:, u], p[:, v], p[:, a] = gu.ravel(), gv.ravel(), sg * h[a]
-            t = AT.add(paint(o, np.full(len(p), a), p, (nv, nu))); q = np.zeros((4, 3)); q[:, u] = np.array([-1, 1, 1, -1]) * h[u]; q[:, v] = np.array([-1, -1, 1, 1]) * h[v]; q[:, a] = sg * h[a]
+            nu, nv = max(1, round(2 * h[u])), max(1, round(2 * h[v]))
+            def at(n): gu, gv = np.meshgrid(grid(nu * n, h[u]), grid(nv * n, h[v])); p = np.zeros((gu.size, 3)); p[:, u], p[:, v], p[:, a] = gu.ravel(), gv.ravel(), sg * h[a]; return np.full(len(p), a), p
+            t = skin(o, (nv, nu), at); q = np.zeros((4, 3)); q[:, u] = np.array([-1, 1, 1, -1]) * h[u]; q[:, v] = np.array([-1, -1, 1, 1]) * h[v]; q[:, a] = sg * h[a]
             M.face(c + q @ R.T, n, [(0, 0), (nu, 0), (nu, nv), (0, nv)], t, float(o["glow"]), sway)
 
 
 def add_round(M, o, sway):
     h, R, c = o["h"], o["R"], o["c"]; r, hz = h[0], h[2]; cone = o["k"] == "cone"; n = 6 if r < 1.6 else 8 if r < 5 else 14; rad = lambda z: r * (hz - z) / (2 * hz) if cone else r
-    nu, nv = max(4, round(2 * math.pi * r)), max(1, round(2 * hz)); gu, gv = np.meshgrid((np.arange(nu) + .5) / nu * 2 * math.pi - math.pi, grid(nv, hz)); q = np.array([rad(z) for z in gv.ravel()])
-    p = np.stack([np.cos(gu.ravel()) * q, np.sin(gu.ravel()) * q, gv.ravel()], 1); t = AT.add(paint(o, np.zeros(len(p), int), p, (nv, nu))); k = r / (2 * hz) if cone else 0.
+    nu, nv = max(4, round(2 * math.pi * r)), max(1, round(2 * hz)); k = r / (2 * hz) if cone else 0.
+    def at(n): gu, gv = np.meshgrid((np.arange(nu * n) + .5) / (nu * n) * 2 * math.pi - math.pi, grid(nv * n, hz)); q = np.array([rad(z) for z in gv.ravel()]); return np.zeros(gu.size, int), np.stack([np.cos(gu.ravel()) * q, np.sin(gu.ravel()) * q, gv.ravel()], 1)
+    t = skin(o, (nv, nu), at)
     for i in range(n):
         a, b = (2 * math.pi * j / n - math.pi for j in (i, i + 1)); P, N, UV = [], [], []
         for th, z in ((a, -hz), (b, -hz), (b, hz), (a, hz)):
@@ -103,7 +117,9 @@ def add_round(M, o, sway):
     for sg in ((-1,) if cone else (-1, 1)):
         nn = R[:, 2] * sg
         if nn[2] < UNDER: continue
-        m = max(1, round(2 * r)); gu, gv = np.meshgrid(grid(m, r), grid(m, r)); p = np.stack([gu.ravel(), gv.ravel(), np.full(m * m, sg * hz)], 1); t = AT.add(paint(o, np.full(len(p), 2), p, (m, m)))
+        m = max(1, round(2 * r))
+        def end(n): gu, gv = np.meshgrid(grid(m * n, r), grid(m * n, r)); return np.full(gu.size, 2), np.stack([gu.ravel(), gv.ravel(), np.full(gu.size, sg * hz)], 1)
+        t = skin(o, (m, m), end)
         ring = [(math.cos(2 * math.pi * j / n) * r, math.sin(2 * math.pi * j / n) * r, sg * hz) for j in range(n)]; M.face(c + np.array(ring) @ R.T, nn, [((x + r) / (2 * r) * m, (y + r) / (2 * r) * m) for x, y, _ in ring], t, float(o["glow"]), sway)
 
 
@@ -114,8 +130,11 @@ def mass(o, P):
 
 def add_ball(M, o, sway):
     h, R, c = o["h"], o["R"], o["c"]; big = max(h); n, m = (6, 4) if big < 2.6 else (8, 5) if big < 7 else (12, 8)
-    nu, nv = max(4, round(2 * math.pi * max(h[0], h[1]))), max(2, round(math.pi * max(h[2], h.mean()))); gu, gv = np.meshgrid((np.arange(nu) + .5) / nu * 2 * math.pi - math.pi, (np.arange(nv) + .5) / nv * math.pi - math.pi / 2)
-    d = np.stack([np.cos(gv.ravel()) * np.cos(gu.ravel()), np.cos(gv.ravel()) * np.sin(gu.ravel()), np.sin(gv.ravel())], 1); core = o["nc"] is not None; t = AT.add(paint(o, np.zeros(len(d), int), d * h, (nv, nu), 1.2 if core else 0.))
+    nu, nv = max(4, round(2 * math.pi * max(h[0], h[1]))), max(2, round(math.pi * max(h[2], h.mean()))); core = o["nc"] is not None
+    def at(k):
+        gu, gv = np.meshgrid((np.arange(nu * k) + .5) / (nu * k) * 2 * math.pi - math.pi, (np.arange(nv * k) + .5) / (nv * k) * math.pi - math.pi / 2)
+        return np.zeros(gu.size, int), np.stack([np.cos(gv.ravel()) * np.cos(gu.ravel()), np.cos(gv.ravel()) * np.sin(gu.ravel()), np.sin(gv.ravel())], 1) * h
+    t = skin(o, (nv, nu), at, 1.2 if core else 0.)
     for j in range(m):
         for i in range(n):
             P, N, UV = [], [], []

@@ -3,6 +3,8 @@ extends "res://tests/base_test.gd"
 ## every other. The built walls, doors and floors are drawn anew there (fable-stations/src/walls_fine.py, floors_fine.py).
 
 const TIMES: int = 4
+## What is painted anew for its size in the fine sheet (hd2d-props/src/rough.py: the ways down and the small shrines); else each dot is of the old sheet's colours.
+const PAINTED: String = "props_fine.png"
 const PAIRS: Dictionary[String, String] = {"res://art/hd2d/props.png": "res://art/hd2d/props_fine.png", "res://art/hd2d/dungeon.png": "res://art/hd2d/dungeon_fine.png"}
 
 
@@ -48,9 +50,31 @@ func _check_same(was: String, now: String) -> void:
 				for i: int in 9:
 					near = near or c == a.get_pixel(x - 1 + i % 3, y - 1 + i / 3)
 				odd += int(not near)
-	check(odd == 0, "%s: %d dots of a colour from nowhere" % [now.get_file(), odd])
+	if now.get_file() == PAINTED:
+		check_between(float(odd) / other, 0.01, 0.6, "%s: a part of it is painted anew" % now.get_file())
+		_check_tones(a, b)
+	else:
+		check(odd == 0, "%s: %d dots of a colour from nowhere" % [now.get_file(), odd])
 	check(absi(cut) * 50 < other, "%s: as much of it is there (%d of %d)" % [now.get_file(), cut, other])
 	check(other > 100, "%s: it is no mere enlargement (%d)" % [now.get_file(), other])
+
+
+## Painted anew or not, a piece of 8 by 8 px has the tone it had.
+func _check_tones(a: Image, b: Image) -> void:
+	for i: int in 3:
+		a.shrink_x2()
+	for i: int in 5:
+		b.shrink_x2()
+	if not check_eq(b.get_size(), a.get_size(), "piece by piece"):
+		return
+	var worst: float = 0.0
+	for y: int in a.get_height():
+		for x: int in a.get_width():
+			var c: Color = a.get_pixel(x, y)
+			var d: Color = b.get_pixel(x, y)
+			if c.a > 0.99 and d.a > 0.99:
+				worst = maxf(worst, maxf(absf(c.r - d.r), maxf(absf(c.g - d.g), absf(c.b - d.b))))
+	check_between(worst, 0.0, 0.25, "no piece is of another tone")
 
 
 ## The walls' rows: nothing of them is to be seen through but an open door, and their stones go on from tile to tile.
