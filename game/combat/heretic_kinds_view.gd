@@ -78,6 +78,8 @@ var foes: Dictionary[int, Heretic] = {}
 var fire_lights: Dictionary[int, Node2D] = {}
 ## R75: the splashes showing where spits ended -> the `_clock` they started at.
 var splashes: Dictionary[Node2D, int] = {}
+## The bursts of Arena.BurstKind.GULP whose splash has begun, by id.
+var gulps: Dictionary[int, bool] = {}
 var _drawn_any: bool = false
 var _fell: bool = false
 ## perf [4]: what the burning ground, the pools and the warnings' circles showed at the last redraw (_ground_key).
@@ -347,12 +349,9 @@ func _sync_spits() -> void:
 	for id: int in spits:
 		var ended: BossFight.Bolt = spits[id].get_meta(&"spit")
 		if not seen.has(id) and ended.done and not unseen:
-			var s: Node2D = _sprite("SpitHit_%d" % id, "spit_hit")
-			s.position = ended.pos.round()
-			(s.get_node(^"Sprite") as Sprite2D).position = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
-			(s.get_node(^"Sprite") as Sprite2D).offset = _fx_offset("spit_hit")
-			splashes[s] = _clock
+			_splash("SpitHit_%d" % id, ended.pos)
 	_drop_missing(spits, seen)
+	_sync_gulps(unseen)
 	for s: Node2D in splashes.keys():
 		var frame: Rect2i = HereticArt.fx_once_rect("spit_hit", _clock - splashes[s])
 		if frame.has_area() and not unseen:
@@ -361,6 +360,25 @@ func _sync_spits() -> void:
 		else:
 			splashes.erase(s)
 			_free(s)
+
+
+func _splash(node_name: String, at: Vector2) -> void:
+	var s: Node2D = _sprite(node_name, "spit_hit")
+	s.position = at.round()
+	(s.get_node(^"Sprite") as Sprite2D).position = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
+	(s.get_node(^"Sprite") as Sprite2D).offset = _fx_offset("spit_hit")
+	splashes[s] = _clock
+
+
+## The spit that bursts in a root's own mouth (Gulp): the splash of one that ended, at its mouth.
+func _sync_gulps(unseen: bool) -> void:
+	var now: Dictionary[int, bool] = {}
+	for b: Arena.Burst in arena.bursts:
+		if b.kind == Arena.BurstKind.GULP:
+			now[b.id] = true
+			if not gulps.has(b.id) and not unseen:
+				_splash("Gulp_%d" % b.id, b.pos)
+	gulps = now
 
 
 ## The light behind a bolt that flies along `way`, whose picture is `n`: a few dots along the way it came, shown while a talent slows it (Talents.SPITS). There

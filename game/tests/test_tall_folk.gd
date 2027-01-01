@@ -495,6 +495,37 @@ func _check_own_ways() -> void:
 	check(_frame(v, &"stun") >= 0, "and has his own way to reel")
 	v.queue_free()
 	TallSheet._known["foe_flagellant"] = null
+	_check_mouth()
+
+
+## A root's mouth: full in the last frame before it spits on just the ticks the rules take it for full (Gulp), and never for who struck too early.
+func _check_mouth() -> void:
+	var of: Dictionary = said({"idle": [1, 24.0, 0.0], "attack": [8, 0.0, 0.0]})
+	of["anims"]["attack"]["lands"] = 3.0
+	TallSheet._known["foe_root"] = _made(of)
+	var h: HereticSim = _sim(HereticSim.ROOT)
+	var v: Heretic = add_node(Heretic.new()) as Heretic
+	v.show_sim(h)
+	v.be_tall(true)
+	h.state = HereticSim.State.ATTACK
+	for early: bool in [false, true] as Array[bool]:
+		if early:
+			h.spoiled[1] = true
+		var wrong: Array[int] = []
+		for t: int in h.telegraph():
+			h.state_ticks = t
+			v.show_sim(h)
+			if (_frame(v, &"attack") == 2) != (Gulp.full(h) and not early):
+				wrong.append(t)
+		check(wrong.is_empty(), "its mouth is seen full when it is, struck too early %s: not on ticks %s" % [early, wrong])
+	h.state_ticks = h.telegraph()
+	v.show_sim(h)
+	check_eq(_frame(v, &"attack"), 3, "it spits with its mouth open all the same")
+	h.state_ticks = h.telegraph() + Gulp.SHUTS
+	v.show_sim(h)
+	check_eq(_frame(v, &"attack"), 5, "one that has swallowed shuts it")
+	v.queue_free()
+	TallSheet._known["foe_root"] = null
 
 
 func _check_folk() -> void:

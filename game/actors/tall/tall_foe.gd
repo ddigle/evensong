@@ -129,7 +129,7 @@ func muzzle() -> Vector2:
 
 
 ## His arm is up till the blow lands; an elite's next one begins as it lands. A bloated one has swollen as far as in that frame just before it bursts, of
-## itself or killed: on the tick it does it is gone.
+## itself or killed: on the tick it does it is gone. A root's mouth that was struck too early stays a frame behind and is never full (Gulp).
 func _blow(h: HereticSim, m: TallSheet.Move, row: int) -> int:
 	var lands: int = m.lands[row]
 	if h.kind == HereticSim.BLOATED:
@@ -140,4 +140,5 @@ func _blow(h: HereticSim, m: TallSheet.Move, row: int) -> int:
 	if h.charges() and h.state_ticks >= tel:
 		return lands
 	var over: int = h.attack_len() - tel - (h.blows() - 1) * h.num_i("elite_gap")
-	return TallActs.frame(m, HereticArt.blow_ticks(h, h.state_ticks), tel + maxi(over, 1), tel, row)
+	var at: int = TallActs.frame(m, HereticArt.blow_ticks(h, h.state_ticks), tel + maxi(over, 1), tel, row)
+	return maxi(at - 1, 0) if Gulp.spoiled(h) else at
