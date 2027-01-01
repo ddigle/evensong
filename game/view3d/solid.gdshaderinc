@@ -52,7 +52,7 @@ float open_at(vec3 w, vec3 at, vec3 cam) {
 		return 0.0;
 	}
 	vec2 aside = at.xz - vec2(0.0, TRUNK.x);    // (a tree that stands is not turned)
-	return tree_tall > 0.0 && at.y < TRUNK.z && length(aside) < TRUNK.y ? trunk_at(w, w.xz - aside, cam, hero) : window_at(w, cam, hero);
+	return tree_tall > 0.0 && at.y < TRUNK.z && length(aside) < TRUNK.y ? trunk_at(w, w.xz - aside, 0.0, cam, hero) : window_at(w, cam, hero);
 }
 
 // What the cut leaves of the light of the point `w` of the colour `c` (window.gdshaderinc's by_cut).

@@ -65,11 +65,11 @@ float body_at(vec3 w, vec3 cam, vec3 hero_) {
 // PROVISIONAL (by eye): he stands so near to the middle behind a trunk (units aside) that it is cut through, all of it and none; and how far to his side it gives way where it is
 // not: no more than his shoulder, for of a trunk half a unit wide a thorn was left.
 const vec3 CUT_THROUGH = vec3(0.31, 0.36, 0.42);
-// `foot`: where the trunk stands. Cut through, its upper end goes with the leaves, for it hung over his head.
-float trunk_at(vec3 w, vec2 foot, vec3 cam, vec3 hero_) {
+// `foot`: where the trunk stands, `give` units off at the most. Cut through, its upper end goes with the leaves, for it hung over his head.
+float trunk_at(vec3 w, vec2 foot, float give, vec3 cam, vec3 hero_) {
 	float all = window_at(w, cam, hero_);
 	if (look_dots < 1.5) {
 		return all;
 	}
-	return max(slim_at(w, cam, hero_, CUT_THROUGH.z) * step(hero_.y - 0.2, w.y), all * smoothstep(CUT_THROUGH.y, CUT_THROUGH.x, abs(by_look(foot - hero_.xz).x)));
+	return max(slim_at(w, cam, hero_, CUT_THROUGH.z) * step(hero_.y - 0.2, w.y), all * smoothstep(CUT_THROUGH.y, CUT_THROUGH.x, abs(by_look(foot - hero_.xz).x) - give));
 }

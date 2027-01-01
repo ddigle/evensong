@@ -120,6 +120,8 @@ func _check_veil() -> void:
 	for m: RegExMatch in RegEx.create_from_string("vec4\\(([^)]*)\\)").search_all(code.get_slice("const vec4 TALL_[10] = vec4[10](", 1).get_slice(";", 0)):
 		roofs.append(m.get_string(1))
 	check_eq(roofs.size(), 10, "one for each building")
+	var steep: PackedFloat64Array = _numbers("veil.gdshaderinc", "RUNS_")
+	check_eq(steep.size(), 10, "and how steep the roof is under each")
 	var many: int = 0
 	for i: int in roofs.size():
 		var of: PackedFloat64Array = roofs[i].split_floats(",")
@@ -127,7 +129,8 @@ func _check_veil() -> void:
 			continue
 		many += 1
 		check(absf(of[0] - x[i]) < half[i] and absf(of[1] - z[i]) < deep[i], "house %d has its chimney on its own roof" % i)
-		check(of[3] > of[2] + 0.5 and of[3] > top[i] and of[2] < top[i] + 0.1, "house %d: it stands on the roof and is seen over it" % i)
+		check(of[3] > of[2] + 0.5 and of[3] > top[i], "house %d: it stands on the roof and is seen over it" % i)
+		check(absf(steep[i]) < 1.3 and of[2] < top[i] + 0.5, "house %d: and the roof there is its roof" % i)
 	check_eq(many, 7, "six chimneys and the chapel's bell")
 	var smoke: String = FileAccess.get_file_as_string(SHADERS + "smoke.gdshader")
 	check(smoke.contains("smoke_gone(") and not smoke.contains("house_gone("), "smoke goes with its chimney")

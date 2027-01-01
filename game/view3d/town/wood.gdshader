@@ -20,7 +20,7 @@ varying flat float kind;
 varying vec3 real_n;
 #include "cam.gdshaderinc"
 varying flat float gone_k;
-varying flat vec2 foot_;    // where it stands
+varying flat vec2 foot_;    // the middle of its crown: of most trees the trunk stands within 0.15 of it
 varying float goes_;    // how much of the tree is gone before this is (from_top)
 #include "far.gdshaderinc"
 #include "res://view3d/window.gdshaderinc"
@@ -46,7 +46,7 @@ void vertex() {
 void fragment() {
 	vec3 at_ = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	bool leaf = kind > 1.5 && kind < 2.5;
-	float seen_ = IN_SHADOW_PASS ? 0.0 : leaf ? window_at(at_, CAMERA_POSITION_WORLD, hero) : trunk_at(at_, foot_, CAMERA_POSITION_WORLD, hero);    // the player behind it shows
+	float seen_ = IN_SHADOW_PASS ? 0.0 : leaf ? window_at(at_, CAMERA_POSITION_WORLD, hero) : trunk_at(at_, foot_, 0.15, CAMERA_POSITION_WORLD, hero);    // the player behind it shows
 	float tone_ = 0.0;
 	if (look_dots > 1.5) {
 		if (gone_k > 0.0 && sunk_to(gone_k, goes_ + (leaf ? 0.16 * (bays(at_, WANDER.y) - 0.5) : 0.0))) discard;
