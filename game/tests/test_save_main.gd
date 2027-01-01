@@ -1394,8 +1394,7 @@ func _check_down_quit() -> void:
 	check(c.ok() and kept == held, "the character file holds what the death left (%d)" % kept)
 	check(w.ok() and w.maps[Config.MAP_SURFACE].count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_BAG) == 1 and w.deaths == 1,
 		"the world file holds the bag and the death")
-	# playtest2 menus-1b: where that bag fell goes with the character (no respawn named it), is named once after the next load into that world,
-	# then leaves the file.
+	# playtest2 menus-1b: where that bag fell goes with the character, is named once after each load into that world, and leaves the file when it is taken.
 	check(c.ok() and c.character.bag_world == "downw" and c.character.bag_map == Config.MAP_SURFACE and c.character.bag_cell == bag_at,
 		"the character file keeps where its bag fell (%s %d %s)" % [c.character.bag_world, c.character.bag_map, c.character.bag_cell] if c.ok() else "")
 	var back: Main = await _open(["--world=downw", "--character=downc", "--class=paladin"])
@@ -1404,10 +1403,45 @@ func _check_down_quit() -> void:
 	check(back.hud._note_texts.has(said), "loaded again: the bag's note (%s)" % [back.hud._note_texts])
 	_step(back, 5)
 	check_eq(back.hud._note_texts.count(said), 1, "once")
-	back.save_now("key")
-	var after: CharacterSave.Result = CharacterSave.load_from(_character_file("downc"))
-	check(after.ok() and after.character.bag_map == -1 and after.character.bag_world.is_empty(), "named: gone from the file")
+	var kept_at: Callable = func() -> Array:
+		back.save_now("key")
+		var now: CharacterSave.Result = CharacterSave.load_from(_character_file("downc"))
+		return [now.character.bag_world, now.character.bag_map, now.character.bag_cell] if now.ok() else []
+	check_eq(kept_at.call(), ["downw", Config.MAP_SURFACE, bag_at], "named, and it lies there still: kept for the next time")
+	back.world.apply_edits(WorldItems.open_bag(back.world.data, back.player.inventory, bag_at).edits)
+	check_eq(kept_at.call(), ["", -1, Vector2i.ZERO], "taken up: gone from the file")
+	back.player.take_hit(Config.PLAYER_HP_MAX * 4)
+	check(back.die_if_down() and back._bag_map == Config.MAP_SURFACE, "another death")
+	bag_at = back._bag_cell
+	back._on_respawn_due(back.player)
+	check(back.player.vitals.alive() and back._bag_map == -1, "up again at the altar, told where it lies")
+	check_eq(kept_at.call(), ["downw", Config.MAP_SURFACE, bag_at], "and that one is kept too")
 	_quit(back)
+	# Another world says nothing of it and keeps it; and where it lies no more (somebody took it while he was away) it is not said.
+	var bag_note: Callable = func(main: Main) -> bool:
+		return " / ".join(main.hud._note_texts).contains(Main.bag_words(Vector2.ZERO, Config.MAP_DUNGEON, bag_at).get_slice(" · ", 0))
+	var other: Main = await _open(["--world=downo", "--character=downc", "--class=paladin"])
+	other.save_now("key")
+	_quit(other)
+	other = await _open(["--world=downo", "--character=downc", "--class=paladin"])
+	other.world.data.set_value(WorldData.Layer.PLACEABLE, bag_at, WorldData.PLACEABLE_BAG)  # somebody else's, on that very tile
+	_step(other, 2)
+	check_eq(bag_note.call(other), false, "another world: not a word of it")
+	other.save_now("key")
+	_quit(other)
+	var home: Main = await _open(["--world=downw", "--character=downc", "--class=paladin"])
+	_step(home, 2)
+	check_eq(bag_note.call(home), true, "home again: told")
+	home.world.apply_edits(WorldItems.open_bag(home.world.data, Inventory.new(), bag_at).edits)
+	home.character.bag_world = "downw"
+	home.character.bag_map = Config.MAP_SURFACE
+	home.character.bag_cell = bag_at
+	home.hud._note_texts.clear()
+	home.hud._note_until.clear()
+	home._take_loaded_bag()
+	home._note_loaded_bag()
+	check_eq(bag_note.call(home), false, "taken by another: not told")
+	_quit(home)
 	# loop 12-24: the same for a host that closes its room while down.
 	var room: String = "--host=%d" % Runner.free_port(Runner.port_first, Runner.port_last)
 	var flags: Array = [room, "--world=downh", "--character=downhc", "--class=paladin", "--test-no-spawns"]
@@ -1430,7 +1464,7 @@ func _check_down_quit() -> void:
 		check_eq(again.hud._note_texts.count(Main.bag_words(again.player.sim_position, Config.MAP_SURFACE, fell)), 1, "hosted again: told once")
 		again.save_now("key")
 		var told: CharacterSave.Result = CharacterSave.load_from(_character_file("downhc"))
-		check(told.ok() and told.character.bag_map == -1, "and gone from the file")
+		check(told.ok() and told.character.bag_cell == fell, "and kept: it lies there still")
 		_quit(again)
 	# The field is optional and checked: none in an old file, a bad one dropped (never a refusal: it is only a note).
 	var sheet: CharacterSave.Sheet = CharacterSave.from_inventory("x", "paladin", Inventory.new())
