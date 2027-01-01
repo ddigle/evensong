@@ -2663,6 +2663,7 @@ const SKILL_ANSWERS: Dictionary[StringName, String] = {
 	&"taunt": "쏘거나 던지는 적도 물러서지 않습니다.",
 	&"piercing_arrow": "적이 두른 보호막은 한 번에 깨지고 피해도 다 들어갑니다.",
 	&"potion_throw": "중독된 적은 적 사제의 치유와 보호막을 받지 못합니다.",
+	&"ground_slam": "칼을 휘두르던 적은 밀려나 헛칩니다.",
 	&"rockfall": "채찍 든 적이 돌진할 때 맞으면 {wall_stun} 기절합니다.",
 }
 ## The same for the choice skills.
