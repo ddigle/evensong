@@ -200,7 +200,7 @@ func _check_fires(turned: bool) -> void:
 		check(view.flames.burning.is_empty() and not view.flames.visible and card.flames.is_empty() and card.cell >= 0 and fire.visibility_layer == 1 and flying.visible, "the flat game's fire, on its card")
 		_leave(main, view)
 		return
-	check(view.flames.visible and view.flames.burning.size() == view.cards.fires().size() and view.flames.burning.size() >= 2, "both burn (%d)" % view.flames.burning.size())
+	check(view.flames.visible and view.flames.burning.size() == view.cards.fires().size() + view.flames.candles.size() and view.cards.fires().size() >= 2, "both burn, and the candles of the rare zone's stones (%d)" % view.flames.burning.size())
 	check(fire.visibility_layer != 1 and card.cell < 0 and not card.mesh.visible and not flying.visible, "and on no card: the torch needs none any more")
 	check(int(view.flames.looks[0].r) >= Flames3D.THROWN, "the one in the air first")
 	check((view._flies.draw_pass_1 as QuadMesh).material == View3D.bit_look(View3D.Bit.FLY), "and the fireflies are fireflies")
