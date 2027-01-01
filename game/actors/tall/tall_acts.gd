@@ -62,6 +62,15 @@ static func up(m: TallSheet.Move, since: float) -> int:
 	return clampi(m.enter - 1 - floori(since * m.enter / m.enter_ticks), 0, maxi(m.enter - 1, 0))
 
 
+## The tick of a movement that `lasts` so many and lands on `land`, that is to be seen `since` so many ticks after one began what goes on far longer: he raises what he
+## holds as ever and then keeps it up, where his clothes still go, to and fro, and never comes to his way back. PROVISIONAL (by eye): STAYS of what is left of it, and a
+## tick of that for each STAYS_TICKS.
+const STAYS: float = 0.75
+const STAYS_TICKS: int = 4
+static func kept(since: int, lasts: int, land: int) -> int:
+	return since if since < land else land + int(pingpong((since - land) / STAYS_TICKS, floorf((lasts - land) * STAYS)))
+
+
 ## The frame of `m`, in its row `row`, at `tick` of what `lasts` so many and lands on `land` (-1: nothing does): all of them within that time, and held on the last.
 static func frame(m: TallSheet.Move, tick: float, lasts: float, land: int = -1, row: int = 0) -> int:
 	if row < m.lands.size() and land > 0 and land < lasts:

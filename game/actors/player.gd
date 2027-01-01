@@ -1800,7 +1800,10 @@ func _sync_view() -> void:
 	elif channel_tick > 0:
 		character.hands_lit = true
 		character.drinks = false
-		character.show_action(Config.PURIFY_ANIM, channel_frame(channel_tick))  # M5b: a placeholder pose, looped
+		if character.tall != null:
+			character.show_action(Config.PURIFY_ANIM, 0, null, TallActs.kept(channel_tick - 1, action_ticks(Config.PURIFY_ANIM), RITE_RAISED), RITE_RAISED)
+		else:
+			character.show_action(Config.PURIFY_ANIM, channel_frame(channel_tick))  # M5b: a placeholder pose, looped
 	else:
 		character.end_action()
 	swing_arc.follow(self)
@@ -1943,6 +1946,10 @@ func reaps() -> bool:
 
 ## The tile before a body, by RigData.Dir.
 const FRONT: Array[Vector2i] = [Vector2i.DOWN, Vector2i.RIGHT, Vector2i.UP, Vector2i.LEFT]
+
+
+## PROVISIONAL (by eye): a tall figure has what it holds up so many ticks after a channel began, as in a cast, and keeps it there (TallActs.kept).
+const RITE_RAISED: int = 18
 
 
 ## M5b: the frame of Config.PURIFY_ANIM a channel `ticks` in shows (the action looped, Config.ACTION_FRAME_TICKS a
