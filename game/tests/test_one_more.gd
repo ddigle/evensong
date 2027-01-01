@@ -17,6 +17,7 @@ func run() -> Array[String]:
 	_check_nothing()
 	_check_first_dungeon()
 	_check_purified()
+	_check_once_a_day()
 	_check_shown()
 	for n: Node in _nodes:
 		n.free()
@@ -122,6 +123,33 @@ func _check_thrice() -> void:
 	_tick(a, ps, 5)
 	check(a.ambush.sprung == 3 and not a.ambush.under_way(), "and whoever steps there calls nobody")
 	check_eq([a.stat("ambush_more"), a.stat("ambush_more_won")], [2, 2], "counted")
+
+
+## Once a day, whichever room: beaten again the same day it leaves none, the next day it does. One nobody stepped on was not called.
+func _check_once_a_day() -> void:
+	var a: Arena = _arena()
+	a.data.progress = WorldProgress.new()
+	a.data.progress.day = 3
+	var ps: Array[Player] = [_player(a.data, _aside(a))]
+	for row: Array in [[3, false, Ambush.Ring.OPEN], [3, true, Ambush.Ring.OPEN], [3, false, Ambush.Ring.NONE], [4, false, Ambush.Ring.OPEN]]:
+		a.data.progress.day = row[0]
+		a.elite_rest = 0
+		a.ambush.places[0].rest = 0
+		ps[0].teleport(_middle(a))
+		_tick(a, ps, 1)
+		check(_beat(a, ps) > 0, "day %d: setup: beaten" % row[0])
+		var calls: bool = row[1]
+		check_eq(a.ambush.ring, row[2], "day %d, called before on it: %s" % [row[0], a.ambush.called_day == row[0]])
+		ps[0].teleport(_aside(a))
+		_tick(a, ps, 1)
+		if calls:
+			a.elite_rest = 0
+			ps[0].teleport(_middle(a))
+			_tick(a, ps, 1)
+			check(a.ambush.more == 1 and _beat(a, ps) > 0 and a.ambush.ring == Ambush.Ring.OPEN, "the second of the same call is not kept from him by the day")
+			ps[0].teleport(_aside(a))
+		_tick(a, ps, Config.AMBUSH_MORE_TICKS + 1)
+		check(a.ambush.ring == Ambush.Ring.NONE, "day %d: gone by itself" % row[0])
 
 
 func _won(more: Array[Vector2] = []) -> Array:

@@ -35,15 +35,16 @@ func _go() -> void:
 	await _shot("on", a)
 	var aside: Vector2 = middle + MapCam.now.on_map(Vector2(-44.0, 10.0))
 	_stands = aside
-	for due: Array in [["open", 0.93], ["half", 0.5], ["apart", 0.4], ["last", 0.1]] as Array[Array]:
-		while a.ambush.ring == Ambush.Ring.OPEN and a.ambush.ring_left > Config.AMBUSH_MORE_TICKS * float(due[1]):
+	var due: Dictionary[String, float] = {"open": 0.93, "half": 0.5, "apart": 0.4, "last": 0.1}
+	for what: String in due:
+		while a.ambush.ring == Ambush.Ring.OPEN and a.ambush.ring_left > Config.AMBUSH_MORE_TICKS * due[what]:
 			await _wait(a, 1)
-		if due[0] == "apart":
+		if what == "apart":
 			_friend = DungeonGen.arrival_point(a.data)
 			_stands = middle + Vector2(0.0, 4.0)
 			await _wait(a, 30)
-		await _shot(str(due[0]), a)
-		if due[0] == "apart":
+		await _shot(what, a)
+		if what == "apart":
 			_stands = aside
 			_friend = middle + MapCam.now.on_map(Vector2(40.0, 24.0))
 	a.elite_rest = Config.AMBUSH_WARN_TICKS + 120

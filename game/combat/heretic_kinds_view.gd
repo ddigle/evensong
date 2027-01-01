@@ -377,7 +377,7 @@ func _sync_spits() -> void:
 ## Whether spit `b` ended in a bloated one. A guest is told that it came to its end (NetProtocol.foe_bolt_end_of), which it never does in one otherwise.
 func in_belly(b: BossFight.Bolt) -> bool:
 	return b.stopped_by == "foe" or b.stopped_by == "spent" and arena.heretics.any(func(h: HereticSim) -> bool:
-		return h.kind == HereticSim.BLOATED and Combat.body_point(h.pos).distance_to(b.pos) <= 2.0 * Config.BODY_HIT_RADIUS_PX)
+		return h.kind == HereticSim.BLOATED and Combat.shot_hits_box(b.pos, h.pos, 2.0 * Config.BODY_HIT_RADIUS_PX, Config.BODY_HIT_HEIGHT_PX))  # wider: he walked on meanwhile
 
 
 func _splash(node_name: String, at: Vector2) -> void:

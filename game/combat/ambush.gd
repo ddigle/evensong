@@ -36,6 +36,8 @@ var always: int = -1
 var ring: int = Ring.NONE
 var ring_left: int = 0
 var more: int = 0
+## The day one was last called on a ring: once a day in a dungeon (Config.AMBUSH_MORE; -1: none yet, or a world that keeps no days). Not saved, like the rooms' rest.
+var called_day: int = -1
 var _stood: Dictionary[int, bool] = {}
 var _said_apart: bool = false
 ## Times one was sprung, and times one was over: nobody more to come, whoever came fallen (both told: Arena.told).
@@ -178,7 +180,7 @@ func _leave_ring(a: Arena, players: Array[Player]) -> void:
 		var n: int = silver[more - 1]
 		a.drop_on(at.get_center(), &"ore_silver", n)
 		a.count("ambush_more_won")
-	if more >= silver.size():
+	if more >= silver.size() or more == 0 and called_day >= 0 and called_day == _day(a):
 		return
 	ring_left = Config.AMBUSH_MORE_TICKS
 	_said_apart = false
@@ -222,8 +224,14 @@ func _step_ring(a: Arena, players: Array[Player]) -> void:
 		_tell_ring(a, at, Ring.NONE)
 		return
 	more += 1
+	called_day = _day(a)
 	a.count("ambush_more")
 	_begin(a, players, place, standing[0], posmod(order + 1, orders(a.map_id)))
+
+
+static func _day(a: Arena) -> int:
+	var p: WorldProgress = WorldProgress.of(a.data)
+	return p.day if p != null else -1
 
 
 func _tell_ring(a: Arena, at: Rect2i, now: int) -> void:
