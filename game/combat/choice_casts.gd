@@ -41,6 +41,10 @@ class Cast:
 	var missed: int = 0
 	## rose_window, a mirror's: whom its light was about to get up when last asked (raising; an instance id).
 	var friend: int = 0
+	## A guest's own, seen as his hand comes down: whether the host has yet to tell of it, and how fast it goes until the host's has caught up with it
+	## (NetCombat.OWN_PACE).
+	var guess: bool = false
+	var pace: float = 1.0
 
 	## The tick spot `i` comes down on.
 	func lands_at(i: int) -> int:
@@ -57,6 +61,17 @@ class Cast:
 	## Whether feet at `pos` are past its end.
 	func past(pos: Vector2) -> bool:
 		return (pos - from).dot(dir) > reach
+
+	## This guest's own, `c` as the host tells of it: it is there that it comes down from now on. `again`: it was out of sight by then, and is not heard twice.
+	func is_told(c: Cast, again: bool) -> Cast:
+		from = c.from
+		dir = c.dir
+		spots = c.spots
+		foes = c.foes
+		done = mini(done, spots.size())
+		missed = done if again else missed
+		guess = false
+		return self
 
 	func meets(what: Object) -> bool:
 		var it: int = what.get_instance_id()
