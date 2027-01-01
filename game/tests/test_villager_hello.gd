@@ -564,8 +564,9 @@ func _check_row(main: Main) -> void:
 	# The day he asks for a potion: how it is brewed, by turns with the row's own, till it is in the bag.
 	var bag: Inventory = main.player.inventory
 	var today: int = p.day
-	while main.visit.open_request(&"farmer", p).item not in Crafting.HERB_OF:
-		p.day += 1
+	p.day_tier = 1  # he asks for none before
+	for i: int in 40:
+		p.day += 0 if Crafting.HERB_OF.has(main.visit.open_request(&"farmer", p).item) else 1
 	var potion: StringName = main.visit.open_request(&"farmer", p).item
 	var ran: int = main._ticks_run
 	main._ticks_run = 0
@@ -584,6 +585,7 @@ func _check_row(main: Main) -> void:
 	p.served.append(&"farmer")
 	check_eq(main.visit.potion_asked(p, bag), &"", "handed over: nobody asks")
 	p.served.clear()
+	p.day_tier = 0
 	p.day = today + 1
 	check_eq(row.call(), asks, "the next day's")
 	p.served.append(&"farmer")
