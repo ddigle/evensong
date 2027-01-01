@@ -26,7 +26,7 @@ void fragment() {
 	}
 	float side = 0.72 + 0.28 * max(facing.y, 0.0) + 0.14 * max(facing.z, 0.0);    // ghost.gdshader's
 	float grey = dot(c.rgb, vec3(0.3, 0.59, 0.11));
-	ALBEDO = gain * mix(c.rgb, RED * (0.35 + 2.0 * grey), refused) * COLOR.r * side;
+	ALBEDO = mix(gain * c.rgb, RED * (0.35 + 2.0 * grey), refused) * COLOR.r * side;
 	vec3 w = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	ALPHA = there * (1.0 - GIVES * warned(ground_behind(w, CAMERA_POSITION_WORLD, foot, flat_origin, ground_depth)));
 }

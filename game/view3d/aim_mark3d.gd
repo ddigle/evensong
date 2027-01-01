@@ -136,7 +136,7 @@ func follow(p: Player, hero: Vector2, target: TargetMarker, top: Vector3, a: Are
 	if on_top:
 		_lay_tile(also, also_behind, target.position, top, target.look)
 	elif also.visible:
-		_lay_tile(also, also_behind, Vector2(home.position * Config.TILE), Vector3.INF, TargetMarker.Look.AIM, home.size)
+		_lay_tile(also, also_behind, Vector2(home.position * Config.TILE), Vector3.INF, TargetMarker.Look.AIM, home.size, true)
 
 
 ## `marks`: the friend's a heal goes to, then the fallen one's (AllyMark says whose, when, and whether it would be refused). Not that he himself, `me`, needs no

@@ -27,6 +27,6 @@ void fragment() {
 	vec2 seen = (floor(by_look(map) * vec2(4.0, 2.0)) + 0.5) / vec2(4.0, 2.0);
 	vec2 on = seen.x * look_turn + seen.y * vec2(-look_turn.y, look_turn.x) - corner;
 	vec3 c = texelFetch(slabs, SLABS_AT + clamp(ivec2(on * 4.0), ivec2(0), ivec2(63)), 0).rgb;
-	ALBEDO = gain * mix(c, RED * (piece > 0.5 ? 0.35 + 2.0 * dot(c, vec3(0.3, 0.59, 0.11)) : 1.0), refused);
+	ALBEDO = mix(gain * c, RED * (piece > 0.5 ? 0.35 + 2.0 * dot(c, vec3(0.3, 0.59, 0.11)) : 1.0), refused);
 	ALPHA = (piece > 0.5 ? 0.75 : 0.45) * (1.0 - warned(map));    // PROVISIONAL (by eye)
 }

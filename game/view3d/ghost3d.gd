@@ -10,9 +10,9 @@ const LIFT: Vector3 = Vector3(0.0, 0.02, 0.02)
 ## How much of it is there, through a camera of whole dots, and how much brighter it is than it is drawn. PROVISIONAL (by eye). In a wide dungeon (`deep`), whose
 ## warnings it is drawn over, it all but goes while there is one (`threat`).
 const THERE: float = 0.66
-const THERE_DEEP: float = 0.85
+const THERE_DEEP: float = 0.76
 const THERE_THREAT: float = 0.3
-const GAIN_DEEP: float = 1.8
+const GAIN_DEEP: float = 1.6
 const FIRST: float = -200.0  ## IMPL: what lies flat is the ground's: under the pools (Pools3D), the fires and the fight's signs (units, MeshInstance3D.sorting_offset)
 
 var ground: Ground3D
