@@ -684,7 +684,7 @@ func _skill_frame(f: NetProtocol.InputFrame, slot: int, mouse: Vector2) -> void:
 	f.skill_target = prep.target.get_instance_id() if prep.target != null else prep.foe
 	if prep.id == Skills.POTION_THROW:
 		f.op = NetProtocol.Op.THROW
-		f.slot = inventory.selected
+		f.slot = prep.potion_slot
 		f.anim = RigData.Anim.THROW
 		f.item = prep.item
 		f.throw_to = prep.throw_to

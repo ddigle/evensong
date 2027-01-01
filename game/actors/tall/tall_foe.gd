@@ -149,4 +149,4 @@ func _blow(h: HereticSim, m: TallSheet.Move, row: int) -> int:
 		return lands
 	var over: int = h.attack_len() - tel - (h.blows() - 1) * h.num_i("elite_gap")
 	var at: int = TallActs.frame(m, HereticArt.blow_ticks(h, h.state_ticks), tel + maxi(over, 1), tel, row)
-	return maxi(at - 1, 0) if Gulp.spoiled(h) else at
+	return maxi(at - 1, 0) if Gulp.spoiled(h, Feel.local_player()) else at
