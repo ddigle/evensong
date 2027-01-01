@@ -738,6 +738,12 @@ func mixed(by: Array) -> Variant:
 	return b if share >= 0.5 else a
 
 
+## The altar was taken up or set down: known before Solids3D asks whose it is, or both would stand there for a frame or two.
+func mind_altar() -> void:
+	if _altar_at != _data.altar_rect:
+		look()
+
+
 ## Once a frame.
 func follow(delta: float) -> void:
 	_clock += delta

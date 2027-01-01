@@ -257,8 +257,8 @@ func _check_away(view: View3D, turned: bool) -> void:
 	var there: Rect2i = Rect2i(home.position + Vector2i(7, 9), home.size)
 	for e: EditLog.WorldEdit in AltarMove.place_edits(there):
 		w.apply_edit(e)
-	t.look(true)
-	check_eq(t.altar_here, turned, "set down elsewhere")
+	t.mind_altar()
+	check_eq(t.altar_here, turned, "set down elsewhere, it is known at once")
 	var at: Vector3 = view.ground.rest(AltarMove.centre_px(there)) if turned else t.position
 	check((t.position + mine.node.position).is_equal_approx(at + mine.place) and other.node.position == other.place, "it stands there, and nothing else went along (%s)" % mine.node.position)
 	check((t.lamp_at(0) - lamp).is_equal_approx(at - t.position), "its lamps too")
@@ -287,9 +287,7 @@ func _check_away(view: View3D, turned: bool) -> void:
 		w.apply_edit(e)
 	t.look(true)
 	check(t.altar_here and mine.node.position == mine.place, "and back")
-	mine.node.free()
-	other.node.free()
-	t.free()
+	t.free()  # and its pieces with it
 
 
 static func _stand_in(altar: bool) -> Town3D.Piece:

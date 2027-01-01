@@ -24,7 +24,7 @@ const LEVEL: int = 24  ## at so many places round it the ground is asked for its
 var _ground: Ground3D
 var _look: ShaderMaterial
 var _rings: Dictionary[int, MeshInstance3D] = {}  # by what it belongs to (key)
-var _at: Dictionary[int, Vector2] = {}  # where each was laid (world px): the blessing goes with whom it is on
+var _at: Dictionary[int, Vector3] = {}  # where each was laid and how wide (world px): the blessing goes with whom it is on, the altar's light grows with its tier
 var _level: Dictionary[int, bool] = {}  # and whether on level ground
 var _shift: int = 0  # the prayer's (PrayerView.shift) as last seen; how far its dashes have to go since, and have gone (steps)
 var _creep: float = 0.0
@@ -84,10 +84,12 @@ func _show(key: int, kind: Kind, pos: Vector2, radius: float, soon: float, there
 		add_child(m)
 		_rings[key] = m
 	var ring: MeshInstance3D = _rings[key]
-	if _at.get(key, Vector2.INF) != pos:
-		_at[key] = pos
+	var was: Vector3 = _at.get(key, Vector3.INF)
+	var now: Vector3 = Vector3(pos.x, pos.y, radius)
+	if was != now:
+		_at[key] = now
 		var level: bool = _is_level(pos, radius)
-		if not level or not _level.get(key, false):
+		if not level or not _level.get(key, false) or was.z != radius:
 			_lay(ring, pos, radius)
 		ring.position = _ground.at(pos) + Vector3(0.0, UP, 0.0)
 		_level[key] = level

@@ -1490,6 +1490,8 @@ func _follow(delta: float) -> void:
 	flat.follow(middle, Vector2(middle.x, hero.y + (middle.y - hero.y) / look.per_letter()))
 	if ice != null:
 		ice.follow(delta)
+	if town != null:
+		town.mind_altar()
 	solids.follow(delta)
 	walls.follow(world.revision)
 	rite.follow()

@@ -97,7 +97,10 @@ func _check_light(rings: OurRings3D, flat: Flat3D) -> void:
 		check_eq(m.get_instance_shader_parameter(&"kind"), int(OurRings3D.Kind.LIGHT), "it is the light's")
 		_check_band(m, 144.0)
 		check_eq(_own(m).z, 0.0 if may else 1.0, "and says whether it may stand there")
-		check_eq(rings._at[OurRings3D.LIGHT], Vector2(248, 248), "round its middle")
+		check_eq(rings._at[OurRings3D.LIGHT], Vector3(248, 248, 144), "round its middle")
+	carried.radius = 192.0
+	rings.follow(null, flat, null, null, carried)
+	_check_band(rings._rings[OurRings3D.LIGHT], 192.0)  # its tier went up meanwhile
 	carried.show_at(Rect2i(), false)
 	rings.follow(null, flat, null, null, carried)
 	check(rings._rings.is_empty(), "set down: it goes")
