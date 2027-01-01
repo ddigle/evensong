@@ -21,7 +21,7 @@ const BURSTS: Dictionary[int, StringName] = {
 	Arena.BurstKind.CRUSH: &"crush", Arena.BurstKind.HEAVY: &"heavy", Arena.BurstKind.SWEEP: &"sweep",
 	Arena.BurstKind.CAPTURE: &"snare", Arena.BurstKind.SHIELD_BREAK: &"shield_break", Arena.BurstKind.FIRE_OUT: &"fire_out",
 	Arena.BurstKind.DAZE: &"daze", Arena.BurstKind.POOL_CLEAN: &"pool_clean", Arena.BurstKind.BODY_BURST: &"body_burst",
-	Arena.BurstKind.ROOT_DUG: &"root_dug",
+	Arena.BurstKind.ROOT_DUG: &"root_dug", Arena.BurstKind.GULP: &"body_burst",  # PROVISIONAL: a sack of the same stuff bursts, if a smaller one
 }
 ## A choice skill (ChoiceCasts) -> what is heard when it comes down. PROVISIONAL: all but the bell, the last rock and
 ## the herbalist's two borrow a sound another skill has, till they have their own: never one that heals for one that strikes.

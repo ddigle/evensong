@@ -3161,6 +3161,14 @@ func _check_glints(main: Main, view: View3D) -> void:
 	view.debris.dashes(me)
 	view.debris.dashes(me)
 	check_eq(view.debris.get_child_count(), n + 1, "a dash does, not twice at one place")
+	check_eq((view.debris.get_child(-1) as GPUParticles3D).amount, Debris3D.DASH_DUST, "as much as it has")
+	var worn: ItemStack = main.player.inventory.armor
+	main.player.inventory.armor = ItemStack.new(&"armor_rare", 1, ItemDB.Grade.NONE, Gear.max_durability(&"armor_rare"))
+	view.debris._dashed.clear()
+	view.debris.dashes(me)
+	check_eq([view.debris.get_child_count(), (view.debris.get_child(-1) as GPUParticles3D).amount], [n + 2, Debris3D.DASH_DUST / 2], "in the armour that makes it lighter: half")
+	main.player.inventory.armor = worn
+	n += 1
 	main.player.vitals.dash_ticks = still
 	n += 1
 	view.debris.mend(feet, Debris3D.MEND_LEAST - 1)

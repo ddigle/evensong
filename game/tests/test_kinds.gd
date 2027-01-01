@@ -941,6 +941,46 @@ static func _same_things(there: Dictionary[String, int], a: Arena) -> bool:
 	return ok
 
 
+## `p`, in silver, stands in a pool on the map shown, and one pulse has hurt him, while no camera was on him. Its sound and two bits at the first he
+## is seen to take, once for as long as he stands in them; on a guest's machine too, where the pulse looks like a poison's tick.
+func _check_stood(feel: Feel, p: Player) -> void:
+	var none: int = feel.played.get(&"stood", 0)
+	check_eq(none, 0, "another's silver armour: nothing said")
+	var cam: PlayerCamera = add_node(PlayerCamera.new()) as PlayerCamera
+	cam.target = p
+	var bits: Callable = func() -> int: return feel.get_children().filter(func(n: Node) -> bool: return n is Feel.Shard).size()
+	var pulse: Callable = func(poison: bool) -> Array[int]:
+		var were: int = bits.call()
+		feel._frame = -1
+		p.vitals.hp -= 1
+		Feel.player_hp(p, p.vitals.hp + 1, poison, false)
+		var now: int = bits.call()
+		return [feel.played.get(&"stood", 0), now - were] as Array[int]
+	for guest: bool in [false, true] as Array[bool]:
+		var who: String = "a guest" if guest else "alone"
+		Arena.ground_frame = Engine.get_physics_frames() - (100 if guest else 0)
+		Arena.pulsing = not guest
+		feel.played.erase(&"stood")
+		feel._stood_frame = -Feel.STOOD_FRAMES
+		check_eq(pulse.call(true), [1, 2] as Array[int], "%s: it shows that he stands it" % who)
+		check_eq(pulse.call(true), [1, 0] as Array[int], "%s: not at every pulse" % who)
+		feel._stood_frame -= Feel.STOOD_FRAMES
+		check_eq(pulse.call(true), [2, 2] as Array[int], "%s: the next time he is in one" % who)
+		feel._stood_frame -= Feel.STOOD_FRAMES
+		p.inventory.armor.durability = 0
+		check_eq(pulse.call(not guest), [2, 0] as Array[int], "%s: a broken one does nothing" % who)
+		p.inventory.armor.durability = Gear.max_durability(&"armor_t2")
+		if guest:
+			p.vitals.poison_ticks = 60
+			check_eq(pulse.call(true), [2, 0] as Array[int], "poison on him: its tick, in a pool or not")
+			p.vitals.poison_ticks = 0
+	Arena.pulsing = false
+	cam.target = null
+	feel.played.erase(&"player_burn")
+	feel.played[&"player_burn"] = 2
+	feel.played[&"player_hurt"] = 1
+
+
 ## The pictures: a kind from its own sheet, not tinted, no sign; an elite from its _elite sheet at the same size (R84); the bolts drawn while
 ## they fly.
 func _check_view() -> void:
@@ -1022,7 +1062,8 @@ func _check_view() -> void:
 	check(p.vitals.hp < hp and burns == 2 and hurts == 1, "a pool's pulse on the "
 		+ "silver armour: the flicker (%s)" % feel.played)
 	check(said != null and said.tone == Feel.Tone.HURT, "and a hurt number, not the poison's")
-	# A client's arenas are mirrors that never pulse: there the feet still tell it, as before.
+	_check_stood(feel, p)
+	# A client's arenas are mirrors that never pulse: there the feet still tell it, as before. In silver a pool's comes as a poison's tick does (no flinch).
 	Arena.ground_frame = Engine.get_physics_frames() - 100
 	p.vitals.hp -= 1
 	Feel.player_hp(p, p.vitals.hp + 1, false, false)
