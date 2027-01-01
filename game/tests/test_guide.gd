@@ -654,9 +654,9 @@ func _check_element_row() -> void:
 		inv.add(&"crystal_ice", 1)
 		check_eq([said.call(true, true), said.call(false, true)], ["", ""], "%s: no better weapon yet: nothing" % class_id)
 		inv.add(iron, 1)
-		check_eq([said.call(false, true), said.call(false, false)], [NamesKo.HINT_CIRCLE.format({"how": NamesKo.HOW_MORE.format({"of": NamesKo.ingredient(stones), "have": 0, "need": stones.count})}), ""], "%s: no circle: that first, and up here alone" % class_id)
+		check_eq([said.call(false, true), said.call(false, false)], [NamesKo.HINT_CIRCLE.format({"short": NamesKo.HOW_MORE.format({"of": NamesKo.ingredient(stones), "have": 0, "need": stones.count})}), ""], "%s: no circle: that first, and up here alone" % class_id)
 		inv.add(stones.item, stones.count)
-		check_eq(said.call(false, true), NamesKo.HINT_CIRCLE.format({"how": NamesKo.HOW_BENCH}), "%s: all of it: at the workbench" % class_id)
+		check_eq(said.call(false, true), NamesKo.HINT_CIRCLE_ALL, "%s: all of it: at the workbench" % class_id)
 		inv.add(&"magic_circle", 1)
 		check_eq(said.call(false, true), Main.CIRCLE_ROW, "%s: in the bag: put down" % class_id)
 		_without(inv, [&"magic_circle"])
@@ -673,7 +673,7 @@ func _check_element_row() -> void:
 		inv.add(&"crystal_ice", 2)
 		check_eq([said.call(true, true), said.call(true, false)], ["얼음 결정 2/2 · 마법진에서 %s에 입힙니다" % NamesKo.item(iron), "얼음 결정 2/2 · 지상의 마법진에서 %s에" % NamesKo.item(iron)], "%s: enough of one" % class_id)
 		check_eq(Crafting.refusal(Crafting.recipe(Element.variant(iron, Element.ICE)), class_id, inv), "", "%s: and it is made of that" % class_id)
-		for text: String in [bought, one, said.call(true, false), said.call(true, true), NamesKo.HINT_CIRCLE.format({"how": NamesKo.HOW_BENCH}), NamesKo.HINT_CIRCLE.format({"how": NamesKo.HOW_MORE.format({"of": NamesKo.ingredient(stones), "have": 0, "need": stones.count})}), NamesKo.HINT_SILVER_TOO.format({"item": NamesKo.item(&"armor_t2"), "have": 3, "need": 4})] as Array[String]:
+		for text: String in [bought, one, said.call(true, false), said.call(true, true), NamesKo.HINT_CIRCLE_ALL, NamesKo.HINT_CIRCLE.format({"short": NamesKo.HOW_MORE.format({"of": NamesKo.ingredient(stones), "have": 0, "need": stones.count})}), NamesKo.HINT_SILVER_TOO.format({"item": NamesKo.item(&"armor_t2"), "have": 3, "need": 4})] as Array[String]:
 			check(UiText.width(text) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2, "'%s' stays in the middle half (%d px)" % [text, UiText.width(text)])
 		_without(inv, [iron])
 		inv.add(Element.variant(iron, Element.ICE), 1)
