@@ -53,7 +53,7 @@ void fragment() {
 	if (grain > risen) {
 		discard;
 	}
-	if (!IN_SHADOW_PASS && (grain > thin || holed(w, CAMERA_POSITION_WORLD, grain))) {
+	if (!IN_SHADOW_PASS && (grain > thin || holed(w, CAMERA_POSITION_WORLD, grain, c.rgb))) {
 		discard;
 	}
 }

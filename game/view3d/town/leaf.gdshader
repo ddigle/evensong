@@ -57,6 +57,9 @@ uniform vec2 lobe_day = vec2(0.32, 1.16);    // how light the lobes of a crown's
 varying flat float gone_k;
 #include "far.gdshaderinc"
 #include "res://view3d/window.gdshaderinc"
+#include "res://view3d/halves.gdshaderinc"
+const vec3 ALIKE = vec3(11.0, 0.0, 0.0);    // PROVISIONAL (by eye, as EDGE): halves.gdshaderinc's `by`: tones of a leaf no farther apart than one in so many are one
+const float EDGE = 0.14;    // how much tone a leaf's brink has more or less
 float crown_gone(vec3 heart) {
 	vec2 to = by_look(heart.xz - FEET.xz);
 	return smoothstep(-2.2, -1.8, to.y - PLAY_EDGE.x - PLAY_EDGE.y * (heart.y - FEET.y)) * (1.0 - smoothstep(5.0, 6.0, abs(to.x)));
@@ -76,6 +79,7 @@ varying float lit;
 varying float tone_;
 varying float hue;
 varying vec3 ball_n;
+varying flat ivec4 cell;
 void vertex() {
 	gone_k = 0.0;
 	float k = INSTANCE_CUSTOM.x;
@@ -85,6 +89,7 @@ void vertex() {
 	k = mod(k, 128.0);
 	lobed = step(lobe_from, k);
 	vec4 r = rects[int(k)];
+	cell = ivec4(r);
 	vec3 at = MODEL_MATRIX[3].xyz;
 	mid = at;
 	crown = MODEL_MATRIX[2].xyz;
@@ -117,15 +122,28 @@ void vertex() {
 vec3 dusky(vec3 c) {
 	return mix(c, dot(c, vec3(0.3, 0.6, 0.1)) * night_tint, 0.8 * night);
 }
+vec4 leaf_dot(ivec2 p) {
+	return all(greaterThanEqual(p, cell.xy)) && all(lessThan(p, cell.xy + cell.zw)) ? texelFetch(leaves, p, 0) : vec4(0.0);
+}
+vec4 leaf_halves(vec2 uv) {
+	vec2 px = uv * sheet;
+	ivec2 p = ivec2(floor(px));
+	vec4 c = leaf_dot(p);
+	vec4 up = leaf_dot(p - ivec2(0, 1));
+	vec4 down = leaf_dot(p + ivec2(0, 1));
+	vec4 t = quarter(c, up, down, leaf_dot(p - ivec2(1, 0)), leaf_dot(p + ivec2(1, 0)), fract(px), ALIKE);
+	t.r += EDGE * brink(c, up, down, fract(px), ALIKE);
+	return t;
+}
 vec3 ramp(float t, int r) {
 	return texture(tones, vec2((clamp(t, 0.0, 1.0) * 4.0 + 0.5) / 5.0, (float(r) + 0.5) / tone_rows)).rgb;
 }
 void fragment() {
-	vec4 t = texture(leaves, UV);
+	vec4 t = look_dots > 1.5 && !IN_SHADOW_PASS ? leaf_halves(UV) : texture(leaves, UV);
 	ALPHA = t.a > 0.5 ? 1.0 : 0.0;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	float seen_ = IN_SHADOW_PASS ? 0.0 : window_at(wp, CAMERA_POSITION_WORLD, hero);    // the player behind it shows
-	if (far_open(max(gone_k, seen_), FRAGCOORD.xy)) discard;
+	if (look_dots > 1.5 ? far_open(gone_k, FRAGCOORD.xy) || seen_ > rim_at(t.r, wp) : far_open(max(gone_k, seen_), FRAGCOORD.xy)) discard;
 	if (!IN_SHADOW_PASS) {
 		vec4 a = rule_a[row];
 		float green = rule_c[row].z;

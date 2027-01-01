@@ -4,6 +4,7 @@ render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
 #include "warned.gdshaderinc"
 #include "foot.gdshaderinc"
 #include "finer.gdshaderinc"
+#include "halves.gdshaderinc"
 // A picture standing upright, lit as one: its normal looks up and at the camera. Its half-clear px come from card_soft.
 uniform sampler2D sheet : source_color, filter_linear, repeat_disable;
 uniform float sway = 0.0;
@@ -25,10 +26,13 @@ global uniform vec3 town_sun;    // where the sun or the moon stands, on every m
 uniform bool many = false;    // a MultiMesh: each has its cell in its custom data, and for the cell's y (0) when it comes up, if it is new
 uniform float now = 0.0;    // Decor3D's clock
 uniform float fine_from = 1e6;    // from this px of the sheet on: the river village's own plants (FieldPlants) and the fine dead ones, in their own colours
+uniform float clumps_to = 0.0;    // up to this one the village's, whose dots are two by two of the picture's
 uniform float still_from = 1e6;    // and from this one what no wind moves nor any foot bends (Decor3D.DEAD_STILL)
 instance uniform float fore : instance_index(9) = 0.0;    // this much nearer in depth alone: who stands behind a boss who is seen through (Cards3D.before_boss)
 const float BEHIND = 0.1;    // PROVISIONAL (measured): the shadow map has it so far (units) behind itself, on the side away from the light: its own shadow lay on it as a net
 const int FEET = 16;    // Decor3D.FEET
+const vec3 ALIKE = vec3(7.0);    // PROVISIONAL (by eye, as EDGE): halves.gdshaderinc's `by`, of a clump's own colours
+const float EDGE = 0.22;    // so much lighter or darker, of itself, is a leaf's brink
 const float ON_FINE = 0.5;    // PROVISIONAL: so much of the coal's red falls on him where the picture is of whole dots (Embers3D.ON_FOLK): red all over, a plain one was an elite
 uniform vec4 feet[FEET];    // who walks through the grass: x and z in the world of where they are, and of where it has not risen yet behind them
 uniform int feet_n = 0;
@@ -141,6 +145,15 @@ void fragment() {
 	px = seam + clamp((px - seam) / max(fwidth(px), vec2(1e-5)), -0.5, 0.5);
 	px = clamp(px, box.xy + 0.5, box.xy + box.zw - 0.5);
 	vec4 c = coarse > 0.0 && !IN_SHADOW_PASS ? finer(sheet, bare, ivec4(box)) : textureLod(sheet, px / size, 0.0);
+	if (many && box.x >= fine_from && box.x < clumps_to && look_dots > 1.5 && !IN_SHADOW_PASS) {
+		ivec2 p = ivec2(floor(bare));
+		vec4 up = px_of(sheet, p - ivec2(0, 1), ivec4(box));
+		vec4 down = px_of(sheet, p + ivec2(0, 1), ivec4(box));
+		c = px_of(sheet, p, ivec4(box));
+		float lit = brink(c, up, down, fract(bare), ALIKE);
+		c = quarter(c, up, down, px_of(sheet, p - ivec2(1, 0), ivec4(box)), px_of(sheet, p + ivec2(1, 0), ivec4(box)), fract(bare), ALIKE);
+		c.rgb *= 1.0 + EDGE * lit;
+	}
 	if (many && !IN_SHADOW_PASS && c.a >= 0.5 && warned(ground_behind(spot, CAMERA_POSITION_WORLD, root, flat_origin, ground_depth)) > 0.4) {
 		discard;    // the grass leaves out the dots before a warning (Flat3D.signs)
 	}

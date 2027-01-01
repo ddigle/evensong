@@ -39,8 +39,13 @@ void vertex() {
 	}
 }
 void fragment() {
-	float seen_ = IN_SHADOW_PASS ? 0.0 : window_at((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD, hero);    // the player behind it shows
-	if (far_open(max(gone_k, seen_), FRAGCOORD.xy)) discard;
+	vec3 at_ = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float seen_ = IN_SHADOW_PASS ? 0.0 : window_at(at_, CAMERA_POSITION_WORLD, hero);    // the player behind it shows
+	if (look_dots > 1.5) {
+		if (far_open(gone_k, FRAGCOORD.xy) || seen_ > rim_at(2.0 * textureLod(bark, UV, 0.0).g, at_)) discard;
+	} else if (far_open(max(gone_k, seen_), FRAGCOORD.xy)) {
+		discard;
+	}
 	real_n = NORMAL;
 	vec3 nw = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	vec4 n = texture(needles, UV);

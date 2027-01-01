@@ -23,7 +23,7 @@ void fragment() {
 		discard;
 	}
 	float grain = grain_at(FRAGCOORD.xy);
-	if (!IN_SHADOW_PASS && (grain > thin || holed(w, CAMERA_POSITION_WORLD, grain))) {
+	if (!IN_SHADOW_PASS && (grain > thin || holed(w, CAMERA_POSITION_WORLD, grain, c.rgb))) {
 		discard;
 	}
 	float black = clamp(gone * 4.0, 0.0, 1.0) * smoothstep(0.85, 0.3, left);

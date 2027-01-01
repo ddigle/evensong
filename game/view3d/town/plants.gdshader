@@ -3,6 +3,9 @@ render_mode ambient_light_disabled, cull_disabled, specular_disabled;
 #include "far.gdshaderinc"
 #include "told.gdshaderinc"
 #include "trod.gdshaderinc"
+#include "res://view3d/halves.gdshaderinc"
+const vec3 ALIKE = vec3(11.0, 20.0, 0.0);    // PROVISIONAL (by eye, as EDGE): halves.gdshaderinc's `by`: two thirds of a tone, and never two colours
+const vec2 EDGE = vec2(0.7, 0.45);    // how many tones a leaf's brink has more or less, and a petal's
 uniform vec3 sky_a = vec3(0.0);
 uniform vec3 sky_b = vec3(0.0);
 uniform vec3 sky_c = vec3(0.0);
@@ -98,9 +101,20 @@ void vertex() {
 	VERTEX *= step(1.0, max(abs(at.x - bare.x) / max(bare.z, 0.0001), abs(at.z - bare.y) / max(bare.w, 0.0001)));
 	NORMAL = vec3(0.0, 1.0, 0.0);
 }
+vec4 plant_dot(vec2 p) {
+	return all(greaterThanEqual(p, vec2(0.0))) && all(lessThan(p, rect.zw)) ? texelFetch(atlas, ivec2(rect.xy + p), 0) : vec4(0.0);
+}
 void fragment() {
 	vec2 p = floor(UV * rect.zw);
 	vec4 c = texelFetch(atlas, ivec2(rect.xy + clamp(p, vec2(0.0), rect.zw - 1.0)), 0);
+	float brink_ = 0.0;
+	if (look_dots > 1.5 && !IN_SHADOW_PASS) {
+		vec2 part = fract(UV * rect.zw);
+		vec4 up = plant_dot(p - vec2(0.0, 1.0));
+		vec4 down = plant_dot(p + vec2(0.0, 1.0));
+		brink_ = brink(c, up, down, part, vec3(ALIKE.x, 0.0, 0.0));
+		c = quarter(c, up, down, plant_dot(p - vec2(1.0, 0.0)), plant_dot(p + vec2(1.0, 0.0)), part, ALIKE);
+	}
 	ALPHA = min(p.y, rect.w - 1.0) < rect.w - sunk ? c.a : 0.0;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	if (!IN_SHADOW_PASS && c.a >= 0.5 && before_warning((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD)) {
@@ -128,7 +142,7 @@ void fragment() {
 	t -= mix(1.0, 0.12, straw) * late * green * (1.0 - own.y) * mix(1.2, 3.6, smoothstep(3.0, 5.5, t));
 	float split = (dot(normalize(dome), town_sun) - 0.38) * 3.0 + 0.5;
 	t += late * green * own.y * (split < 0.0 ? split * late_low : split);    // a low sun splits a bush into a lit and a dark half
-	t = mix(t, floor(t * 2.0 + 0.5) / 2.0, 0.75);
+	t = mix(t, floor(t * 2.0 + 0.5) / 2.0, 0.75) + brink_ * mix(EDGE.y, EDGE.x, green);
 	t = clamp(t, 0.0, 7.0);
 	int row = int(c.g * 255.0 / 16.0 + 0.5);
 	if ((row == 3 || row == 15) && t < 5.2) { row = 0; }    // ochre leaves only in the sunny cap

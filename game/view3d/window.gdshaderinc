@@ -6,9 +6,19 @@ float window_at(vec3 w, vec3 cam, vec3 hero_) {
 	vec3 q = w - cam;
 	float along = dot(q, ray);
 	float off = length(q - ray * along);
-	vec2 wide = look_turn.y == 0.0 ? vec2(1.9, 1.05) : vec2(1.2, 1.02);    // PROVISIONAL (by eye): turned (MapCam.MA) he is half as large again in the picture, and a wall at his side stands before him by a corner
+	vec2 wide = look_turn.y == 0.0 ? vec2(1.9, 1.05) : vec2(1.28, 1.0);    // PROVISIONAL (by eye): turned (MapCam.MA) he is half as large again in the picture, and a wall at his side stands before him by a corner
 	float most = look_turn.y == 0.0 ? 0.82 : 1.0;    // PROVISIONAL (by eye): there, of whole dots, the leaves that were left are specks on his face and round him: a clean hole, as the houses have
 	return smoothstep(wide.x, wide.y, off) * smoothstep(0.0, 0.2, by_look(w.xz - hero_.xz).y) * step(hero_.y - 0.2, w.y) * most;    // all that stands before him, however near; nothing lower than his waist
+}
+// How far the window has to be open for a dot of this tone (0 dark .. 1) at `w` to be left out. By a net of dots the rim was a grey seam round the hole; where the
+// picture is of whole ones (look_dots > 1.5) it opens along what is painted, the dark between two leaves first, and where all of it is dark in bays as wide as a leaf.
+float rim_at(float tone, vec3 w) {
+	vec2 to = by_look(w.xz);
+	vec2 p = vec2(to.x, w.y - 0.5 * to.y) * 9.0;    // PROVISIONAL (by eye): so many of them to a unit
+	vec2 i = floor(p), f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	vec4 h = fract(sin(vec4(dot(i, vec2(12.9898, 78.233)), dot(i + vec2(1.0, 0.0), vec2(12.9898, 78.233)), dot(i + vec2(0.0, 1.0), vec2(12.9898, 78.233)), dot(i + 1.0, vec2(12.9898, 78.233)))) * 43758.5453);
+	return 0.06 + 0.42 * clamp(tone, 0.0, 1.0) + 0.46 * mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
 }
 // The same no larger than he is himself, for a thing one is to know by its shape.
 float body_at(vec3 w, vec3 cam, vec3 hero_) {

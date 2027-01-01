@@ -25,10 +25,10 @@ float grain_at(vec2 frag) {
 	return (bayer[b.y * 4 + b.x] + 0.5) / 16.0;
 }
 
-// Whether the point `w` is left out so that the player behind it shows (from `cam`).
-bool holed(vec3 w, vec3 cam, float grain) {
+// Whether the point `w`, of the colour `c`, is left out so that the player behind it shows (from `cam`).
+bool holed(vec3 w, vec3 cam, float grain, vec3 c) {
 	if (veils < 0.5) {
 		return false;
 	}
-	return window_at(w, cam, hero) > grain;
+	return window_at(w, cam, hero) > (look_dots > 1.5 ? rim_at(1.3 * sqrt(dot(c, vec3(0.3, 0.6, 0.1))), w) : grain);
 }
