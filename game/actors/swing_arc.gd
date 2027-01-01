@@ -92,8 +92,11 @@ func _init() -> void:
 
 ## `p`, whose blow it is, is shown as he is now (Player._sync_view).
 func follow(p: Player) -> void:
-	var with: StringName = swung(p)
-	var c: Character = p.character
+	show_of(p.character, swung(p), Gear.tier(Element.plain(p.heard_item())) >= SILVER_TIER)
+
+
+## Figure `c` is shown as it is now, in a blow of `with` (left_by; &"": of nothing), `silver` or not.
+func show_of(c: Character, with: StringName, silver: bool = false) -> void:
 	var age: int = c.tick - c.land
 	var now: int = age / STEP_TICKS if not with.is_empty() and age >= 0 else STEPS.size()
 	if now >= STEPS.size():
@@ -105,7 +108,6 @@ func follow(p: Player) -> void:
 		return
 	var does: StringName = blow_of(c, with)
 	var way: int = c.side if c.side >= 0 else WayShown.OF_FACING[c.direction]
-	var silver: bool = Gear.tier(Element.plain(p.heard_item())) >= SILVER_TIER
 	if visible and with == weapon and does == blow and way == side and now == step and silver == _bright:
 		return
 	weapon = with
@@ -122,13 +124,18 @@ func follow(p: Player) -> void:
 ## has none of any blow, as he leans into it. With another tool's in its place there is none (&""), as for nothing swung, for what shows itself and for a small body.
 ## For a skill that is done as a weapon's blow, what it leaves (LENT): which a friend does is not told, but his class has one such.
 static func swung(p: Player) -> StringName:
-	var c: Character = p.character
-	if c.tall == null or c.action < 0 or c.land < 0 or p.action_anim != c.action:
+	if p.action_anim != p.character.action:
 		return &""
-	if not p.action_skill.is_empty() or p.shown_casts:
-		var his: StringName = Skills.kit_skill(p.class_id(), Skills.Slot.WEAPON)
+	return left_by(p.character, Gear.base(Element.plain(p.heard_item())), p.class_id() if not p.action_skill.is_empty() or p.shown_casts else "")
+
+
+## What figure `c` leaves in the blow it shows: of weapon `item`, or of a skill of class `casts` ("": it is no skill).
+static func left_by(c: Character, item: StringName, casts: String = "") -> StringName:
+	if c.tall == null or c.action < 0 or c.land < 0:
+		return &""
+	if not casts.is_empty():
+		var his: StringName = Skills.kit_skill(casts, Skills.Slot.WEAPON)
 		return his if LENT.has(his) and Skills.anim(his) == c.action and blow_of(c, his) in [CUT, FALL] else &""
-	var item: StringName = Gear.base(Element.plain(p.heard_item()))
 	return item if TIPS.has(item) and TIPS[item].has(blow_of(c, item)) else &""
 
 
