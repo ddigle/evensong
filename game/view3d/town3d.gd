@@ -306,7 +306,7 @@ func setup(data: WorldData) -> void:
 
 
 ## The trees' shade (`pools`) is laid over the finished picture, the folk in it too, on top of the sun's shadow: laid once more where their cards' mark is
-## (Cards3D._marking), it gives them back as much of it as they keep of the sun (View3D.SPARED).
+## (Cards3D.marking), it gives them back as much of it as they keep of the sun (View3D.SPARED).
 func _spare_folk(pools: ShaderMaterial) -> void:
 	if _pools_on_folk == null:
 		_pools_on_folk = Shader.new()

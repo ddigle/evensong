@@ -260,6 +260,11 @@ func _check_row(main: Main) -> void:
 	main.player.data = main.worlds[Config.MAP_DUNGEON2].data
 	main.talents.felled[HereticSim.BLOATED] = 2
 	check_eq(main._after_silver(false), NamesKo.talent_count(HereticSim.BLOATED, 2), "down there: the kind he has the most of")
+	main.hud.note(NamesKo.talent_count(HereticSim.BLOATED, 2))
+	check_eq(main._after_silver(false), "", "its note stands and says the same: the row waits")
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
+	check_eq(main._after_silver(false), NamesKo.talent_count(HereticSim.BLOATED, 2), "the note is gone: the row")
 	main.talents.felled.clear()
 	check_eq(main._after_silver(false), "", "none felled: not a word")
 	main.player.data = at
@@ -377,6 +382,7 @@ func _check_seen() -> void:
 			var at: Vector2 = where[0]
 			main.player.teleport(at)
 			main.hud._note_texts.clear()
+			main.hud._note_until.clear()
 			main._watch_vow(f)
 			check_eq(_said(main, asks), where[1], "visit %d at %s: told what it asks" % [visit, at])
 		main.travel(Config.MAP_SURFACE)
@@ -482,6 +488,7 @@ func _check_saint() -> void:
 		var at: Vector2 = where[0]
 		p.teleport(at)
 		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
 		main._watch_vow(f)
 		check_eq(_said(main, told), where[1], "told %s" % where[2])
 	# Home to put it away, and back with another piece still on him: told again, there and at the room.
@@ -494,12 +501,14 @@ func _check_saint() -> void:
 	for at: Vector2 in [far, by_room] as Array[Vector2]:
 		p.teleport(at)
 		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
 		main._physics_process(TICK)
 		check(_said(main, told), "come back with another: told at %s (%s)" % [at, str(main.hud._note_texts)])
 	inv.slots[9] = null
 	inv.put_on(Gear.PART_HAT, ItemStack.new(&"hat_t2", 1, 0))
 	f.wake([p] as Array[Player])
 	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
 	main._watch_vow(f)
 	check(main.vow.taken.is_empty() and _said(main, NamesKo.held([&"hat_t2", 0])), "it breaks, and why: %s" % str(main.hud._note_texts))
 	_fell(main, f)
@@ -553,6 +562,7 @@ func _check_saint() -> void:
 	main._watch_vow(f)
 	check(main.vow.taken.is_empty() and _said(main, NamesKo.VOW_WHY["drank"]), "holy water: broken")
 	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
 	_fell(main, f)
 
 	# A drink says that it was drunk, not that it works on.
@@ -565,6 +575,7 @@ func _check_saint() -> void:
 	main._watch_vow(f)
 	check(p.vitals.buffed() and main.vow.taken.is_empty() and _said(main, NamesKo.VOW_WHY["drank"]), "a strengthening one: broken by the drinking (%s)" % str(main.hud._note_texts))
 	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
 	p.vitals.clear_effects()
 	_fell(main, f)
 	_call(main, DRY)
@@ -930,6 +941,7 @@ func _check_played() -> void:
 		main._physics_process(TICK)  # the call's own save
 		main._join_save()
 		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
 		p.teleport(f.sim.home + Vector2(0, 60))
 		_wake(main, f)
 		check_eq(main.vow.taken, FEW, "%s: setup" % how)
@@ -1044,6 +1056,7 @@ func _vows(main: Main) -> void:
 	main.craft_row(main.hud.crafting.recipes.find(Crafting.recipe(TOMB)))
 	main.close_crafting()
 	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
 
 
 ## F twice at the shut tomb.
@@ -1110,6 +1123,7 @@ func _check_tomb() -> void:
 	check(panel.card(p).says(NamesKo.hint("day")), "nothing is asked for it: %s" % str(panel.card(p).blocks))
 	check(panel.recipes.any(func(r: Crafting.Recipe) -> bool: return r.vow == FEW), "setup: the leader's vows are there")
 	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
 	main._vow_unsaved = false
 	main.craft_row(panel.selected)
 	check_eq([inv.count_of(&"crystal_ice"), _tomb_is(main)], [9, WorldData.PLACEABLE_TOMB_SEALED], "no crystal goes and the tomb is as it was")

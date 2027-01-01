@@ -1877,7 +1877,9 @@ const TALENT_STAYS: String = "부서져도 남습니다."
 const TALENT_ROW: String = "재능 · %s"
 const TALENT_ROW_W: int = 55
 const TALENT_GOES: String = "{name} 대신 새깁니다."
-const TALENT_COUNT: String = "정예 {kind} {n}/{need} · 다 채우면 재능이 열립니다"
+const TALENT_COUNT_SHORT: String = "정예 {kind} {n}/{need}"  # while the row under the next step's line says what for
+const TALENT_TILL: String = " · 다 채우면 재능이 열립니다"
+const TALENT_COUNT: String = TALENT_COUNT_SHORT + TALENT_TILL
 const TALENT_OPEN: String = "{kind}의 재능 둘이 열렸습니다 · 모루에서 은 {part}에 새기세요"
 const TALENT_KINDS: Dictionary[StringName, String] = {&"hound": "타락한 개", &"bloated": "부푼 자", &"root": "뿌리 아가리"}
 
@@ -1905,8 +1907,8 @@ static func talent_goes(rune: int) -> String:
 
 
 ## The `n`th elite of `kind` fell.
-static func talent_count(kind: StringName, n: int) -> String:
-	return (TALENT_COUNT if n < Config.TALENT_ELITES else TALENT_OPEN).format({"kind": TALENT_KINDS[kind], "n": n, "need": Config.TALENT_ELITES, "part": talent_part(kind)})
+static func talent_count(kind: StringName, n: int, short: bool = false) -> String:
+	return (TALENT_OPEN if n >= Config.TALENT_ELITES else TALENT_COUNT_SHORT if short else TALENT_COUNT).format({"kind": TALENT_KINDS[kind], "n": n, "need": Config.TALENT_ELITES, "part": talent_part(kind)})
 
 
 ## The part of the silver gear a kind's talents go into.

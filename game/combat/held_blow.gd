@@ -35,9 +35,9 @@ const SKILL_NEAR_PX: float = 112.0
 ## PROVISIONAL: who has let go of the walk keys for so long (ticks) means it for where he stands: from one way to another they are up for less.
 const STOOD_TICKS: int = 6
 
-## PROVISIONAL, for a guest: so many ticks of his lateness his reach makes up for (on a line without delay he is that late, and met as many as the host does); and
-## so near (px) is near enough, however late he is: asked to be nearer, he stood on top of it and had no swing.
-const LATE_COVERED: int = 8
+## PROVISIONAL, for a guest: so many ticks of his lateness are made up for over there, where his blow meets a foe where it was FoeTrail.TICKS ago too (two more: on a
+## line without delay he is that late, and met as many as the host does); and so near (px) is near enough, however late he is: nearer he cannot get to one that walks on.
+const LATE_COVERED: int = FoeTrail.TICKS + 2
 const CLOSE_PX: float = 10.0
 
 static var off: bool = false  # the tests and the bots: as it was

@@ -71,6 +71,8 @@ const TURN_STONE: float = PI / 2.0
 const TURN_MUSHROOM: float = 0.35
 ## Solids lower than this (px) have no hole where the player stands behind them: he looks over them. PROVISIONAL (by eye).
 const LOW_PX: float = 33.0
+## PROVISIONAL (by eye): a foe so near the player (px) is seen through what stands by itself before both (_open_wide).
+const FOE_BESIDE: float = 48.0
 ## How far toward the viewer (px) a solid's own fire burns, from its origin (FLAMES in the models' src): the picture with the flame lies that deep.
 const FIRE_AT: Dictionary[StringName, float] = {&"relic_bench": -12.7, &"floor_torch": -2.6, &"wall_torch": 3.2, &"shrine": -3.8, &"sack": 0.0,
 	&"evening_pot": -2.7}
@@ -164,6 +166,7 @@ class Card:
 	var burns: Array[int] = []
 	var thrown: bool = false  # a torch in the air (TorchThrow.Flight), drawn by that too
 	var turned: float = 0.0
+	var opens: float = 0.0  # a solid's: solid.gdshaderinc's `veils` (_open_wide)
 	var alone: bool = false  # the solid is all there is to see: no picture needed
 	var alone_of: int = -1  # `alone` was looked at with this many children
 	var glows: Array = []  # what the flat game draws unshaded: marked for card.gdshader
@@ -176,6 +179,7 @@ class Card:
 	var veils: bool = false  # a foe's: he hides this machine's player (_veil), and how much of him inside his outline is drawn for it
 	var veil: float = 1.0
 	var hid_for: float = 0.0  # ticks
+	var struck: bool = false  # too: he flashes from a blow, and is whole while he does (half clear over grass the red of it was brown)
 	var gone: float = 0.0  # too
 	var brand: Vector3 = Vector3.ZERO  # too
 	var low: bool = false  # a heretic's: his bar is under his feet (_put_bar)
@@ -209,6 +213,7 @@ var under_plain: FootShade3D  # under what grows and lies in the open, in the pi
 var _under_old: bool = true  # one of those is another now
 var _behind: ShaderMaterial = null  # too: a heretic's, where he is hidden
 static var _marks: Shader = null
+static var _clear: Shader = null
 var data: WorldData  # of the map
 ## IMPL: before_boss: how far from a boss's feet (px) its picture hides anybody's, half a figure's width (px), how far over the boss's own picture (units),
 ## and the part of the way to it that is left between two of them (or none would be before the other).
@@ -222,7 +227,8 @@ const HIDES: float = 0.6
 const HIDES_STILL: float = 0.45
 ## And for so many ticks on end: a hound that only leaps past before him hides him for 1 to 7, and blinked at each leap (measured).
 const HIDES_TICKS: float = 8.0
-## PROVISIONAL (by eye, on a film of a hound on him: at 0.55 it was still faint): so much of him is drawn then, and all of his outline. A boss's VillageView.BEHIND_ALPHA without one left of a hound
+## PROVISIONAL (by eye, on a film of a hound on him: at 0.55 it was still faint): so much of him is drawn then, and all of his outline; of a boss too, where his outline is left
+## (MapCam.dotted). Elsewhere a boss's is VillageView.BEHIND_ALPHA without one, which left of a hound
 ## no more than dots strewn over the stones.
 const VEIL: float = 0.7
 ## Whoever is see-through in this frame and was in the last one: a boss, or a foe (_veil).
@@ -282,6 +288,7 @@ var _upward: Vector3
 var _ahead: Vector3
 var _turn: int = 0
 var _sheet_mat: ShaderMaterial
+var _sheer_mat: ShaderMaterial  ## the same for who is seen through, where the picture is of whole dots
 var _mats: Dictionary[String, ShaderMaterial] = {}
 ## What turns on a solid: its own solid (props) and where its hub is on the other (px of the model, x, up, to the front), and how fast without wind and in
 ## a full one (radians a second, PROVISIONAL, by eye: the mill's sails turn at 0.5 to 1.8).
@@ -329,11 +336,15 @@ func setup(entities: Node2D, p_ground: Ground3D, p_solids: Solids3D) -> void:
 	if cave == null and deep == null:
 		embers = Embers3D.new()
 		add_child(embers)
-		_sheet_mat.shader = _marking()
+		_sheet_mat.shader = marking()
 		_behind = ShaderMaterial.new()
 		_behind.shader = View3D.shader("res://view3d/card_behind.gdshader")
 		_behind.set_shader_parameter(&"sheet", sheet.get_texture())
 		_behind.render_priority = 1
+	_sheer_mat = _sheet_mat.duplicate() as ShaderMaterial
+	var inside: ShaderMaterial = _sheet_mat.duplicate() as ShaderMaterial
+	inside.shader = clear()
+	_sheer_mat.next_pass = inside
 	for n: Node in entities.get_children():
 		_came(n)
 	entities.child_entered_tree.connect(_came)
@@ -630,7 +641,8 @@ func _show_body(c: Card) -> void:
 		var px: Vector2 = is_a[1]
 		var file: String = is_a[3]
 		c.body.mesh = Solids3D.cold(key, file) if Flames3D.draws() and BURNS_ITSELF.has(key) else Solids3D.mesh(key, file)
-		c.body.set_instance_shader_parameter(&"veils", _veils(c.body.mesh))
+		c.opens = _veils(c.body.mesh)
+		c.body.set_instance_shader_parameter(&"veils", c.opens)
 		c.body.set_instance_shader_parameter(&"veins", 1.0 if String(key).begins_with("pillar_saint") else 0.0)
 		_give_wheel(c, key)
 		var how: int = is_a[2]
@@ -671,9 +683,21 @@ func _turn_wheel(c: Card, delta: float) -> void:
 	c.wheel.basis = Basis.from_scale(Vector3.ONE / c.body.scale) * Basis(Vector3.BACK, -c.turned)
 
 
-## Whether solid `m` is high enough to hide who stands behind it.
+## The hole in solid `c`, which stands by itself at `at`: as wide as a wall's while a foe is behind it beside this machine's player, or that foe came out of the stone.
+func _open_wide(c: Card, at: Vector2, delta: float) -> void:
+	var to: float = 2.0
+	if at.distance_to(hero_at) < FOE_BESIDE * 2.0:
+		for foe: Vector2 in foes_at():
+			if foe.distance_to(hero_at) < FOE_BESIDE and MapCam.now.in_picture(foe - at).y < 0.0:
+				to = 1.0
+	if to != c.opens:
+		c.opens = move_toward(c.opens, to, VillageView.BEHIND_STEP * Config.NET_TICK_RATE * delta)
+		c.body.set_instance_shader_parameter(&"veils", c.opens)
+
+
+## solid.gdshaderinc's `veils` of solid `m`, which stands by itself: 0 if it is too low to hide who stands behind it, else 2, a hole as large as he is and no larger.
 func _veils(m: Mesh) -> float:
-	return 0.0 if m == null or m.get_aabb().size.y < LOW_PX * Ground3D.PX / MapCam.OLD.rise else 1.0
+	return 0.0 if m == null or m.get_aabb().size.y < LOW_PX * Ground3D.PX / MapCam.OLD.rise else 2.0
 
 
 func _stand(at: Vector2, how: int) -> Vector3:
@@ -977,6 +1001,8 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		if c.body != null:
 			c.body.visible = true
 			_show_body(c)
+			if c.opens > 0.0 and MapCam.now.dotted:
+				_open_wide(c, at, delta)
 			if c.wheel != null:
 				_turn_wheel(c, delta)
 			if _alone(c):
@@ -998,9 +1024,16 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		var there: float = _thin(n)
 		var comes: float = 0.0
 		if n is BossView:  # the boss before a player it hides (BossFightView.someone_behind)
-			there = minf(there, _thin((n as BossView).rig))
-			if there < 1.0:
+			var rig_there: float = _thin((n as BossView).rig)
+			if there < 1.0 or rig_there < 1.0:
 				_sheer.append(c)
+			if not MapCam.now.dotted:
+				there = minf(there, rig_there)
+			else:    # as much as a foe is, whose outline is left too: with BEHIND_ALPHA it was an empty one
+				rig_there = 1.0 - (1.0 - rig_there) * (1.0 - VEIL) / (1.0 - VillageView.BEHIND_ALPHA)
+				if rig_there != c.veil:
+					c.veil = rig_there
+					_see_through(c, 0.0)
 		elif n is Heretic:
 			_veil(c, him, delta)
 			if MapCam.now.dotted:  # who comes (CombatView._fade_in) gathers from his feet up, as he goes to ash from his head down: thinned out he was a net
@@ -1115,12 +1148,24 @@ func _shade(c: Card, at: Vector2, much: float, delta: float) -> void:
 
 ## card.gdshader that marks its px in the stencil, for card_behind.gdshader: the cards of the sheet alone (the folk's, and what else is drawn there). To mark
 ## the leaves that hide him instead cost a sixth more of a frame in a new village (measured).
-static func _marking() -> Shader:
+static func marking() -> Shader:
 	if _marks == null:
-		_marks = Shader.new()
-		_marks.code = View3D.shader("res://view3d/card.gdshader").code.replace("shader_type spatial;", "shader_type spatial;\nstencil_mode write, compare_always, 1;").replace(
-			"#include \"", "#include \"res://view3d/")
+		_marks = _card_with("shader_type spatial;\n", "shader_type spatial;\nstencil_mode write, compare_always, 1;\n")
 	return _marks
+
+
+## card.gdshader for the inside of who is seen through (_veil, or the boss): half clear, over what is behind him, in the same light. It marks its px as the
+## others do: the village's shade, a coal's air and the dark under a sign (warn_under.gdshader) are then his or not his all over, not only on his outline.
+static func clear() -> Shader:
+	if _clear == null:
+		_clear = _card_with("shader_type spatial;\nrender_mode ", "shader_type spatial;\nstencil_mode write, compare_always, 1;\n#define WITHIN\nrender_mode depth_draw_never, ")
+	return _clear
+
+
+static func _card_with(was: String, now: String) -> Shader:
+	var out: Shader = Shader.new()
+	out.code = View3D.shader("res://view3d/card.gdshader").code.replace(was, now).replace("#include \"", "#include \"res://view3d/")
+	return out
 
 
 ## The bar of a foe right before the player goes under that foe's feet: over his head it lies on the player's face, for the player is the taller of the two.
@@ -1284,9 +1329,17 @@ func _veil(c: Card, him: TallView, delta: float) -> void:
 	elif was == 1.0:
 		return
 	var whole: float = maxf((c.node as Heretic).bar_y() - c.box.position.y, 0.0) * c.fine
-	if whole != c.whole or was != c.veil:
+	var struck: bool = MapCam.now.dotted and c.figure != null and c.figure.modulate == Player.HIT_FLASH
+	if whole != c.whole or was != c.veil or struck != c.struck:
 		c.whole = whole
-		c.mesh.set_instance_shader_parameter(&"veil", Vector2(c.veil, whole))
+		c.struck = struck
+		_see_through(c, whole)
+
+
+## Draws card `c` as see-through as it is now, below row `from` of its cell.
+func _see_through(c: Card, from: float) -> void:
+	c.mesh.set_instance_shader_parameter(&"veil", Vector2(1.0 if c.struck else c.veil, from))
+	c.mesh.material_override = _sheer_mat if c.veil < 1.0 and MapCam.now.dotted else _sheet_mat
 
 
 ## How much of `him`, the player's figure, foe `c` hides (0 .. 1); none, if a wall is between them.
