@@ -236,6 +236,7 @@ var _skill_walks: bool = false  # and does
 var _skill_stood: int = 0  # the ticks he has stood since
 var _click_walk: int = 0  # a click by itself (HeldBlow.click_waits), the same way
 var click_waits: bool = false  # and it does so in this tick, for what shows it (AimMark3D)
+var _press_down: int = 0  # the ticks its button has been down since, till the blow (0: it was let go, or he stood)
 const BUFFER_KEY_1: int = -2
 var _reeled: bool = false  # staggered when the last frame was made
 ## A press of the use button that was not for the held item: the HUD took it (take_use, read by the next make_frame), and the button is
@@ -815,10 +816,14 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		if use_pressed:
 			_buffer_use = hold
 			_click_walk = HeldBlow.CLICK_TICKS if input != Vector2i.ZERO and not mashes else 0
+			_press_down = 1 if use_held and _click_walk > 0 else 0
 			_buffer_use_slot = inventory.selected
 			_click_far = throws_far
 		elif _buffer_use_slot != inventory.selected:
 			_buffer_use = 0  # the hotbar was switched since: that click was not for this item
+			_press_down = 0
+		elif _press_down > 0:
+			_press_down = _press_down + 1 if use_held and input != Vector2i.ZERO else 0
 		if skill or skill_slot >= 0:
 			_buffer_skill = hold
 			_buffer_skill_key = skill_slot if skill_slot >= 0 else BUFFER_KEY_1
@@ -868,11 +873,15 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		drink = not heal_waits and _buffer_fires(_buffer_drink, over and not dash and not skill_fires and not makes_way)
 		_buffer_drink = 0 if drink else 1 if heal_waits else maxi(_buffer_drink - 1, 0)
 		_click_walk = maxi(_click_walk - 1, 0) if input != Vector2i.ZERO else 0
-		click_waits = _buffer_use > 0 and act_ready and not dash \
+		var clicked: bool = _buffer_use > 0 and act_ready and not dash \
 			and held_blow.click_waits(fight, self, inventory.selected_stack(), _aim_at(mouse, false), aim_cell, input, _click_walk)
+		click_waits = clicked or _press_down > 0 and act_ready and not dash \
+			and held_blow.click_waits(fight, self, inventory.selected_stack(), _aim_at(mouse, false), aim_cell, input, _click_walk, true)
 		use_held = use_held and not click_waits
 		use_pressed = not drink_waits and not click_waits and _buffer_fires(_buffer_use, (act_ready or over and _drinks_by_hand()) and not dash and not skill_fires and not makes_way and not owes)
-		_buffer_use = 0 if use_pressed else 1 if drink_waits or click_waits else maxi(_buffer_use - 1, 0)
+		_buffer_use = 0 if use_pressed or click_waits and not clicked and _press_down >= HeldBlow.HELD_TICKS else 1 if drink_waits or click_waits else maxi(_buffer_use - 1, 0)
+		if dash:
+			_press_down = 0
 	f.dash = dash
 	# F still held from before going down (a revive, the altar's lift) is no give-up: that takes a new press.
 	if vitals.life != Vitals.Life.DOWN:
@@ -1053,6 +1062,8 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 			f.op = NetProtocol.Op.CHANNEL
 		else:
 			f.channel = false
+	if f.anim >= 0:
+		_press_down = 0
 	_aim_input = aiming or use_held
 	f.look = Aim.facing(to_mouse, facing) if (_aim_input or f.anim >= 0) else -1
 	if f.dash and input == Vector2i.ZERO and MapCam.now.turns != 0 and vitals.alive() and _dash_ready():
@@ -1566,6 +1577,7 @@ func let_go() -> void:
 ## 2-1b: forgets the held presses (Config.INPUT_BUFFER_TICKS): a panel, the altar carried, praying, down or staggered, another map.
 func clear_input_buffer() -> void:
 	_buffer_use = 0
+	_press_down = 0
 	_buffer_dash = 0
 	_buffer_skill = 0
 	_buffer_skill_key = -1

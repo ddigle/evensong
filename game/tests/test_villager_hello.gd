@@ -429,6 +429,17 @@ func _check_main() -> void:
 		main.talk_to(&"farmer")
 		check(main.visit.told(&"farmer", p) and his.words == main.visit.asks(&"farmer", main.visit.open_request(&"farmer", p)), "%s: then what he asks for, at one press" % row[0])
 	main.day_clock.set_ticks(9000)
+	# a name won since (Renown): the first thing he says to him; F tells the request then
+	main.hello._met.clear()
+	main.visit._told.clear()
+	main.player.inventory.slots[7] = ItemStack.new(Vow.iron(main.player.class_id()), 1, 0)
+	main.vow.done_first(&"first_leader")
+	main._feast_wait = 0
+	main.put_test_hello(&"farmer")
+	check(str(step.call(many)).contains(NamesKo.VOWS[&"first_leader"].replace(" ", "")), "the farmer has heard of it: %s" % his.words)
+	main.talk_to(&"farmer")
+	check_eq(his.words, main.visit.asks(&"farmer", main.visit.open_request(&"farmer", p)), "and then what he asks for")
+	main.player.inventory.slots[7] = null
 	p.day += 1
 	main._feast_wait = 0
 	main.step_folk()
