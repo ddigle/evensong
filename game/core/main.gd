@@ -828,6 +828,7 @@ func _physics_process(delta: float) -> void:
 	step_fawn()
 	_name_one()
 	step_tracks()
+	NamesKo.throws_told = _in_session() or player.class_id() == Potions.HERB_CLASS
 	NamesKo.road_on = _in_session() or arenas.has(Config.MAP_SURFACE) and arenas[Config.MAP_SURFACE].road_on
 	if _in_session():
 		_show_altar_ghost(player)  # M5c: where the carried altar would go down (the host decides)
@@ -1798,6 +1799,7 @@ func say_refused_text(text: String) -> void:
 ## (Prayer.tap_does), else Tab at a station.
 ## Nothing while a panel is open.
 func _show_prompt() -> void:
+	_watch_circle()
 	var k: PackedStringArray = prompt_for(player)
 	var panel: bool = crafting_open() or chest_open() or shop_open() or collection_open()
 	camera.panel_open = panel or (hud != null and hud.open)  # 2-1a: the camera leans toward the mouse only while no panel is open
@@ -1821,6 +1823,24 @@ static func peek_for(p: Player, needs: Callable = Callable()) -> Dictionary[Stri
 	if there != null and needs.is_valid():
 		short = needs.call(there)
 	return Storage.most_of(there, Hud.PEEKS, short)
+
+
+## ○ (docs/design/life.md): a world begins in the altar's circle, and its first screen speaks of the first thing to do alone: F meditates there as ever, but is not
+## offered before he has been out of the circle, or stood in it so long.
+const MEDITATE_ASKED_AFTER: int = 30 * 60
+## The ticks he has been in the circle he began in (-1: he has been out of it).
+var circle_ticks: int = 0
+## Whether he has meditated this sitting (not saved), and was at it the tick before.
+var _meditated: bool = false
+var _meditating: bool = false
+
+
+func _watch_circle() -> void:
+	if circle_ticks >= 0:
+		circle_ticks = circle_ticks + 1 if Prayer.in_circle(player.data, player.sim_position) else -1
+	var now: bool = player.prayer_role == Prayer.Role.MEDITATING
+	_meditated = _meditated or _meditating and not now and player.skills.zealous()
+	_meditating = now
 
 
 ## 2-1a: [key, words] for player `p` (empty: nothing). The words are NamesKo's and PROVISIONAL. 2-2: the key is the bound one's name.
@@ -1912,7 +1932,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 			return PackedStringArray([f, NamesKo.PROMPT_PRAY if faith >= Config.PRAYER_FAITH_COST
 				else NamesKo.PROMPT_PRAY_SHORT.format({"have": faith, "need": Config.PRAYER_FAITH_COST})])
 		if tap == "meditate" and not Prayer.zeal_blocks_meditation(p):
-			return PackedStringArray([f, "묵상"])
+			if circle_ticks < 0 or circle_ticks >= MEDITATE_ASKED_AFTER:
+				return PackedStringArray([f, NamesKo.prompt_meditate(not _meditated)])
 		if tap == "join" and pr.phase == Prayer.Phase.GATHER and not Prayer.zeal_blocks(p):  # its turns begun, F joins nothing (Prayer.WHY_CLOSED): no words
 			return PackedStringArray([f, "기도 참여"])
 	var field: Farming.Field = Farming.field_at(d, cell) if d.in_bounds(cell) else null
