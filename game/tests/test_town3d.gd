@@ -107,6 +107,11 @@ func _check_veil() -> void:
 	var top: PackedFloat64Array = _numbers("veil.gdshaderinc", "WT")
 	for i: int in 10:
 		check(top[i] > low[i] + 1.0, "house %d goes from its ridge down to its floor" % i)
+	# the number of its building is laid over how far its window is open, 4 for each, and everybody takes it off again; a shadow's own look is never cut
+	check(code.contains("own_ + 4.0 * which_") and code.contains("open_ = mod(open_, 4.0);") and code.contains("mod(veil_b, 4.0) < 0.02") and code.contains("int(veil_b / 4.0) - 1"), "the building's number")
+	check(code.contains("|| dot(inv[2].xyz, LOOK_FROM) < 0.995) return 1.0;"), "a shadow stays whole")
+	var goes: PackedFloat64Array = _numbers("veil.gdshaderinc", "GOES")
+	check(goes.size() == 2 and goes[0] < 0.5 and goes[1] > 0.5, "what goes at once goes while the house does")
 	_near([x[9], z[9]], [TOWER.x + 1.5 - l.land.middle.x - 0.5, TOWER.y + 1.0 - l.land.middle.y - 0.5], "the bell tower's place")
 	for i: int in 9:
 		var c: Vector2i = Vector2i((Vector2(x[i], z[i]) + l.land.middle + Vector2(0.5, 0.5)).floor())

@@ -1,6 +1,9 @@
 #ifndef TOWN_VEIL
 #define TOWN_VEIL
 #include "fade.gdshaderinc"
+#ifndef HOUSE_BESIDE
+#define HOUSE_BESIDE 0.10    // how far (units) before a house's wall what is asked about still belongs to it
+#endif
 varying flat float veil_b;    // how far the window about the player is open, 0 .. 1; 2 more: this is a part of the very building the player is behind; 4 more for each building up to the one that it is a part of
 const float WX[10] = float[10](2.00, -24.50, 11.50, 15.00, 19.50, 23.00, -14.50, 13.50, 18.50, -2.00);    // chapel, farmhouse, inn, inn_wing, smithy, forge, windmill, house_w, house_e, the bell tower: middle of the foot
 const float WZ[10] = float[10](-6.70, 0.00, -2.90, -1.35, -2.90, -2.70, -11.20, -14.00, -14.60, -12.50);
@@ -33,7 +36,7 @@ vec2 house_veil(mat4 m, vec3 v) {
 	bool alone_ = false;
 	for (int i = 0; i < 10; i++) { alone_ = alone_ || distance(m[3].xz, vec2(WX[i], WZ[i])) < 0.3; }
 	for (int i = 0; i < 10; i++) {
-		bool his = alone_ ? distance(m[3].xz, vec2(WX[i], WZ[i])) < 0.3 : abs(w.x - WX[i]) < WW[i] + 0.35 && abs(w.z - WZ[i]) < WD[i] + (w.y > WG[i] + 1.6 ? 0.50 : 0.10);
+		bool his = alone_ ? distance(m[3].xz, vec2(WX[i], WZ[i])) < 0.3 : abs(w.x - WX[i]) < WW[i] + 0.35 && abs(w.z - WZ[i]) < WD[i] + (w.y > WG[i] + 1.6 ? 0.50 : HOUSE_BESIDE);
 		if (i == 9 && !his) continue;    // the tower: nothing but its own parts, for it may not have been built yet
 		vec2 one_ = house_seen(i, his);
 		k = max(k, one_);
@@ -74,7 +77,7 @@ const vec2 GOES = vec2(0.3, 0.7);    // PROVISIONAL (by eye): between these of v
 float house_out(vec3 w, vec3 eye) {
 	float out_ = (house_near(w, eye, veil_b) - 0.5) * WINDOW_EDGE * WINDOW_.x * 64.0;
 	int i = int(veil_b / 4.0) - 1;
-	if (veil_k > GOES.x && i >= 0) { out_ = max(out_, (w.y - mix(WT[i] + 0.1, WG[i] - 0.1, smoothstep(GOES.x, GOES.y, veil_k))) * 64.0 * length(LOOK_FROM.xz)); }
+	if (veil_k > GOES.x && i >= 0) { out_ = max(out_, (w.y - mix(WT[i] + 1.0, WG[i] - 0.1, smoothstep(GOES.x, GOES.y, veil_k))) * 64.0 * length(LOOK_FROM.xz)); }
 	float cloth = awning_gone(w);
 	if (cloth > 0.0) { out_ = max(out_, (cloth * 2.1 * STALL.z - (w.x - STALL.x + STALL.z)) * 64.0); }
 	return out_;
@@ -90,5 +93,7 @@ float house_left(vec3 v, mat4 inv, vec2 px) {
 	float k = max(max(veil_k, awning_gone(w)), house_near(w, inv[3].xyz, veil_b));    // (which is 0 where no window is open)
 	return k > 0.02 && k > fract(52.9829 * fract(dot(floor(px), vec2(0.06711056, 0.00583715)))) * 0.98 ? 0.0 : 1.0;
 }
-float house_gone(vec3 p, vec3 eye, float k, float b) { return max(k, house_near(p, eye, b)); }
+// How far what has no edge of its own (smoke, a lamp's light) is gone with its house.
+float house_goes(float k) { return look_dots > 1.5 ? smoothstep(GOES.x, GOES.y, k) : k; }
+float house_gone(vec3 p, vec3 eye, float k, float b) { return max(house_goes(k), house_near(p, eye, b)); }
 #endif
