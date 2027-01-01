@@ -4,7 +4,7 @@ extends SceneTree
 ## it does beside him (each_tick) and when he has won (won).
 ##   ... -- [--hands=novice,ordinary] [--classes=paladin,archer] [--gears=basic,iron,silver] [--seeds=1,2,3,4] [--potions=3] [--poison=0] [--herbs=0] [--react=20] [--dash=0.7]
 ##          [--choice=upheaval] [--only=sweep] [--never=heal,blessing] [--stand=84] [--cancels[=after]] [--minds=1.0] [--cares=1.0] [--soup] [--page] [--zeal=0] [--maps=old|new] [--look=old|ma] [--stats] [--views] [--eyes=now [--hunts=seen]] [--closes[=off]] [--leads] [--taunts] [--swings]
-##          [--runes=spits,wide] [--draw=off|all|near|held] [--lag=8] [--shake=4] [--over=off] [--element=earth] [--guard=earth]
+##          [--runes=spits,wide] [--draw=off|all|near|held] [--lag=8] [--shake=4] [--over=off] [--element=earth] [--guard=earth,ice]
 ## --classes: also thief (the trial class), --gears: also iron-weapon and iron-armour, the one without the other, silver-weapon, silver-iron (that weapon over iron armour and hat), iron-top and iron-hat, that weapon and the one piece. --hands: of PlayerBot.HANDS, --potions: healing potions, --poison and --herbs: the herbalist's own bottles, and herbs for the mist
 ## (three each; with none of either a herbalist has the weapon's skill alone), --react: how many ticks he takes to see what is coming, --dash: how often he manages the dash he needs,
 ## --views: a line for every blow, with whether its dealer was on the screen as it began (view_log.gd), --eyes: he notices only what that picture of it shows, --hunts=seen: strikes only whom it shows, and goes for those first (with nobody on it he still knows where the others are),
@@ -15,8 +15,8 @@ extends SceneTree
 ## --runes: what is cut into his silver gear (RUNES), each into the first piece it fits; its line then ends with the elites he felled of each kind and the second he had felled so many as open their talents (hidden only draws: it changes nothing for a bot),
 ## --draw: whether his arrow goes with the mouse till it leaves the string (the game's own --test-draw; without it as a game is), --lag: his mouse is so many ticks behind his foe, --shake: and so many degrees off (one standard deviation, each way for about a sixth of a second),
 ## --over=off: he waits out what is left of a swing that has landed before he casts, throws or drinks, as in every table of balance.md that does not say he cuts it; else he does it in its place, as the game lets him (Config.SKILL_CUTS_SWING),
-## --element: the basic enchant on the weapon of his class that he has in hand (Element: fire tells on heretics, ice on beasts, earth on a boss), --guard: and on every piece he wears that takes one
-## (ice against what flies, earth against blows),
+## --element: the basic enchant on the weapon in his hand (Element: its plain blows alone, fire's on heretics, ice's on beasts, earth's on bosses and shrines), --guard: and on what he wears, a piece each from the top
+## down, the last for the rest (ice against what flies, earth against blows; two pieces of one count once, and fire is only a light),
 ## --choice: the skill in slot 3 (of the class or classes that have it), --only: the one skill he casts, --never: those he leaves alone,
 ## --stand: how far off he stands with a bow or the holy light (px), --cancels: he dashes out of every swing that has landed (=after: only once it is over; what he casts over a swing takes the place of that dash, so with --over=off), --minds: between a novice (0) and an ordinary hand
 ## (1), the share of the attacks he minds, and, if --cares gives no other, of the time he keeps his distance and holds his blows, --soup: he has just eaten one, --page: his class's page of the collection is full (its benefit is lit, and what any five rows light: one more armour), --zeal: percent more on what he lands (the altar's), --maps=new: the wide dungeons a new world has, --stats: what the arena counted, a line a fight. Exit 0 when every fight ran.
@@ -55,7 +55,7 @@ var look: String = ""  # --look, as it was given
 const RUNES: Dictionary[String, int] = {"fangs": Talents.FANGS, "leader": Talents.LEADER, "wide": Talents.WIDE, "scattered": Talents.SCATTERED, "spits": Talents.SPITS, "hidden": Talents.HIDDEN}
 var runes: PackedStringArray = []
 var element: String = ""
-var guard: String = ""
+var guard: PackedStringArray = []
 var draw: String = ""
 var lag: int = 0
 var shake: float = 0.0
@@ -162,7 +162,7 @@ func _initialize() -> void:
 			"--element":
 				element = value
 			"--guard":
-				guard = value
+				guard = value.split(",", false)
 			"--runes":
 				runes = value.split(",", false)
 			"--draw":
@@ -234,7 +234,7 @@ func _initialize() -> void:
 		if not Array(classes).any(func(c: String) -> bool: return Skills.slot_of(c, StringName(id)) >= 0 or Skills.choices(c).has(StringName(id))):
 			_wrong("--never=%s: none of %s has it" % [id, ", ".join(classes)])
 			return
-	if not element.is_empty() and not _known("--element", [element], PackedStringArray(Element.ALL)) or not guard.is_empty() and not _known("--guard", [guard], PackedStringArray(Element.ALL)):
+	if not element.is_empty() and not _known("--element", [element], PackedStringArray(Element.ALL)) or not _known("--guard", guard, PackedStringArray(Element.ALL)):
 		return
 	if not _known("--runes", runes, PackedStringArray(RUNES.keys())):
 		return
@@ -273,13 +273,11 @@ func _enchant(p: Player) -> String:
 		w.id = Element.variant(w.id, element)
 		if ItemDB.get_def(w.id) == null:
 			return "--element=%s: his weapon takes none" % element
-	if not guard.is_empty():
-		for s: ItemStack in Gear.wearing(p.inventory):
-			if s == p.inventory.selected_stack():
-				continue
-			if ItemDB.get_def(Element.variant(s.id, guard)) == null:
-				return "--guard=%s: %s takes none" % [guard, s.id]
-			s.id = Element.variant(s.id, guard)
+	var worn: Array[ItemStack] = Gear.wearing(p.inventory)
+	if guard.size() > worn.size():
+		return "--guard=%s: he wears %d" % [",".join(guard), worn.size()]
+	for i: int in (worn.size() if not guard.is_empty() else 0):
+		worn[i].id = Element.variant(worn[i].id, guard[mini(i, guard.size() - 1)])
 	return ""
 
 

@@ -4,7 +4,7 @@ extends "res://tools/fight_bot.gd"
 ##   godot --headless --path game --script res://tools/boss2_bot.gd -- [--boss=saint|leader] [--hp=2100] [--water=3] [--heeds=own] [--max-seconds=600] (and fight_bot.gd's flags)
 ## Its lines end with what is left of it, when (seconds) it was at half its health, the blows it took and how often it was left alone and healed (such a
 ## fight's time says nothing), what the vows on it ask (Config.VOWS): the blows he took and those he dashed through, as the vow counts them (since it woke last, and the one that felled him is not in), then what each of its attacks cost him (by=attack:blows/HP lost; others: the called ones, and what the arena counts, a
-## pool's pulses too) and the last that hurt him. --water: holy water. --heeds=own: of its attacks he minds the blow round itself (the saint's slam, the leader's cleave) every time, whatever --minds says.
+## pool's pulses too) and the last that hurt him. --water: holy water. --heeds=own: of its attacks an ordinary hand minds the blow it strikes itself (the saint's slam, the leader's cleave) every time, whatever --minds says; he still starts a swing before it as often as --cares lets him, and may be in one as it comes.
 ##
 ## Besides what every bot's player does he sees the warnings of the leader's own (circles, beams, fire bolts, the blow round itself, the pillars), keeps
 ## out of its pools, steps back while the saint stands on one so that it walks off it (or pours holy water there), and holds his blow while it is about to
@@ -12,7 +12,7 @@ extends "res://tools/fight_bot.gd"
 
 const NEAR_MELEE: float = 100.0  # a called one within this goes before the leader
 const NEAR_RANGED: float = 140.0
-const OWN_KEY: int = 8000000000000  # the blow round itself: its threats have this key and more
+const OWN_KEY: int = 8000000000000  # the blow it strikes itself (the slam, the cleave): its threats have this key and more
 const CLOSE_PX: float = 60.0  # who shoots minds the leader's own blow from here on
 
 var leader: bool = false
@@ -114,7 +114,7 @@ class BossPlayer:
 	var _f: BossFight
 	## The pillar the miner works on now (-1: none).
 	var _pillar: int = -1
-	## He minds its blow round itself every time.
+	## He minds the blow it strikes itself every time.
 	var heeds_own: bool = false
 	## The volley under way, or its bolts in the air: one decision to dash for all of them.
 	var _volley: int = 0

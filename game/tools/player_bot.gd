@@ -411,6 +411,8 @@ func _act() -> void:
 		var drink: int = slot_of(_p.inventory, &"potion_healing")
 		var bottle: int = slot_of(_p.inventory, &"potion_poison")
 		var burning: bool = dir != Vector2i.ZERO and _burns(_p.sim_position)
+		if slot_of(_p.inventory, _weapon) < 0:  # its enchant went as it broke
+			_weapon = Element.plain(_weapon)
 		_hold(_weapon)
 		if drinks and drink >= 0 and _p.vitals.hp <= drink_below and _lands(Config.DRINK_EFFECT_FRAME * Config.ACTION_FRAME_TICKS, Config.DRINK_ANIM, due):
 			_p.inventory.select(drink)
