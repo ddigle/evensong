@@ -74,7 +74,38 @@ func _check_ways() -> void:
 				press(r, null, c, _aim(Aim.SECTOR_OFFSETS[on], mine.sim_position, false))
 				draw_at_rig_time(r, w)
 			check_eq([mine.shown.sector, his.shown.sector, m.player.shown.sector], [on, on, on], "from %s: and stands so while he aims" % seen)
+	await _check_dashes(r, c, w, m, home)
 	_check_blade(r, c, w, m, home)
+
+
+## He dashes away from where he aims: on every machine he is drawn the way he dashes, and the host's rules have him face the mouse.
+func _check_dashes(r: Rig, c: Client, w: Client, m: NetMember, home: Vector2) -> void:
+	var mine: Player = c.s.local.player
+	var his: Player = w.s.members[m.slot].player
+	for way: int in 8:
+		m.player.teleport(home)
+		m.player.vitals.stamina = Config.STAMINA_MAX
+		_tick(r, 40)
+		var back: Vector2i = -Aim.SECTOR_OFFSETS[way]
+		var seen: PackedInt32Array = [0, 0, 0]
+		var right: PackedInt32Array = [0, 0, 0]
+		var turned: int = 0
+		for t: int in 40:
+			var a: NetBot.Action = _aim(back, mine.sim_position, false)
+			if t == 10:
+				a.dash = true
+				a.dir = Aim.SECTOR_OFFSETS[way]
+			press(r, null, c, a)
+			draw_at_rig_time(r, w)
+			var all: Array[Player] = [mine, m.player, his]
+			for i: int in all.size():
+				if all[i].vitals.dashing():
+					seen[i] += 1
+					right[i] += int(all[i].shown.sector == way)
+			if m.player.vitals.dashing():
+				turned += int(Vector2(PlayerSim.facing_vector(m.player.facing)).dot(Vector2(back)) < 0.0)
+		check(seen[0] > 5 and seen[1] > 5 and seen[2] > 5 and right == seen and turned == 0,
+			"a dash to %d, the mouse behind him: drawn so by himself, the host and another (%s of %s ticks; the rules turned him %d)" % [way, right, seen, turned])
 
 
 ## His blade at a wall: another sees it touch there, once, though neither his aim nor his tile is told (BladeWall).
