@@ -146,6 +146,29 @@ func _check_weapon() -> void:
 	c.tall.set_process(false)
 	check(c.tall.lantern() != Vector2.INF and c.tall.weapon(true) == c.tall.lantern(), "a guide's is his lantern (%s)" % c.tall.weapon(true))
 	_end(c)
+	var of: Dictionary = said({"idle": [2, 24.0, 0.0], "run": [8, 0.0, 160.0], "dash": [4, 0.0, 0.0]})
+	of["layers"] = ["body", "body:armed"]
+	for move: String in of["anims"]:
+		of["anims"][move]["cells"]["body:armed"] = of["anims"][move]["cells"]["body"]
+	of["anims"]["idle"]["muzzle"] = [[90.5, 60.0], [66.5, 70.0], [64.5, 50.0], [80.5, 66.0], [82.5, 54.0]]
+	of["anims"]["run"]["muzzle"] = [[95.5, 58.0], [66.5, 70.0], [64.5, 50.0], [80.5, 66.0], [82.5, 54.0]]
+	var staff: TallSheet = TallSheet.made(picture(of), of, "staff")
+	TallSheet._known[WHO] = staff
+	c = add_node(Character.new()) as Character
+	c.class_id = WHO
+	c.be_tall(true)
+	c.tall.set_process(false)
+	c.side = Aim.Sector.EAST
+	for row: Array in [[&"basic", TallSheet.IDLE, TallSheet.IDLE], [&"silver", TallSheet.RUN, TallSheet.RUN], [&"basic", TallActs.DASH, TallSheet.IDLE], [&"torch", TallSheet.IDLE, &""]]:
+		c.wields = row[0]
+		var move: StringName = row[1]
+		var tells: StringName = row[2]
+		c.tall._shows = staff.moves[move]
+		c.tall._shown = 0
+		var is_at: Vector2 = Vector2.INF if tells.is_empty() else c.tall.leaves(staff.moves[tells])
+		check(tells.is_empty() or is_at != Vector2.INF, "setup: it says where")
+		check_eq(c.tall.weapon(true), is_at, "a staff drawn with its body, %s, %s: where the sheet says" % [row[0], move])
+	_end(c)
 	TallSheet._known[OTHER] = null
 	TallSheet._known[WHO] = null
 
