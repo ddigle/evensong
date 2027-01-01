@@ -12,6 +12,8 @@ extends "res://tests/test_net_combat.gd"
 ##     it is, and everybody on the map is told as it is seen and as it ends
 ##   - the fights of the day's vows (DayFights), of the second dungeon's own: to a guest and to the host who are by the pack and in the ambush room they
 ##     begin, end and count, to one far off they do not
+##   - the ring an ambush of the second dungeon leaves (Config.AMBUSH_MORE): a guest on it calls nobody while another stands outside the room, with all in it he does, once the elites have
+##     rested; every machine on the map is told each time, and the silver lies on his
 ##   - the second dungeon's quiet thing of the day (DayFind): the host lays it, a guest lights the lantern, and each machine sees that in its room
 ##   - a word's bytes; one this build does not know is passed over alone; one told everywhere
 
@@ -28,6 +30,7 @@ func run() -> Array[String]:
 	_check_note()
 	await _check_ambush()
 	await _check_day_fights()
+	await _check_ring()
 	await _check_tomb()
 	await _check_runner()
 	await _check_hauler()
@@ -242,6 +245,77 @@ func _check_day_fights() -> void:
 	on.call(10)
 	check_eq(fights.map(func(f: DayFights) -> Array: return [f.beaten, f.on]), [[1, false], [1, false], [0, false]], "won, to those who were by")
 	rig_seed = SEED
+	_free_rig(r)
+
+
+func _check_ring() -> void:
+	_host_told.clear()
+	_told.clear()
+	rig_dungeon2 = true
+	var r: Rig = _rig("paladin", true)
+	var more: int = NetProtocol.Note.AMBUSH_MORE
+	r.s.told.connect(func(note: int, cell: Vector2i, n: int, map: int) -> void: _host_told.append([note, cell, n, map]))
+	await await_frames(1)
+	var a: Arena = r.host.arenas[Config.MAP_DUNGEON2]
+	var guest: Client = _join(r, 431, "archer")
+	var late: Client = _join(r, 432, "cleric")
+	for c: Client in [guest, late] as Array[Client]:
+		_listen(c)
+	for m: NetMember in r.s.members.values() as Array[NetMember]:
+		r.host.move_to_map(m, Config.MAP_DUNGEON2)
+	_tick(r, 8)
+	var room: Rect2i = a.ambush.places[0].floor
+	var middle: Vector2 = Arena.spawn_feet(room.get_center())
+	var aside: Vector2 = middle + Vector2(3 * Config.TILE, 0)
+	r.s.local.player.teleport(aside)
+	hm(r, late).player.teleport(DungeonGen.arrival_point(a.data))
+	hm(r, guest).player.teleport(middle)
+	a.elite_rest = 0
+	var on: Callable = func(n: int) -> void:
+		for t: int in n:
+			for m: NetMember in r.s.members.values() as Array[NetMember]:
+				m.player.vitals.hp = Config.PLAYER_HP_MAX
+			a.spawn_timer = 0
+			_tick(r)
+	var beat: Callable = func(times: int) -> void:
+		for t: int in 60 * 60:
+			if a.ambush.beaten >= times:
+				break
+			on.call(1)
+			for h: HereticSim in a.ambush.came:
+				if h.alive():
+					a.hit_heretic(h, 9999, hm(r, guest).player.get_instance_id())
+		on.call(4)
+	# What each was told of the ring since the last look: three times the same.
+	var heard: Callable = func() -> Array:
+		var out: Array = []
+		for of: Array in [_host_told, _told[431], _told[432]]:
+			out.append(of.filter(func(w: Array) -> bool: return w[0] == more and w[1] == room.get_center() and w[3] == Config.MAP_DUNGEON2).map(func(w: Array) -> int: return w[2]))
+			of.clear()
+		return out
+	var three: Callable = func(words: Array) -> Array: return [words, words, words]
+	beat.call(1)
+	check_eq(heard.call(), three.call([Ambush.told_of(Ambush.Ring.OPEN, 0)]), "won: each is told of the ring")
+	hm(r, guest).player.teleport(aside)
+	on.call(4)
+	hm(r, guest).player.teleport(middle)
+	on.call(20)
+	check(a.ambush.ring == Ambush.Ring.OPEN, "the third is still at the stairs: nobody comes")
+	check_eq(heard.call(), three.call([Ambush.told_of(Ambush.Ring.APART, 0)]), "each is told why, once")
+	a.elite_rest = Config.AMBUSH_WARN_TICKS + 60
+	hm(r, late).player.teleport(aside)
+	on.call(20)
+	check(a.ambush.ring == Ambush.Ring.PROMISED and not a.ambush.under_way(), "all in the room: promised while the elites rest")
+	check_eq(heard.call(), three.call([Ambush.told_of(Ambush.Ring.PROMISED, 0)]), "each is told that it waits")
+	on.call(60)
+	check(a.ambush.sprung == 2 and a.ambush.more == 1, "then it comes")
+	check_eq(heard.call(), three.call([Ambush.told_of(Ambush.Ring.NONE, 1)]), "and the ring is gone everywhere")
+	beat.call(2)
+	check_eq(heard.call(), three.call([Ambush.told_of(Ambush.Ring.OPEN, 1)]), "won again: a ring once more")
+	for c: Client in [guest, late] as Array[Client]:
+		var there: Array = c.dungeon2.data.drops.values().filter(func(d: WorldData.Drop) -> bool:
+			return d.item == &"ore_silver" and Ambush._on_middle(room, Vector2i((Vector2(d.pos) / Config.TILE).floor())))
+		check(there.size() >= 1, "%s: the silver lies on the ring (%d)" % [c.s.local_class(), there.size()])
 	_free_rig(r)
 
 
