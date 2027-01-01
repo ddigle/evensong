@@ -88,6 +88,15 @@ func _check_who_knows() -> void:
 	rows.meet(Crafting.ANVIL)
 	bare.note_seen(&"ore_copper")
 	check(rows.look(bare, "paladin").has(Crafting.recipe(&"armor_t1")) and rows.count(Crafting.ANVIL) > 1, "once he has, it has: the copper's bar, and the armour of it")
+	var away: Inventory = Inventory.new()
+	for id: StringName in [&"log", &"planks", &"stone_a"] as Array[StringName]:
+		away.note_seen(id)
+	rows = FreshRows.new()
+	rows.look(away, "paladin")
+	for id: StringName in [&"ore_iron", &"ingot_iron"] as Array[StringName]:
+		away.note_seen(id)
+		rows.look(away, "paladin")
+		check_eq(rows.count(Crafting.WORKBENCH), 2, "%s, away from the bench: the anvil and the chest wait there till he has had them in view" % id)
 
 
 ## A guest: what the host's inventories bring, as they are sent (SessionClient.take_inventory), with his character loaded here before them and without; and what he has made there,
