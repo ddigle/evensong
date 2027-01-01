@@ -1269,14 +1269,14 @@ func _part_bars(delta: float) -> void:
 			h.bar_under += BAR_ROW
 
 
-## An elite's name that lies on this machine's player, on the marks over his head or on what is told of him there lets them be seen (HeadName.make_way).
+## An elite's name that lies on this machine's player, on the marks over his head or on any number there (another foe's too: its white ones were lost in
+## the name's own letters) lets them be seen (HeadName.make_way).
 func _thin_names(delta: float) -> void:
 	if _named.is_empty():
 		return
-	var his: Array[Rect2] = []
+	var his: Array[Rect2] = Feel.told_of(null)
 	var own: Card = _of.get(hero) if hero != null and is_instance_valid(hero) and hero.is_visible_in_tree() else null
 	if own != null:
-		his = Feel.told_of(hero)
 		his.append(_hero_place(own))
 	for c: Card in _named:
 		var h: Heretic = c.node

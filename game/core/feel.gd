@@ -849,14 +849,14 @@ func _word(feet: Vector2, up: int, text: String, tone: int) -> Number:
 	return n
 
 
-## Where in the upper picture (px) the numbers of `who` are now, and the words, which are all said of the player.
+## Where in the upper picture (px) the numbers of `who` (null: of anyone) are now, and the words, which are all said of the player.
 static func told_of(who: Node2D) -> Array[Rect2]:
 	var out: Array[Rect2] = []
 	if _live == null or not is_instance_valid(_live):
 		return out
 	for c: Node in _live.get_children():
 		var n: Number = c as Number
-		if n != null and (n.whose == 0 or n.whose == who.get_instance_id()):
+		if n != null and (who == null or n.whose == 0 or n.whose == who.get_instance_id()):
 			out.append(Rect2(n.position - Vector2(n.wide / 2.0, UiText.LINE), Vector2(n.wide, UiText.LINE)))
 	return out
 
