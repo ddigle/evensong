@@ -624,9 +624,10 @@ func _check_lying(view: View3D, where: String, at: Vector2) -> void:
 		check(fore[&"Drop_990003"] > fore[&"Drop_990002"], "%s: the crystal is seen on the log" % where)
 	if view.decor == null:
 		return
-	check_eq(view.decor._pressed.size(), fore.size(), "%s: the grass knows of them" % where)
+	var down: int = fore.size() + (view.prints.under(Decor3D.PRESSED).size() if view.prints != null else 0)  # a rare creature's tracks press it down too
+	check_eq(view.decor._pressed.size(), down, "%s: the grass knows of them" % where)
 	var told: Variant = Decor3D._mat.get_shader_parameter(&"lies_n")
-	check_eq(told, fore.size(), "%s: so does its material" % where)
+	check_eq(told, down, "%s: so does its material" % where)
 
 
 ## What the signs on the ground lie on knows where their picture lies, and cuts its steps where the dots are finer than its px (signed.gdshaderinc).
