@@ -1,7 +1,7 @@
 class_name Roofs
 extends RefCounted
-## Who stands behind a building of the river village, as the camera has it. Where the picture is of whole dots nothing is cut out of the building for him: he shows through its
-## roof, all but his outline half clear (Cards3D), and so do the foes by him and every warning on the ground (the shaders' `past_roof`). The buildings are those of
+## Who stands behind a building of the river village, as the camera has it. Where the picture is of whole dots nothing is cut out of the building for him: what it hides of
+## him shows through its roof as a dark shape with an edge (Cards3D.through), and so do who is near him and every warning on the ground (the shaders' `past_roof`). The buildings are those of
 ## town/veil.gdshaderinc, which for the other looks opens a window in them, and are met as they are there (test_town3d holds the two together).
 
 const AT: Array[Vector2] = [Vector2(2.0, -6.7), Vector2(-24.5, 0.0), Vector2(11.5, -2.9), Vector2(15.0, -1.35), Vector2(19.5, -2.9), Vector2(23.0, -2.7), Vector2(-14.5, -11.2),

@@ -1,4 +1,5 @@
 shader_type spatial;
+stencil_mode write, compare_always, 2;    // a building: who it hides shows through it (Cards3D.through)
 render_mode ambient_light_disabled, cull_disabled, specular_disabled, diffuse_lambert_wrap;
 #include "cam.gdshaderinc"
 uniform vec3 sky_a = vec3(0.0);

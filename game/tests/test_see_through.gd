@@ -166,7 +166,7 @@ func _check_roof(cards: Cards3D, his: Cards3D.Card, foes: Array[Cards3D.Card]) -
 		check_eq(cards._past, Roofs.PAST if near else 0.0, "%s the inn: what warns is drawn over its roof" % ("behind" if near else "before"))
 		check_eq([his.roofed, foes[0].roofed, foes[1].roofed], [near, near, false], "he shows through it, and a foe by him; no foe far away")
 		check_eq(his.mesh.material_override, cards._roofed_mats[0] if near else cards._sheet_mat, "and so it is drawn")
-		check((foes[0].mesh.material_overlay == null) == near and (near or foes[0].mesh.material_overlay == cards._behind), "his shape by night is not drawn over it too")
+		check_eq(foes[0].mesh.material_overlay, cards._beside if near else cards._behind, "his shape by night is not drawn over it too")
 		check_eq(his.fore, 0.0, "who sticks out from behind it is as he is anywhere")
 	cards.town.position = at - Vector3(Roofs.AT[9].x, 1.2, Roofs.AT[9].y) + back * 2.5
 	_stand(cards, foes, [far, far, far])
@@ -186,7 +186,11 @@ func _check_roof(cards: Cards3D, his: Cards3D.Card, foes: Array[Cards3D.Card]) -
 		check(m.shader == cards._sheet_mat.shader and over.shader == Cards3D.through(), "him himself, and over the roof what is hidden of him")
 		check_eq(over.get_shader_parameter(&"sheet"), cards.sheet.get_texture(), "of the same picture")
 	check_eq((cards._roofed_mats[1].next_pass as ShaderMaterial).get_shader_parameter(&"edge_tint"), Cards3D.FOE_EDGE, "a foe's edge is red, as it is by night")
-	check(Cards3D.through().code.contains("stencil_mode read, compare_not_equal, 1;") and Cards3D.through().code.contains("#define THROUGH 12.0\n"), "only where he is not seen anyway")
+	check(Cards3D.through().code.contains("stencil_mode read, compare_equal, 2;") and Cards3D.through().code.contains("#define THROUGH 12.0\n"), "only where a building is seen")
+	check(Cards3D.not_roofs().code.contains("stencil_mode read, compare_equal, 0;"), "and by night where neither one nor the folk are")
+	check_eq(cards._beside.get_shader_parameter(&"sheet"), cards.sheet.get_texture(), "of the same picture too")
+	for path: String in ["house", "shed", "chapel", "chapel_stand"]:
+		check(FileAccess.get_file_as_string("res://view3d/town/%s.gdshader" % path).contains("\nstencil_mode write, compare_always, 2;"), "%s: a building leaves its mark" % path)
 	for path: String in ["burning_flames.gdshader", "burning_ground.gdshader", "pool.gdshader", "embers.gdshader", "our_blow.gdshader", "our_ring.gdshader", "deep/warn.gdshaderinc"]:
 		check(FileAccess.get_file_as_string("res://view3d/" + path).contains(" + past_roof"), "%s is drawn over the roof too" % path)
 
