@@ -7,6 +7,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True; sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "oak-village/src"))
 from ray import *  # noqa: E402
 from kit import Ramp, angle, fl, hsh  # noqa: E402
+import dots  # noqa: E402
 
 DEAL = Ramp("dfa565", "c98a50", "ae7344", "915c3e", "734430", "582e26", "3f221f")      # the workbench's boards
 OAK = Ramp("d7804e", "ae7344", "915c3e", "734430", "582e26", "3f221f")
@@ -165,9 +166,15 @@ FOLDS = (-18, -12, -6, 6, 12, 18)      # where the cloth's front is gathered (X)
 
 
 def relic_bench(s):
+    """its cloth is in there twice: as these boxes for the older look, and for that of whole dots as three sheets with pictures of their own (dots.py)"""
     legs(s, OAK, 4, -15.5, 16.5, -1.2, 11, mat=lambda fa, p, h: (hsh(fl(p[:, 0] + 50), fl(p[:, 2] / 3 + 50)) < .3) * 1., g=400); bx(s, -19.6, 19.6, -21, -1.5, 11, 12.4, OAK, base=4, mat=grain(1), g=404)
-    bx(s, -20, 20, -19.6, 0, 12, 13, DRAPE, lambda fa, p, h: np.where((fa == 2) & (np.abs(p[:, 0]) < h[0] - 1), hsh(fl(p[:, 0] / 3 + 50), fl(p[:, 1] + 50), 4) < .05, 1), base=0, g=410)
-    hang(s); chalice(s); casket(s)
+    bx(s, -20, 20, -19.6, 0, 12, 13, DRAPE, lambda fa, p, h: np.where((fa == 2) & (np.abs(p[:, 0]) < h[0] - 1), hsh(fl(p[:, 0] / 3 + 50), fl(p[:, 1] + 50), 4) < .05, 1), base=0, g=410); n = len(s.o); hang(s)
+    for o in s.o[:4]: o["fine"] = dots.leg
+    for o in s.o[5:n] + [o for o in s.o[n:] if max(o["c"][0], o["c"][1] + 18) > 17.5]: o["fine"] = dots.nothing      # (the sides nobody sees still throw the shadow)
+    def sheet(*a, fine, glow=False): bx(s, *a, DRAPE, glow=glow, g=410); s.o[-1].update(fine=fine, only=True)
+    sheet(-20.2, 20.2, -19.8, .2, 12.9, 13.1, fine=dots.lies); sheet(-20.2, 20.2, 0, .2, 0, 13.1, fine=dots.hangs); sheet(20, 20.2, -19.8, .2, 0, 13.1, fine=dots.hangs)
+    for k, (r, glow) in enumerate(((9, .05), (6.4, .1), (4.2, .17))): sheet(*(FLAME[0] + a * r for a in (-1, 1)), *(FLAME[1] + a * r for a in (-1, 1)), 13.1, 13.12 + .02 * k, fine=dots.lit(FLAME, r), glow=glow)
+    chalice(s); casket(s)
     x, y, z = FLAME; s.cyl((x, y, 13.4), 3.2, .4, GOLD, base=0, mat=lambda fa, p, h: np.where(fa == 2, np.where(np.hypot(p[:, 0], p[:, 1]) > 2.2, 1, 3), 2), g=430); s.cyl((x, y, 14.3), 1.9, .5, GOLD, base=2, g=430)
     s.cyl((x, y, (14.4 + z) / 2), 1.2, (z - 14.4) / 2, WAX, base=0, mat=lambda fa, p, h: np.where(fa == 2, 0, np.where(fl(angle(p) * 2 + 9) % 4 == 0, 2, 0)), g=431)
 

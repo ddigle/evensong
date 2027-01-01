@@ -29,15 +29,19 @@ import bake, ground, kit, layout, ray  # noqa: E402
 A = ray.A; NAME = "near" if which.NEAR else "solids"; GAME = ROOT / "game/art" / ("near_village" if which.NEAR else "oak_village"); OUT = ROOT / "game/art/hd2d"; U = 1 / 16; PITCH = math.asin(A)
 CAM = np.array([0, math.cos(PITCH), math.sin(PITCH)])       # toward the camera (model space)
 UPC = np.array([0, -math.sin(PITCH), math.cos(PITCH)])
+FINE = 4                # dots to a px in the fine atlas
 LIFT = -.15             # ramp steps the texture is lighter than a face straight in the 2D light: the engine's light only darkens
 ATLAS_W = 2048; STEP = 4
 
 
 class Atlas:
-    def __init__(s): s.p, s.seen = [], {}
-    def add(s, a):
-        k = (a.shape, a.tobytes())
-        if k not in s.seen: s.seen[k] = len(s.p); s.p.append(a)
+    def __init__(s): s.p, s.seen, s.fine = [], {}, {}
+    def add(s, a, fine=None):
+        """fine: what it is in the atlas FINE times as fine (hd2d-dungeon's bake), if that is not this one with its steps cut"""
+        k = (a.shape, a.tobytes(), None if fine is None else fine.tobytes())
+        if k not in s.seen:
+            s.seen[k] = len(s.p); s.p.append(a)
+            if fine is not None: s.fine[s.seen[k]] = fine
         return s.seen[k]
     def pack(s):
         """shelves; each patch with its rim repeated by a px"""
@@ -70,6 +74,15 @@ class Mesh:
             c = np.cross(m[q] - m[0], m[q + 1] - m[0]); s.idx += [b, b + q + 1, b + q] if c @ n > 0 else [b, b + q, b + q + 1]
 
 
+def drawn(o, axis, sign, p, shape, points):
+    """a box's side: its picture, and its own in fine dots if the box has a "fine": a function (the box, axis, sign, the dots' places in the model, shape) -> rgba.
+    "only": there is nothing of it in the other picture"""
+    a = paint(o, np.full(len(p), axis), p, shape)
+    if "fine" not in o: return AT.add(a)
+    if o.get("only"): a[..., 3] = 0
+    return AT.add(a, o["fine"](o, axis, sign, points(FINE) @ o["R"].T + o["c"], (shape[0] * FINE, shape[1] * FINE)))
+
+
 def grid(n, half): return -half + (np.arange(n) + .5) * 2 * half / n
 
 
@@ -84,8 +97,11 @@ def add_box(M, o, sway):
         for sg in (-1, 1):
             n = R[:, a] * sg
             if n[2] < UNDER: continue
-            nu, nv = max(1, round(2 * h[u])), max(1, round(2 * h[v])); gu, gv = np.meshgrid(grid(nu, h[u]), grid(nv, h[v])); p = np.zeros((nu * nv, 3)); p[:, u], p[:, v], p[:, a] = gu.ravel(), gv.ravel(), sg * h[a]
-            t = AT.add(paint(o, np.full(len(p), a), p, (nv, nu))); q = np.zeros((4, 3)); q[:, u] = np.array([-1, 1, 1, -1]) * h[u]; q[:, v] = np.array([-1, -1, 1, 1]) * h[v]; q[:, a] = sg * h[a]
+            nu, nv = max(1, round(2 * h[u])), max(1, round(2 * h[v])); 
+
+            def points(k):
+                gu, gv = np.meshgrid(grid(nu * k, h[u]), grid(nv * k, h[v])); p = np.zeros((nu * nv * k * k, 3)); p[:, u], p[:, v], p[:, a] = gu.ravel(), gv.ravel(), sg * h[a]; return p
+            t = drawn(o, a, sg, points(1), (nv, nu), points); q = np.zeros((4, 3)); q[:, u] = np.array([-1, 1, 1, -1]) * h[u]; q[:, v] = np.array([-1, -1, 1, 1]) * h[v]; q[:, a] = sg * h[a]
             M.face(c + q @ R.T, n, [(0, 0), (nu, 0), (nu, nv), (0, nv)], t, float(o["glow"]), sway)
 
 
