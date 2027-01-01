@@ -54,6 +54,17 @@ static func impact_tick() -> int:
 	return Config.CAPTURE_IMPACT_FRAME * Config.ACTION_FRAME_TICKS
 
 
+## PROVISIONAL (by eye), view only: so many ticks after the click the rope is seen to leave his hand. The rules hold the animal from the click on and take it on
+## impact_tick, and a throw lets go on the tick on which it lands: so the rope was out, and tight, while his arm was still behind him.
+const LEAVES_TICK: int = 6
+
+
+## The tick of a throw whose picture is seen at `tick` of a snare's: his arm comes over till LEAVES_TICK, stays out for as long as the rope is, and goes on from
+## there once the animal is taken.
+static func seen_tick(tick: int) -> int:
+	return tick * impact_tick() / LEAVES_TICK if tick < LEAVES_TICK else maxi(tick, impact_tick())
+
+
 ## The live creature of `herd` the mouse at `mouse` is on: the one whose figure's middle (Creatures.aim_point) is nearest it, within its
 ## hit box's larger half + Config.CAPTURE_GRAB_PX; the first in the list between two as near. null = none.
 static func target_at(herd: Creatures, mouse: Vector2) -> CreatureSim:

@@ -139,6 +139,11 @@ func _check_table() -> void:
 	check_eq(Capture.impact_tick(), Config.CAPTURE_IMPACT_FRAME * Config.ACTION_FRAME_TICKS, "the impact tick")
 	check(Capture.impact_tick() < Player.action_ticks(Config.CAPTURE_ANIM), "inside the throw")
 	check_eq(Player.impact_tick_of(Capture.SNARE, Config.CAPTURE_ANIM), Capture.impact_tick(), "the player's impact tick")
+	var seen: PackedInt32Array = range(Player.action_ticks(Config.CAPTURE_ANIM)).map(Capture.seen_tick)
+	for t: int in seen.size():
+		check(t == 0 or seen[t] >= seen[t - 1], "tick %d: his arm never goes back" % t)
+		check_eq(seen[t] < Capture.impact_tick(), t < Capture.LEAVES_TICK, "tick %d: he has let go once the rope is out" % t)
+		check(t < Capture.LEAVES_TICK or seen[t] == maxi(t, Capture.impact_tick()), "tick %d: his arm stays out till the animal is taken, and then goes on as ever" % t)
 	# It is a burst's rest away: reachable from a walk (Config.WALK_SPEED) while a creature rests.
 	for kind: StringName in RARE:
 		var row: Dictionary = Config.CREATURES[kind]

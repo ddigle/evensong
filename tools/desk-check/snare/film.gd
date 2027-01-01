@@ -1,10 +1,10 @@
 extends SceneTree
 ## An archer's snare on the open grass south of the river village: the ring under a lamp fox it can take, then the throw to the four sides of the picture. OUT/<day | night>_ring.png
-## and OUT/<day | night>_<side>.png: a sheet, three in a row, so many ticks after the click (AT): the rope on its way, drawn tight, and the catch.
+## and OUT/<day | night>_<side>.png: a sheet, three in a row, so many ticks after the click (AT): his arm behind him, the rope as it leaves his hand, on its way and tight while his arm is out, and the catch.
 const GRASS: Vector2i = Vector2i(60, 74)  # seed 8
 const SIDES: Dictionary[String, Vector2] = {"right": Vector2.RIGHT, "down": Vector2.DOWN, "left": Vector2.LEFT, "up": Vector2.UP}
 const AWAY: float = 34.0  ## px on the map
-const AT: Array[int] = [3, 6, 12, 20, 26, 32]
+const AT: Array[int] = [3, 7, 10, 14, 19, 28]
 const COLUMNS: int = 3
 const CUT: Vector2i = Vector2i(620, 460)
 var _main: Main
