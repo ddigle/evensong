@@ -23,11 +23,18 @@ float on_land(vec2 p, float soft) {
 	vec2 past = max(max(LAND.xy - p, p - LAND.zw), 0.0);
 	return 1.0 - smoothstep(0.0, soft, max(past.x, past.y));
 }
+// What a corner of the spots' net has, 0 .. 1. Out of whole numbers: by the fraction of a great sine the same corner came out otherwise from the cell beside it, and the
+// spots broke off along the net: the village's land ended in straight steps.
+float corner_(ivec2 at_) {
+	uint x = uint(at_.x + 32768) * 374761393u + uint(at_.y + 32768) * 668265263u;
+	x = (x ^ (x >> 13u)) * 1274126177u;
+	return float((x ^ (x >> 16u)) & 0xffffffu) / 16777215.0;
+}
 float lumps_(vec2 p) {    // soft spots, 0 .. 1
-	vec2 i = floor(p), f = fract(p);
+	ivec2 i = ivec2(floor(p));
+	vec2 f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
-	vec4 h = fract(sin(vec4(dot(i, vec2(12.9898, 78.233)), dot(i + vec2(1.0, 0.0), vec2(12.9898, 78.233)), dot(i + vec2(0.0, 1.0), vec2(12.9898, 78.233)), dot(i + 1.0, vec2(12.9898, 78.233)))) * 43758.5453);
-	return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+	return mix(mix(corner_(i), corner_(i + ivec2(1, 0)), f.x), mix(corner_(i + ivec2(0, 1)), corner_(i + 1), f.x), f.y);
 }
 // The same for the light and the shade under the village's trees: to the west, the south and the east they end in lumps, as crowns throw them, not along the line of its land. PROVISIONAL (by eye).
 float under_trees(vec2 p) {
