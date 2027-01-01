@@ -44,6 +44,22 @@ func _check_paved() -> void:
 	await await_frames(2)
 	check(not view._paved_due and view.paved == given, "it was, into the picture the floors have")
 	_check_pieces(view, d, 3, "after that")
+	var all: PackedByteArray = view._paved.duplicate()
+	view._pave_all()
+	check(view._paved == all, "what an edit changed is all there is to change")
+	d.set_value(WorldData.Layer.WALL, Vector2i(4, 1), Walls.pack(Walls.KIND_DOOR, 0))
+	view.update_cell(Vector2i(4, 1))
+	d.set_value(WorldData.Layer.FLOOR_PIECE, Vector2i(3, 4), WorldData.FLOOR_PIECE_NONE)
+	view.update_cell(Vector2i(3, 4))
+	d.set_value(WorldData.Layer.FLOOR_PIECE, Vector2i(0, 0), WorldData.FLOOR_PIECE_STONE)
+	view.update_cell(Vector2i.ZERO)
+	await await_frames(2)
+	_check_pieces(view, d, 3, "one taken up, one laid in the corner")
+	all = view._paved.duplicate()
+	view._pave_all()
+	check(view._paved == all, "and so with those")
+	view.update_cell(Vector2i(8, 8))
+	check(not view._paved_due, "nothing is sent of what changes no floor")
 	view.setup(WorldData.new(SIDE / 2))
 	check(view.paved == given and given.get_size() == Vector2(SIDE / 2), "another land's are told the same way")
 	view.run_paved(false)
@@ -51,16 +67,19 @@ func _check_paved() -> void:
 	# the shader's own numbers
 	var code: String = FileAccess.get_file_as_string("res://view3d/ash.gdshaderinc")
 	check(code.contains("SLABS_AT = ivec2(0, %d)" % (BuildView.FLOORS_Y * 4)) and BuildView.FLOOR_PHASES == Vector2i(4, 4), "where in the sheet they are, and after how many tiles they come round")
+	check(code.contains("ivec2(piece - 1, (c.x & 3) + (c.y & 3) * 4)") and BuildView.floor_rect(d, Vector2i(3, 3)).size == Vector2i(Config.TILE, Config.TILE), "which of them a tile has")
+	var mark: String = FileAccess.get_file_as_string("res://world/paved_flat.gdshader")
+	check(mark.contains("vec4(ASH_FLAT * ASH_SHARE, ASH_SHARE)") and mark.contains("blend_disabled"), "the mark is the corrupted land's, whatever lies under it")
 	view.queue_free()
 
 
 func _check_pieces(view: BuildView, d: WorldData, many: int, when: String) -> void:
-	var img: Image = view._paved_now()
+	var told: PackedByteArray = view._paved
 	var n: int = 0
 	for y: int in SIDE.y:
 		for x: int in SIDE.x:
 			var c: Vector2i = Vector2i(x, y)
-			var is_now: int = img.get_pixel(x, y).r8
+			var is_now: int = told[y * SIDE.x + x]
 			n += int(is_now > 0)
 			if d.has_floor_piece(c):
 				check_eq((is_now - 1) * Config.TILE, BuildView.floor_rect(d, c).position.x, "%s: the sides of %s" % [when, c])
@@ -159,6 +178,9 @@ func _check_looks() -> void:
 		check(main.current_world().ground != above and (above.wild != null) == (look == "ma"), "--look=%s: it waits above while he is below" % look)
 		var below: Variant = view._floor_mat.get_shader_parameter(&"ash_fine") if view._floor_mat != null else null
 		check(typeof(below) == TYPE_NIL or str(below) == "false", "--look=%s: no corrupted land in a dungeon's floor" % look)
+		var built: BuildView = main.current_world().builds
+		check(built != main.world.builds and built.paved == null and built._floors.material == null, "--look=%s: nor do its floor pieces wait for anybody" % look)
+		check((main.world.builds.paved != null) == (look == "ma"), "--look=%s: those above still do" % look)
 		main.remove_child(view)
 		view.free()
 		await await_frames(1)

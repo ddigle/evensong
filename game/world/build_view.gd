@@ -59,6 +59,7 @@ var _floor_chunks: Dictionary[Vector2i, Chunk] = {}
 var _wall_chunks: Dictionary[Vector2i, Chunk] = {}
 ## View only (run_paved): a texel a tile, 0 or 1 + its floor piece's sides (floor_mask); null: every floor piece is drawn as it is.
 var paved: ImageTexture
+var _paved: PackedByteArray = []  # what it is given
 var _paved_due: bool = false
 var _floors: Node2D
 var _walls: Node2D
@@ -142,6 +143,7 @@ func setup(p_data: WorldData) -> void:
 			cells[c] = true
 			_chunks_for(c)
 	if paved != null:
+		_pave_all()
 		_send_paved()
 
 
@@ -179,25 +181,44 @@ func run_paved(on: bool) -> void:
 	paved = null
 	_floors.material = null
 	if on:
+		_pave_all()
 		paved = ImageTexture.create_from_image(_paved_now())
 		var flat: ShaderMaterial = ShaderMaterial.new()
 		flat.shader = load("res://world/paved_flat.gdshader") as Shader
 		_floors.material = flat
 
 
-func _paved_now() -> Image:
-	var out: PackedByteArray = []
-	out.resize(data.size.x * data.size.y)
+func _pave_all() -> void:
+	_paved.clear()
+	_paved.resize(data.size.x * data.size.y)
 	for c: Vector2i in cells:
-		if data.in_bounds(c) and data.has_floor_piece(c):
-			out[c.y * data.size.x + c.x] = 1 + floor_mask(data, c)
-	return Image.create_from_data(data.size.x, data.size.y, false, Image.FORMAT_R8, out)
+		_pave(c)
+
+
+## Whether tile `c` is another one than it was told of.
+func _pave(c: Vector2i) -> bool:
+	if not data.in_bounds(c):
+		return false
+	var at: int = c.y * data.size.x + c.x
+	var is_now: int = 1 + floor_mask(data, c) if data.has_floor_piece(c) else 0
+	if _paved[at] == is_now:
+		return false
+	_paved[at] = is_now
+	return true
+
+
+func _paved_now() -> Image:
+	return Image.create_from_data(data.size.x, data.size.y, false, Image.FORMAT_R8, _paved)
 
 
 ## At the end of the frame, once for all that changed in it.
 func _send_paved() -> void:
 	_paved_due = false
-	if paved != null:
+	if paved == null:
+		return
+	if Vector2i(paved.get_size()) == data.size:
+		paved.update(_paved_now())
+	else:
 		paved.set_image(_paved_now())
 
 
@@ -223,12 +244,12 @@ func update_cell(c: Vector2i) -> void:
 	else:
 		cells.erase(c)
 	edited.emit(c)
-	if paved != null and not _paved_due:
-		_paved_due = true
-		_send_paved.call_deferred()
 	var done: Dictionary[Vector2i, bool] = {}
 	for y: int in range(c.y - 1, c.y + 3):
 		for x: int in range(c.x - 1, c.x + 2):
+			if paved != null and _pave(Vector2i(x, y)) and not _paved_due:
+				_paved_due = true
+				_send_paved.call_deferred()
 			var k: Vector2i = square_of(Vector2i(x, y))
 			if done.has(k) or not _floor_chunks.has(k):
 				continue

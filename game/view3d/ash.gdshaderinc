@@ -17,10 +17,13 @@ int paved_at(vec2 px) {
 	return c == clamp(c, ivec2(0), textureSize(paved, 0) - 1) ? int(texelFetch(paved, c, 0).r * 255.0 + 0.5) : 0;
 }
 
+// From the middle of the picture's dot `px` is in, as the land's are: by the place alone, which goes with whoever walks, every fourth dot was another one at each step.
 vec3 slab_at(int piece, vec2 px) {
 	ivec2 c = ivec2(floor(px / 16.0));
+	vec2 dot_ = (floor(by_look(px) * vec2(4.0, 2.0)) + 0.5) / vec2(4.0, 2.0);
+	vec2 on = dot_.x * look_turn + dot_.y * vec2(-look_turn.y, look_turn.x);
 	ivec2 tile = ivec2(piece - 1, (c.x & 3) + (c.y & 3) * 4);    // BuildView.floor_rect
-	return texelFetch(slabs, SLABS_AT + tile * 64 + ivec2((px - vec2(c) * 16.0) * 4.0), 0).rgb;
+	return texelFetch(slabs, SLABS_AT + tile * 64 + clamp(ivec2((on - vec2(c) * 16.0) * 4.0), ivec2(0), ivec2(63)), 0).rgb;
 }
 
 // How much of the land is to be seen where the picture is `v`; 0: none, or another ground. Two plates of ice, one over the other on a bank, hide as much, but they are blue.
