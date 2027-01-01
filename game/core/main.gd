@@ -6277,13 +6277,11 @@ static func element_way(inv: Inventory, class_id: String, stores: Dictionary[Str
 			return ""
 		if inv.count_of(CIRCLE_ROW) > 0:
 			return CIRCLE_ROW
-		var how: String = NamesKo.HOW_BENCH
 		for ing: Crafting.Ingredient in Crafting.recipe(CIRCLE_ROW).inputs:
 			var had: int = count_with(stores, CIRCLE_ROW, inv, ing)
 			if had < ing.count:
-				how = NamesKo.HOW_MORE.format({"of": NamesKo.ingredient(ing), "have": had, "need": ing.count})
-				break
-		return NamesKo.HINT_CIRCLE.format({"how": how})
+				return NamesKo.HINT_CIRCLE.format({"short": NamesKo.HOW_MORE.format({"of": NamesKo.ingredient(ing), "have": had, "need": ing.count})})
+		return NamesKo.HINT_CIRCLE_ALL
 	var of: StringName = &""
 	var have: int = 0
 	for element: StringName in [Element.EARTH, Element.FIRE, Element.ICE] as Array[StringName]:
