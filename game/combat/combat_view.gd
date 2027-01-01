@@ -400,13 +400,15 @@ static func _aside(s: Arena.Shot, players: Array[Player]) -> Vector2:
 
 ## The same of what `p` throws from `origin`: from the hand he throws with.
 static func thrown_aside(p: Player, origin: Vector2) -> Vector2:
-	if p == null or p.character.tall == null:
-		return Vector2.ZERO
+	return off(p.sim_position, origin, throwing_hand(p)) if p != null and p.character.tall != null else Vector2.ZERO
+
+
+## Where the hand is from which `p`, who has a tall figure, throws (px from his feet, in the picture).
+static func throwing_hand(p: Player) -> Vector2:
 	var from: Vector2 = p.character.tall.muzzle() if p.character.tall.seen_move() == TallActs.THROW else Vector2.INF  # of another movement it is his weapon's end
-	if from == Vector2.INF:
-		var way: int = p.character.side if p.character.side >= 0 else WayShown.OF_FACING[p.character.direction]
-		from = HANDS[way] * TallSheet.DOT
-	return off(p.sim_position, origin, from)
+	if from != Vector2.INF:
+		return from
+	return HANDS[p.character.side if p.character.side >= 0 else WayShown.OF_FACING[p.character.direction]] * TallSheet.DOT
 
 
 ## What is left of `from` (thrown_aside) at `pos` of the way: it comes onto its line in SHOT_EASE_PX, or by where it lands.

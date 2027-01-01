@@ -328,6 +328,11 @@ static func behind(at: Vector2, feet: Vector2) -> bool:
 	return absf(off.x) < COVER_HALF_PX and off.y < 0.0 and off.y - Config.SHOT_DRAW_LIFT_PX > -COVER_UP_PX
 
 
+## He draws his fire together for a blow: the sparks come in to it.
+static func gathers(b: BossSim) -> bool:
+	return b != null and b.state == BossSim.State.ATTACK and not b.stunned() and b.state_ticks < BossSim.picture_blow_tick(b.attack)
+
+
 ## Where a bolt ended, `age` ticks ago: its burst, or (`out`: nothing stopped it, its range was over or he died) only a puff going out.
 static func draw_burst(ci: CanvasItem, at: Vector2, age: int, out: bool) -> void:
 	draw_fx(ci, TAIL if out else IMPACT, age / FRAME_TICKS, at - Vector2(0.0, Config.SHOT_DRAW_LIFT_PX))

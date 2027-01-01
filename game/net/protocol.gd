@@ -873,7 +873,7 @@ class InputFrame:
 	var skill: StringName = &""
 	var skill_slot: int = -1
 	var skill_target: int = 0
-	## Resolved, not sent: that skill begins in the place of the rest of a swing (Player.swing_over).
+	## Resolved, not sent: that skill, or a drink, begins in the place of the rest of a swing (Player.swing_over).
 	var cuts: bool = false
 	## M11b: the creature a snare is thrown at (Creatures.by_id). M11c: sent with a CAPTURE; the host looks it up itself.
 	var capture_id: int = 0

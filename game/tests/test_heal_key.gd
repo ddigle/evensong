@@ -86,7 +86,8 @@ func _check_which() -> void:
 ## The key in the middle of a blow, the attack held down all the while.
 func _check_in_a_fight() -> void:
 	var swing: int = PlayerSim.action_ticks(RigData.Anim.SWORD)
-	for at: int in [1, 10, swing - 14, swing - 3]:
+	var lands: int = Player.impact_tick_of(&"sword", RigData.Anim.SWORD)
+	for at: int in [1, 10, lands + 1, swing - 14, swing - 3]:
 		var p: Player = _man(40)
 		_put(p.inventory, 12, HEAL, 3, COMMON)
 		for i: int in at:
@@ -94,13 +95,18 @@ func _check_in_a_fight() -> void:
 		check_eq(p.action_anim, RigData.Anim.SWORD, "setup: he strikes")
 		var tick: int = p.action_tick
 		_tick(p, true, true)
-		check(p.waits_to_drink(), "%d ticks in: the HUD's slot says it is taken" % at)
-		check_eq(_till_drink(p, true), swing - tick - 1, "%d ticks in: he drinks as the blow is over, not after the next" % at)
+		if tick < lands:
+			check(p.waits_to_drink(), "%d ticks in: the HUD's slot says it is taken" % at)
+			check_eq(_till_drink(p, true), lands - tick, "%d ticks in: he drinks as soon as the blow has landed" % at)
+		check_eq([p.action_anim, p.action_tick], [Config.DRINK_ANIM, 0], "%d ticks in: he drinks, at once if it has landed" % at)
+		var left: int = swing - maxi(tick, lands) - 1
+		check_eq(p.owed, left, "%d ticks in: the next blow waits for what was left of this one" % at)
 		check_eq([p.inventory.selected, p.action_slot, p.action_grade], [0, 12, COMMON], "out of the bag, the sword still his slot")
 		check(not p.waits_to_drink() and _why.is_empty(), "nothing waits, nothing said")
-		for i: int in PlayerSim.action_ticks(Config.DRINK_ANIM) + 2:
+		for i: int in PlayerSim.action_ticks(Config.DRINK_ANIM) + left:
+			check(p.action_anim != RigData.Anim.SWORD, "not yet")
 			_tick(p, false, true)
-		check_eq(p.action_anim, RigData.Anim.SWORD, "then he strikes on")
+		check_eq([p.action_anim, p.action_tick], [RigData.Anim.SWORD, 0], "then he strikes on")
 	# Standing: at once. With a click in the same tick: the drink first, then the blow.
 	var q: Player = _man(40)
 	_put(q.inventory, 3, HEAL, 3, COMMON)
@@ -197,12 +203,11 @@ func _check_beside() -> void:
 	for i: int in 200:
 		_tick(p)
 	p.vitals.hp = 40
-	for i: int in 2:
-		_tick(p, false, true)
+	_tick(p, false, true)
 	_tick(p, true)
-	for i: int in Config.INPUT_BUFFER_TICKS + 4:
+	for i: int in Config.INPUT_BUFFER_TICKS - 2:
 		_tick(p)
-	check(p.waits_to_drink(), "setup: it waits")
+	check(p.waits_to_drink(), "setup: it waits for the blow to land")
 	_tick(p, false, false, true)
 	check(p.vitals.dashing() and _till_drink(p, false, 80) < 0, "Space while it waits: he gets away, and it is dropped")
 	# A dash out of the drink: no bottle of it is gone (it has not worked yet).

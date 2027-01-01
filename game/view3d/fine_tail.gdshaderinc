@@ -9,6 +9,10 @@ const vec3 SLIME[5] = { vec3(0.886, 0.910, 0.502), vec3(0.690, 0.769, 0.282), ve
 
 const float CLOT = 1.4;
 
+// The leader's fire, which is the heretics' own red (Stuck3D.BLAZES: as if it were a fourth of what a weapon may have on it).
+const vec3 BLAZE[5] = { vec3(1.000, 0.863, 0.541), vec3(1.000, 0.627, 0.243), vec3(0.957, 0.439, 0.110), vec3(0.808, 0.227, 0.102), vec3(0.478, 0.102, 0.086) };
+const int BLAZES = 3;
+
 // What is on the weapon that let it go, by Element.ALL (fire, ice, earth): the palest, its colour (Feel.SPARK_ELEMENT), the dark of it. The fire's dark is no
 // red: that is the foes'.
 const vec3 CHARMS[9] = {
@@ -28,7 +32,7 @@ vec4 lit(vec3 c) {
 
 // `charm`: which of CHARMS has the far part of it (-1: none).
 vec4 burning(bool flame, int charm, float u, float v, float flown) {
-	float start = flame ? 16.0 : 4.0;
+	float start = charm == BLAZES ? 6.0 : flame ? 16.0 : 4.0;
 	float far = min(flame ? 62.0 + 5.0 * sin(flown * 0.11) : 46.0 + 3.0 * sin(flown * 0.11), flown);    // no farther back than where it comes from
 	float b = -u - start;
 	float k = b / max(far, 1.0);
@@ -39,6 +43,9 @@ vec4 burning(bool flame, int charm, float u, float v, float flown) {
 		if (off <= half_wide) {
 			float q = off / max(half_wide, 0.1) * 0.62 + k * 0.86;
 			int tone = off > half_wide - 1.2 ? 4 : q < 0.24 ? 0 : q < 0.5 ? 1 : q < 0.92 ? 2 : 3;
+			if (charm == BLAZES) {
+				return lit(BLAZE[tone]);
+			}
 			if (charm >= 0 && k > CHARMED_FROM) {
 				return lit(CHARMS[charm * 3 + (tone > 2 ? 2 : 1)]);
 			}
@@ -54,7 +61,8 @@ vec4 burning(bool flame, int charm, float u, float v, float flown) {
 		float across = abs(v - (by_chance(n + 7.3) - 0.5) * (flame ? 20.0 : 12.0) * (0.4 + age));
 		float size = (flame ? 3.4 : 4.6) * (1.0 - age) + 0.4;
 		if (flame && along + across <= size) {
-			return lit(FLAME[along + across < size * 0.5 ? 1 : 2]);
+			int pale = along + across < size * 0.5 ? 1 : 2;
+			return lit(charm == BLAZES ? BLAZE[pale] : FLAME[pale]);
 		}
 		if (!flame && min(along + across * 3.0, across + along * 3.0) <= size) {
 			return lit(charm >= 0 ? CHARMS[charm * 3 + (along + across < 1.2 ? 0 : 1)] : GOLD[along + across < 1.2 ? 0 : 1]);
