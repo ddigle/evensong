@@ -119,7 +119,7 @@ func _check_feet() -> void:
 	var all: Image = Image.create_empty(c.x * 3, c.y * 2, false, Image.FORMAT_RGBA8)
 	all.fill_rect(Rect2i(4, 12, 40, 20), Color.GREEN)  # a box on its cell's foot, and a heap whose every step is short, one high dot among them
 	for i: int in 8:
-		all.fill_rect(Rect2i(c.x + 4 + i * 3, c.y + 10 + absi(i - 4) * 2, 3, 8), Color.GREEN)
+		all.fill_rect(Rect2i(c.x + 4 + i * 3, c.y + 10 + absi(i - 4) * 2, 3, 4), Color.GREEN)
 	all.fill_rect(Rect2i(c.x * 2 + 8, c.y + 31, 30, 1), Color.GREEN)  # no more than a line
 	var got: Image = FieldPlants.frayed(all)
 	check(got.get_data() == FieldPlants.frayed(all).get_data(), "the same leaves each time")
