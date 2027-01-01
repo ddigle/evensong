@@ -1,10 +1,9 @@
 extends "res://tests/base_test.gd"
 ## View only: the solids' and the built walls' sheets four times as fine (hd2d-dungeon/src/finer.py) in the turned look, whose picture is of whole dots; the old ones in
-## every other. The built walls and doors themselves are drawn anew there (fable-stations/src/walls_fine.py).
+## every other. The built walls, doors and floors are drawn anew there (fable-stations/src/walls_fine.py, floors_fine.py).
 
 const TIMES: int = 4
-const PAIRS: Dictionary[String, String] = {"res://art/hd2d/props.png": "res://art/hd2d/props_fine.png", "res://art/hd2d/dungeon.png": "res://art/hd2d/dungeon_fine.png",
-	"res://art/fable/stations/build_f01.png": "res://art/fable/stations/build_fine_f01.png"}
+const PAIRS: Dictionary[String, String] = {"res://art/hd2d/props.png": "res://art/hd2d/props_fine.png", "res://art/hd2d/dungeon.png": "res://art/hd2d/dungeon_fine.png"}
 
 
 func run() -> Array[String]:
@@ -36,7 +35,7 @@ func _check_same(was: String, now: String) -> void:
 	var odd: int = 0
 	var other: int = 0
 	var cut: int = 0
-	for y: int in range(BuildView.FLOORS_Y + 1 if was == BuildView.SHEET.resource_path else 1, a.get_height() - 1):
+	for y: int in range(1, a.get_height() - 1):
 		for x: int in range((y * 3) % 7 + 1, a.get_width() - 1, 7):
 			var own: Color = a.get_pixel(x, y)
 			for k: int in 4:
@@ -59,10 +58,12 @@ func _check_walls() -> void:
 	var img: Image = LightGen.to_rgba8((load(Walls3D.FINE) as Texture2D).get_image())
 	var t: int = Config.TILE * TIMES
 	var tall: int = BuildView.FACE_SIZE.y * TIMES
-	for whole: Rect2i in [Rect2i(0, 0, 16 * t, 6 * t), Rect2i(0, BuildView.FABLE_FACES_Y * TIMES, 12 * t, tall), Rect2i(0, BuildView.DOORS_Y * TIMES, 4 * t, tall)] as Array[Rect2i]:
+	for whole: Rect2i in [Rect2i(0, 0, 16 * t, 6 * t), Rect2i(0, BuildView.FABLE_FACES_Y * TIMES, 12 * t, tall), Rect2i(0, BuildView.DOORS_Y * TIMES, 4 * t, tall),
+		Rect2i(0, BuildView.FLOORS_Y * TIMES, 16 * t, 16 * t)] as Array[Rect2i]:
 		check(img.get_region(whole).detect_alpha() == Image.ALPHA_NONE, "%s is whole" % whole)
 	for i: int in 4:
 		check(img.get_region(Rect2i((4 + i) * t + t / 2, BuildView.DOORS_Y * TIMES, t / 4, tall)).is_invisible(), "door %d: open" % i)
+	check_eq(img.get_size(), Vector2i(BuildView.sheet().get_size()) * TIMES, "four of its dots are one of the old sheet's")
 	var middle: int = BuildView.Face.MIDDLE * BuildView.FABLE_PHASES.x * t
 	var jump: float = 0.0
 	var usual: float = 0.0

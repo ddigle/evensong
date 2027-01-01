@@ -20,7 +20,7 @@ func _go() -> void:
 	while not current_scene is Main or (current_scene as Main).player == null:
 		await process_frame
 	_main = current_scene
-	if View3D.live == null:
+	if View3D.live == null and DisplayServer.get_name() == "headless":  # a window has its own, a moment later
 		_main.add_child(View3D.new(_main))
 	while View3D.live == null or _main.folk == null:
 		await process_frame

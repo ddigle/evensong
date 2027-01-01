@@ -185,7 +185,7 @@ func show_now() -> void:
 		to = leaning(side)
 	_shows = m
 	_shown = _frame(m)
-	put(m, _shown, side, who.wields, to, falls, -who.rig.position.y / DOT)
+	put(m, _shown, side, TallActs.with_own(who, _in, m), to, falls, -who.rig.position.y / DOT)
 	if cry.visible:
 		_place_cry()  # it may look the other way now
 

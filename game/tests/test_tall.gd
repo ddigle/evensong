@@ -26,6 +26,7 @@ func run() -> Array[String]:
 	_check_bodies()
 	_check_down()
 	_check_back()
+	_check_own_weapon()
 	_check_flare()
 	_check_wanted()
 	var kind: int = Village.new_kind
@@ -790,6 +791,68 @@ func _check_wanted() -> void:
 
 
 ## The layers that are seen, from the back to the front.
+## On his knee, as he gets up, in a rite and with holy water it is the weapon he has that is seen, whatever is in his hand; in a tool's work and a blow nothing changes.
+func _check_own_weapon() -> void:
+	var of: Dictionary = bodied()
+	var more: Dictionary = said({"idle": [2, 24.0, 0.0], "down": [6, 20.0, 0.0], "magic": [8, 0.0, 0.0]})
+	for move: String in ["down", "magic"]:
+		var cells: Array = more["anims"][move]["cells"]["body"]
+		of["anims"][move] = more["anims"][move]
+		of["anims"][move]["cells"] = {"body:armed": cells, "front:iron": cells.map(func(_c: Array) -> Array: return [1.0, 0.0, 12.0, 40.0, 90.0, 30.0])}
+	of["anims"]["sword"]["cells"]["front:iron"] = range(10).map(func(_i: int) -> Array: return [1.0, 0.0, 12.0, 40.0, 90.0, 30.0])
+	of["anims"]["down"]["enter"] = 4.0
+	var img: Image = Image.create_empty(PIC.x, 90 * PIC.y, false, Image.FORMAT_RGBA8)
+	var s: TallSheet = TallSheet.made(ImageTexture.create_from_image(img), of, "test")
+	if not check(s != null, "one that kneels armed is taken"):
+		return
+	var known: Dictionary[String, TallSheet] = TallSheet._known.duplicate()
+	TallSheet._known[OTHER] = s
+	var p: Player = Player.new()
+	p.setup(Combats.open_world(), OTHER, Vector2(240, 160))
+	add_node(p)
+	p.character.be_tall(true)
+	p.character.tall.set_process(false)
+	p.inventory.clear()
+	p.inventory.slots[0] = ItemStack.new(&"torch", 3, 0)
+	p.inventory.slots[1] = ItemStack.new(&"sword_t1", 1, 0)
+	p.inventory.select(0)
+	var iron: Array[String] = ["body:armed", "front:iron"]
+	var plain: Array[String] = ["body:armed"]
+	check_eq(_shown_now(p), ["back:torch", "body", "front:torch", "glow:torch"], "he stands with his torch")
+	p.channel_tick = 20
+	check_eq(_shown_now(p), iron, "he purifies with it in his hand, and raises his iron sword")
+	p.channel_tick = 0
+	p.start_action(Config.HOLY_WATER_ANIM, &"holy_water")
+	check_eq(_shown_now(p), iron, "and with holy water")
+	p.action_anim = RigData.Anim.SWORD
+	p.action_item = &"sickle"
+	check_eq(_shown_now(p), plain, "a sickle's work has no weapon of his in it")
+	p.action_anim = -1
+	p.action_item = &""
+	p.vitals.life = Vitals.Life.DOWN
+	check_eq(_shown_now(p), iron, "on his knee he has it")
+	p.inventory.slots[1].durability = 0
+	check_eq(_shown_now(p), plain, "broken, the first one")
+	p.inventory.slots[1].durability = 9
+	p.character.tall._since = 99.0  # all the way down
+	p.vitals.life = Vitals.Life.ALIVE
+	check_eq([_shown_now(p), p.character.tall.seen_move()], [iron, TallActs.DOWN], "and as he gets up")
+	p.held_from_state = true
+	for hand: StringName in [&"sword_t1", &"torch"] as Array[StringName]:
+		p.state_held = hand
+		p.show_state(p.sim_position, RigData.Dir.SOUTH, false)
+	p.vitals.life = Vitals.Life.DOWN
+	check_eq(_shown_now(p), iron, "a friend, the one he had last")
+	TallSheet._known = known
+	_end(p)
+
+
+func _shown_now(p: Player) -> Array:
+	p._sync_view()
+	p.character.tall.show_now()
+	return _seen(p.character)
+
+
 static func _seen(c: Character) -> Array:
 	return c.tall.parts.keys().filter(func(l: StringName) -> bool: return c.tall.parts[l].visible).map(func(l: StringName) -> String: return String(l))
 

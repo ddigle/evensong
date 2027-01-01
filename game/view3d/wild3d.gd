@@ -72,6 +72,19 @@ const TREE_KEY: Vector2i = Vector2i(8192, 8192)
 const SUNK_PX: float = 1.0
 const CELL: Vector2 = Vector2(28.0, 26.0)
 const FADE: float = 2.5  # 1/s
+## The sparrows where the picture is of whole dots (MapCam.dotted; assets/concept/04-env/fable-surface/src/sparrow.py): a cell (dots), its foot on the lower edge; columns:
+## Pose; rows: a cock, a hen. They look to the right.
+const SPARROWS: String = "res://art/fable/sparrow_fine_f01.png"
+const SPARROW: Vector2 = Vector2(40.0, 32.0)
+enum Pose { STAND, LOOK, PECK, PICK, HOP, UP, LEVEL, DOWN }
+const BEAT: Array[int] = [Pose.UP, Pose.LEVEL, Pose.DOWN, Pose.LEVEL]
+## PROVISIONAL (by eye), all: the pictures of a beat of its wings (1/s); how long it stands, pecks or looks about, all in one (s); how wide its feet are (units), and how high
+## over the ground nothing of the dark under it is left (px).
+const BEAT_PACE: float = 28.0
+const PECKS: float = 1.7
+const LOOKS: float = 3.4
+const FEET: float = 0.1
+const CLEAR_UP: float = 20.0
 
 
 class Beast:
@@ -81,6 +94,9 @@ class Beast:
 	var home: Vector2 = Vector2.ZERO
 	var way: Vector2 = Vector2.ZERO
 	var left: bool = false
+	var hen: bool = false  # by turns, in a flock
+	var slope: Basis = Basis.IDENTITY  # the ground's, where it was looked at
+	var slope_at: Vector2 = Vector2.INF
 	var up: float = 0.0  # px over the ground
 	var doing: int = Doing.REST
 	var wait: float = 0.0  # till it does something else (s)
@@ -107,6 +123,8 @@ var sight: PackedVector2Array = []  # the ground nobody may see them come or go 
 var _ground: Ground3D
 var _data: WorldData
 var _mat: ShaderMaterial
+var _sparrows: ShaderMaterial  # null: they are on the sheet of the others
+var _shade: FootShade3D  # under the sparrows: so low their shadow in the sun began a hand's breadth away from them
 var _near: Dictionary[Vector2i, int] = {}  # the squares whose herd is out, and how many of it
 var _away: Dictionary[Vector2i, float] = {}  # square -> when its herd comes back
 var _now: float = 0.0
@@ -129,6 +147,11 @@ func setup(data: WorldData, ground: Ground3D) -> void:
 	_mat = ShaderMaterial.new()
 	_mat.shader = View3D.shader("res://view3d/card.gdshader")
 	_mat.set_shader_parameter(&"sheet", load("res://art/env/wild.png") as Texture2D)
+	if MapCam.now.dotted:
+		_sparrows = _mat.duplicate()
+		_sparrows.set_shader_parameter(&"sheet", load(SPARROWS) as Texture2D)
+		_shade = FootShade3D.new(false)
+		add_child(_shade)
 
 
 ## The herd at home in square `q` of world `data`: [kind, how many, tile], empty: none.
@@ -204,6 +227,8 @@ func follow(middle: Vector2, view: Vector2, walkers: Dictionary[int, Vector2], h
 		sight = _sight(middle, shown)
 		_to_fields(middle, seen, who, asleep)
 		_to_trees(middle, seen, asleep)
+	if _shade != null:
+		_shade.begin()
 	for i: int in range(beasts.size() - 1, -1, -1):
 		var b: Beast = beasts[i]
 		if asleep and b.kind == Kind.BIRD and b.doing != Doing.FLEE:
@@ -217,6 +242,8 @@ func follow(middle: Vector2, view: Vector2, walkers: Dictionary[int, Vector2], h
 				_near.erase(b.herd)
 			continue
 		_show(b)
+	if _shade != null:
+		_shade.end()
 
 
 ## The herd of square `q` comes out, if this is its hour and its home lies just beyond the picture, which shows `seen` px from its `middle`: nobody sees
@@ -630,11 +657,15 @@ func _new_beast(kind: int, key: Vector2i, home: Vector2) -> Beast:
 	b.home = home
 	b.at = home
 	b.left = _rng.randf() < 0.5
+	b.hen = beasts.size() % 2 == 1
 	b.wait = _rng.randf_range(0.2, 3.0)
 	b.t = _rng.randf() * 10.0
 	b.mesh = MeshInstance3D.new()
 	b.mesh.mesh = Cards3D.unit()
 	b.mesh.material_override = _mat
+	if kind == Kind.BIRD and _sparrows != null:
+		b.mesh.material_override = _sparrows
+		b.mesh.set_instance_shader_parameter(&"as_far", -1.0)  # brought to the picture's dots (foot.gdshaderinc)
 	b.mesh.set_instance_shader_parameter(&"turns", Vector2(0.0, 1.0))  # its shadow, as everybody's (Cards3D._shade)
 	add_child(b.mesh)
 	beasts.append(b)
@@ -739,8 +770,43 @@ func _free(p: Vector2) -> bool:
 	return Rect2i(Vector2i.ZERO, _data.size).has_point(c) and _data.blocked_grid()[c.y * _data.size.x + c.x] == 0
 
 
+## Which of its pictures sparrow `b` shows (Pose).
+static func pose_of(b: Beast) -> int:
+	if b.doing == Doing.FLEE or b.doing == Doing.LAND or b.doing == Doing.WHEEL or b.doing == Doing.CROSS:
+		return BEAT[int(b.t * BEAT_PACE) % BEAT.size()]
+	if b.doing == Doing.STROLL:
+		return Pose.HOP if absf(sin(b.t * 14.0)) > 0.3 else Pose.STAND
+	if b.seat > 0.0:
+		return Pose.LOOK if fmod(b.t, LOOKS) < 0.8 else Pose.STAND
+	var at: float = fmod(b.t, PECKS)
+	if int(b.t / PECKS) % 3 == 2:
+		return Pose.LOOK if at < 0.8 else Pose.STAND
+	return Pose.STAND if at > 0.5 else (Pose.PECK if at > 0.1 and at < 0.24 or at > 0.3 and at < 0.44 else Pose.PICK)
+
+
+## A sparrow dot for dot: seen from above it is not foreshortened (Cards3D).
+func _show_sparrow(b: Beast) -> void:
+	var px: float = Ground3D.PX / MapCam.DOTS_PX
+	var hop: float = b.up + (roundf(8.0 * absf(sin(b.t * 14.0))) / MapCam.DOTS_PX if b.doing == Doing.STROLL else 0.0)
+	var on: Vector3 = _ground.at(b.at, 0.0)
+	b.mesh.position = on + Vector3(0.0, hop * Ground3D.PX / MapCam.now.rise, 0.0)
+	b.mesh.rotation.y = MapCam.now.yaw
+	b.mesh.scale = Vector3(SPARROW.x * px * (-1.0 if b.left else 1.0), SPARROW.y * px / cos(MapCam.now.angle), 1.0)
+	b.mesh.set_instance_shader_parameter(&"cell", Vector4(pose_of(b) * SPARROW.x, SPARROW.y if b.hen else 0.0, SPARROW.x, SPARROW.y))
+	b.mesh.set_instance_shader_parameter(&"there", b.there)
+	b.mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if (b.seat == 0.0 or b.doing == Doing.CROSS) and hop < CLEAR_UP:
+		if b.at.distance_squared_to(b.slope_at) > FootShade3D.SLOPE_PX * FootShade3D.SLOPE_PX:
+			b.slope_at = b.at
+			b.slope = _ground.lies(b.at, FootShade3D.SLOPE_PX) * Basis(Vector3.UP, MapCam.now.yaw)
+		_shade.put(on, b.slope, FEET, b.there * (1.0 - hop / CLEAR_UP))
+
+
 ## Its picture: which of the sheet's row, and how high it hops.
 func _show(b: Beast) -> void:
+	if b.kind == Kind.BIRD and _sparrows != null:
+		_show_sparrow(b)
+		return
 	var frame: int = 0
 	var hop: float = b.up
 	match b.kind:
