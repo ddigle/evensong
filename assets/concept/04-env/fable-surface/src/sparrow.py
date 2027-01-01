@@ -109,27 +109,32 @@ def sitting(b, pose):
     head(b, mid, {"stand": 0.0, "look": 4.0, "peck": -14.0, "pick": -2.0, "hop": -6.0}[pose], pose == "look")
 
 
+def spread(b, root, tip, wide, back=True):
+    """A wing held out from `root` (its front edge at the body) to `tip`: the coverts, the long feathers behind them and the light bar between."""
+    (x0, y0), (x1, y1) = root, tip
+    dx, dy = x1 - x0, y1 - y0
+    at = lambda t, aft: (x0 + dx * t - aft, y0 + dy * t)
+    b.poly("dark", [at(0, 0), at(0.55, -1.2), at(1, 0), at(1.02, 1.6), at(0.8, wide * 0.75), at(0.45, wide), at(0, wide)])
+    if back:
+        b.poly("back", [at(0, 0), at(0.55, -1.2), at(0.8, -0.4), at(0.55, wide * 0.45), at(0, wide * 0.6)])
+        b.line("light", at(0.1, 0.7), at(0.72, 0.3), 0.9)
+        b.line("bar", at(0.08, wide * 0.62), at(0.5, wide * 0.5), 0.9)
+
+
 def flying(b, pose):
-    y = 2.0
-    b.turns = [((0.0, 7.0), math.radians(8))]
-    far = {"up": [(2.6, 9), (-0.4, 9), (-4.6, 17.5), (-1.0, 17.2), (2.6, 13.6)], "level": [(3.0, 9.4), (-1.6, 9.2), (-7.4, 12.6), (-3.2, 12.8), (1.6, 11.6)], "down": [(3.4, 7), (-0.6, 7), (1.2, 1.6), (3.6, 2.6)]}[pose]
-    b.poly("dark", [(px + 1.8, py + y) for px, py in far])
-    b.poly("dark", [(-5.0, 8.0 + y), (-12.6, 9.4 + y), (-13.0, 6.0 + y), (-5.0, 5.8 + y)])
-    b.line("back", (-5.0, 7.4 + y), (-12.2, 8.2 + y), 0.9)
-    b.oval("belly", (0.2, 7.0 + y), (6.8, 3.5), 4)
-    b.oval("shade", (-0.8, 5.6 + y), (5.2, 1.9), 4)
-    b.oval("back", (-0.4, 7.7 + y), (6.4, 3.0), 4, -0.2)
-    head(b, (6.2, 8.8 + y), -6)
-    near = {"up": [(3.0, 8.2), (-2.6, 7.6), (-9.6, 17.2), (-5.4, 18.6), (-1.0, 16.2), (2.4, 12.4)],
-            "level": [(3.0, 8.6), (-2.8, 7.6), (-12.6, 10.4), (-9.6, 12.0), (-3.6, 11.8), (1.6, 10.8)],
-            "down": [(3.2, 8.4), (-3.0, 8.0), (-4.8, 1.2), (-1.8, -0.8), (1.0, 0.8), (3.2, 4.4)]}[pose]
-    near = [(px, py + y) for px, py in near]
-    b.poly("dark", near)
-    mid = (sum(p[0] for p in near) / len(near), sum(p[1] for p in near) / len(near))
-    lead = [near[0], near[-1], near[-2], ((near[-2][0] * 0.35 + mid[0] * 0.65), (near[-2][1] * 0.35 + mid[1] * 0.65)), ((near[0][0] + near[1][0]) / 2, (near[0][1] + near[1][1]) / 2)]
-    b.poly("back", lead)
-    b.line("light", lead[0], ((lead[2][0] + lead[3][0]) / 2, (lead[2][1] + lead[3][1]) / 2), 0.9)
-    b.line("bar", ((near[0][0] + near[1][0]) / 2, (near[0][1] + near[1][1]) / 2), mid, 0.9)
+    """Seen from above and the side: of the wings held level the far one goes up the picture, the near one down it."""
+    y = 5.0
+    b.turns = [((0.0, 7.0 + y), math.radians(6))]
+    far = {"up": (0.5, 20.5), "level": (-1.5, 16.0), "down": (3.0, 3.0)}[pose]
+    near = {"up": (-7.0, 19.5), "level": (-5.0, -1.0), "down": (-2.0, -2.5)}[pose]
+    spread(b, (3.6, 8.6 + y), (far[0], far[1] + y), 4.6, False)
+    b.poly("dark", [(-4.6, 7.6 + y), (-11.6, 8.8 + y), (-12.0, 6.2 + y), (-4.6, 5.8 + y)])
+    b.line("back", (-4.6, 7.1 + y), (-11.2, 7.8 + y), 0.9)
+    b.oval("belly", (0.2, 6.9 + y), (6.2, 2.9), 4)
+    b.oval("shade", (-0.8, 5.6 + y), (4.8, 1.5), 4)
+    b.oval("back", (-0.4, 7.5 + y), (5.9, 2.5), 4, -0.2)
+    head(b, (5.9, 8.6 + y), -6)
+    spread(b, (3.0, 7.9 + y), (near[0], near[1] + y), 5.4)
 
 
 def down(im):
