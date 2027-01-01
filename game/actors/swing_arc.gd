@@ -15,6 +15,8 @@ const STEPS: Array[Vector3] = [Vector3(0.0, 1.0, 1.0), Vector3(0.4, 1.0, 0.7), V
 ## By weapon: how far from his feet its end comes (px, §8), how thick the band is at the most (dots).
 const REACH: Dictionary[StringName, float] = {&"sword": 20.0, &"sickle": 16.0, &"pickaxe": 16.0, Skills.CRUSHING_BLOW: 22.0, Skills.HEAVY_STRIKE: 18.0}
 const THICK: Dictionary[StringName, float] = {&"sword": 20.0, &"sickle": 17.0, &"pickaxe": 14.0, Skills.CRUSHING_BLOW: 26.0, Skills.HEAVY_STRIKE: 20.0}
+## What falls straight to the eye or from it is no thicker than this: its way is the shortest in the picture there, and as thick as elsewhere it was a wedge.
+const THICK_ON: float = 14.0
 ## What his picture shows of a weapon's blow: SIDE and THRUST by the movement's own name (Config.WEAPON_STROKES), and what goes by the weapon's: a pickaxe FALLs,
 ## any other CUTs.
 const CUT: StringName = &"cut"
@@ -56,12 +58,14 @@ const LANCE_THICK: float = 5.0
 ## Of a pickaxe: the height of the shoulder it turns about, how far up from there its end comes and from where to where it turns (degrees over level). On the
 ## diagonals his pictures hold it so much farther out. Where he looks at the eye or from it, how far to his right it is as it starts and as it lands (straight
 ## down before his face it was a spear), and from where on it is seen to come down; aslant from the eye his pictures bring it down farther out to that side.
+## To the eye it stays out there at first and comes in late (BENDS: 1 is a straight way, and that was a wedge).
 const SHOULDER: float = 46.0
 const UP: float = 44.0
 const FALLS: Vector2 = Vector2(92.0, -44.0)
 const ASLANT: float = 1.17
 const ASIDE: Dictionary[int, Vector2] = {Aim.Sector.SOUTH: Vector2(26.0, -4.0), Aim.Sector.NORTH: Vector2(4.0, -10.0),
 	Aim.Sector.NORTH_WEST: Vector2(0.0, -20.0), Aim.Sector.NORTH_EAST: Vector2(0.0, 22.0)}
+const BENDS: float = 2.0
 const FOLDS: float = 0.34
 ## The first of them where the band is new, the second where it goes; silver's are brighter.
 const TONES: Array[Color] = [Color8(0xee, 0xf0, 0xee), Color8(0xb4, 0xbb, 0xc2)]
@@ -195,6 +199,7 @@ static func band(with: StringName, does: StringName, way: int, n: int, tone: int
 	var turn: float = lerpf(s.x, s.y, 0.5) if n + 1 < STEPS.size() else s.y  # the last of it is all going
 	var from: float = turn if tone == 0 else s.x
 	var to: float = s.y if tone == 0 else turn
+	var thick: float = s.z * (minf(THICK[with], THICK_ON) if does == FALL and way in [Aim.Sector.SOUTH, Aim.Sector.NORTH] else THICK[with])
 	var out: PackedVector2Array = []
 	if from >= to:
 		return out
@@ -204,7 +209,7 @@ static func band(with: StringName, does: StringName, way: int, n: int, tone: int
 		if does == THRUST:
 			out.append_array(_edge(with, way, t, s.z, sin(PI * k), 1.0))
 		else:
-			out.append_array(_across(with, does, way, t, THICK[with] * s.z * sin(PI * pow(k, 1.7))))  # from nothing at its tail, soon to nothing again at its head
+			out.append_array(_across(with, does, way, t, thick * sin(PI * pow(k, 1.7))))  # from nothing at its tail, soon to nothing again at its head
 	if does == THRUST:  # and back along the other edge
 		for i: int in PARTS + 1:
 			var t: float = lerpf(to, from, float(i) / PARTS)
@@ -276,7 +281,7 @@ static func tip_of(with: StringName, does: StringName, way: int) -> Vector2:
 static func _falling(way: int, reach: float, t: float) -> Vector2:
 	var over: float = deg_to_rad(lerpf(FALLS.x, FALLS.y, t))
 	var aside: Vector2 = ASIDE.get(way, Vector2.ZERO)
-	return _seen(Vector2(reach * (ASLANT if way % 2 == 1 else 1.0) * cos(over), lerpf(aside.x, aside.y, t)).rotated(way * PI / 4.0), SHOULDER + UP * sin(over))
+	return _seen(Vector2(reach * (ASLANT if way % 2 == 1 else 1.0) * cos(over), lerpf(aside.x, aside.y, pow(t, BENDS) if way == Aim.Sector.SOUTH else t)).rotated(way * PI / 4.0), SHOULDER + UP * sin(over))
 
 
 ## A place so far from his chest (round_at's).
