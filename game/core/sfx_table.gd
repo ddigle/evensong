@@ -224,7 +224,17 @@ const GAP_MS: Dictionary[StringName, int] = {
 	&"ward_hit": 120, &"boss_volley": 90, &"craft_anvil": 260, &"craft_wood": 260, &"craft_food": 260, &"select": 60, &"note": 250,
 }
 
+## Where in its file a sound begins (sec) that has something else before what it is for. A sickle's two files first scrape softly and cut 0.16 and 0.27 s later, long after the
+## blade came down.
+const FROM: Dictionary[String, float] = {"knifeSlice": 0.21, "knifeSlice2": 0.22}
+
 static var _split: Dictionary[StringName, PackedStringArray] = {}
+
+
+## Where `file` is played from (sec): past the silence at its start.
+static func starts(file: String) -> float:
+	var m: Vector4 = SfxLevels.OF.get(file, Vector4.ZERO)
+	return FROM.get(file, m.z)
 
 
 static func level(ev: StringName) -> float:
