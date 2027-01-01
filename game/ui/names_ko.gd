@@ -1088,8 +1088,8 @@ static func boss_state(saint: bool, exposed: bool, warded: bool) -> String:
 
 ## The state of a player who is down is called 전투불능 (the user, 12-31); a foe, a tree still 쓰러지다.
 ## 2-3: over the down bars (playtest: guide: with the seconds left), over the respawn countdown. That he wakes at the altar then stands beside the seconds: with
-## "25초" alone two judges guessed at death (75, 70 of 100) or that he would get up by himself (20), so told both read it (95).
-const DOWN: String = "전투불능이 되었습니다 · %d초 뒤 제단에서 깨어납니다"
+## "25초" alone two judges guessed at death (75, 70 of 100) or that he would get up by himself (20), so told both read it (95). "돌아갑니다", not "깨어납니다": the five seconds of DEAD come first.
+const DOWN: String = "전투불능이 되었습니다 · %d초 뒤 제단으로 돌아갑니다"
 ## PROVISIONAL (docs/design/combat.md): what put him down (Player.felled_by: a foe's kind, Arena._burn's key, BossFight._hurt_player's `what`), before DOWN.
 const FELLED_BY: Dictionary[StringName, String] = {
 	&"knife": "칼에", &"crossbow": "석궁에", &"flagellant": "돌진에", &"hound": "이빨에", &"root": "뿌리의 침에",
@@ -1228,9 +1228,9 @@ const DOWN_ALONE: String = "곁에 아무도 없습니다"
 const DOWN_DASH: String = "{dash} 대시로 지나가면 맞지 않습니다"
 ## By what put him down (Player.felled_by), whether he dashed or not: what is never struck. The saint's slam goes off once, when the circle round him is full: a dash out
 ## of it is in time in every tick of it, in the middle of a swing too; one through him is struck in most, and who swings cannot walk. So with his beams and a dash
-## between two of them: at him or away from him it stays on the line. PROVISIONAL words.
-const DOWN_HOW: Dictionary[StringName, String] = {&"slam": "성자 둘레 바닥의 테가 다 차기 전에 테 밖으로 {dash} 대시 · 휘두르던 중에도 됩니다",
-	&"cross": "바닥의 빛줄기 넷이 다 차기 전에 그 사이로 {dash} 대시 · 휘두르던 중에도 됩니다"}
+## between two of them: at him or away from him it stays on the line. "다음에는": without it a judge took it for a way to get up now. PROVISIONAL words.
+const DOWN_HOW: Dictionary[StringName, String] = {&"slam": "다음에는 바닥의 테가 다 차기 전에, 휘두르던 중이라도 테 밖으로 {dash} 대시",
+	&"cross": "다음에는 바닥의 빛줄기 넷이 다 차기 전에, 휘두르던 중이라도 그 사이로 {dash} 대시"}
 ## Without the friend's key: it is told on the friend's own screen (friend_down), and on this one F held gives up (DOWN_GIVE_UP). While it stood here both judges
 ## who were to press something at once held F to get up.
 const DOWN_HELP: String = "그 전에 동료가 곁에서 일으켜 주면 이 자리에서 일어납니다"
