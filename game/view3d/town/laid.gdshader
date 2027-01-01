@@ -17,6 +17,10 @@ float barred(vec2 px) {
 #include "res://view3d/puddle.gdshaderinc"
 uniform float rain = 0.0;    // as ground.gdshader's
 uniform float moon = 0.0;
+// The engine's haze (Town3D.depth_into: its colour and its energy; where it begins and ends, its curve and its density), which it lays whole on whatever is drawn: this
+// film, all but clear where the rain has only soaked the land, was a grey sheet that ended in straight lines at the village's edge.
+uniform vec4 haze_of : source_color = vec4(0.0);
+uniform vec4 haze_at = vec4(0.0, 1.0, 1.0, 0.0);
 // What the game draws lying on the river village's land (Flat3D's picture, from which VillageFloor has cut the grass): tilled and watered soil, ash, blood, drops' shades,
 // and over it, without light, its signs (as ground.gdshader has them); and what the rain and the edge of the altar's safe zone do to the land. The land itself is drawn under it. UV is in world px.
 uniform sampler2D flat_view : filter_linear, repeat_disable;
@@ -93,4 +97,5 @@ void fragment() {
 	ALBEDO = (c * v.a * (1.0 - dark) + water.rgb * (1.0 - there)) * left;
 	EMISSION = ALBEDO * (ends + glows) + s.rgb + rim * (1.0 - there);
 	ALPHA = 1.0 - (1.0 - there) * left * (1.0 - soaks);
+	FOG = vec4(haze_of.rgb * haze_of.a * (look_dots > 1.5 ? ALPHA : 1.0), pow(smoothstep(haze_at.x, haze_at.y, length(VERTEX)), haze_at.z) * haze_at.w);
 }

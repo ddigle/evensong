@@ -4,7 +4,7 @@
 // Who has places where none may stand defines BARRED before it: a function of the world px, how much is taken from `hollow` there (town/laid.gdshader). NIGHT_BODY: below.
 global uniform float wet;    // how much rain lies on the land (Weather.damp)
 const vec3 IN_IT = vec3(0.27, 0.4, 0.6);    // the sky
-const vec3 BY_NIGHT = vec3(0.5, 0.58, 0.74);    // and by night, when the moon makes it blue and a lamp beside it gold: its strokes, its rim and its rings
+const vec3 BY_NIGHT = vec3(0.43, 0.56, 0.84);    // and by night, when the moon makes it blue and a lamp beside it gold: its strokes, its rim and its rings
 const vec2 DOTS = vec2(4.0, 2.0);    // dots of the picture to a px of the ground: across, and towards the camera
 const float DAMP = 0.012;    // how far round the water the land is soaked, as `hollow` has it
 const float FINE = 0.14;    // what the finest shape of its edge lifts it by at most

@@ -664,6 +664,9 @@ func depth_into(env: Environment, cam: Camera3D, deep: float, mist: float) -> vo
 	var haze: Vector2 = _now(air, "fog")
 	env.fog_depth_begin = deep + haze.x * (1.0 - mist)
 	env.fog_depth_end = deep + haze.y * lerpf(1.0, 0.7, mist)
+	if laid != null:
+		laid.set_shader_parameter(&"haze_of", Color(env.fog_light_color, env.fog_light_energy))
+		laid.set_shader_parameter(&"haze_at", Vector4(env.fog_depth_begin, env.fog_depth_end, env.fog_depth_curve, env.fog_density))
 	var blur: CameraAttributesPractical = cam.attributes as CameraAttributesPractical
 	if blur != null:
 		blur.dof_blur_far_distance = deep + FAR.x
