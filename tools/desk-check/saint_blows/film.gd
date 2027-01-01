@@ -47,7 +47,7 @@ func _go() -> void:
 		await _wait(f, 1)
 	await _series(f, "land")
 	_main.arena_here().pools.clear()
-	_main.arena_here().add_burst(Arena.BurstKind.BODY_BURST, f.sim.home + Vector2(50, 50), Config.HERETIC_TRICKS[HereticSim.BLOATED]["burst_radius_px"])
+	_main.arena_here().add_burst(Arena.BurstKind.BODY_BURST, f.sim.home + Vector2(50, 50), 32.0)
 	await _series(f, "sack")
 	print("FILM done")
 	quit()
