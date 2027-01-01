@@ -27,6 +27,8 @@ const HEAD_UP: int = 32
 ## The skills whose blow is seen as a burst (Arena.bursts), by its kind. A blow of the third hit's or one against a wall looks like some of them and is none.
 const BLOWS: Dictionary[int, StringName] = {Arena.BurstKind.CRUSH: Skills.CRUSHING_BLOW, Arena.BurstKind.HEAVY: Skills.HEAVY_STRIKE, Arena.BurstKind.SWEEP: Skills.SWEEP,
 	Arena.BurstKind.SLAM: Skills.GROUND_SLAM, Arena.BurstKind.HOLY: Skills.HOLY_BURST, Arena.BurstKind.RAIN: Skills.ARROW_RAIN, Arena.BurstKind.ROCKS: Skills.ROCKFALL}
+## Those his own hands do (Arena: HereticSim.Struck.HAND_SKILL).
+const BY_HAND: Array[StringName] = [Skills.CRUSHING_BLOW, Skills.HEAVY_STRIKE, Skills.SWEEP, Skills.GROUND_SLAM]
 
 const ARROWS: Array[StringName] = [Skills.PIERCING_ARROW, Skills.FAN_SHOT, Skills.ARROW_RAIN]
 
@@ -97,6 +99,14 @@ static func skill_worth(p: Player, id: StringName, focus: int = 0) -> int:
 	if id in ARROWS:
 		amount = Collection.arrow_damage(amount, p)
 	return Prayer.zeal_damage(amount, p)
+
+
+## How `p` strikes with `id`, as far as his own pose goes: by hand, by a skill of the hand, or from afar.
+static func struck(p: Player, id: StringName) -> HereticSim.Struck:
+	if id in BY_HAND:
+		return HereticSim.Struck.HAND_SKILL
+	var a: Combat.Attack = Combat.attack_of(p, id)
+	return HereticSim.Struck.BY_HAND if a != null and a.kind == Combat.Kind.MELEE else HereticSim.Struck.AFAR
 
 
 ## Whether the blow `p` lands now is a weapon's by hand and reaches `at` (its foot). No line to it is asked for: its own wheat would be in the way.
@@ -235,7 +245,7 @@ func _meet(arena: Arena, me: Player, at: Vector2, lands: bool, now: Dictionary[i
 		return
 	for id: StringName in met:
 		var told: int = skill_worth(me, id, _focus) if Skills.is_skill(id) else worth(me, id)
-		Feel.straw_hit(me, at, told, Feel.metal_of(id, me.inventory.selected_stack()), id)
+		Feel.straw_hit(me, at, told, Feel.metal_of(id, me.inventory.selected_stack()), id, struck(me, id))
 		if told > 0 and not Skills.is_skill(id):
 			shown += 1
 			shown_item = id
