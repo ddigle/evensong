@@ -546,6 +546,17 @@ func _check_wood(main: Main, view: View3D) -> void:
 	check(sides[0] > 60 and sides[1] > 60 and over.is_empty(), "%s trees to the south and the east, %d hide a part of the map: %s" % [sides, over.size(), over.slice(0, 4)])
 
 
+## The dark under what stands there: as wide as its feet, along the picture, under the very part of the picture that they are in, turned over or not.
+func _check_under(view: View3D, card: Cards3D.Card, where: String) -> void:
+	var spot: Transform3D = view.cards._under(card)
+	var feet: Vector3 = FineFinds.feet(card.shown) if card.fine_find else FinePlants.feet(card.shown)
+	var right: Vector3 = MapCam.now.turned(Vector3.RIGHT)
+	check(feet.y > 3.0 and absf(spot.basis.x.length() - feet.y * Ground3D.PX) < 0.01 and spot.basis.x.normalized().dot(right) > 0.95, "%s: a shade as wide as its feet (%s)" % [where, feet])
+	var over: bool = not card.fine_find and FinePlants.turned(card.node as Sprite2D)
+	var off: Vector3 = spot.origin - view.ground.at(card.node.position)
+	check(absf(off.dot(right) - feet.x * Ground3D.PX * (-1.0 if over else 1.0)) < 0.001 and off.length() < 0.2, "%s: and under them (%s, turned over: %s)" % [where, off, over])
+
+
 ## A crop and a thing somebody dropped: in the turned look out of the fine sheets, dot for dot; in the straight one the flat game's own pictures.
 func _check_fine(main: Main, view: View3D, where: String) -> void:
 	var w: GameWorld = main.current_world()
@@ -567,6 +578,7 @@ func _check_fine(main: Main, view: View3D, where: String) -> void:
 			found += 1
 			if MapCam.now.dotted:
 				var its: Texture2D = (card.mesh.material_override as ShaderMaterial).get_shader_parameter(&"sheet")
+				_check_under(view, card, where)
 				check(card.mesh.mesh == Cards3D.unit() and its == FineFinds.sheet() and card.as_far == -1.0, "%s: a stone is a picture, dot for dot" % where)
 			else:
 				check(card.mesh.mesh == Solids3D.mesh(&"stone_a", "props"), "%s: a stone is a solid" % where)
@@ -578,6 +590,8 @@ func _check_fine(main: Main, view: View3D, where: String) -> void:
 		var worn: Texture2D = (card.mesh.material_override as ShaderMaterial).get_shader_parameter(&"sheet")
 		var turned: bool = MapCam.now.dotted
 		check(worn == (s.texture if not turned else FinePlants.sheet() if crop else FineDrops.dropped(&"log")), "%s: %s out of its own sheet" % [where, s.name])
+		if crop and turned:
+			_check_under(view, card, where)
 		check((card.glint != null) == (turned and not crop), "%s: %s glints" % [where, s.name])
 		check(card.as_far == (-1.0 if turned else 0.0), "%s: %s dot for dot" % [where, s.name])
 	var low: int = view.cards._plain.filter(func(card: Cards3D.Card) -> bool: return card.shown.has_area()).size()
@@ -588,6 +602,9 @@ func _check_fine(main: Main, view: View3D, where: String) -> void:
 	w.apply_edit(EditLog.WorldEdit.drop_remove(990003))
 	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, 0))
 	await _a_while(1)
+	check_eq(view.cards.under_plain.multimesh.visible_instance_count, low - 2 if MapCam.now.dotted else 0, "%s: no shade is left where they were" % where)
+	var his: Cards3D.Card = view.cards._of[main.player]
+	check(his.slope.x.normalized().dot(MapCam.now.turned(Vector3.RIGHT)) > 0.95, "%s: the dark under his feet is wide along the picture (%s)" % [where, his.slope.x])
 	check(view.cards._fallen.is_empty() and view.cards.lying(4).is_empty(), "%s: nothing lies there any more" % where)
 
 

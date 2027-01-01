@@ -318,7 +318,7 @@ func setup(entities: Node2D, p_ground: Ground3D, p_solids: Solids3D) -> void:
 	shades = FootShade3D.new(cave != null or deep != null)
 	add_child(shades)
 	under_plain = FootShade3D.new(cave != null or deep != null, FootShade3D.MOST_LYING)
-	(under_plain.material_override as ShaderMaterial).set_shader_parameter(&"in_sun", 1.0)  # the sun throws none of theirs
+	(under_plain.material_override as ShaderMaterial).set_shader_parameter(&"in_sun", 0.8)  # PROVISIONAL (by eye): the sun throws none of theirs
 	add_child(under_plain)
 	if cave == null and deep == null:
 		embers = Embers3D.new()
@@ -870,12 +870,19 @@ func _shade_plain() -> void:
 	for c: Card in _plain:
 		if not c.shown.has_area():
 			continue
-		var at: Vector2 = (c.node as Sprite2D).position
-		var feet: Vector3 = FineFinds.feet(c.shown) if c.fine_find else FinePlants.feet(c.shown)
-		var aside: float = feet.x * (-1.0 if c.mesh.scale.x < 0.0 else 1.0)
-		var turn: Basis = Basis(Vector3.UP, MapCam.now.yaw)
-		under_plain.put(_foot(c, at) + turn.x * aside * Ground3D.PX, ground.lies(at, FootShade3D.SLOPE_PX) * turn, feet.y * Ground3D.PX, 1.0)
+		var spot: Transform3D = _under(c)
+		under_plain.put(spot.origin, spot.basis.orthonormalized(), spot.basis.x.length(), 1.0)
 	under_plain.end()
+
+
+## What of the ground is under such a card: where the middle of its feet is, the ground's two directions there, and the first as long as they are wide (units).
+func _under(c: Card) -> Transform3D:
+	var at: Vector2 = c.node.position
+	var feet: Vector3 = FineFinds.feet(c.shown) if c.fine_find else FinePlants.feet(c.shown)
+	var turn: Basis = Basis(Vector3.UP, MapCam.now.yaw)
+	var lies: Basis = ground.lies(at, FootShade3D.SLOPE_PX) * turn
+	lies.x *= feet.y * Ground3D.PX
+	return Transform3D(lies, _foot(c, at) + turn.x * feet.x * (-1.0 if c.mesh.scale.x < 0.0 else 1.0) * Ground3D.PX)
 
 
 ## Plain picture `n` stands `much` as high as it is for this frame, and the wider the lower (Grows3D). Null, or one without a card: nothing.
@@ -1062,7 +1069,7 @@ func _shade(c: Card, at: Vector2, much: float, delta: float) -> void:
 	if not turns.is_equal_approx(c.turns):
 		c.turns = turns
 		c.mesh.set_instance_shader_parameter(&"turns", turns)
-	var on: Vector2 = at + Vector2(c.shade.x, c.shade.y)
+	var on: Vector2 = at + MapCam.now.on_map(Vector2(c.shade.x, c.shade.y))
 	if on.distance_squared_to(c.slope_at) > FootShade3D.SLOPE_PX * FootShade3D.SLOPE_PX:
 		c.slope_at = on
 		c.slope = ground.lies(on, FootShade3D.SLOPE_PX) * Basis(Vector3.UP, MapCam.now.yaw)  # wide along the picture, not along the map
