@@ -229,6 +229,7 @@ var flames: Flames3D
 var splash: Splash3D
 var bursts: Array[Burst3D] = []
 var takes: Takes3D
+var pour: Pour3D  # only through a camera of whole dots, else null
 var grows: Grows3D
 var casts: Casts3D
 var ice: Ice3D  # null where no water lies in the ground (and in the river village: Town3D.lay)
@@ -589,6 +590,10 @@ func _start() -> void:
 	add_child(casts)
 	casts.setup(ground)
 	grows = Grows3D.new()
+	if MapCam.now.dotted:
+		pour = Pour3D.new()
+		add_child(pour)
+		pour.setup(ground)
 	takes = Takes3D.new()
 	add_child(takes)
 	takes.setup(ground, func() -> float: return _hour)
@@ -862,6 +867,7 @@ func _stop(for_good: bool = false) -> void:
 	splash = null
 	bursts.clear()
 	takes = null
+	pour = null
 	grows = null
 	casts = null
 	cards = null
@@ -1580,6 +1586,8 @@ func _follow(delta: float) -> void:
 	casts.husk(p, hero, fight)
 	casts.show_aim(main.player, fight, main.player.mouse_world() if main.player.aim.slot >= 0 else Vector2.ZERO)
 	takes.follow(p, delta)
+	if pour != null:
+		pour.follow(cards.folk())
 	takes.drinks(cards.folk())
 	debris.dashes(cards.folk())
 	if fall.watch(_everyone(), p) and CliOptions.current().screenshot.is_empty():  # the picture jumps to the altar: as into another map

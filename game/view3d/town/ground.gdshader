@@ -29,6 +29,10 @@ uniform vec3 sand_moon = vec3(1.0);
 uniform vec3 way_rim = vec3(0.50, 0.62, 1.00); uniform vec3 way_mid = vec3(1.22, 1.38, 1.46); uniform float way = 1.0;
 uniform vec3 shade_sand = vec3(1.42, 0.68, 0.52);
 vec4 crisp(sampler2D t, vec2 uv) {
+	if (look_dots > 1.5) {    // the picture is of whole dots, and each of them one dot of the paint: lying at 30 degrees it has more than one for them, and mixed they were smears to the side
+		ivec2 many = textureSize(t, 0);
+		return texelFetch(t, ((ivec2(floor(uv * vec2(many))) % many) + many) % many, 0);
+	}
 	vec2 size = vec2(textureSize(t, 0));
 	vec2 px = uv * size;
 	vec2 fw = max(fwidth(px), vec2(1e-5)), seam = floor(px + 0.5);

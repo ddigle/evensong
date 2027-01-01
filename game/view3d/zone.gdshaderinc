@@ -32,6 +32,12 @@ vec3 zone_dots(vec2 px, vec2 cell) {
 	return zone_light(px) * step((bayer[abs(b.y) * 4 + abs(b.x)] + 0.5) / 16.0, band);
 }
 
+// The same on what stands, where the picture is of whole dots: a px of its sheet is a brick four dots wide there, and a workbench on the edge looked laid of them. It
+// goes out in steps instead.
+vec3 zone_steps(vec2 px) {
+	return zone_light(px) * floor(clamp((zone.z - distance(px, zone.xy)) / 16.0, 0.0, 1.0) * 6.0 + 0.5) / 6.0;
+}
+
 // The clouds that drift over by day: what is left of the light at world px `px`. PROVISIONAL (by eye): how wide (760 px a turn of the noise) and how fast (whole turns in the
 // 3600 s after which TIME begins again: no jump).
 float under_clouds(vec2 px) {
