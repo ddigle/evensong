@@ -465,6 +465,18 @@ func _check_own_ways() -> void:
 		v.show_sim(h)
 		swells.append(_frame(v, &"attack"))
 	check(swells[0] == 0 and swells[-1] == 1 and not swells.has(-1) and not swells.has(2), "a bloated one, killed, swells to its widest (%s)" % [swells])
+	h.swelled = 0.6
+	h.burst_in = h.num_i("death_swell")
+	v.show_sim(h)
+	check(_frame(v, &"attack") == 1, "killed half swollen it does not shrink first (%d)" % _frame(v, &"attack"))
+	for far: float in [0.0, 1.0]:  # as wide from tick to tick: what tells that it will burst is that it trembles
+		h.swelled = far
+		var stood: Dictionary[float, bool] = {}
+		for left: int in range(h.num_i("death_swell"), h.num_i("death_swell") - 8, -1):
+			h.burst_in = left
+			v.show_sim(h)
+			stood[v.tall.body().position.x] = true
+		check_eq(stood.size(), 2 if far > 0.0 else 1, "killed %.0f%% swollen: shaken to both sides" % (far * 100.0) if far > 0.0 else "killed as it stood: not shaken yet")
 	v.queue_free()
 	TallSheet._known["foe_bloated"] = null
 	var of: Dictionary = said({"idle": [1, 24.0, 0.0], "attack": [3, 0.0, 0.0], "charge": [4, 5.0, 0.0], "stun": [2, 10.0, 0.0]})

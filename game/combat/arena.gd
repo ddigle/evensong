@@ -1943,8 +1943,7 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0, reels: bool = true) ->
 		r.killed = h.hp == 0
 		hits.append(r)
 	if h.hp == 0:
-		h.state = HereticSim.State.DEAD
-		h.state_ticks = 0
+		h.fall()
 		h.walking = false
 		_fell_poisoned(h)
 		_end_poison(h)  # M6-fix: a heretic killed while poisoned is no longer poisoned
@@ -2046,8 +2045,7 @@ func _poison_damage(h: HereticSim, amount: int) -> void:
 		r.poison = true
 		hits.append(r)
 	if h.hp == 0:
-		h.state = HereticSim.State.DEAD
-		h.state_ticks = 0
+		h.fall()
 		h.walking = false
 		h.end_skill_effects()  # M9b
 		h.killer = h.poison_by

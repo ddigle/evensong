@@ -219,7 +219,7 @@ static func pose(h: HereticSim) -> Array:
 	if not h.alive():
 		if h.burst_in > 0 and has_kind(h.kind):  # R75: a killed bloated one's body swells
 			var swelling: String = ATTACK_ANIM.get(h.kind, "attack")
-			return [swelling, _aim_column(h, anim_row(h.kind, swelling), h.num_i("death_swell") - h.burst_in, h.num_i("death_swell"))]
+			return [swelling, _aim_column(h, anim_row(h.kind, swelling), floori(h.swell() * h.telegraph() + 0.001), h.telegraph())]
 		return ["death", h.frame()]
 	if h.stunned():
 		if h.kind == HereticSim.FLAGELLANT and not anim_row(h.kind, "stun").is_empty():

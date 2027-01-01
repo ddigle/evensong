@@ -538,6 +538,29 @@ func _check_bloated() -> void:
 	check(not h2.alive() and h2.burst_in > 0 and a.stat("killed") == 1 and a.pools.is_empty(), "killed, it swells first")
 	K.ticks(a, ps, h2.num_i("death_swell") + 1)
 	check(a.pools.size() == 1 and a.pools[0].pos == h2.pos and h2.burst_in == 0, "then bursts")
+	# killed as it swells it swells on from there, and bursts no sooner than any other
+	var h4: HereticSim = a.spawn_heretic(C.feet(Vector2i(30, 14)), HereticSim.BLOATED)
+	a._start_attack(h4, Vector2.RIGHT)
+	h4.state_ticks = h4.telegraph() * 3 / 4
+	var was: float = h4.swell()
+	a.hit_heretic(h4, 999, p.get_instance_id())
+	check(was > 0.7 and is_equal_approx(h4.swell(), was) and h4.burst_in == h4.num_i("death_swell"), "killed as it swells: as wide as it was (%.2f, %.2f)" % [was, h4.swell()])
+	var shrank: int = 0
+	while h4.burst_in > 1:
+		var before: float = h4.swell()
+		K.ticks(a, ps, 1)
+		shrank += int(h4.swell() <= before)
+	check(shrank == 0 and h4.swell() > 0.95 and h4.swell() < 1.0, "and wider with every tick (%.2f)" % h4.swell())
+	# its circle is white as long before the burst as that of any other killed one
+	var white: Array[int] = []
+	for of: float in [0.0, 0.5, 0.97]:
+		h4.swelled = of
+		white.append(0)
+		for left: int in range(1, h4.num_i("death_swell") + 1):
+			h4.burst_in = left
+			white[-1] += int(h4.swell() > HereticSim.ABOUT_TO + 0.001)
+	check(white[0] > 0 and white[1] == white[0] and white[2] == white[0], "white for the same last ticks (%s)" % [white])
+	h4.burst_in = 0
 	a.on_emptied()
 	check(a.pools.is_empty() and d.pools.is_empty(), "an emptied map keeps no pool")
 	# a stun breaks the swell
