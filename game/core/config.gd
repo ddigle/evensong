@@ -296,6 +296,9 @@ const DASH_CANCEL_FROM_TICK: int = 0
 ## pressed before it; those two and Space pressed while he reels from it (HURT_TICKS) start when he stands. A skill's key also waits for a cooldown
 ## that is over less than this many ticks after he could begin (Player.ready_soon).
 const INPUT_BUFFER_TICKS: int = 12
+## PROVISIONAL (○ docs/design/combat.md "스킬이 휘두르기의 남은 동작을 끊는다"): a skill's key begins as soon as the swing playing has landed, in the place of
+## what is left of it, and the next swing waits that much longer (Player.owed): as many swings and skills in a minute as without.
+const SKILL_CUTS_SWING: bool = true
 ## PROVISIONAL (docs/design/combat.md): Space pressed this many ticks or fewer before the end of a stagger dashes when it is over (HURT_TICKS: whenever
 ## it was pressed; 8: only he who presses since he was struck, not he who was too late to dodge).
 const REEL_DASH_TICKS: int = HURT_TICKS
@@ -2895,6 +2898,11 @@ const NET_TRANSPORT_PEER_LIMIT: int = 16
 ## batch for seconds (measured, H-fix). M1 traffic is small (at most about 23 KB/s for 9 players), so
 ## the throttle never lowers: deceleration 0. Interval and acceleration are ENet's defaults.
 const NET_ENET_THROTTLE: Vector3i = Vector3i(5000, 2, 0)
+## PROVISIONAL: how long a machine may stand still before its connection is ended (ENetPacketPeer.set_timeout: resends at doubling intervals, then
+## between so many and so many ms without an answer). A game answers nothing while it draws a map for the first time, which is one frame of it: 2.5 to
+## 3.4 s on a desktop as it joins or goes down, and with ENet's own 5 s a guest who came in just as the host went down was cut off (01-01). One who has
+## really gone keeps standing there so long; should he come back meanwhile, NET_GHOST_SEC finds it out.
+const NET_ENET_TIMEOUT: Vector3i = Vector3i(32, 20000, 30000)
 ## IMPL (M2b): a player's requests ride on its input frames (one per frame). Pick up, drop and give:
 ## the host takes at most one every NET_OP_INTERVAL_TICKS ticks per player, with a burst of
 ## NET_OP_BURST, and refuses the rest as "rate". A use is bounded by the action it starts (one at a
@@ -2949,6 +2957,9 @@ const NET_REFUSE_GRACE_SEC: float = 2.0
 ## map is no dead one), and how often (ms) it is asked.
 const NET_GHOST_SEC: float = 4.0
 const NET_GHOST_ASK_MS: int = 250
+## PROVISIONAL (01-01): after how long without a word from the host's machine a guest reads that he waits for it (SessionClient.waits). A host who goes down
+## for the first time stands still for 2.2 s: nothing is said of that.
+const NET_WAIT_TICKS: int = 3 * NET_TICK_RATE
 ## IMPL: class of the local player when --class is not given.
 const DEFAULT_CLASS: String = "paladin"
 ## IMPL: seconds per frame. Walk = the stage-3 walk GIFs (120 ms); idle (4 breathing frames) slower.
@@ -3074,6 +3085,8 @@ const NET_CREATURE_VIEW_NORTH_PX: float = 85.0
 ## frames, which a lost packet or the input jitter buffer (NET_INPUT_JITTER_FRAMES) can bring a few ticks late. Only a fleeing creature
 ## would use them (one at rest stands anyway).
 const NET_CAPTURE_HOLD_SLACK_TICKS: int = 12
+## IMPL: how much sooner than the host counts a guest's next swing may come after a skill that cut one off (Player.owed): his frames come unevenly.
+const NET_OWED_SLACK_TICKS: int = 12
 ## IMPL (M10a, measured from art/fable/altar_f01.png and altar_f01_unlit.png; tests/test_prayer.gd measures them again): the nine lamps'
 ## flame columns, top-left of each 2 x 5 flame in the altar picture, in the turns' order (row by row from the top left: turn i
 ## lights lamp i), and the box around a flame (relative to it) holding every pixel the lit and the unlit pictures differ in for

@@ -89,10 +89,12 @@ func _check_dead(view: View3D, turned: bool) -> void:
 	var sheet: Texture2D = Decor3D._mat.get_shader_parameter(&"sheet")
 	var still: float = Decor3D._mat.get_shader_parameter(&"still_from")
 	var from: float = Decor3D._mat.get_shader_parameter(&"fine_from")
+	var clumps_to: float = Decor3D._mat.get_shader_parameter(&"clumps_to")
+	check(clumps_to >= from and clumps_to <= still, "what is drawn 32 dots to a tile lies between the small things and these (%s .. %s)" % [from, clumps_to])
 	check_eq(Decor3D._dead.size(), (Decor3D.DEAD_STILL + 1) * Decor3D.DEAD_IN_ROW, "they are on the sheet")
 	for i: int in Decor3D._dead.size():
 		var at: Rect2i = Decor3D._dead[i]
-		check(float(at.position.x) >= from and at.end.x <= sheet.get_width() and at.end.y <= sheet.get_height(), "picture %d: %s" % [i, at])
+		check(float(at.position.x) >= clumps_to and at.end.x <= sheet.get_width() and at.end.y <= sheet.get_height(), "picture %d: %s" % [i, at])
 		check((float(at.position.x) >= still) == (i / Decor3D.DEAD_IN_ROW == Decor3D.DEAD_STILL), "only bone stands still in the wind (%d)" % i)
 	var ash: Vector2i = Walls.NO_CELL
 	var rows: Dictionary[int, int] = {}

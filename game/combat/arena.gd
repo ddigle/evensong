@@ -4893,6 +4893,14 @@ func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
 		if not Config.HERETIC_ENTERS_LIGHT and in_light(b.pos):
 			_stop_bolt(b, "light")
 			return
+		var arrow: Shot = null if b in spits else swat.meets(shots, b)
+		if arrow != null:
+			b.knocked_by = arrow.owner_slot
+			_stop_bolt(b, "struck")
+			for p: Player in players:
+				if p.get_instance_id() == arrow.owner_id:
+					p.show_swat(b.pos)
+			return
 		var by: Player = null if b in spits else swat.takes(data, b)
 		if by != null:
 			b.knocked_by = slot_of(by.get_instance_id())

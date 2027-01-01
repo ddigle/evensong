@@ -115,7 +115,7 @@ const NEW_SCALES: PackedFloat32Array = [1.0, 0.8, 0.6, 0.5, 0.5, 0.45, 0.45]
 const NEW_BARE: int = 4
 const NEW_LOW: float = 0.5
 ## R130: a picture in whole dots (MapCam.dotted) is as large as its dots make it, whatever the step is, and has no blur, so it has steps of its own: the sun's shadows with a
-## plain edge (DOT_PLAIN; not in a wide dungeon, where no sun throws any), the cheap one without the glow (DOT_CHEAP), and larger dots (DOT_LARGER, MapCam.larger).
+## plain edge and no leaf cut finer (DOT_PLAIN, cuts_dots; not in a wide dungeon, where there are neither), the cheap one without the glow (DOT_CHEAP), and larger dots (DOT_LARGER, MapCam.larger).
 ## That shows less of the world, so it is the last. PROVISIONAL (docs/design/art.md).
 const DOT_PLAIN: int = 1
 const DOT_CHEAP: int = 2
@@ -914,6 +914,11 @@ static func bare() -> bool:
 	return cheap() or MapCam.now.dotted or _is_new() and eased >= NEW_BARE
 
 
+## Whether what is painted with half the picture's dots is cut finer (halves.gdshaderinc): the first thing to go where that is too much, for it is the least seen.
+static func cuts_dots() -> bool:
+	return MapCam.now.dotted and not low and eased < DOT_PLAIN and not CliOptions.current().bench_without.has("halves")
+
+
 ## How the picture is drawn: as it is meant to be, or cheap.
 func _set_low() -> void:
 	var dotted: bool = MapCam.now.dotted
@@ -922,6 +927,7 @@ func _set_low() -> void:
 		get_viewport().scaling_3d_scale = (NEW_LOW if _is_new() else LOW_SCALE) if low else scales()[eased]
 	var whole: bool = not low and eased < (DOT_PLAIN if dotted else EASE_PLAIN)
 	env.ssao_enabled = whole and delve == null
+	RenderingServer.global_shader_parameter_set(&"dots_cut", cuts_dots())
 	env.glow_enabled = not cheap() and (town == null or town.glows())
 	lens.visible = not cheap() and not MapCam.now.dotted and town == null and delve == null
 	if delve != null:

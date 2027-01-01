@@ -2641,6 +2641,24 @@ func _check_link_sim() -> void:
 	check_eq(full.to_dict().get("resent", -1), LinkSim.RESEND_MAX, "the results say so")
 
 
+## A game that loads a map answers nothing for seconds: neither end is taken for dead (Config.NET_ENET_TIMEOUT; by ENet's own the host let the client go at 5.07 s).
+func _check_stands_still(host_api: SceneMultiplayer, client_api: SceneMultiplayer) -> void:
+	var lost: PackedStringArray = []
+	var on_host: Callable = func(_id: int) -> void: lost.append("host")
+	var on_client: Callable = func() -> void: lost.append("client")
+	host_api.peer_disconnected.connect(on_host)
+	client_api.server_disconnected.connect(on_client)
+	var t0: int = Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 6500 and lost.is_empty():
+		host_api.poll()  # ENet asks the silent one by itself, twice a second
+		if Time.get_ticks_msec() - t0 > 6000:
+			client_api.poll()
+		await await_frames(1)
+	check(lost.is_empty() and host_api.get_peers().size() == 1 and client_api.get_peers() == PackedInt32Array([1]), "the client stood still for 6 s: still connected (lost: %s)" % str(lost))
+	host_api.peer_disconnected.disconnect(on_host)
+	client_api.server_disconnected.disconnect(on_client)
+
+
 # --- transports ----------------------------------------------------------------------------------
 
 func _check_transports() -> void:
@@ -2721,6 +2739,7 @@ func _check_transports() -> void:
 		host_api.get_peers(), want])
 	var s: NetTransport.Stats = host_t.pop_stats()
 	check(s.sent_bytes > 0 and s.sent_packets > 0 and s.received_bytes > 0, "ENet reports traffic")
+	await _check_stands_still(host_api, client_api)
 	# A second host on the same port fails by signal (ENet logs an engine error for it too).
 	allow_error("Couldn't create an ENet host")
 	var busy: NetTransport = Transports.make("enet")
