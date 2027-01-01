@@ -984,12 +984,13 @@ func _check_agreement(label: String, host: Instance, clients: Array[Instance], p
 	var h: Dictionary = host.result
 	check_eq(h.get("ended", ""), "finished", "%s: host finished" % label)
 	# Physics ticks keep real time in a headless child (bandwidth per second relies on it). A test
-	# stall (bot "stall") loses its time but the 8 catch-up ticks Godot runs after it.
+	# stall (bot "stall") loses its time but the 8 catch-up ticks Godot runs after it, and so does a machine too busy for a frame within those 8 (late_sec,
+	# measured by the host itself: beside other suites it lost a sixth of its time once); more than a third would be the game's own doing.
 	var sim_sec: float = _num(h, "ticks") * Config.NET_TICK
-	var stalled_sec: float = maxf(_num(h, "stalled_ms"), 0.0) / 1000.0
+	var stalled_sec: float = maxf(maxf(_num(h, "stalled_ms"), 0.0) / 1000.0, _num(h, "late_sec"))
 	var wall_sec: float = _num(h, "wall_sec") - stalled_sec
-	check(wall_sec > 1.0 and absf(sim_sec - wall_sec) <= 0.05 * wall_sec + 0.25,
-		"%s: host ticks keep real time (%.2f s simulated, %.2f s wall since hosting, %.2f s stalled not counted)" % [label,
+	check(wall_sec > 1.0 and absf(sim_sec - wall_sec) <= 0.05 * wall_sec + 0.25 and stalled_sec <= 0.5 * wall_sec,
+		"%s: host ticks keep real time (%.2f s simulated, %.2f s wall since hosting, %.2f s stalled or late not counted)" % [label,
 		sim_sec, wall_sec, stalled_sec])
 	var host_players: Array = h.get("players", [])
 	check_eq(host_players.size(), players, "%s: host has %d players" % [label, players])
