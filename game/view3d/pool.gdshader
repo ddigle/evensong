@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, shadows_disabled, fog_disabled, cull_disabled;
 #include "zone.gdshaderinc"
+#define LIES_UNDER
 #include "warned.gdshaderinc"
 // Pools3D: a corruption pool. Its cloth follows the ground (BurningGround3D.cloth). A dot of the picture is a quarter of a px. Numbers PROVISIONAL (by eye).
 const float PAST = 6.0;    // Pools3D.PAST

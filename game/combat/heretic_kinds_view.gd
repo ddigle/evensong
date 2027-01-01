@@ -252,11 +252,14 @@ static func prayer(a: Arena) -> float:
 
 ## The ring drawn here round the priest at prayer (px; 0: none, or DeepWarn draws it).
 func prayer_ring() -> float:
-	if DeepWarn.tells:
-		return 0.0
-	if arena.snuffer != null and arena.snuffer.stood > 0:
-		return arena.snuffer.ring_px()
-	return arena.chapel.ring_px() if arena.chapel != null else arena.procession.ring_px() if arena.procession != null else 0.0
+	return 0.0 if DeepWarn.tells else ring_at_prayer(arena)
+
+
+## The ring round whoever is at_prayer (px; 0: nobody).
+static func ring_at_prayer(a: Arena) -> float:
+	if a.snuffer != null and a.snuffer.stood > 0:
+		return a.snuffer.ring_px()
+	return a.chapel.ring_px() if a.chapel != null else a.procession.ring_px() if a.procession != null else 0.0
 
 
 ## perf [4]: everything _draw_ground and _draw_ground_lit read of the fires, pools and circles (the heretics' other warnings redraw every sync while
@@ -592,7 +595,7 @@ func _draw_ground() -> void:
 	if arena.roof != null:
 		LooseRoofView.draw_falls(ground, arena.roof, not DeepWarn.tells)
 	if DeepWarn.tells:
-		return  # R112: a wide dungeon's picture draws the warnings below itself
+		return  # R112: a wide dungeon's picture draws the warnings below itself, and so does a new map's (DeepWarn)
 	var prayer: float = prayer_ring()
 	if prayer > 0.0:
 		var by: Vector2 = at_prayer(arena).pos
