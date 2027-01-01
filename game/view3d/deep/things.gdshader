@@ -1,20 +1,25 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
-// What stands in a wide dungeon (DeepThings). COLOR.rgb = painted shade / 2, COLOR.a = 0: a carved picture, each dot with its own normal; UV2.x = sway, UV2.y = glow.
+// What stands in a wide dungeon (DeepThings). COLOR.rgb = painted shade / 2, COLOR.a = 0: a carved picture, each dot with its own normal; UV2.x = sway (DeepLot.WHOLE more: too thin to hide anybody), UV2.y = glow.
 uniform sampler2D atlas : source_color, filter_linear, repeat_disable;
 uniform sampler2D carved : filter_nearest, repeat_disable;
 #include "res://view3d/by_look.gdshaderinc"
+#include "res://view3d/deep/hole.gdshaderinc"
 global uniform float shine;
 uniform vec4 folk[12];
 uniform int many = 0;
 instance uniform vec3 tint = vec3(1.0);
+instance uniform float column = 0.0;    // 1: cut through, all that is over him goes
 varying vec3 at;
 varying vec3 wn;
 varying flat float phase;
+varying flat float whole;
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	VERTEX.x += UV2.x * (sin(TIME * 1.1 + w.x * 0.9 + w.z) + 0.4 * sin(TIME * 2.7 + w.x * 2.0));
-	VERTEX.z += abs(UV2.x) * 0.8 * sin(TIME * 0.9 + w.x * 1.7);
+	whole = step(50.0, UV2.x);
+	float sway = UV2.x - 100.0 * whole;
+	VERTEX.x += sway * (sin(TIME * 1.1 + w.x * 0.9 + w.z) + 0.4 * sin(TIME * 2.7 + w.x * 2.0));
+	VERTEX.z += abs(sway) * 0.8 * sin(TIME * 0.9 + w.x * 1.7);
 	at = w;
 	phase = w.x * 0.7 + w.z * 1.3;
 	wn = normalize(MODEL_NORMAL_MATRIX * NORMAL);
@@ -23,18 +28,20 @@ void fragment() {
 	vec2 size = vec2(textureSize(atlas, 0));
 	vec2 px = UV * size;
 	vec3 eye = CAMERA_POSITION_WORLD;
-	for (int i = 0; i < many; i++) {    // where the look through this dot meets the person's own plane
+	float by = 0.0;
+	for (int i = 0; i < many && whole < 0.5; i++) {    // where the look through this dot meets the person's own plane
 		vec2 near = by_look(at.xz - folk[i].xy);
 		if (near.y < 0.25 || at.y < 0.35) { continue; }
 		vec3 p = at + (at - eye) * near.y / by_look(eye.xz - at.xz).y;
 		vec2 q = vec2(by_look(p.xz - folk[i].xy).x / folk[i].z, (p.y - folk[i].w * 0.5) / (folk[i].w * 0.62));
-		float r = dot(q, q);
-		vec2 dot_ = floor(px);
-		if (r < 1.0 || (r < 1.45 && mod(dot_.x + dot_.y, 2.0) < 0.5)) { discard; }
+		q.y = mix(q.y, min(q.y, 0.0), column);
+		by = max(by, hole_by(dot(q, q), floor(px)));
 	}
 	vec2 seam = floor(px + 0.5);
 	px = seam + clamp((px - seam) / max(fwidth(px), vec2(1e-5)), -0.5, 0.5);
 	vec4 c = textureLod(atlas, px / size, 0.0);
+	if (by > 0.0 && holed(by, c.rgb, at)) { discard; }
+	c.rgb *= hole_cut(by, c.rgb, at);
 	vec3 n = FRONT_FACING ? wn : -wn;
 	if (COLOR.a < 0.5) {    // the vertex normal only says which way the picture's right side points
 		n = textureLod(carved, UV, 0.0).xyz * 2.0 - 1.0;
