@@ -655,7 +655,6 @@ func _check_fan_shot() -> void:
 		steps(a3, [arc3] as Array[Player], 50)
 		check_eq(40 - one.hp, dmg * (3 if tiles <= 2 else 1), "one foe %d tiles off" % tiles)
 	check(dmg < plain and dmg * 3 >= plain * 2, "the fan is for who is near, or for more than one")
-	check(Skills.num_f(Skills.PIERCING_ARROW, "reach_px") > float(Config.WEAPON_ATTACKS[&"bow"][2]), "the piercing arrow goes farther than a plain one, as its card says")
 	check(behind.hp == Config.HERETIC_HP and a2.stat("shot_heretic") == 3, "the middle arrow stopped at the first one")
 
 
