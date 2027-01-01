@@ -231,6 +231,8 @@ var _buffer_drink: int = 0  # the drink key
 var _buffer_skill: int = 0
 var _buffer_skill_key: int = -1
 var _buffer_skill_slot: int = -1
+var _skill_walk: int = 0  # so many ticks yet may a skill pressed on the walk wait for somebody it meets (HeldBlow.skill_waits)
+var _skill_walks: bool = false  # and does
 const BUFFER_KEY_1: int = -2
 var _reeled: bool = false  # staggered when the last frame was made
 ## A press of the use button that was not for the held item: the HUD took it (take_use, read by the next make_frame), and the button is
@@ -786,6 +788,8 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	_hold_taken = use_held and (_press_taken or carrying_altar or (_hold_taken and not use_pressed))
 	use_pressed = use_pressed and not _press_taken
 	var mashes: bool = held_blow.mashes(use_pressed)
+	var fight: Arena = arena_provider.call() if (use_held or mashes or skill or skill_slot >= 0 or _buffer_skill > 0) and arena_provider.is_valid() else null
+	held_blow.watch(fight, sim_position)
 	_press_taken = false
 	# 2-1b: the input buffer (Config.INPUT_BUFFER_TICKS) holds a press until it can start, or until it runs out (then it goes through
 	# as pressed, so a refusal still shows).
@@ -814,6 +818,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 			_buffer_skill = hold
 			_buffer_skill_key = skill_slot if skill_slot >= 0 else BUFFER_KEY_1
 			_buffer_skill_slot = inventory.selected
+			_skill_walk = HeldBlow.SKILL_TICKS if input != Vector2i.ZERO else 0
 		elif _buffer_skill_key == BUFFER_KEY_1 and _buffer_skill_slot != inventory.selected \
 				and Skills.kit_skill(class_id(), Skills.Slot.IDENTITY) == Skills.POTION_THROW:
 			_buffer_skill = 0  # nor was that throw for this potion
@@ -823,10 +828,15 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 			_buffer_skill = 0  # he gets away instead
 			skill_waits = false
 		var over: bool = act_ready or swing_over()
-		var skill_fires: bool = not skill_waits and _buffer_fires(_buffer_skill, over and not dash)
+		if _skill_walk > 0:
+			_skill_walk -= 1
+			if _skill_walk == 0 and _skill_walks:
+				_buffer_skill = 0  # he did not come to anybody: it stays his
+		_skill_walks = not skill_waits and over and not dash and _skill_walks_on(fight, mouse)
+		var skill_fires: bool = not skill_waits and not _skill_walks and _buffer_fires(_buffer_skill, over and not dash)
 		skill = skill_fires and _buffer_skill_key == BUFFER_KEY_1
 		skill_slot = _buffer_skill_key if skill_fires and _buffer_skill_key != BUFFER_KEY_1 else -1
-		_buffer_skill = 0 if skill_fires else maxi(_buffer_skill - 1, 1 if skill_waits else 0)
+		_buffer_skill = 0 if skill_fires else maxi(_buffer_skill - 1, 1 if skill_waits or _skill_walks else 0)
 		# The dash wins a tick (PlayerSim), a skill key too: the click waits it out (a key refused starts nothing, so the click goes next).
 		var drink_waits: bool = _buffer_use == 1 and (_drink_waits() or owes)
 		if dash and _buffer_use == 1:
@@ -835,7 +845,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		# Nor does one start in the last ticks of the cooldown a key waits for: the skill would wait for the whole of it too.
 		var makes_way: bool = skill_waits and act_ready
 		aiming = aiming or use_held  # (he keeps facing the mouse)
-		use_held = use_held and not makes_way and not owes
+		use_held = use_held and not makes_way and not owes and not _skill_walks
 		# The drink key goes before a click (with the attack held down it is the drink that starts, not the next blow), and says at once what is against it.
 		if drink:
 			var why_not_heal: String = heal_refusal()
@@ -870,8 +880,6 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	var free: bool = vitals.alive() and not mid_action()
 	var may_drink: bool = free or vitals.alive() and swing_over()
 	var selected: ItemStack = inventory.selected_stack()
-	var fight: Arena = arena_provider.call() if (use_held or mashes) and arena_provider.is_valid() else null
-	held_blow.watch(fight, sim_position)
 	throw_cell = TorchThrow.aimed(sim_position, mouse) if (_click_far if use_pressed else throws_far) and selected != null \
 			and selected.id == TorchThrow.TORCH and data != null and vitals.alive() and not carrying_altar and not ui_locked else TorchThrow.NOWHERE
 	var slot: int = skill_slot if skill_slot >= 0 else (Skills.Slot.IDENTITY if skill else -1)
@@ -1545,6 +1553,7 @@ func clear_input_buffer() -> void:
 	_buffer_dash = 0
 	_buffer_skill = 0
 	_buffer_skill_key = -1
+	_skill_walks = false
 	_buffer_drink = 0
 
 
@@ -1555,6 +1564,17 @@ func _skill_waits() -> bool:
 	var slot: int = _buffer_skill_key if _buffer_skill_key != BUFFER_KEY_1 else int(Skills.Slot.IDENTITY)
 	return skills_on and _buffer_skill > 0 and (_busy_left() > 0 and not swing_over() or skills.cooldown(slot) > 0) and action_skill_slot != slot and ready_soon(slot) \
 		and Skills.refusal(self, slot) in ["", Skills.WHY_BUSY, Skills.WHY_COOLDOWN]
+
+
+## Whether the skill in the buffer, which could go now, is for somebody he still walks to.
+func _skill_walks_on(fight: Arena, mouse: Vector2) -> bool:
+	if not skills_on or _buffer_skill <= 0 or _skill_walk <= 0:
+		return false
+	var slot: int = _buffer_skill_key if _buffer_skill_key != BUFFER_KEY_1 else int(Skills.Slot.IDENTITY)
+	var id: StringName = Skills.slot_skill(self, slot)
+	if not id in HeldBlow.SKILLS or not Skills.refusal(self, slot) in ["", Skills.WHY_BUSY]:
+		return false
+	return held_blow.skill_waits(fight, self, id, _aim_at(mouse, false))
 
 
 ## Whether the swing playing has landed, so that a skill or a drink may begin in the place of the rest of it (Config.SKILL_CUTS_SWING). Their own rest stays.
@@ -1630,7 +1650,7 @@ func waits_to_drink() -> bool:
 
 ## The skill slot whose key was pressed and goes as soon as it can (_skill_waits; -1: none), for the HUD.
 func waiting_skill() -> int:
-	if not _skill_waits():
+	if not _skill_waits() and not _skill_walks:
 		return -1
 	return _buffer_skill_key if _buffer_skill_key != BUFFER_KEY_1 else int(Skills.Slot.IDENTITY)
 

@@ -8,6 +8,8 @@ extends RefCounted
 ## for the next, and so he never came out of it ("불에서 먼저 나온다").
 ##   not      a click by itself (it swings at once, as ever), nor the button held while he stands still
 ##   nor      elsewhere what flies (a bow, a staff), nor what is no weapon (an axe, a hoe)
+## A skill by hand (SKILLS) whose key he presses as he walks waits the same way, but for SKILL_TICKS at the most ("걸으며 누른 스킬"): it holds the feet too, and
+## pressed two tiles too early it was gone for as long as it takes to be ready again, and had met nobody. Its slot is framed the while (Player.waiting_skill).
 ## Asked by the machine whose hand it is as it makes its frame (Player.make_frame): of a frame without a blow nobody else hears, so no rule and no wire knows.
 
 ## PROVISIONAL: how long it watches a foe's walk to say where it will be as the blade comes down (ticks): a step of its eight ways, not a flinch.
@@ -18,6 +20,12 @@ const SPARE_PX: float = 2.0
 const NEAR_PX: float = 80.0
 ## PROVISIONAL: a click less than this after the one before (ticks) is no blow he timed: the quickest of them lasts longer.
 const MASH_TICKS: int = 24
+## The swings. Not the ground slam: waiting, it pushed them off at the edge of its circle before they had begun to strike.
+const SKILLS: Array[StringName] = [Skills.CRUSHING_BLOW, Skills.HEAVY_STRIKE, Skills.SWEEP]
+## PROVISIONAL: how long one waits (ticks), and for whom: as far off as he walks to in that time (px). Then the key is let go, and the skill is still his: a swing of
+## its own so long after the press would be nobody's.
+const SKILL_TICKS: int = 90
+const SKILL_NEAR_PX: float = 112.0
 
 static var off: bool = false  # the tests and the bots: as it was
 
@@ -81,11 +89,55 @@ func waits(a: Arena, p: Player, held: ItemStack, aim: int, cell: Vector2i) -> bo
 	return not BladeWall.stands_in(a, p.sim_position, dir, blow.reach, blow.arc_deg, cell)
 
 
+## Whether skill `id`, its key down on the walk, waits: somebody he sees is near whom it does not meet yet, and nobody whom it does, nor a loose roof to shake.
+## Sooner than a blow: it goes as soon as somebody walks into it by the time it comes down.
+func skill_waits(a: Arena, p: Player, id: StringName, aim: int) -> bool:
+	if off or a == null or not id in SKILLS:
+		return false
+	var dir: Vector2 = Combat.aim_vector(aim)
+	var reach: float = Skills.num_f(id, "reach_px")
+	var arc: float = Skills.num_f(id, "arc_deg") + BladeWall.SPARE_DEG
+	if BladeWall.stands_in(a, p.sim_position, dir, reach, arc, Walls.NO_CELL):
+		return false
+	if LooseRoof.SHAKERS.has(id) and a.roof != null and not a.roof.felt(a.data, p.sim_position, Skills.num_f(id, LooseRoof.SHAKERS[id])).is_empty():
+		return false
+	var near: bool = a.boss != null and a.boss.in_circle(p.sim_position, SKILL_NEAR_PX)
+	for h: HereticSim in a.heretics:
+		if h.alive() and _sees(a, p, h.pos):
+			near = true
+			if _comes_under(a, p, dir, h.id, h.pos, reach, arc, Skills.num_i(id, "impact") * Config.ACTION_FRAME_TICKS):
+				return false
+	for c: CreatureSim in a.hunted():
+		if c.alive() and _sees(a, p, c.pos):
+			near = true
+			if _comes_under(a, p, dir, -1 - c.id, c.pos, reach, arc, Skills.num_i(id, "impact") * Config.ACTION_FRAME_TICKS):
+				return false
+	return near
+
+
+func _sees(a: Arena, p: Player, pos: Vector2) -> bool:
+	return pos.distance_to(p.sim_position) < SKILL_NEAR_PX and Combat.line_clear(a.data, Combat.body_point(p.sim_position), Combat.body_point(pos))
+
+
+## `ticks` from now, walking on as it does.
+func _comes_under(a: Arena, p: Player, dir: Vector2, id: int, pos: Vector2, reach: float, arc: float, ticks: int) -> bool:
+	var on: Vector2 = _goes(id, pos) * ticks
+	var there: Vector2 = pos + on
+	if on.dot(pos - p.sim_position) < 0.0 and pos.distance_to(p.sim_position) <= reach:
+		there = pos  # it comes to him, and goes no farther than that
+	return Combat.melee_hits(a.data, p.sim_position, dir, there, reach - (SPARE_PX if there != pos else 0.0), arc)
+
+
+## How it walks (px a tick).
+func _goes(id: int, pos: Vector2) -> Vector2:
+	var walk: PackedVector2Array = _walks.get(id, PackedVector2Array())
+	return (pos - walk[0]) / (walk.size() - 1) if walk.size() > 1 else Vector2.ZERO
+
+
 ## It is under his blade now, and walking on as it does it will be when that comes down. To the side he is not so strict: the mouse is on its way too.
 func _meets(a: Arena, p: Player, dir: Vector2, id: int, pos: Vector2, blow: Combat.Attack, ticks: int) -> bool:
 	var arc: float = blow.arc_deg + BladeWall.SPARE_DEG
 	if not Combat.melee_hits(a.data, p.sim_position, dir, pos, blow.reach, arc):
 		return false
-	var walk: PackedVector2Array = _walks.get(id, PackedVector2Array())
-	var on: Vector2 = (pos - walk[0]) / (walk.size() - 1) * ticks if walk.size() > 1 else Vector2.ZERO
+	var on: Vector2 = _goes(id, pos) * ticks
 	return (pos + on).distance_to(p.sim_position) <= blow.reach - SPARE_PX or on.dot(pos - p.sim_position) <= 0.0
