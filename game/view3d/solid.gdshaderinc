@@ -72,11 +72,7 @@ float open_at(vec3 w, vec3 at, vec3 cam) {
 	if (!in_leaves(at)) {
 		return by;
 	}
-	float leaves = window_through(w, cam, hero, true);
-	if (stem) {    // these go with the crown over them: left alone they were a bush on a stick, and without them the crown hung in the air over him who fells it
-		leaves *= window_at(w + vec3(-aside.x, TRUNK.w - at.y, -aside.y), cam, hero);
-	}
-	return max(by, leaves);
+	return max(by, crown_at(w, w.xz - aside, cam, hero));
 }
 
 // What the cut leaves of the light of the point `w` (`at` in the model) of the colour `c` (window.gdshaderinc's by_cut). Leaves have none: a line round them was a ring.
