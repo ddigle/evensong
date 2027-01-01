@@ -10,11 +10,14 @@ const PAIRS: Dictionary[String, String] = {"res://art/hd2d/props.png": "res://ar
 const PAINTED: Array[StringName] = [&"entrance", &"entrance2_sealed", &"entrance2_open", &"entrance2_clean", &"ash_shrine", &"ash_shrine_cracked", &"ash_shrine_broken"]
 ## The models with pictures of their own in the fine sheet (hd2d-props/src/dots.py).
 const DRAWN: Array[StringName] = [&"relic_bench", &"magic_circle"]
+## Those with a model of its own for that look (hd2d-props/src/benches.py).
+const REMADE: Array[StringName] = [&"workbench", &"anvil"]
 
 
 func run() -> Array[String]:
 	_check_drawn()
 	_check_painted()
+	_check_remade()
 	for was: String in PAIRS:
 		_check_same(was, PAIRS[was])
 	_check_walls()
@@ -53,6 +56,23 @@ func _check_drawn() -> void:
 				only += 1
 				lit += int(shines[index[i * 3]].y > 0.0)
 		check(only > 0 and lit > 0, "%s: %d pieces of its own, %d of them shine" % [id, only, lit])
+
+
+## A model made for the look of whole dots stands there in the older one's place and nowhere else, on the ground that one has: what it stands in the way of is the same.
+func _check_remade() -> void:
+	for id: StringName in REMADE:
+		MapCam.use(MapCam.OLD)
+		var was: ArrayMesh = Solids3D.mesh(id, "props")
+		MapCam.use(MapCam.MA)
+		var is_now: ArrayMesh = Solids3D.mesh(id, "props")
+		if not check(was != null and is_now != null and was != is_now, "%s: two models" % id):
+			continue
+		var a: AABB = was.get_aabb()
+		var b: AABB = is_now.get_aabb()
+		check(b.position.x > a.position.x - 0.1 and b.end.x < a.end.x + 0.1 and b.position.z > a.position.z - 0.1 and b.end.z < a.end.z + 0.1, "%s: %s on the ground of %s" % [id, b, a])
+		check_between(b.end.y, 0.6 * a.end.y, a.end.y, "%s: no higher" % id)
+		check_between(b.position.y, -0.1, 0.0, "%s: it stands on the ground or a root of it in that" % id)
+	MapCam.use(MapCam.OLD)
 
 
 ## Stones painted anew are as light as they were and of the same colour, piece by piece: only what was four dots wide is one.
@@ -106,7 +126,7 @@ func _check_same(was: String, now: String) -> void:
 	if was.ends_with("props.png"):
 		var meshes: Dictionary = Solids3D.info("props")["meshes"]
 		for id: Variant in meshes:
-			if not StringName(str(id)) in DRAWN + PAINTED:
+			if not StringName(str(id)) in DRAWN + PAINTED and not str(id).ends_with(Solids3D.OF_DOTS):
 				for r: Rect2i in _patches(StringName(str(id)), a.get_size()):
 					shown.set_bit_rect(r.intersection(Rect2i(Vector2i.ZERO, a.get_size())), true)
 	else:
