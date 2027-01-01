@@ -1296,12 +1296,13 @@ func _drink(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	var why: String = Potions.drink_refusal(st.id, st.grade, p.vitals, p.meal)
 	if why.is_empty() and not WorldItems.in_reach(p.sim_position, frame.cell):
 		why = WorldItems.WHY_REACH
-	if why.is_empty() and busy(p):
+	if why.is_empty() and busy(p) and not p.swing_over():
 		why = WHY_BUSY
 	if not why.is_empty():
 		_refuse_op(m, frame, why)
 		_say_meal(m, st.id, why)
 		return
+	frame.cuts = p.mid_action()
 	frame.anim = Config.DRINK_ANIM
 	frame.item = st.id
 

@@ -296,7 +296,7 @@ const DASH_CANCEL_FROM_TICK: int = 0
 ## pressed before it; those two and Space pressed while he reels from it (HURT_TICKS) start when he stands. A skill's key also waits for a cooldown
 ## that is over less than this many ticks after he could begin (Player.ready_soon).
 const INPUT_BUFFER_TICKS: int = 12
-## PROVISIONAL (○ docs/design/combat.md "스킬이 휘두르기의 남은 동작을 끊는다"): a skill's key begins as soon as the swing playing has landed, in the place of
+## PROVISIONAL (○ docs/design/combat.md "스킬이 휘두르기의 남은 동작을 끊는다"): a skill's key or a drink begins as soon as the swing playing has landed, in the place of
 ## what is left of it, and the next swing waits that much longer (Player.owed): as many swings and skills in a minute as without.
 const SKILL_CUTS_SWING: bool = true
 ## PROVISIONAL (docs/design/combat.md): Space pressed this many ticks or fewer before the end of a stagger dashes when it is over (HURT_TICKS: whenever
