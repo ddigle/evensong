@@ -4,7 +4,7 @@ extends "res://tools/fight_bot.gd"
 ##   godot --headless --path game --script res://tools/boss2_bot.gd -- [--boss=saint|leader] [--hp=2100] [--water=3] [--heeds=own] [--max-seconds=600] (and fight_bot.gd's flags)
 ## Its lines end with what is left of it, when (seconds) it was at half its health, the blows it took and how often it was left alone and healed (such a
 ## fight's time says nothing), what the vows on it ask (Config.VOWS): the blows he took and those he dashed through, as the vow counts them (since it woke last, and the one that felled him is not in), then what each of its attacks cost him (by=attack:blows/HP lost; others: the called ones, and what the arena counts, a
-## pool's pulses too) and the last that hurt him. --water: holy water. --heeds=own: of its attacks an ordinary hand minds the blow it strikes itself (the saint's slam, the leader's cleave) every time, whatever --minds says; he still starts a swing before it as often as --cares lets him, and may be in one as it comes.
+## pool's pulses too) and the last that hurt him, and what the screen says felled him (Player.felled_by). --water: holy water. --heeds=own: of its attacks an ordinary hand minds the blow it strikes itself (the saint's slam, the leader's cleave) every time, whatever --minds says; he still starts a swing before it as often as --cares lets him, and may be in one as it comes.
 ##
 ## Besides what every bot's player does he sees the warnings of the leader's own (circles, beams, fire bolts, the blow round itself, the pillars), keeps
 ## out of its pools, steps back while the saint stands on one so that it walks off it (or pours holy water there), and holds his blow while it is about to
@@ -92,9 +92,9 @@ func each_tick(a: Arena, bot: PlayerBot) -> void:
 	b.fight.damage = f.stat("boss_damage")
 	b.name_blows()
 	var id: int = b.player().get_instance_id()
-	b.fight.note = "boss_hp=%d half_at=%.0f hits=%d resets=%d blows=%d near=%d by=%s last=%s" % [f.sim.hp, b.half_at, f.stat("boss_hits"), f.stat("resets"),
+	b.fight.note = "boss_hp=%d half_at=%.0f hits=%d resets=%d blows=%d near=%d by=%s last=%s felled=%s" % [f.sim.hp, b.half_at, f.stat("boss_hits"), f.stat("resets"),
 		f.record.of(id, FightRecord.Did.BLOWS) if f.record != null else 0, f.record.of(id, FightRecord.Did.NEAR) if f.record != null else 0,
-		",".join(b.blows.keys().map(func(k: String) -> String: return "%s:%d/%d" % [k, b.blows[k].x, b.blows[k].y])), b.last_blow]
+		",".join(b.blows.keys().map(func(k: String) -> String: return "%s:%d/%d" % [k, b.blows[k].x, b.blows[k].y])), b.last_blow, b.player().felled_by]
 
 
 func won(a: Arena) -> bool:
