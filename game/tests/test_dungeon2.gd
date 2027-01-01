@@ -639,6 +639,21 @@ func _check_spit_in_belly() -> void:
 		check(not ends or between.killer == p.get_instance_id() and absf(spit.pos.x - between.pos.x) <= Config.BODY_HIT_RADIUS_PX + 2.0, "%s: for him, and in its belly (%s)" % [what, spit.pos])
 		K.ticks(a, ps, between.num_i("death_swell") + 1 if ends else 1)
 		check_eq([a.stat("bodies_burst"), a.pools.size()], [int(ends), int(ends)], "%s: and it bursts as a killed one" % what)
+	# The last of an ambush (HereticSim.untried) lets it by till it has begun an attack.
+	for tried: bool in [false, true]:
+		var a3: Arena = K.kind_arena(d)
+		var spits: HereticSim = a3.spawn_heretic(C.feet(Vector2i(8, 10)), HereticSim.ROOT)
+		var p3: Player = player(d, "paladin", spits.pos + Vector2(120, 0))
+		var last: HereticSim = a3.spawn_heretic(spits.pos + Vector2(60, 0), HereticSim.BLOATED)
+		last.untried = true
+		if tried:
+			a3._start_attack(last, Vector2.RIGHT)
+		a3.stun_heretic(last, 100000)
+		for i: int in 400:
+			K.ticks(a3, [p3] as Array[Player], 1)
+			if p3.vitals.hp < Config.PLAYER_HP_MAX or not last.alive():
+				break
+		check_eq([last.alive(), p3.vitals.hp < Config.PLAYER_HP_MAX], [not tried, not tried], "an ambush's last, its first attack begun: %s" % tried)
 	# A spit whose root fell meanwhile is his still.
 	var a2: Arena = K.kind_arena(d)
 	var far: HereticSim = a2.spawn_heretic(C.feet(Vector2i(8, 10)), HereticSim.ROOT)
