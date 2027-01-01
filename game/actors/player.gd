@@ -273,6 +273,8 @@ var mark_provider: Callable = Callable()
 ## The fight of the map it is on (Main; Arena; a guest's: as he is shown it), for a skill that picks a foe at the press (Thief.pick) or lands on the
 ## ground (Skills.on_ground).
 var arena_provider: Callable = Callable()
+## The attack held down while he walks (HeldBlow).
+var held_blow: HeldBlow = HeldBlow.new()
 ## M9a: the skill the playing action is (&"" = none), its slot and the ally it goes to (node instance id, 0 = none).
 var action_skill: StringName = &""
 var action_skill_slot: int = -1
@@ -863,6 +865,8 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	aim_cell = Aim.target_cell(sim_position, aim_sector)
 	var free: bool = vitals.alive() and not mid_action()
 	var selected: ItemStack = inventory.selected_stack()
+	var fight: Arena = arena_provider.call() if use_held and arena_provider.is_valid() else null
+	held_blow.watch(fight, sim_position)
 	throw_cell = TorchThrow.aimed(sim_position, mouse) if (_click_far if use_pressed else throws_far) and selected != null \
 			and selected.id == TorchThrow.TORCH and data != null and vitals.alive() and not carrying_altar and not ui_locked else TorchThrow.NOWHERE
 	var slot: int = skill_slot if skill_slot >= 0 else (Skills.Slot.IDENTITY if skill else -1)
@@ -989,7 +993,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	elif free and gear_on and (use_pressed or use_held) and Gear.unusable(selected):
 		if use_pressed:
 			gear_refused.emit("use", Gear.WHY_BROKEN)  # M7a, Config.GEAR_BROKEN_UNUSABLE
-	elif free and (use_pressed or (use_held and not _hold_taken and Config.ACTION_REPEAT_WHILE_HELD)):
+	elif free and (use_pressed or (use_held and not _hold_taken and Config.ACTION_REPEAT_WHILE_HELD and not (f.dir != Vector2i.ZERO and held_blow.waits(fight, self, selected, f.aim, aim_cell)))):
 		var why_use: Array[String] = []
 		var anim: int = WorldItems.use_action(sim_position, inventory, inventory.selected, aim_cell, why_use)
 		if anim >= 0:
