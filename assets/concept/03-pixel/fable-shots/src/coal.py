@@ -13,6 +13,7 @@ OUT = os.path.join(HERE, "../coal_f01.png")
 GAME = os.path.join(HERE, "../../../../../game/art/fable/shots/coal_f01.png")
 W, H, N, MID = 24, 44, 8, (11.5, 27.5)
 IRON, EDGE, LIT, GLINT = (22, 15, 17), (44, 32, 34), (104, 34, 28), (126, 50, 38)
+LINK, LINK2 = (126, 113, 105), (90, 76, 72)    # the chains by night: dark ones were not seen, and the bowl hung on nothing
 CORE, HOT, RED, DIM = (255, 176, 104), (255, 112, 58), (232, 52, 30), (150, 26, 20)    # what is redder than GLINT shines (embers.gdshader)
 
 LUMPS = ((4.5, 28.6), (8.0, 28.0), (11.8, 29.0), (15.3, 28.2), (18.8, 28.8), (6.4, 25.4), (10.2, 24.9), (13.6, 25.3), (16.9, 25.2), (12.0, 22.4), (8.6, 22.6))
@@ -39,9 +40,11 @@ def draw(f):
         for k in range(17):
             t = k / 16
             x = 11.5 + side * 0.5 + (foot - 11.5) * t ** 0.8
-            dot(math.floor(x + 0.5), 9 + k, GLINT if k % 4 == 3 and k > 7 else LIT if k % 4 == 1 else EDGE)
+            dot(math.floor(x + 0.5), 9 + k, (GLINT if k > 11 else LINK) if k % 3 == 1 else LINK2 if k % 3 == 2 else EDGE)
     for x, y in ((10, 6), (11, 5), (12, 5), (13, 6), (13, 7), (12, 8), (11, 8), (10, 7)):
-        dot(x, y, EDGE)
+        dot(x, y, LINK if y < 7 else LINK2)
+    for x, y, c in ((11, 4, LINK2), (12, 4, LINK), (12, 3, LINK), (12, 2, LINK2), (11, 1, LINK2)):    # the hook it hangs by
+        dot(x, y, c)
     # tongues of fire: each leans and stretches on its own
     for i, (x, tall, wide) in enumerate(((6.5, 10, 2.3), (11, 15, 3.2), (16, 11, 2.5))):
         high = tall * (0.72 + 0.28 * math.sin(turn + i * 2.3) + 0.2 * math.sin(2 * turn + i * 4.1))
