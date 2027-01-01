@@ -23,6 +23,7 @@ func run() -> Array[String]:
 	_check_quiet()
 	_check_breath()
 	_check_dark()
+	_check_land()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
 			n.free()
@@ -270,6 +271,42 @@ func _check_dark() -> void:
 	check(HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px") < DeepWarn.STONES_FROM and HereticSim.kind_num(HereticSim.FLAGELLANT, "hit_radius_px") < DeepWarn.STONES_FROM,
 		"not the flask's nor the run's: there it hid how full they are")
 	check(BossSim.attack_num(BossSim.Attack.SLAM, "radius_px") >= DeepWarn.STONES_FROM, "but the saint's slam")
+
+
+## Over a land (DeepWarn.over) a sign lies as high as the ground is, and its colour on the flat picture is the one that signed.gdshaderinc leaves out.
+func _check_land() -> void:
+	var hill: Ground3D = Ground3D.new()
+	var hm: PackedFloat32Array = []
+	for y: int in 41:
+		for x: int in 41:
+			hm.append(float(x))  # px: it rises to the right
+	hill.set_heights(hm, 41, 41, 4.0, Vector2(160, 160), Vector2(64, 32))
+	var w: DeepWarn = DeepWarn.new()
+	_nodes.append(w)
+	w.over(hill)
+	var light: ShaderMaterial = w.material_override
+	check(light.next_pass == w.under and w.under.render_priority < light.render_priority and w.under.render_priority > 22, "after all that the village lays over the picture, the dark first")
+	var tex: ImageTexture = light.get_shader_parameter(&"land")
+	var at: Vector4 = light.get_shader_parameter(&"land_at")
+	check_eq(w.under.get_shader_parameter(&"land"), tex, "the dark lies as the light does")
+	check_eq(w.under.get_shader_parameter(&"land_at"), at, "and as wide")
+	var near: Vector3 = hill.rest(hill.origin)
+	var far: Vector3 = hill.rest(hill.origin + hill.size)
+	check(at.is_equal_approx(Vector4(near.x, near.z, far.x - near.x, far.z - near.z)), "from corner to corner (%s)" % at)
+	var img: Image = tex.get_image()
+	for p: Vector2 in [Vector2(144, 112), Vector2(100, 60), Vector2(200, 180)] as Array[Vector2]:
+		var q: Vector2i = Vector2i(((p - hill.origin) / hill.size * Vector2(img.get_size() - Vector2i.ONE)).round())  # warn.gdshaderinc's land_high
+		check(absf(img.get_pixelv(q).r * Ground3D.PX - hill.at(p).y) < 0.07, "%s: as high as the ground (%.2f, %.2f)" % [p, img.get_pixelv(q).r * Ground3D.PX, hill.at(p).y])
+	w.raised(Rect2(72, 40, 16, 16))
+	check(w._high.get_pixel(3, 3).r * Ground3D.PX >= Ground3D.DECK_TOP - 0.001 and w._high.get_pixel(3, 12).r < 4.0, "planks over it: up there, and there alone")
+	var code: String = FileAccess.get_file_as_string("res://view3d/deep/warn.gdshaderinc")
+	check(code.contains("RUNS_OUT = %.1f;" % (Ground3D.FADE_PX * Ground3D.PX)) and code.contains("ICE = %.2f;" % Ground3D.ICE_TOP), "the numbers that both know")
+	check(code.contains(" + flat_origin / vec2(16.0, 16.0 * ground_depth);"), "asked where the land is, wherever the picture's own world is laid (on a hill the signs were under the ground)")
+	var flat: DeepWarn = DeepWarn.new()
+	_nodes.append(flat)
+	flat.over(Ground3D.new())
+	check_eq((flat.material_override as ShaderMaterial).get_shader_parameter(&"land"), null, "a flat land: nothing to ask")
+	check(WarnMask.MARK == Color(0, 0, 1) and FileAccess.get_file_as_string("res://view3d/signed.gdshaderinc").contains("c.b > 0.99 && c.r + c.g < 0.01"), "the colour nobody sees")
 
 
 ## The knife warns nobody on the ground in the flat game, so it does not here.
