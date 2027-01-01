@@ -1,7 +1,8 @@
 extends "res://tests/base_test.gd"
-## The hare of the first dungeon (world/lost_hare.gd): which room it sits in, how it comes after him and when it does not, and that it lives in the village then.
+## The hare of the dungeons (world/lost_hare.gd): which of them it is in, which room it sits in, how it comes after him and when it does not, and that it lives in the village then.
 
 const PACE: float = Config.WALK_SPEED / Config.NET_TICK_RATE
+const SIZES: Dictionary[int, Array] = {Config.MAP_DUNGEON: [Config.DUNGEON_SIZE, Config.WIDE_DUNGEON_SIZE], Config.MAP_DUNGEON2: [Config.DUNGEON2_SIZE, Config.WIDE_DUNGEON2_SIZE]}
 
 var _hare: LostHare
 var _parent: Node2D
@@ -11,10 +12,12 @@ var _bad: int = 0
 
 
 func run() -> Array[String]:
+	_check_where()
 	_check_rooms()
-	for size: Vector2i in [Config.DUNGEON_SIZE, Config.WIDE_DUNGEON_SIZE] as Array[Vector2i]:
-		for world_seed: int in [1, 2, 3, 4]:
-			_check_way_up(world_seed, size)
+	for map: int in SIZES:
+		for size: Vector2i in SIZES[map]:
+			for world_seed: int in ([1, 2, 3, 4] if map == Config.MAP_DUNGEON else [1, 2]):
+				_check_way_up(world_seed, size, map)
 	_check_foes()
 	_check_dens()
 	_check_words()
@@ -22,22 +25,36 @@ func run() -> Array[String]:
 	return failures
 
 
-## None of the rooms something else happens in, near the way to the leader, and out of his sight.
+## In the first dungeon from the fifth day on; in the second, from the fourth, once the leader is beaten and the way down there is open; not before that is.
+func _check_where() -> void:
+	var p: WorldProgress = WorldProgress.new()
+	for row: Array in [[4, false, 0, 0], [5, false, 0, Config.MAP_DUNGEON], [3, true, 1, 0], [4, true, 1, Config.MAP_DUNGEON2], [4, true, 0, 0], [5, true, 0, Config.MAP_DUNGEON],
+			[9, true, 2, Config.MAP_DUNGEON2]]:
+		p.day = row[0]
+		p.boss_defeated = row[1]
+		p.altar_tier = row[2]
+		check_eq(LostHare.map_of(p) if LostHare.gone(p) else 0, row[3], "day %d, the leader beaten %s, the altar's tier %d" % [row[0], row[1], row[2]])
+	LostHare.settle(p)
+	check(not LostHare.gone(p), "it lives in the village: it is in neither")
+
+
+## None of the rooms something else happens in, near the way to the boss, and out of his sight.
 func _check_rooms() -> void:
-	for size: Vector2i in [Config.DUNGEON_SIZE, Config.WIDE_DUNGEON_SIZE] as Array[Vector2i]:
-		var none: int = 0
-		var shared: int = 0
-		for world_seed: int in range(1, 25):
-			var r: Rect2i = LostHare.room(world_seed, size)
-			var picks: QuietRooms.Picks = QuietRooms.of(world_seed, size, Config.MAP_DUNGEON)
-			none += 0 if r.has_area() else 1
-			shared += 1 if r == picks.chapel or picks.ambushes.has(r) or r.has_point(picks.arrival) else 0
-		check(none == 0 and shared == 0, "%s: a room of its own in every world (%d without, %d shared)" % [size, none, shared])
+	for map: int in SIZES:
+		for size: Vector2i in SIZES[map]:
+			var none: int = 0
+			var shared: int = 0
+			for world_seed: int in range(1, 25):
+				var r: Rect2i = LostHare.room(world_seed, size, map)
+				var picks: QuietRooms.Picks = QuietRooms.of(world_seed, size, map)
+				none += 0 if r.has_area() else 1
+				shared += 1 if r == picks.chapel or picks.ambushes.has(r) or r.has_point(picks.arrival) or not picks.tombs.is_empty() and r == picks.tombs[0] else 0
+			check(none == 0 and shared == 0, "map %d %s: a room of its own in every world (%d without, %d shared)" % [map, size, none, shared])
 	check(not LostHare.room(1, Vector2i(30, 30)).has_area(), "no first dungeon: no room")
 
 
-func _dungeon(world_seed: int, size: Vector2i) -> void:
-	_data = DungeonGen.build(world_seed, size, Config.MAP_DUNGEON)[0]
+func _dungeon(world_seed: int, size: Vector2i, map: int = Config.MAP_DUNGEON) -> void:
+	_data = DungeonGen.build(world_seed, size, map)[0]
 	_hare = LostHare.new()
 	_parent = add_node(Node2D.new()) as Node2D
 	_feet = Vector2.INF
@@ -81,17 +98,17 @@ func _way(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
 	return out
 
 
-func _check_way_up(world_seed: int, size: Vector2i) -> void:
-	var here: String = "seed %d %s" % [world_seed, size]
-	_dungeon(world_seed, size)
-	if not check(_hare.seat.is_finite() and LostHare.room(world_seed, size).has_point(Aim.feet_cell(_hare.seat)) and _hare.me.view.visible, here + ": it sits in its room"):
+func _check_way_up(world_seed: int, size: Vector2i, map: int) -> void:
+	var here: String = "seed %d map %d %s" % [world_seed, map, size]
+	_dungeon(world_seed, size, map)
+	if not check(_hare.seat.is_finite() and LostHare.room(world_seed, size, map).has_point(Aim.feet_cell(_hare.seat)) and _hare.me.view.visible, here + ": it sits in its room"):
 		return
 	var seat: Vector2i = Aim.feet_cell(_hare.seat)
 	_feet = _hare.seat + Vector2(16, 0)
 	_step(60)
 	check(not _hare.is_out() and _hare._at == _hare.seat and not _hare.goes_up(_feet), here + ": nobody stroked it: it stays")
 	check(_hare.near(_feet, Vector2.LEFT) and not _hare.near(_feet, Vector2.RIGHT), here + ": F on the side he looks to")
-	var stairs: Vector2i = QuietRooms.arrival(world_seed, size, Config.MAP_DUNGEON)
+	var stairs: Vector2i = QuietRooms.arrival(world_seed, size, map)
 	_hare.stroke(1)
 	var way: Array[Vector2i] = _way(seat, stairs)
 	check_eq(_walk(way, 4.0 * Config.TILE), 0, here + ": he minds it: it does not fall behind")
@@ -277,6 +294,12 @@ func _check_main() -> void:
 		check(main.hare.does == LostHare.Does.WAITS and main.hare._at == there, "it waits where he fell")
 		main.travel(Config.MAP_SURFACE)
 		check(not LostHare.lives(p) and main.hud._note_texts.has(NamesKo.HARE_LEFT), "up without it: he is told")
+		p.boss_defeated = true
+		p.altar_tier = Config.ENTRANCE2_TIER
+		main.travel(Config.MAP_DUNGEON2)
+		main.step_hare()
+		check(main.hare.me == null, "the leader is beaten since: it is not in the second as well")
+		main.travel(Config.MAP_SURFACE)
 		main.travel(Config.MAP_DUNGEON)
 		main.player.teleport(there + Vector2(16, 0))
 		for i: int in 10:
@@ -292,6 +315,31 @@ func _check_main() -> void:
 		main.travel(Config.MAP_DUNGEON)
 		main.step_hare()
 		check(main.hare.me == null, "none below any more")
+		await _check_second(main)
 	main.queue_free()
 	await await_frames(1)
 	Village.new_kind = Village.Kind.NONE
+
+
+## The world of who won by the fourth day: none in the first dungeon, one in the second, and up with it from there.
+func _check_second(main: Main) -> void:
+	var p: WorldProgress = main.world_progress()
+	p.tales.erase(LostHare.KEY)
+	p.day = LostHare.FROM_DAY_WON
+	main.step_hare()
+	check(main.hare.me == null, "he won: none in the first")
+	main.travel(Config.MAP_SURFACE)
+	main.travel(Config.MAP_DUNGEON2)
+	main.step_hare()
+	if not check(main.hare.me != null and main.hare.seat.is_finite(), "but in the second"):
+		return
+	main.player.teleport(main.hare.seat + Vector2(16, 0))
+	main.player.aim_sector = Aim.sector(Vector2.LEFT)
+	for i: int in 30:
+		main.step_hare()
+	var cell: Vector2i = Aim.target_cell(main.player.sim_position, main.player.aim_sector)
+	check(Purify.channel_refusal(main.player.data, main.player.class_id(), main.player.sim_position).is_empty(), "setup: a paladin on corrupted ground")
+	check(main.pick_up() and main.hare.is_out(), "F: it comes")
+	check_eq(main._pressed(main.player, cell), FKey.Does.CHANNEL, "then F is his channel's again")
+	main.travel(Config.MAP_SURFACE)
+	check(LostHare.lives(p) and main.hare._at.distance_to(main.player.sim_position) < 2.0 * Config.TILE, "up the second's stairs with it: it lives in the village")

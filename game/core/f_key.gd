@@ -19,7 +19,7 @@ const THINGS: Dictionary[StringName, Does] = {&"smith": Does.GRINDSTONE, &"mille
 ## F by player `p` on tile `c` (its target tile, so in reach): a way to another map, the merchant, a chest, a door, a crafting station (R82), the tomb,
 ## something to pick up (R82 night-1: on `c`, else on the player's own feet tile, take_cell), R92 one of the people of `folk` (this machine's;
 ## null: none shown; before them the villagers' things, on `things`: the tiles of those shown, and whose), the paladin's channel (not aimed at the altar: that F is
-## the altar's), one of `beasts` or the `hare` to stroke, else nothing. On the evening of the `lamps` one that is out comes before the people: they stand about
+## the altar's), one of `beasts` or the `hare` to stroke (it goes before the channel while it sits or waits below), else nothing. On the evening of the `lamps` one that is out comes before the people: they stand about
 ## then, and it has to be lit by night.
 static func press(p: Player, c: Vector2i, folk: VillagerFolk = null, beasts: VillageBeasts = null, things: Dictionary[Vector2i, StringName] = {},
 		hare: LostHare = null, lamps: LampEvening = null) -> Does:
@@ -54,6 +54,8 @@ static func press(p: Player, c: Vector2i, folk: VillagerFolk = null, beasts: Vil
 		return Does.LAMP
 	if not villager(p, c, folk).is_empty():
 		return Does.VILLAGER
+	if hare != null and hare.would_come() and strokes_hare(p, c, hare):
+		return Does.BEAST  # in a corrupted room too; once it comes after him the channel is first again
 	if p.purify_on and not p.carrying_altar and not AltarMove.is_altar_cell(d, c) \
 			and Purify.channel_refusal(d, p.class_id(), p.sim_position).is_empty():
 		return Does.CHANNEL

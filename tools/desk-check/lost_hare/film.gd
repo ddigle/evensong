@@ -1,9 +1,11 @@
 extends SceneTree
-## Films the hare of the first dungeon (LostHare): in its room, stroked, coming after him, cowering while a foe is after him, up the stairs with him and off
+## Films the hare of the dungeon (LostHare): in its room, stroked, coming after him, cowering while a foe is after him, up the stairs with him and off
 ## to the village; with --test-hare=home, by the farmer's garden and round him as he strokes it. For list.txt:
 ##   script|film.gd|--map=new --seed=8 --test-hare --time=night --test-no-spawns
 ##   script|film.gd|--map=new --seed=8 --test-hare=home --time=300 --test-no-creatures
 ##   (--test-night-glow=1.5: it, and the foe, half as bright again)
+##   script|film.gd|--look=ma --map=new --seed=8 --test-hare --test-altar-tier=1 --time=night --test-no-spawns
+##   (the leader is beaten there, so it is in the second dungeon)
 ## Pictures: OUT/hare_<room | stroked | comes | cowers | stairs | runs | garden | lap>.png
 const KEYS: Dictionary[StringName, Vector2] = {&"move_left": Vector2.LEFT, &"move_right": Vector2.RIGHT, &"move_up": Vector2.UP, &"move_down": Vector2.DOWN}
 const PACE: float = Config.WALK_SPEED / Config.NET_TICK_RATE
@@ -26,6 +28,10 @@ func _go() -> void:
 	await _wait(120)
 	_main.player.local_input = false
 	_main.player.vitals.hp = Config.PLAYER_HP_MAX
+	if CliOptions.current().test_altar_tier > 0:
+		_main.world_progress().boss_defeated = true
+		_main.put_test_hare(false)
+		await _wait(20)
 	if CliOptions.current().test_hare == "home":
 		await _by_the_garden()
 	else:
@@ -54,7 +60,7 @@ func _up() -> void:
 	await _wait(20)
 	await _shot("stroked")
 	var data: WorldData = _main.current_world().data
-	var stairs: Vector2i = QuietRooms.arrival(data.world_seed, data.size, Config.MAP_DUNGEON)
+	var stairs: Vector2i = QuietRooms.arrival(data.world_seed, data.size, data.map_id)
 	var steps: Dictionary[Vector2i, int] = LostHare._steps(data, stairs)
 	var c: Vector2i = Aim.feet_cell(_main.player.sim_position)
 	var gone: int = 0
@@ -75,8 +81,8 @@ func _up() -> void:
 					await _wait(20)
 					await _shot("cowers")
 				cowered = true
-				for h: HereticSim in _main.arenas[Config.MAP_DUNGEON].heretics.duplicate():
-					_main.arenas[Config.MAP_DUNGEON].hit_heretic(h, 9999)
+				for h: HereticSim in _main.arenas[data.map_id].heretics.duplicate():
+					_main.arenas[data.map_id].hit_heretic(h, 9999)
 		if gone == 8:
 			await _shot("comes")
 		if gone == 12:
@@ -86,7 +92,7 @@ func _up() -> void:
 					if steps.get(from + d, 9999) < steps[from]:
 						from += d
 						break
-			_main.arenas[Config.MAP_DUNGEON].spawn_heretic(Arena.spawn_feet(from))
+			_main.arenas[data.map_id].spawn_heretic(Arena.spawn_feet(from))
 	var ticks: int = 0
 	while _main.hare._at.distance_to(_main.player.sim_position) > LostHare.HEEL_PX + 2.0 and ticks < 1200:
 		ticks += 1
