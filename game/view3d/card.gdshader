@@ -6,6 +6,7 @@ render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
 #include "finer.gdshaderinc"
 #include "halves.gdshaderinc"
 // A picture standing upright, lit as one: its normal looks up and at the camera. Its half-clear px come from card_soft.
+// With WITHIN (Cards3D.clear) only the inside of who is seen through, half clear, in the same light.
 uniform sampler2D sheet : source_color, filter_linear, repeat_disable;
 uniform float sway = 0.0;
 global uniform float shine;
@@ -173,9 +174,16 @@ void fragment() {
 	if (many && !IN_SHADOW_PASS && c.a >= 0.5 && warned(ground_behind(spot, CAMERA_POSITION_WORLD, root, flat_origin, ground_depth)) > 0.4) {
 		discard;    // the grass leaves out the dots before a warning (Flat3D.signs)
 	}
-	if (!IN_SHADOW_PASS && bit_of > veil.x && UV.y * box.w >= veil.y && !outline(ivec2(bare), ivec4(box))) {
+	bool within = veil.x < 1.0 && UV.y * box.w >= veil.y && !outline(ivec2(bare), ivec4(box));
+#ifdef WITHIN
+	if (!within || c.a < 0.5) {
 		discard;
 	}
+#else
+	if (!IN_SHADOW_PASS && within && (look_dots > 1.5 || bit_of > veil.x)) {    // where the picture is of whole dots a net of them is seen as one: there WITHIN draws it
+		discard;
+	}
+#endif
 	if (gone != 0.0) {    // px by px, a figure of fine ones a flake at a time, the upper ones first
 		vec2 bit = floor(px) - box.xy;
 		float grit = fract(sin(dot(bit, vec2(12.99, 78.23))) * 43758.5);
@@ -214,8 +222,12 @@ void fragment() {
 		EMISSION += mix(vec3(0.42, 0.48, 0.66), vec3(3.2, 0.30, 0.14), red) * min(open, 1.0) * rim * smoothstep(1.0, 1.9, shine);
 		EMISSION += vec3(0.60, 0.05, 0.03) * (0.06 + dot(c.rgb, vec3(0.3, 0.6, 0.1))) * much * exp(-dot(off, off) / 70.0) * smoothstep(1.0, 1.9, shine);
 	}
+#ifdef WITHIN
+	ALPHA = veil.x;
+#else
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
+#endif
 }
 
 // The engine's own (diffuse_lambert_wrap), but for what `spared` keeps of the sun.

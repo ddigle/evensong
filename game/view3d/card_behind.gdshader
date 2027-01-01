@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, unshaded, depth_draw_never, shadows_disabled, depth_test_inverted, fog_disabled;
-stencil_mode read, compare_not_equal, 1;    // the sheet's cards leave a 1 (Cards3D._marking): nobody shows through another
+stencil_mode read, compare_not_equal, 1;    // the sheet's cards leave a 1 (Cards3D.marking): nobody shows through another
 #include "foot.gdshaderinc"
 #include "finer.gdshaderinc"
 // A heretic's shape where a tree, a house or a rise of the ground hides him: only at night, dark with a red edge (Embers3D).

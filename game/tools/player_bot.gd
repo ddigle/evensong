@@ -159,6 +159,8 @@ var cancels: bool = false
 ## So does he, but only once the swing is over (AFTER_TICKS after it at most; none for one that was cut off before it landed).
 var after: bool = false
 var _landed_at: int = -AFTER_TICKS
+## He casts, throws and drinks in the place of what is left of a swing of his that has landed (Player.swing_over), and does not wait it out.
+var casts_over: bool = false
 ## The one skill he casts (&"": all he has).
 var only: StringName = &""
 ## Those he leaves alone.
@@ -189,6 +191,9 @@ var _way_to: Vector2i = Walls.NO_CELL
 var _no_way: Dictionary[int, int] = {}
 var _was: Vector2 = Vector2.INF
 var _was_at: int = 0
+var _goes: Vector2i = Vector2i.ZERO  # where he walked last, as he weighed it
+## On burning ground he turned straight round: what he weighs is of steps of many ticks, and by a wall one pixel turns it over, so he stood in the fire, to and fro. Out of it the shortest way.
+var _torn: bool = false
 ## Till when he goes round to one he sees.
 var _round_till: int = 0
 ## The health of the one he is at, and since when it has not gone down though he strikes.
@@ -398,7 +403,8 @@ func _act() -> void:
 	if lifts and _p.action_anim < 0:
 		_p.tick_controls(Vector2i.ZERO, mouse, true, false, false, TICK, false, true)
 		return
-	if _p.action_anim < 0 and not dash and not _p.vitals.dashing() and _has_foe():
+	var over: bool = casts_over and _p.swing_over()
+	if (_p.action_anim < 0 or over) and not dash and not _p.vitals.dashing() and _has_foe():
 		var due: int = _danger(threats)
 		_off_by_dash = threats.all(func(t: Threat) -> bool: return t.left > due or not t.hurts(_p.sim_position) or _means_to_dash(t))
 		var drink: int = slot_of(_p.inventory, &"potion_healing")
@@ -415,14 +421,14 @@ func _act() -> void:
 		elif not _may_begin() or _down_one != null or burning or _tick < _nearer_till:
 			pass  # to the one who is down first, or out of the fire, or nearer: a swing holds him where he stands
 		else:
-			var use: Vector2 = _uses(due) if casts else Vector2.INF
+			var use: Vector2 = _uses(due) if casts and not over else Vector2.INF
 			skill = _skill(sees, due) if casts and use == Vector2.INF else -1
 			if use != Vector2.INF:
 				click = true
 				mouse = use
 			elif skill >= 0:
 				mouse = _skill_mouse(Skills.slot_skill(_p, skill))
-			elif sees and _in_reach() and _lands(Combat.impact_tick(_weapon), ItemDB.get_def(_weapon).action, due, Config.THIEF_PACE if Thief.blades(_p, _weapon) else 1):
+			elif not over and _p.owed <= 0 and sees and _in_reach() and _lands(Combat.impact_tick(_weapon), ItemDB.get_def(_weapon).action, due, Config.THIEF_PACE if Thief.blades(_p, _weapon) else 1):
 				click = true
 				mouse = _at()
 	_p.tick_controls(dir, _by_hand(mouse), true, click, click, TICK, dash, false, false, skill)
@@ -718,6 +724,10 @@ func _best_dir(threats: Array[Threat], sees: bool) -> Vector2i:
 			if cost < best_cost:
 				best_cost = cost
 				best = d
+	_torn = _burns(_p.sim_position) and (_torn or best != Vector2i.ZERO and best == -_goes)
+	if _torn and threats.is_empty() and _off_fire() != Vector2i.ZERO:
+		best = _off_fire()
+	_goes = best
 	return best
 
 
