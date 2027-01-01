@@ -270,9 +270,14 @@ func _show_fresh() -> void:
 		selected = first_pick(first, first + fit())
 
 
-## How many of the rows from `from` to before `to` are new.
+## How many of the rows from `from` to before `to` are new; his own weapon's is as good as two: with the silver axe at their foot the silver rows rolled the
+## miner's and the herbalist's own silver weapon out of the window the first ore opens.
 func _fresh_among(from: int, to: int) -> int:
-	return recipes.slice(from, to).filter(fresh.has).size() if fresh != null else 0
+	var n: int = 0
+	for r: Crafting.Recipe in recipes.slice(from, to):
+		if fresh != null and fresh.has(r):
+			n += 2 if Gear.base(r.output) == Combat.class_weapon(class_id) else 1
+	return n
 
 
 ## Recipe id -> ticks its row still glows for having come (cool_rows).

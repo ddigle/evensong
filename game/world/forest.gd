@@ -100,8 +100,13 @@ static func chop_refusal(data: WorldData, feet: Vector2, item: StringName, c: Ve
 	return ""
 
 
+## The swings a tree may have left after one of the axe `item` and fall all the same: a silver one's; 0 with the stone one (Mining.fells).
+static func fells(item: StringName) -> int:
+	return Config.SILVER_AXE_LEFT_HITS if Config.SILVER_TOOL_BASE.get(item, &"") == AXE else 0
+
+
 ## One axe swing landing on tile `c` from feet `feet` into `inv` (any class: ● R37). The tree's swings go up; at
-## Config.TREE_CHOP_HITS it falls: the stump edit, Config.TREE_LOGS logs into `inv` (the rest one drop on the tile; none
+## Config.TREE_CHOP_HITS (less what its axe fells of them) it falls: the stump edit, Config.TREE_LOGS logs into `inv` (the rest one drop on the tile; none
 ## when the map holds MAX_DROPS), the stump's regrowth timer starts.
 func chop(feet: Vector2, inv: Inventory, item: StringName, c: Vector2i) -> Result:
 	var why: String = chop_refusal(data, feet, item, c)
@@ -111,7 +116,7 @@ func chop(feet: Vector2, inv: Inventory, item: StringName, c: Vector2i) -> Resul
 	var n: int = hits.get(c, 0) + 1
 	_count("swings")
 	r.hits = n
-	if n < Config.TREE_CHOP_HITS:
+	if n + fells(item) < Config.TREE_CHOP_HITS:
 		hits[c] = n
 		return r
 	hits.erase(c)

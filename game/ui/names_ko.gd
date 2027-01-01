@@ -15,7 +15,7 @@ const ITEMS: Dictionary[StringName, String] = {
 	&"sword_t1": "철 검", &"bow_t1": "강화 활", &"holy_light_t1": "강화 성광", &"pickaxe_t1": "철 곡괭이", &"sickle_t1": "철 낫",
 	&"armor_t1": "철 갑옷", &"armor_rare": "희귀 갑옷",
 	&"sword_t2": "은 검", &"bow_t2": "은 활", &"holy_light_t2": "은 성광", &"pickaxe_t2": "은 곡괭이", &"sickle_t2": "은 낫",
-	&"armor_t2": "은 갑옷", &"ingot_silver": "은 주괴",
+	&"armor_t2": "은 갑옷", &"ingot_silver": "은 주괴", &"axe_t2": "은 도끼",
 	&"hat_t1": "철 모자", &"hat_t2": "은 모자",
 	&"roast_meat": "구운 고기", &"mushroom_soup": "버섯 수프", &"pot_stew": "냄비 스튜",
 	&"stone_block": "돌 블록", &"stone_wall": "돌벽", &"door": "문", &"stone_floor": "돌바닥", &"lantern": "등불 기둥",
@@ -78,9 +78,9 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"door": ["벽 사이에 답니다. {f} 키로 여닫습니다.", "이단은 문을 열지 못합니다. 제단 빛 밖에 달면 문 {cost}개가 듭니다."],
 	&"stone_floor": ["바닥에 깝니다.", "벽을 세울 자리라면 벽보다 먼저 까세요. 제단 빛 밖에 깔면 바닥 {cost}개가 듭니다."],
 	&"lantern": ["세워 두면 둘레를 밝힙니다. 혼자서는 적을 막지 못합니다.", "제단 빛 밖에서도 1개로 세웁니다."],  # and LANTERN_ROAD
-	&"wild_healing": ["회복 물약의 재료입니다.", "들에서 캐거나 밭에서 기릅니다. {herbalist}의 스킬에도 듭니다."],
-	&"wild_buff": ["기운 물약의 재료입니다.", "들에서 캐거나 밭에서 기릅니다."],
-	&"wild_poison": ["독 물약의 재료입니다.", "들에서 캡니다. 독 물약은 {herbalist}만 만듭니다."],
+	&"wild_healing": ["조제대에서 회복 물약이 됩니다.", "들에서 캐거나 밭에서 기릅니다. {herbalist}의 스킬에도 듭니다."],
+	&"wild_buff": ["조제대에서 기운 물약이 됩니다.", "들에서 캐거나 밭에서 기릅니다."],
+	&"wild_poison": ["조제대에서 독 물약이 됩니다.", "들에서 캡니다. 독 물약은 {herbalist}만 만듭니다."],
 	&"herb_clump": ["흔한 풀입니다.", "아직 쓰는 곳이 없습니다."],
 	&"mushroom_a": ["들에 나는 버섯입니다.", "버섯 수프의 재료입니다. 상인에게 팔 수도 있습니다."],
 	&"mushroom_b": ["갓이 두툼한 버섯입니다.", "버섯 수프의 재료입니다. 상인에게 팔 수도 있습니다."],
@@ -129,7 +129,8 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"sword_t2": ["피해가 {base}의 두 배입니다.", "{paladin_skills}. 모루에서 고칩니다."],
 	&"bow_t2": ["피해가 {base}의 두 배입니다.", "{archer_skills}. 모루에서 고칩니다."],
 	&"holy_light_t2": ["피해가 {base}의 두 배입니다.", "{cleric_skills}. 모루에서 고칩니다."],
-	&"pickaxe_t2": ["피해가 {base}의 두 배입니다. 두 번 안에 무너질 벽은 한 번에 무너뜨립니다.", "{miner_skills}. 모루에서 고칩니다."],
+	&"axe_t2": ["나무가 {silver_chops}번에 넘어갑니다. 보통 도끼로는 {chops}번입니다.", "무기로는 쓰지 못합니다. 닳지 않습니다."],
+	&"pickaxe_t2": ["피해가 {base}의 두 배입니다. 누가 들어도 두 번 안에 무너질 벽은 한 번에 무너뜨립니다.", "{miner_skills}. 모루에서 고칩니다."],
 	&"sickle_t2": ["피해가 {base}의 두 배입니다. 작물도 거둡니다.", "{herbalist_skills}. 모루에서 고칩니다."],
 	&"armor_t2": ["맞을 때마다 피해가 {defence} 줄고(절반까지), 오염 웅덩이에 움찔하지 않습니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
 	&"hat_t1": ["맞을 때 피해가 {defence} 줄고, 마시기, 씻기, 일으키기는 맞아도 안 끊깁니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
@@ -373,6 +374,7 @@ static func facts(id: StringName = &"", grade: int = ItemDB.Grade.NONE) -> Dicti
 		"restock_fast": span(Config.COLLECTION_RESTOCK_TICKS), "restock_slow": span(Config.SHOP_RESTOCK_TICKS), "f": GameSettings.action_label(&"interact"),
 		"tab": GameSettings.action_label(&"toggle_inventory"), "demolish": GameSettings.action_label(&"demolish"),
 		"drop": GameSettings.action_label(&"drop"),  # R83
+		"chops": Config.TREE_CHOP_HITS, "silver_chops": Config.TREE_CHOP_HITS - Config.SILVER_AXE_LEFT_HITS,
 		"green": green_side(),
 		"hand": GameSettings.action_label(&"craft_hand"), "swap": GameSettings.action_label(&"hotbar_swap"),
 		"heal_key": GameSettings.action_label(&"drink_heal"),
@@ -1170,6 +1172,10 @@ const FIELD_DONE_TABLE: String = "첫 수확 · 작업대에서 조제대를 만
 ## Under the leader's line while he has fewer than Main.LEADER_POTIONS: a word of advice, not a count (taken for a thing he must have; art.md).
 const HINT_POTIONS: String = "물약은 셋쯤 챙기면 든든합니다 · {how}"
 const HOW_PRICE: String = "상인에게 {price}닢씩"
+## The row for who is to brew (Main._brew_says): with the alchemy table up, with it in his bag, with none. PROVISIONAL words.
+const HINT_BREW: String = "조제대에서 {herb} 둘로 {potion}을 만듭니다"  # Config.POTION_HERBS
+const HINT_BREW_PLACE: String = "조제대를 놓으면 약초가 물약이 됩니다"
+const HINT_BREW_TABLE: String = "작업대에서 조제대를 만들면 약초가 물약이 됩니다"
 const HINT_POTIONS_OUT: String = "상인의 물약이 다 팔렸습니다 · 없이 가도 됩니다"
 ## Instead of that, to who has no armour and something towards it (Main.coat_way). PROVISIONAL words, as the two ways after it.
 const HINT_COAT: String = "철 갑옷이면 덜 아픕니다 · {how}"  # shorter than LACKS_ARMOR: what the bag brings may have three figures
@@ -2972,6 +2978,8 @@ const TOWER_GAVE: String = "종루에 {item} {n}개를 보탰습니다 · 남은
 const TOWER_GAVE_MONEY: String = "종루에 {item} {n}닢을 보탰습니다 · 남은 몫 {left}"
 const TOWER_BY_OTHER: String = "다른 이가 종루에 {item} 몫을 보탰습니다 · 남은 몫 {left}"
 const TOWER_FULL: String = "종루에 들 몫이 모두 찼습니다 · 새벽에 한 단계 올라갑니다"
+## The silver axe's card at the anvil while the tower wants wood (Belfry.wants_wood).
+const TOWER_AXE: String = "종루에 보탤 나무를 더 빨리 모읍니다."
 const TOWER_LEFT: PackedStringArray = ["", "하나", "둘", "셋"]
 const HINT_TOWER: String = "종루에 보탤 것이 가방에 다 모였습니다 · {who}"
 ## What the dawn brought of it, by the stage that begins then (Belfry.stage).
