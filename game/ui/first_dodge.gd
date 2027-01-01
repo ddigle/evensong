@@ -5,6 +5,8 @@ extends RefCounted
 ## is out, and comes back with the next one under him till he has dashed out of one or has seen it for SHOWN_TICKS in all: who only walks on is out of a
 ## third of the first signs (a ring is where he was) and has learned nothing by it.
 ## The screen's only: read from the fight as it is, which a session's guest has too; nothing is saved.
+## Another of these tells it of the saint's slam and beams (`saint`), to who knows it of the leader's too: most of what the saint takes of who loses to it is the slam
+## (docs/design/combat.md). There it is told only while one lies under him, and he knows it once a dash has taken him out of one: a dash at the saint does not (WayOut).
 
 ## PROVISIONAL: how long it is shown in all, in one sitting (ticks; a note's time): who stands still sees it through the leader's next attack.
 const SHOWN_TICKS: int = 4 * 60
@@ -12,22 +14,29 @@ const SHOWN_TICKS: int = 4 * 60
 ## He dashed while one lay under him.
 var knows: bool = false
 var shown: bool = false
+var _saint: bool = false
+var _dashed: bool = false  # at the last tick, with one under him
 var _left: int = SHOWN_TICKS
 var _under: bool = false
 
 
+func _init(saint: bool = false) -> void:
+	_saint = saint
+
+
 ## A tick of fight `f` (null: none here) with player `p`.
 func step(f: BossFight, p: Player) -> void:
-	if f == null or f.sim == null or f.saint() or not p.vitals.alive():
+	if f == null or f.sim == null or f.saint() != _saint or not p.vitals.alive():
 		_under = false
 		shown = false
 		return
 	var under: bool = lies_under(f, p.sim_position)
-	if under and p.vitals.dashing():
+	var out: bool = _under and not under and warns(f)
+	if out and (p.vitals.dashing() or _dashed) if _saint else under and p.vitals.dashing():
 		knows = true
-	var walked_out: bool = _under and not under and warns(f)
+	_dashed = under and p.vitals.dashing()
 	_under = under
-	shown = not knows and _left > 0 and (under or shown and not walked_out)
+	shown = not knows and _left > 0 and (under or shown and not out and not _saint)
 	if shown:
 		_left -= 1
 
@@ -41,8 +50,12 @@ static func _winding_up(b: BossSim) -> bool:
 	return b.state == BossSim.State.ATTACK and not b.stunned() and b.state_ticks < BossSim.strike_tick(b.attack)
 
 
-## Whether somebody whose feet are at `feet` is hit if he stays: the rules' own reach (BossFight._strike, _step_bolt, _step_circles).
+## Whether somebody whose feet are at `feet` is hit if he stays: the rules' own reach (BossFight._strike, _step_bolt, _step_circles). Of the saint's only by the slam and
+## the beams, not by the circles that fall here and there.
 static func lies_under(f: BossFight, feet: Vector2) -> bool:
+	if f.saint():
+		return f.beams.any(func(m: BossFight.Beam) -> bool: return not m.struck and m.covers(Combat.body_point(feet))) \
+			or f.sim.attack == BossSim.Attack.SLAM and _winding_up(f.sim) and feet.distance_to(f.sim.pos) <= BossSim.attack_num(BossSim.Attack.SLAM, "radius_px")
 	for c: BossFight.Circle in f.circles:
 		if not c.erupted and feet.distance_to(c.pos) <= c.radius:
 			return true
