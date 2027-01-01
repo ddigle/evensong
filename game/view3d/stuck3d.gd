@@ -112,16 +112,10 @@ static var _standing: ImageTexture
 
 var arrows: Array[Arrow] = []
 var flying: Array[Arrow] = []  # as they are drawn now: none but in whole dots
-## What flies is drawn on its way from where the last tick had it to where this one has, as he who stands at this machine is (Player.drawn_between): on a screen that
-## shows more frames than there are ticks he ran on, and an arrow stood for a frame and leapt the next. By what it is, its id and which of several (Flies): where it
-## was and is (x, y, px high). A guest's stand in every frame where they are in it (NetCombat.sample).
-var _was: Dictionary[Vector3i, Vector3] = {}
-var _is: Dictionary[Vector3i, Vector3] = {}
-var _tick: int = -1
-var _ticks: int = 1  # from the frame that saw `_was` to this
-var _between: bool = true
-## Tests: how far from the one to the other it is now (-1: as the engine has it).
-var part: float = -1.0
+## The way of each that flies (x, y, px high), by what it is, its id and which of several; and those of the last frame.
+var _ways: Dictionary[Vector3i, TickWay] = {}
+var _had: Dictionary[Vector3i, TickWay] = {}
+var _between: bool = true  # false: a guest's (TickWay.on)
 enum Flies { BOLT, SPIT, BOMB, SHOT, FLASK, RISE, FALL, STONE, LOB }
 var debris: Debris3D  # what flies as one stops (null: nothing)
 var _ground: Ground3D
@@ -191,7 +185,7 @@ func follow(a: Arena, flat: Flat3D, delta: float, view: CombatView = null) -> vo
 		_shots.clear()
 		_bolts.clear()
 		_charging.clear()
-		_is.clear()
+		_ways.clear()
 	if a != null:
 		var shots: Dictionary[int, Arena.Shot] = {}
 		for s: Arena.Shot in a.shots:
@@ -244,15 +238,11 @@ static func draws() -> bool:
 func _see_flying(a: Arena, view: CombatView) -> void:
 	flying.clear()
 	if a == null or not draws():
-		_is.clear()
+		_ways.clear()
 		return
 	_between = not a.casts.mirror
-	var tick: int = Engine.get_physics_frames()
-	if tick != _tick:
-		_ticks = maxi(tick - _tick, 1)
-		_tick = tick
-		_was = _is
-		_is = {}
+	_had = _ways
+	_ways = {}
 	for b: BossFight.Bolt in a.bolts:  # first: if there are too many, he sees those that come at him
 		var aside: Vector2 = view.aside_of_bolt(b) if view != null else Vector2.ZERO
 		_flies(Vector3i(Flies.BOLT, b.id, 0), b.pos + MapCam.now.on_map(aside * Vector2(1.0, 0.0)), ENEMY + ShotArt.column_of(b.dir), Config.SHOT_DRAW_LIFT_PX - aside.y)
@@ -340,22 +330,14 @@ func _flies(who: Vector3i, at: Vector2, picture: float, high: float) -> Arrow:
 	if flying.size() >= FLYING:
 		return null
 	var s: Arrow = Arrow.new()
-	var now: Vector3 = _on_its_way(who, Vector3(at.x, at.y, high))
+	_ways[who] = _had[who] if _had.has(who) else TickWay.new()
+	var now: Vector3 = _ways[who].on(Vector3(at.x, at.y, high), _between)
 	s.at = Vector2(now.x, now.y)
 	s.late = s.at - at
 	s.picture = picture
 	s.high = now.z
 	flying.append(s)
 	return s
-
-
-## Where `who`, which the tick has at `at` (x, y, px high), is between that and the tick before. Where it is first seen it stands for a tick, as his hand does that let it go.
-func _on_its_way(who: Vector3i, at: Vector3) -> Vector3:
-	_is[who] = at
-	if not _between or not _was.has(who):
-		return at
-	var from: Vector3 = _was[who].lerp(at, 1.0 - 1.0 / _ticks)  # fewer frames than ticks: from the last of them
-	return from.lerp(at, part if part >= 0.0 else clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0))
 
 
 ## `one` (null: none), which flies along `way` and has come `far` on the map, leaves `what` behind it.

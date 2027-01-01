@@ -1529,6 +1529,8 @@ func _follow(delta: float) -> void:
 	if decor != null:
 		decor.hold(rite.held)
 		decor.follow(middle, shows)
+	var fought: Arena = main.arena_here()
+	cards.told = fought != null and fought.casts.mirror
 	cards.hero = p
 	cards.hero_at = hero
 	cards.floor_at = _high

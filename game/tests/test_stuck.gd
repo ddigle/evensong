@@ -341,14 +341,14 @@ func _check_between() -> void:
 		_a.step(_none)
 	var s: Arena.Shot = _a.shots[0]
 	var first: Vector2 = s.pos
-	_s.part = 0.5
+	TickWay.part = 0.5
 	_s.follow(_a, null, FRAME)
 	check_eq(_s.flying[0].at, first, "first seen: where it is")
 	_a.step(_none)
 	var step: Vector2 = s.pos - first
 	check(step.x > 1.0, "setup: it flies on (%s)" % step)
 	for part: float in [0.0, 0.5, 1.0] as Array[float]:
-		_s.part = part
+		TickWay.part = part
 		_next_tick(1 if part == 0.0 else 0)
 		_s.follow(_a, null, FRAME)
 		var one: Stuck3D.Arrow = _s.flying[0]
@@ -356,7 +356,7 @@ func _check_between() -> void:
 		check(is_equal_approx(one.flown, Ground3D.on_screen(MapCam.now.in_picture(one.at - s.origin)).length() * MapCam.DOTS_PX), "and its tail begins in the hand")
 	_a.step(_none)
 	_a.step(_none)
-	_s.part = 0.0
+	TickWay.part = 0.0
 	_next_tick(2)
 	_s.follow(_a, null, FRAME)
 	check(_s.flying[0].at.is_equal_approx(first + step * 2.0), "two ticks in a frame: from the last of them (%s)" % (_s.flying[0].at - first))
@@ -375,11 +375,14 @@ func _check_between() -> void:
 	_s.follow(_a, null, FRAME)
 	check_eq(_s.flying[0].at, s.pos, "another map: nothing of the last one's")
 	MapCam.now = was
+	TickWay.part = -1.0
 
 
 ## The next follow() is `n` ticks after the last.
 func _next_tick(n: int) -> void:
-	_s._tick = Engine.get_physics_frames() - n
+	for w: TickWay in _s._ways.values():
+		w.tick = Engine.get_physics_frames() - n
+		w._first = mini(w._first, w.tick)
 
 
 func _check_many() -> void:

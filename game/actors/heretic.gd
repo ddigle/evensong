@@ -109,6 +109,7 @@ var halo: PrayerHalo = null
 ## M6a: the poison mark above the head (EffectMarks).
 var marks: EffectMarks
 var sim_id: int = 0
+var stands: Vector2 = Vector2.INF  # where he is, not on whole px as the node (Cards3D.stands)
 var _sim: HereticSim = null  # who was shown last (be_tall)
 ## 2-1a (Sfx): the HP and life the sounds last saw of sim `_snd_id` (another sim: nothing on its first look).
 var _snd_id: int = -1
@@ -329,7 +330,9 @@ func show_sim(h: HereticSim) -> void:
 	elif _falls != Vector2.ZERO:
 		slid = Fall.gone(_falls, h.state_ticks)
 	_rocks_left = maxi(_rocks_left - CombatView.steps, 0)
-	var feet: Vector2 = (h.pos + slid).round() - (Vector2(0.0, ROOT_SORT_UP_PX) if h.kind == HereticSim.ROOT else Vector2.ZERO)
+	var sorts: Vector2 = Vector2(0.0, ROOT_SORT_UP_PX) if h.kind == HereticSim.ROOT else Vector2.ZERO
+	stands = h.pos + slid - sorts
+	var feet: Vector2 = (h.pos + slid).round() - sorts
 	anim = h.anim()
 	var strikes: bool = h.state == HereticSim.State.ATTACK
 	facing = _shown.of(h.pos, h.facing, h.attack_dir if strikes else Vector2.ZERO, _thrown(h) or strikes)

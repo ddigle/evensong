@@ -95,8 +95,8 @@ const BURNS_ITSELF: Array[StringName] = [&"ash_shrine", &"ash_shrine_cracked"]
 const EVENING_POT: String = "res://art/env/evening_pot_f01.png"
 ## Lamps: in a dungeon, where lamps throw shadows, they have none of their own.
 const LAMPS: Array[StringName] = [&"floor_torch", &"wall_torch", &"lantern_post"]
-## PROVISIONAL (by eye): how fast the picture of whoever is drawn at whole px a tick (the enemies, the animals, the villagers) goes after him (1/s),
-## and from how far (px) it jumps: he came by other means than walking.
+## PROVISIONAL (by eye): how fast a guest's picture of whoever his machine is told of (the enemies, the animals, the boss) goes after him (1/s), and from how far (px)
+## it jumps: he came by other means than walking. Here they are on their way between two ticks (TickWay).
 const GLIDE: float = 36.0
 const GLIDE_MAX_PX: float = 24.0
 ## Children by these names are written over the picture, as names and speech are.
@@ -164,7 +164,8 @@ class Card:
 	var alone_of: int = -1  # `alone` was looked at with this many children
 	var glows: Array = []  # what the flat game draws unshaded: marked for card.gdshader
 	var kids: int = -1
-	var glides: bool = false  # GLIDE
+	var glides: bool = false  # who walks by the ticks: its way between two of them (GLIDE: a guest's)
+	var way: TickWay = null
 	var there: float = 1.0  # card.gdshader's
 	var fore: float = 0.0  # too
 	var whole: float = 0.0  # too
@@ -223,6 +224,7 @@ const VEIL: float = 0.7
 ## Whoever is see-through in this frame and was in the last one: a boss, or a foe (_veil).
 var _sheer: Array[Card] = []
 var _sheer_was: Array[Card] = []
+var told: bool = false  # the foes are where the host told (Arena.casts.mirror)
 var hero: Node2D
 ## Where the player is drawn (between).
 var hero_at: Vector2 = Vector2.ZERO
@@ -1376,13 +1378,31 @@ static func between(p: Player) -> Vector2:
 	return p.position
 
 
+## Where who walks is, not on whole px: as its node tells, if that is where the node is.
+static func stands(n: Node2D) -> Vector2:
+	var at: Vector2 = n.position
+	if n is Heretic:
+		at = (n as Heretic).stands
+	elif n is CreatureView:
+		at = (n as CreatureView).stands
+	elif n is VillagerView:
+		at = (n as VillagerView).stands
+	elif n is BossView:
+		at = (n as BossView).stands
+	return at if at.distance_to(n.position) < 1.5 else n.position
+
+
 func _where(c: Card, delta: float) -> Vector2:
 	if c.node == hero:
 		c.at = hero_at
 	elif c.node is Player:
 		c.at = between(c.node as Player)
+	elif c.glides and (not told or c.node is VillagerView):
+		if c.way == null:
+			c.way = TickWay.new()
+		c.at = c.way.over(stands(c.node), true, GLIDE_MAX_PX)
 	elif c.glides and c.at.distance_to(c.node.position) <= GLIDE_MAX_PX:
-		c.at = c.at.lerp(c.node.position, 1.0 - exp(-delta * GLIDE))
+		c.at = c.at.lerp(stands(c.node), 1.0 - exp(-delta * GLIDE))
 	else:
 		c.at = c.node.position
 	return c.at
