@@ -498,6 +498,7 @@ func _check_main() -> void:
 	_check_errands(main, spend)
 	_check_one_name(main)
 	_check_row(main)
+	_check_told_below(main)
 	Village.new_kind = Village.Kind.NONE
 
 
@@ -558,6 +559,68 @@ func _check_row(main: Main) -> void:
 	p.day = day
 	for words: String in [NamesKo.HINT_LAMPS] + VillagerTalk.IDS.map(func(id: StringName) -> String: return NamesKo.HINT_ASKS.format({"who": NamesKo.villager(id)})):
 		check(UiText.width(words) + 2 * Hud.NEXT_STEP_PAD <= Config.VIEW_SIZE.x / 2, "'%s' stays in the middle half (%d px)" % [words, UiText.width(words)])
+
+
+## Below as the day breaks, or as the game opens there: the same words as a note, once, after the fight, and not by his bag nor the leader's room.
+func _check_told_below(main: Main) -> void:
+	var p: WorldProgress = main.world_progress()
+	var asks: String = Main.asks_row(&"farmer")
+	var look: Callable = func() -> String:  # with nothing else to read
+		main._ticks_run = 0
+		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
+		main._tell_what_waits()
+		main.hud.say_kept_back()
+		return " / ".join(main.hud._note_texts)
+	var dawn: Callable = func() -> void:
+		p.day += 1
+		p.served.clear()
+		main._note_daylight(DayClock.Phase.DAWN, DayClock.Phase.DAY)
+		main.hud._kept_back.clear()  # the pilgrim's night
+	dawn.call()
+	check_eq(look.call(), "", "up in the village the row says it, no note")
+	main.travel(Config.MAP_DUNGEON)
+	var stood: Vector2 = main.player.sim_position
+	var d: WorldData = main.player.data
+	dawn.call()
+	main.hud.fighting = true
+	check_eq(look.call(), "", "not in a fight")
+	main.hud.fighting = false
+	check_eq([look.call(), look.call()], [asks, ""], "after it, once")
+	dawn.call()
+	var bag: Vector2i = Aim.feet_cell(stood) + Vector2i(3, 0)
+	d.chests[bag] = WorldData.Chest.new()
+	d.set_value(WorldData.Layer.PLACEABLE, bag, WorldData.PLACEABLE_BAG)
+	check_eq(look.call(), "", "a bag of his lies there: not called away")
+	d.chests.erase(bag)
+	d.set_value(WorldData.Layer.PLACEABLE, bag, WorldData.PLACEABLE_NONE)
+	main.player.sim_position = main.boss_fight().room.home_feet() + Vector2(0, (Main.WAITS_LEADER_TILES - 1.0) * Config.TILE)
+	check_eq(look.call(), "", "nor from before the leader's room")
+	main.player.sim_position = stood
+	check_eq(look.call(), asks, "then he is told")
+	dawn.call()
+	p.served.append(&"farmer")
+	check_eq(look.call(), "", "served: nothing")
+	dawn.call()
+	main.hud.fighting = true
+	look.call()
+	main.hud.fighting = false
+	main.travel(Config.MAP_SURFACE)
+	check_eq(look.call(), "", "he went up before it was said")
+	main.travel(Config.MAP_DUNGEON)
+	var day: int = p.day
+	p.day = 0
+	dawn.call()
+	check_eq(look.call(), "", "the first day has enough to say")
+	p.day = day
+	while not LampEvening.awaits(main.world.data, main.sky_day()):
+		p.day += 1
+		if p.day > day + 40:
+			break
+	p.day -= 1
+	dawn.call()
+	check_eq(look.call(), NamesKo.HINT_LAMPS, "the lamps' evening comes first")
+	main.travel(Config.MAP_SURFACE)
 
 
 func _check_one_name(main: Main) -> void:
