@@ -561,7 +561,30 @@ func _check_row(main: Main) -> void:
 	main.visit._told[&"farmer"] = p.day
 	check_eq(row.call(), "", "heard: no more that day")
 	check_eq(row.call(&"potion_healing"), NamesKo.HINT_POTIONS.format({"how": NamesKo.HOW_WITHOUT}), "and the potions' advice is back")
-	p.day += 1
+	# The day he asks for a potion: how it is brewed, by turns with the row's own, till it is in the bag.
+	var bag: Inventory = main.player.inventory
+	var today: int = p.day
+	while main.visit.open_request(&"farmer", p).item not in Crafting.HERB_OF:
+		p.day += 1
+	var potion: StringName = main.visit.open_request(&"farmer", p).item
+	var ran: int = main._ticks_run
+	main._ticks_run = 0
+	check_eq(row.call(), asks, "a day he wants a potion (%s), not told of it yet" % potion)
+	main.visit._told[&"farmer"] = p.day
+	check_eq(row.call(), Main.brew_row(potion, main._standing.has(Crafting.ALCHEMY), false), "told: how it is brewed")
+	check_eq(row.call(&"ore_iron", 50), NamesKo.HINT_BUY.format({"price": Shop.price_of(&"ore_iron"), "money": 50}), "not before the price of what he needs")
+	main._ticks_run = Main.HINT_TURN_TICKS
+	check_eq(row.call(&"potion_healing"), NamesKo.HINT_POTIONS.format({"how": NamesKo.HOW_WITHOUT}), "by turns with the potions' advice")
+	main._ticks_run = ran
+	bag.clear()
+	bag.add(potion, main.visit.open_request(&"farmer", p).count)
+	check_eq(main.visit.potion_asked(p, bag), &"", "in the bag: no more of it")
+	bag.clear()
+	check_eq(main.visit.potion_asked(p, bag), potion, "drunk: again")
+	p.served.append(&"farmer")
+	check_eq(main.visit.potion_asked(p, bag), &"", "handed over: nobody asks")
+	p.served.clear()
+	p.day = today + 1
 	check_eq(row.call(), asks, "the next day's")
 	p.served.append(&"farmer")
 	check_eq(row.call(), "", "served")

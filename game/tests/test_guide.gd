@@ -374,6 +374,22 @@ func _check_hints() -> void:
 	e.money = 4
 	e.tree = 0
 	check_eq(e.hint(), "하나 10닢 · 가진 돈 4닢 · 약초를 팔면 하나 2닢", "no axe: herbs")
+	# With herbs for a potion in the bag, not a word of selling them.
+	e.brews = true
+	check_eq(e.hint(), NamesKo.HINT_BUY.format({"price": 10, "money": 4}), "herbs for a potion: not told to sell them")
+	e.goods = 9
+	e.ask(&"potion_healing", true)
+	check_eq(e.hint(), NamesKo.HINT_POTIONS.format({"how": NamesKo.HOW_WITHOUT}), "nor what the bag brings with them in it")
+	e.brews = false
+	e.goods = 5
+	e.ask(&"ore_iron", false)
+	var table: Crafting.Recipe = Crafting.recipe(Crafting.station_icon(Crafting.ALCHEMY))
+	check(table != null and table.station == Crafting.WORKBENCH and table.classes.is_empty(), "the table is anyone's to make, at the workbench")
+	for potion: StringName in Crafting.HERB_OF:
+		var brew: Crafting.Recipe = Crafting.recipe(StringName("%s_%s" % [potion, ItemDB.GRADE_NAMES[ItemDB.Grade.COMMON]]))
+		check(brew.inputs[0].item == Crafting.HERB_OF[potion] and brew.inputs[0].count == 2 and brew.station == Crafting.ALCHEMY, "%s: of two, as the row says" % potion)
+	check_eq(Main.brew_row(&"potion_buff", true, false), "조제대에서 기운 약초 둘로 기운 물약을 만듭니다", "the table up")
+	check_eq([Main.brew_row(&"potion_buff", false, true), Main.brew_row(&"potion_buff", false, false)], [NamesKo.HINT_BREW_PLACE, NamesKo.HINT_BREW_TABLE], "in the bag, and none yet")
 	e.herb = 0
 	check_eq(e.hint(), NamesKo.HINT_BUY.format({"price": 10, "money": 4}), "he buys neither any more today")
 	e.up = false
@@ -412,7 +428,7 @@ func _check_hints() -> void:
 	_check_coat_way()
 	e.ask(&"dagger_t1", true)
 	check(e.wants.is_empty() and e.hint().is_empty(), "the thief's blades he never had: not sold out")
-	var widest: Array[String] = [NamesKo.HINT_POTIONS_OUT, NamesKo.HINT_COAT.format({"how": NamesKo.HOW_BAG.format({"n": 300})}),
+	var widest: Array[String] = [Main.brew_row(&"potion_healing", true, false), NamesKo.HINT_BREW_PLACE, NamesKo.HINT_BREW_TABLE, NamesKo.HINT_POTIONS_OUT, NamesKo.HINT_COAT.format({"how": NamesKo.HOW_BAG.format({"n": 300})}),
 		NamesKo.HINT_COAT.format({"how": NamesKo.HOW_MORE.format({"of": NamesKo.item(&"ingot_copper"), "have": 0, "need": 1})}), NamesKo.HINT_POTIONS.format({"how": NamesKo.HOW_PRICE.format({"price": Shop.price_of(&"potion_healing")})}), NamesKo.HINT_OUT, NamesKo.hint_back_in(10), NamesKo.hint_back_in(-1),
 		NamesKo.HINT_FELL.format({"where": "북서쪽 " + NamesKo.bag_where(-1, 0, Config.MAP_DUNGEON)}), NamesKo.HINT_FELL.format({"where": NamesKo.bag_where(5, 134, 0)})]
 	for id: StringName in [&"ore_iron", &"armor_t1"] as Array[StringName]:
@@ -1442,7 +1458,13 @@ func _check_both_told(main: Main, line: Callable) -> void:
 	bag.add(&"potion_healing", Main.LEADER_POTIONS)
 	check_eq([line.call(), line.call(NetSession.Role.CLIENT)], [[NamesKo.next_herbs(0, 3), NamesKo.hint_herbs()], [NamesKo.next_herbs(0, 3), NamesKo.hint_herbs()]], "three potions: the herbs")
 	bag.add(Config.HERBALIST_MATERIAL_ITEM, Main.LEADER_HERBS)
-	check_eq(line.call(), [leader, ""], "all three: the leader")
+	check_eq(line.call(), [leader, NamesKo.HINT_BREW_TABLE], "all three: the leader, and he could brew them himself")
+	bag.add(&"alchemy_table", 1)
+	main._gone_at = -Main.STATIONS_LOOK_TICKS
+	check_eq(line.call(), [leader, NamesKo.HINT_BREW_PLACE], "the table is made: to be put down")
+	_without(bag, [&"alchemy_table"])
+	bag.seen.erase(&"planks")
+	check_eq(line.call(), [leader, ""], "before he has sawn a plank, not a word of it")
 	var worn: ItemStack = bag.armor
 	bag.armor = null
 	bag.add(&"ore_copper", 1)  # no iron: with that his anvil comes first

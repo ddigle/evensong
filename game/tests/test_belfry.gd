@@ -452,7 +452,7 @@ func _check_played(kind: int) -> void:
 	main.day_clock.set_ticks(NOON)
 	_look(main)
 	_look(main)  # who is out is known a step later
-	check_eq(main._village_says(), NamesKo.tower_hint(&"farmer"), "%s: the row says whose is in the bag" % name)
+	check_eq(main._village_says()[0], NamesKo.tower_hint(&"farmer"), "%s: the row says whose is in the bag" % name)
 	main.talk_to(&"farmer")
 	main.talk_to(&"farmer")
 	_look(main)
