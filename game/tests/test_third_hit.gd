@@ -1,6 +1,6 @@
 extends "res://tests/base_test.gd"
-## docs/design/combat.md "기본 공격의 셋째 타": the third blow in a row that meets a foe does what its weapon does (Config.THIRD_HITS), the first two and
-## a slow third do not, its damage is the same, and a leader, a rare creature and an arena without it feel nothing.
+## docs/design/combat.md "기본 공격의 셋째 타": the third blow in a row does what its weapon does (Config.THIRD_HITS) if it meets a foe, whether the two before it did or not
+## (Strokes counts them: tests/test_strokes.gd), its damage is the same, and a leader, a rare creature and an arena without it feel nothing.
 
 const C := preload("res://tests/test_combat.gd")
 const K := preload("res://tests/test_kinds.gd")
@@ -14,8 +14,8 @@ var _nodes: Array[Node] = []
 
 func run() -> Array[String]:
 	_check_run()
-	_check_due()
-	_check_gap()
+	_check_pressed()
+	_check_wall()
 	_check_whose()
 	_check_left_map()
 	_check_beasts()
@@ -60,13 +60,15 @@ static func _foe(a: Arena, at: Vector2) -> HereticSim:
 ## `n` blows of `item` to the east, its shots flown to their end; nobody else does anything.
 static func _strike(a: Arena, p: Player, item: StringName, n: int) -> void:
 	for i: int in n:
+		p.own_clock += 30
+		p.strokes.begins(Gear.base(item), p.own_clock)
+		p.strokes.lands(Gear.base(item), p.own_clock)
 		a.player_attack(p, item, Combat.aim_code(Vector2.RIGHT))
 		while not a.shots.is_empty():
 			for s: Arena.Shot in a.shots.duplicate():
 				a._step_shot(s, [])
 				if s.done:
 					a.shots.erase(s)
-		a.third.clock += 30
 
 
 ## The sound of his better weapon (Feel.METAL) rests on the third blow: that one has its own picture. His own alone, on the host's machine and on a guest's.
@@ -132,8 +134,8 @@ func _check_run() -> void:
 	var d: WorldData = C.open_world(Vector2i(40, 20))
 	var a: Arena = _arena(d)
 	var p: Player = _player(d, "paladin", Vector2(160, 160))
-	_strike(a, p, &"sword", 5)
-	check_eq(a.stat("third_hits"), 0, "blows in the air count for nothing")
+	_strike(a, p, &"sword", 6)
+	check_eq([a.stat("third_hits"), a.bursts.size()], [0, 0], "a third in the air does nothing")
 	var h: HereticSim = _foe(a, p.sim_position + Vector2(8, 0))
 	var had: int = h.hp
 	for want: int in [0, 0, 1, 1, 1, 2]:
@@ -142,10 +144,15 @@ func _check_run() -> void:
 		check_eq(a.stat("third_hits"), want, "every third")
 	check_eq(had - h.hp, 6 * Combat.attack_for(&"sword").damage, "and not a point more")
 	_strike(a, p, &"sword", 2)
-	a.third.clock += Config.THIRD_GAP_TICKS
+	p.own_clock += Config.THIRD_GAP_TICKS
 	h.pos = p.sim_position + Vector2(8, 0)
 	_strike(a, p, &"sword", 1)
 	check_eq(a.stat("third_hits"), 2, "after a rest it begins anew")
+	h.pos = p.sim_position + Vector2(200, 0)
+	_strike(a, p, &"sword", 1)
+	h.pos = p.sim_position + Vector2(8, 0)
+	_strike(a, p, &"sword", 1)
+	check_eq(a.stat("third_hits"), 3, "the one before it in the air: it is the third still")
 	var off: Arena = K.kind_arena(d)
 	_foe(off, p.sim_position + Vector2(8, 0))
 	_strike(off, p, &"sword", 6)
@@ -157,21 +164,90 @@ func _check_run() -> void:
 	check(ThirdHit.num(&"sword_t2", "push_px") == ThirdHit.num(&"sword", "push_px") and ThirdHit.num(&"sword", "push_px") > 0.0, "a silver one the same")
 
 
-## The time between blows, by the arena's own steps: from the one before, not from the first.
-func _check_gap() -> void:
-	var gap: int = Config.THIRD_GAP_TICKS
-	for row: Array in [[[gap, gap], 1], [[gap, gap + 1], 0], [[gap + 1, 1], 0]]:
-		var waits: Array = row[0]
+## He holds the attack at one who stands beside him: the third of a sword is the thrust, and that one throws back, though he was out of reach of one before it. By each of his blows:
+## the movement it is seen in, and how many thirds have met somebody since the first. Struck before one came down, it is the next that is that one.
+func _check_pressed() -> void:
+	for row: Array in [
+		["paladin", &"sword", [] as Array[int], -1, [&"cut", &"side", &"thrust", &"cut", &"side", &"thrust"], [0, 0, 1, 1, 1, 2]],
+		["paladin", &"sword", [1] as Array[int], -1, [&"cut", &"side", &"thrust", &"cut", &"side", &"thrust"], [0, 0, 1, 1, 1, 2]],
+		["paladin", &"sword", [2] as Array[int], -1, [&"cut", &"side", &"thrust", &"cut", &"side", &"thrust"], [0, 0, 0, 0, 0, 1]],
+		["paladin", &"sword", [] as Array[int], 2, [&"cut", &"side", &"thrust", &"thrust", &"cut", &"side"], [0, 0, 0, 1, 1, 1]],
+		["herbalist", &"sickle", [0] as Array[int], -1, [&"side", &"cut", &"side", &"cut", &"side", &"cut"], [0, 0, 1, 1, 1, 2]],
+		["miner", &"pickaxe", [0, 1] as Array[int], -1, [&"", &"", &"", &"", &"", &""], [0, 0, 1, 1, 1, 2]],
+		["archer", &"bow", [0] as Array[int], -1, [&"", &"", &"", &"", &"", &""], [0, 0, 1, 1, 1, 2]],
+		["cleric", &"holy_light", [1] as Array[int], -1, [&"", &"", &"", &"", &"", &""], [0, 0, 1, 1, 1, 2]],
+	]:
+		var misses: Array[int] = row[2]
+		var broken: int = row[3]
+		var item: StringName = row[1]
+		var class_id: String = row[0]
 		var a: Arena = _arena(C.open_world(Vector2i(40, 20)))
-		var p: Player = _player(a.data, "paladin", Vector2(160, 160))
-		var h: HereticSim = _foe(a, p.sim_position + Vector2(8, 0))
-		a.player_attack(p, &"sword", Combat.aim_code(Vector2.RIGHT))
-		for wait: int in waits:
-			for i: int in wait:
-				a.step([] as Array[Player])
-			h.pos = p.sim_position + Vector2(8, 0)
-			a.player_attack(p, &"sword", Combat.aim_code(Vector2.RIGHT))
-		check_eq(a.stat("third_hits"), row[1], "three blows %s ticks apart" % [row[0]])
+		var p: Player = _armed(a, class_id, item)
+		var h: HereticSim = _foe(a, Vector2.ZERO)
+		var seen: Array[StringName] = []
+		var thirds: Array[int] = []
+		var was: int = 1000
+		while seen.size() < 7:
+			h.pos = p.sim_position + Vector2(8 if not (seen.size() - 1) in misses else 200, 0)
+			_hold(p)
+			var tick: int = p.action_tick if p.action_anim >= 0 else 1000
+			if tick < was:
+				if not seen.is_empty():
+					thirds.append(a.stat("third_hits"))
+				seen.append(p.strokes.shows)
+			was = tick
+			if seen.size() - 1 == broken and tick == 5:
+				p.take_hit(1)
+				p.vitals.hurt_ticks = 0
+				p.vitals.hp = 100
+				was = 1000
+			for s: Arena.Shot in a.shots.duplicate():
+				a._step_shot(s, [])
+				if s.done:
+					a.shots.erase(s)
+		var what: String = "%s, those in the air %s, broken off %d" % [item, misses, broken]
+		check_eq(seen.slice(0, 6), row[4], what + ": how they are seen")
+		check_eq(thirds, row[5], what + ": how many thirds met somebody")
+
+
+## A miner beside a wall with the mouse on a foe's body, which marks the wall behind it: he strikes, and it is one of the three. At the wall alone he mines, and it is none.
+func _check_wall() -> void:
+	for met: bool in [true, false]:
+		var d: WorldData = C.open_world(Vector2i(40, 20))
+		var a: Arena = _arena(d)
+		var p: Player = _armed(a, "miner", &"pickaxe")
+		var wall: Vector2i = Aim.feet_cell(p.sim_position) + Vector2i.RIGHT
+		C.wall(d, wall)
+		var before: Vector2 = p.sim_position + Vector2(2, 0)
+		var h: HereticSim = _foe(a, before) if met else null
+		var blows: int = 0
+		var was: int = 1000
+		while blows < 4:
+			if met:
+				h.pos = before
+			_hold(p, (Vector2(wall) + Vector2(0.5, 0.5)) * Config.TILE - p.sim_position)
+			var tick: int = p.action_tick if p.action_anim >= 0 else 1000
+			blows += int(tick < was)
+			was = tick
+			if tick == 1:
+				check(p.strokes._works, "setup: the wall is marked")
+		check_eq([a.stat("third_hits"), p.strokes._next], [1, 3] if met else [0, 0], "three swings at a wall, somebody before it: %s" % met)
+
+
+## One with `item` in his hand, whose blows strike on `a` as the game's do.
+func _armed(a: Arena, class_id: String, item: StringName) -> Player:
+	var p: Player = _player(a.data, class_id, Vector2(160, 160))
+	p.inventory.clear()
+	p.inventory.slots[0] = ItemStack.new(item, 1, 0)
+	p.inventory.select(0)
+	p.action_impact.connect(func(id: StringName, _anim: int, at: Vector2i) -> void:
+		if not Combat.is_mining_swing(a.data, id, at) or a.pick_points_at(p, id, p.action_aim):
+			a.player_attack(p, id, p.action_aim))
+	return p
+
+
+func _hold(p: Player, to: Vector2 = Vector2(12, -8)) -> void:
+	p.tick_controls(Vector2i.ZERO, p.sim_position + to, true, true, false, Config.NET_TICK, false, false, false, -1)
 
 
 ## Each his own run, and a skill's arrow is no blow of one.
@@ -203,14 +279,13 @@ func _check_whose() -> void:
 	check_eq(b.stat("third_hits"), 1, "the next basic one is the third")
 
 
-## Two blows, the map left and come back to: it begins anew, though the map's clock stood still.
+## Two blows, the map left and come back to: it begins anew.
 func _check_left_map() -> void:
 	var a: Arena = _arena(C.open_world(Vector2i(40, 20)))
 	var p: Player = _player(a.data, "paladin", Vector2(160, 160))
 	var h: HereticSim = _foe(a, p.sim_position + Vector2(8, 0))
 	_strike(a, p, &"sword", 2)
-	a.step([p] as Array[Player])
-	a.idle_tick()
+	p.set_world(a.data, p.sim_position)
 	for want: int in [0, 0, 1] as Array[int]:
 		h.pos = p.sim_position + Vector2(8, 0)
 		_strike(a, p, &"sword", 1)
@@ -493,7 +568,7 @@ func _check_second() -> void:
 	var foe: HereticSim = _foe(a, Vector2(168, 160))
 	view.sync([p, other])
 	for item: StringName in [&"sword_t2", &"bow", &"holy_light"]:
-		a.third.forget()
+		p.strokes = Strokes.new()
 		p.action_item = item
 		var heard: Array[int] = []
 		for i: int in 6:
@@ -504,7 +579,7 @@ func _check_second() -> void:
 				a._age_bursts([p])
 		check_eq(heard, [0, 4, 0, 0, 4, 0] as Array[int], "%s: the second of three is higher" % item)
 	p.action_item = &"sword_t2"
-	a.third.forget()
+	p.strokes = Strokes.new()
 	_strike(a, p, &"sword_t2", 1)
 	_struck_up(sfx, view, p, other, &"hit")
 	foe.pos = Vector2(168, 160)
@@ -549,36 +624,7 @@ func _struck_up(sfx: Sfx, view: CombatView, p: Player, other: Player, ev: String
 	return -100
 
 
-## Whether the next is the third: sure only with two of his met and nothing of his on its way that may be it.
-func _check_due() -> void:
-	var a: Arena = _arena(C.open_world(Vector2i(40, 20)))
-	var p: Player = _player(a.data, "archer", Vector2(160, 160))
-	var me: int = p.get_instance_id()
-	var h: HereticSim = _foe(a, Vector2(200, 160))
-	var told: Array[bool] = [a.third.due(me)]
-	for i: int in 6:
-		h.pos = Vector2(200, 160)
-		_strike(a, p, &"bow", 1)
-		told.append(a.third.due(me))
-	check_eq(told, [false, false, true, false, false, true, false] as Array[bool], "after the second of three")
-	h.pos = Vector2(200, 160)
-	_strike(a, p, &"bow", 2)
-	check(a.third.due(me) and not a.third.due(me + 1), "his own")
-	a.player_attack(p, &"bow", Combat.aim_code(Vector2.LEFT))
-	check(not a.shots.is_empty() and not a.third.due(me), "one is on its way that may be it")
-	a.shots[0].item = Skills.PIERCING_ARROW
-	check(a.third.due(me), "a skill's is none of them")
-	a.shots.clear()
-	a.third.clock += Config.THIRD_GAP_TICKS - ThirdHit.DUE_AHEAD - 30
-	check(a.third.due(me), "in time still")
-	a.third.clock += 1
-	check(not a.third.due(me), "it would come too late")
-	a.third.clock -= 1
-	a.third.on = false
-	check(not a.third.due(me), "off")
-
-
-## An archer hears it in the string while the arrow still goes with his mouse: at once if the one before met somebody already, else as that does.
+## An archer hears it in the string as he begins to draw, while the arrow still goes with his mouse, whether the ones before have met somebody or are on their way.
 func _check_told() -> void:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--test-no-spawns", "--test-no-creatures", "--class=archer"]))
@@ -590,11 +636,11 @@ func _check_told() -> void:
 	var a: Arena = main.arenas[main.current_map]
 	var way: Vector2 = Vector2.ZERO  # one with nothing in it
 	for to: Vector2 in [Vector2.LEFT, Vector2.UP, Vector2.DOWN, Vector2.RIGHT]:
-		if way == Vector2.ZERO and range(0, 110, 4).all(func(px: int) -> bool: return not Movement.is_blocked(a.data, Aim.cell_of(p.sim_position + to * px))):
+		if way == Vector2.ZERO and range(0, 150, 4).all(func(px: int) -> bool: return not Movement.is_blocked(a.data, Aim.cell_of(p.sim_position + to * px))):
 			way = to
 	check(way != Vector2.ZERO, "setup: a way with nothing in it")
-	for far: float in [30.0, 90.0]:
-		a.third.forget()
+	for far: float in [30.0, 130.0]:  # the one before is there ere the next draw begins, or 5 ticks into it
+		p.strokes = Strokes.new()
 		await tree.physics_frame
 		a.heretics.clear()
 		var h: HereticSim = _foe(a, p.sim_position + way * far)
@@ -626,22 +672,18 @@ func _check_told() -> void:
 		Input.action_release(&"use_item")
 		var by_ear: Array = heard.map(func(at: Vector2i) -> int: return at.x)
 		check_eq(by_ear, [3, 6], "%d px off: the third and the sixth draw (%s; the third blows met in %s)" % [far, heard, thirds])
-		check(heard.all(func(at: Vector2i) -> bool: return at.y <= (1 if far < 40.0 else 36 - DrawAim.HELD_TICKS)), "%d px off: while there is time (%s)" % [far, heard])
-		check_eq(plain, [1, 2, 4, 5, 7] if far < 40.0 else [1, 2, 3, 4, 5, 6, 7], "%d px off: the others as they were" % far)
+		check(heard.all(func(at: Vector2i) -> bool: return at.y <= 1), "%d px off: as it begins (%s)" % [far, heard])
+		check_eq(plain, [1, 2, 4, 5, 7], "%d px off: the others as they were" % far)
 		await tree.physics_frame
 		while p.action_anim >= 0:
 			await tree.physics_frame
-	for item: StringName in [&"bow", Skills.FAN_SHOT]:  # no tick between: what is due, and what he does, is said here
-		var had: Array[int] = [_played(&"bow_draw_third"), _played(&"bow_draw")]
-		p._snd_anim = -1
-		p.third_due = true
+	p.strokes._turn = 2
+	for item: StringName in [&"bow", Skills.FAN_SHOT]:
 		p.action_item = item
-		p.action_anim = RigData.Anim.BOW
-		p.action_tick = 0
-		p._sounds()
-		p.action_anim = -1
-		var third: int = int(item == &"bow")
-		check_eq([_played(&"bow_draw_third") - had[0], _played(&"bow_draw") - had[1]] as Array[int], [third, 1 - third] as Array[int], "%s, the third due" % item)
+		check_eq(p.third_drawn(), item == &"bow", "%s, the third of his arrows the next" % item)
+	p.third_on = false
+	p.action_item = &"bow"
+	check(not p.third_drawn(), "nor where it does nothing")
 	main.get_parent().remove_child(main)
 	main.free()
 

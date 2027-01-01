@@ -1065,7 +1065,7 @@ func _check_main() -> void:
 		arena.spawning = false
 		var out: Vector2 = main.world.data.altar_center_px() + Vector2(0, Config.safe_radius_px() + 40.0)
 		p.teleport(out)
-		# Ranged weapons from farther (the knife would land first and cut the bow's 36-tick draw).
+		# Ranged weapons from farther (the knife would land first and cut the bow's draw).
 		var gap: float = 14.0 if Combat.attack_for(t1w).kind == Combat.Kind.MELEE else 56.0
 		var h: HereticSim = arena.spawn_heretic(out + Vector2(gap, 0))
 		var east: Vector2 = Combat.body_centre(h.pos)

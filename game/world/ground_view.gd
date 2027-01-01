@@ -97,7 +97,6 @@ func run_wild(on: bool) -> void:
 		wild.shader = load("res://world/wild_edge.gdshader") as Shader
 		wild.set_shader_parameter(&"land", _land_is)
 		wild.set_shader_parameter(&"meadow", load(TilesetBuilder.MACRO_PATH) as Texture2D)
-		wild.set_shader_parameter(&"ash", load(TilesetBuilder.ASH_MACRO_PATH) as Texture2D)
 	for layer: TileMapLayer in _chunks.values():
 		layer.material = wild
 

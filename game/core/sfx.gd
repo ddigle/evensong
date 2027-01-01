@@ -17,6 +17,8 @@ const ACTION_EVENTS: Dictionary[int, StringName] = {
 	RigData.Anim.BOW: &"bow", RigData.Anim.MAGIC: &"magic", RigData.Anim.THROW: &"throw", RigData.Anim.AXE: &"axe",
 	RigData.Anim.WATERING: &"water",
 }
+## A sword's other blows (Config.WEAPON_STROKES): three of them in turn are heard as three.
+const STROKE_EVENTS: Dictionary[StringName, StringName] = {&"side": &"sword_side", &"thrust": &"sword_thrust"}
 ## The skills whose own effect is heard where it lands (SfxEars): their action's frame is silent.
 const HEARD_WHERE_THEY_LAND: Array[StringName] = [
 	&"taunt", &"heal", &"ground_slam", &"crushing_blow", &"holy_burst", &"heavy_strike", &"sweep", &"guardian_oath", &"arrow_rain",
@@ -182,6 +184,14 @@ static func carried(ev: StringName, at: Vector2, semitones: float, carry: float)
 		_live._play(ev, cam.get_screen_center_position().lerp(at, carry) if cam != null else at, false, semitones)
 
 
+## Whether something in the world that must be heard (weight 2: a warning, a blow on a player, a turn of the fight) is sounding now.
+static func warning() -> bool:
+	if not _is_live():
+		return false
+	var now: int = _live.clock_ms if _live.clock_ms >= 0 else Time.get_ticks_msec()
+	return _live._voices.any(func(v: Voice) -> bool: return v.weight == 2 and v.busy(now))
+
+
 ## Plays event `ev` flat (the HUD, the panels, what is heard everywhere).
 static func ui(ev: StringName, semitones: float = 0.0) -> void:
 	if _is_live():
@@ -210,7 +220,8 @@ static func edited(w: GameWorld, e: EditLog.WorldEdit, was: int) -> void:
 
 ## The event of body action `anim` done with `item` (&"" = none: walking, hurt, a skill heard where it lands; of another
 ## machine's player only what the hand holds is known: a drink, no skill). `bites`: the pickaxe or the axe meets a wall or a tree.
-static func action_event(anim: int, item: StringName = &"", bites: bool = true) -> StringName:
+## `stroke`: which of a sword's blows he is seen to make (Strokes), where his pictures have more than the one.
+static func action_event(anim: int, item: StringName = &"", bites: bool = true, stroke: StringName = &"") -> StringName:
 	if item in HEARD_WHERE_THEY_LAND:
 		return &""
 	var own: Combat.Attack = Combat.attack_for(item) if anim == RigData.Anim.MAGIC else null
@@ -225,6 +236,8 @@ static func action_event(anim: int, item: StringName = &"", bites: bool = true) 
 			return &"pour"
 	if (anim == RigData.Anim.PICKAXE or anim == RigData.Anim.AXE) and not bites:
 		return &"swing" if anim == RigData.Anim.AXE else &"pickaxe_swing"
+	if anim == RigData.Anim.SWORD and STROKE_EVENTS.has(stroke):
+		return STROKE_EVENTS[stroke]
 	return ACTION_EVENTS.get(anim, &"")
 
 
@@ -285,7 +298,8 @@ func _play(ev: StringName, at: Vector2, flat: bool, semitones: float, db: float 
 	v.ev = ev
 	v.weight = SfxTable.weight(ev)
 	v.from_ms = now
-	v.until_ms = now + ceili((m.w - m.z) / pitch * 1000.0)
+	var from: float = SfxTable.starts(file)
+	v.until_ms = now + ceili((m.w - from) / pitch * 1000.0)
 	v.distance = distance
 	_last[ev] = now
 	played[ev] = played.get(ev, 0) + 1
@@ -293,13 +307,13 @@ func _play(ev: StringName, at: Vector2, flat: bool, semitones: float, db: float 
 		v.flat.stream = _stream(file)
 		v.flat.volume_db = SfxTable.gain_db(ev, file)
 		v.flat.pitch_scale = pitch
-		v.flat.play(m.z)
+		v.flat.play(from)
 		return
 	v.world.global_position = _heard_at(at)
 	v.world.stream = _stream(file)
 	v.world.volume_db = SfxTable.gain_db(ev, file) + MIDDLE_DB + db
 	v.world.pitch_scale = pitch
-	v.world.play(m.z)
+	v.world.play(from)
 
 
 ## How far world point `at` is from the middle of the view (0 when nothing looks: tests, tools).

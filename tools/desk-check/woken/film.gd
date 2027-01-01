@@ -1,6 +1,7 @@
 extends SceneTree
 ## Films foes that notice the player from out of his picture (Woken): a crossbow to the right of it in the first dungeon, then three bloated ones there and one to the left
-## in the second: one point for the three. A picture before they wake, one before the mark is due, two with it, and one after.
+## in the second: one point for the three. A picture before they wake, one before the mark is due, two with it, and one after. Its lines say how often a waking was heard by
+## then (foe_wakes): not the crossbow's, whose own warning comes at once, and once for the three and the one.
 ## Pictures: OUT/woken_<bow | bloated>_<1_asleep | 2_wakes | 3_mark | 4_mark | 5_after>.png
 
 var _out: String = OS.get_environment("OUT")
@@ -77,8 +78,9 @@ func _stand(p: Player, ways: Array[Vector2]) -> Array[Vector2]:
 func _shot(main: Main, foes: Array[HereticSim], what: String, after: int) -> void:
 	for i: int in after:
 		await physics_frame
-	print("FILM %s %s marks=%d" % [what, ",".join(foes.map(func(h: HereticSim) -> String:
-		return "%s@%d" % [HereticSim.State.keys()[h.state], h.pos.distance_to(main.player.sim_position)])), main.hud.shot_marks.woken.foes.size()])
+	print("FILM %s %s marks=%d heard=%d" % [what, ",".join(foes.map(func(h: HereticSim) -> String:
+		return "%s@%d" % [HereticSim.State.keys()[h.state], h.pos.distance_to(main.player.sim_position)])), main.hud.shot_marks.woken.foes.size(),
+		Sfx._live.played.get(&"foe_wakes", 0) if Sfx._live != null else 0])
 	if not _blind:
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("%s/woken_%s.png" % [_out, what])

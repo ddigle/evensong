@@ -71,3 +71,7 @@ review object `55e50499-8748-45ad-8e2d-2b72ebb33fe0`, 스타일 이미지 `barre
 - 설비 다섯의 아이콘은 fable-icons의 것 그대로라 물건 배치가 놓인 그림과 조금 다르다(조제대 아이콘에는 증류기가 없다)
 
 마법진 `magic_circle_f01.png`(48x48, 바닥 줄 45, R89)은 생성하지 않고 `../../05-ui/fable-icons/src/elements.py`로 그렸다(그쪽 prompts.md "인챈트").
+
+## 지은 벽과 문, 구도 "마" (코드, 생성 0회)
+
+`src/walls_fine.py`가 `build_fine_f01.png`의 윗면(16열 x 6줄), 앞면(12열), 문(8열)을 1px에 네 도트로 새로 그린다. 먼저 `hd2d-dungeon/src/finer.py`를, 다음에 이것을, 마지막으로 바닥 줄(16열 x 16줄)을 그리는 `src/floors_fine.py`를 돌린다(`--copy`로 게임에도 쓴다). 검은 테두리 대신 모서리의 돌로 끝나고, 발치는 어둡고 이끼가 조금 낀다. 무늬는 가로 세 칸, 윗면은 세로 두 칸마다 돈다. 색은 옛 벽의 것.

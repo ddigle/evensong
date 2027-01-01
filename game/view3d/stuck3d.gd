@@ -4,7 +4,8 @@ extends MultiMeshInstance3D
 ## traces, and he sees by them where he shot past (docs/design/combat.md, "박힌 화살"). The crossbows' too, darker than any that still flies. Nothing else
 ## knows of them: nobody picks one up, none is saved or sent. A guest sees them by the ends of the shots he is told of anyway.
 ## Through a camera of whole dots (MapCam.dotted) it draws all that flies as well, four times as fine (ShotArt's "fine", fine_arrow.gdshader,
-## fine_flight.gdshader): the arrows, the holy light, the thrown bottles, what a strike brings down out of the sky.
+## fine_flight.gdshader): the arrows, the holy light, the thrown bottles, what a strike brings down out of the sky, a loose roof's stones and a
+## boss's pillar's.
 ## All that stand in one draw (stuck.gdshader). What it stood in gone, it goes too. A warning on the ground lies over them: the flat game's by that shader, a wide
 ## dungeon's (DeepWarn) for being drawn after them.
 
@@ -15,7 +16,7 @@ const GROUND: float = 0.5
 const FADE: float = 1.0
 ## The most at once: then the oldest goes. PROVISIONAL.
 const MOST: int = 24
-const FLYING: int = 64  # and of those that fly: any more are not drawn. PROVISIONAL (a full fight had 14 at once; a strike brings seven)
+const FLYING: int = 96  # and of those that fly: any more are not drawn. PROVISIONAL (a full fight had 14 at once; a strike brings seven, a pillar or a loose roof eight)
 ## PROVISIONAL (by eye): how light they are beside one that flies, which shines by itself; a foe's darker still, from the moment it stands.
 const MINE: float = 0.85
 const FOES: float = 0.5
@@ -117,6 +118,7 @@ var _arena: Arena
 var _shots: Dictionary[int, Arena.Shot] = {}
 var _bolts: Dictionary[int, BossFight.Bolt] = {}
 var _charging: Dictionary[int, Vector2] = {}  # which way
+var _left: Dictionary[int, Vector3] = {}  # by a strike's or a zone's id: _left_at
 var _clock: float = 0.0
 var _stood: int = 0
 var _air: MultiMeshInstance3D = MultiMeshInstance3D.new()  # those that fly
@@ -254,7 +256,62 @@ func _see_flying(a: Arena, view: CombatView) -> void:
 			_flies(f.pos + MapCam.now.on_map(aside * Vector2(1.0, 0.0)), FLASKS + Potions.effect_of(f.item) * ShotArt.FLASK_FRAMES + ShotArt.turned(f),
 				CombatView.flask_lift(f.progress()) - aside.y)
 	for s: Arena.Strike in a.strikes:
+		_rises(s)
 		_falls(s)
+	for p: BossFight.Pillar in LooseRoofView.falling(a.roof):
+		_stones(p)
+	if a.boss != null:
+		for p: BossFight.Pillar in a.boss.pillars:
+			if p.falling >= 0 and not p.fallen:
+				_stones(p)
+	for z: Arena.Zone in a.zones:
+		_lobbed(z)
+	for id: int in _left.keys():
+		if not a.strikes.any(func(s: Arena.Strike) -> bool: return s.id == id) and not a.zones.any(func(z: Arena.Zone) -> bool: return z.id == id):
+			_left.erase(id)
+
+
+## Where thing `id` (a strike, a zone) left him who let it go (Sent.leaves): as it was when it was first seen.
+func _left_at(id: int, by: int, thrown: bool) -> Vector3:
+	if not _left.has(id):
+		_left[id] = Sent.leaves(by, thrown)
+	return _left[id]
+
+
+## The arrows of a rain go up from the bow before they come down.
+func _rises(s: Arena.Strike) -> void:
+	if s.kind != Arena.StrikeKind.ARROWS or s.age > Sent.TICKS:
+		return
+	var from: Vector3 = _left_at(s.id, s.owner_id, false)
+	if from == Vector3.INF:
+		return
+	var at: Vector2 = Vector2(from.x, from.y)
+	for i: int in Sent.ARROWS:
+		var since: int = s.age - i * Sent.BEHIND
+		if since < 0:
+			return
+		var step: Vector2 = at.direction_to(s.pos) * Sent.ON_PX + MapCam.now.on_map(Vector2((i - (Sent.ARROWS - 1) / 2.0) * Sent.APART_PX, 0.0))
+		var way: float = (Ground3D.on_screen(MapCam.now.in_picture(step)) + Vector2(0.0, -Sent.UP_PX)).angle()
+		var one: Arrow = _flies(at + step * since, posmod(roundi(way / TAU * ShotArt.DIRS), ShotArt.DIRS), from.z + Sent.UP_PX * since)
+		if one == null:
+			return
+		one.trail = Trail.RAIN
+		one.angle = way
+
+
+## The bottle of a mist on its way to where that will be.
+func _lobbed(z: Arena.Zone) -> void:
+	if not Sent.flies(z):
+		return
+	var from: Vector3 = _left_at(z.id, z.owner_id, true)
+	if from == Vector3.INF:
+		return
+	var f: Arena.Flask = Arena.Flask.new()
+	f.origin = Vector2(from.x, from.y)
+	f.target = z.pos
+	var t: float = float(z.age) / Sent.TICKS
+	f.pos = f.origin.lerp(f.target, t)
+	_flies(f.pos, FLASKS + Potions.Effect.HEAL * ShotArt.FLASK_FRAMES + ShotArt.turned(f), from.z * (1.0 - t) + Config.THROW_ARC_PX * sin(t * PI))
 
 
 ## One that flies `high` px over `at`, as cell `picture` of the fine sheet has it; null: there are too many.
@@ -291,6 +348,17 @@ func _falls(s: Arena.Strike) -> void:
 		if one == null:
 			return
 		one.trail = Trail.RAIN if arrows_fall else Trail.ROCK
+		one.angle = PI / 2.0
+
+
+## The stones of `p` (a boss's pillar, or a loose roof as one), which comes down.
+func _stones(p: BossFight.Pillar) -> void:
+	for i: int in BossFightView.PEBBLES.size():
+		var one: Arrow = _flies(LeaderArt.rock_place(p, i), float(ROCKS + i % ROCK_SHAPES * ROCK_TURNS + (i + p.falling / ROCK_TICKS) % ROCK_TURNS),
+			LeaderArt.rock_high(p, i) + ROCK_HALF)
+		if one == null:
+			return
+		one.trail = Trail.ROCK
 		one.angle = PI / 2.0
 
 

@@ -39,6 +39,7 @@ var _images: Dictionary[String, Image] = {}
 func run() -> Array[String]:
 	_check_tables()
 	_check_foot_alignment()
+	_check_plays()
 	_check_node_render()
 	_check_hide_rules()
 	_check_player_timing()
@@ -162,6 +163,19 @@ func _expected(class_id: String, dir: int, anim: int, f: int) -> Image:
 	return canvas
 
 
+## The picture on which the arrow is off the string comes on the tick on which the rules let it go, and the last of the draw just before.
+func _check_plays() -> void:
+	const LOOSED: int = 6
+	var land: int = Combat.impact_tick(&"bow")
+	check_eq(land, 18, "the arrow leaves 18 ticks into the 48 (2027-01-01)")
+	for id: StringName in Skills.ALL:
+		check(Skills.anim(id) != RigData.Anim.BOW or Skills.impact_tick(id) == land, "%s as the bow's own" % id)
+	for anim: int in RigData.PLAYS:
+		check_eq(RigData.PLAYS[anim].size(), RigData.frame_count(anim), "a picture for each of its frames")
+	for t: int in Player.action_ticks(RigData.Anim.BOW):
+		check((RigData.picture(RigData.Anim.BOW, t / Config.ACTION_FRAME_TICKS) >= LOOSED) == (t >= land), "tick %d: the arrow is %s" % [t, "gone" if t >= land else "on the string"])
+
+
 func _check_node_render() -> void:
 	var t0: int = Time.get_ticks_msec()
 	var frames: int = 0
@@ -178,7 +192,7 @@ func _check_node_render() -> void:
 					c.show_action(anim, f)
 					frames += 1
 					var got: Image = _render_node(c)
-					if got.get_data() != _expected(class_id, dir, anim, f).get_data():
+					if got.get_data() != _expected(class_id, dir, anim, RigData.picture(anim, f)).get_data():
 						bad += 1
 						if first_bad.is_empty():
 							first_bad = "%s %s %s frame %d" % [class_id, RigData.DIR_NAMES[dir], RigData.ANIM_NAMES[anim], f]

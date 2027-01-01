@@ -439,9 +439,18 @@ const WEAPON_ATTACKS: Dictionary[StringName, Array] = {
 	# of ambush_bot's 160, now 145 (the herbalist 140). Mining looks at the marked tile only; what counts as aimed at a foe: PICK_POINT_ARC_DEG.
 	&"pickaxe": [0, 10, 22.0, 120.0, 3, 0.0],
 	&"sickle": [0, 10, 22.0, 120.0, 3, 0.0],  # R84 (사람이 정함: the herbalist's damage up, about +30%; was 8, boss2_bot)
-	&"bow": [1, 12, 160.0, 0.0, 6, 220.0],
+	&"bow": [1, 12, 160.0, 0.0, 3, 220.0],  # ● 2027-01-01: short before the arrow leaves and long after (18 of the 48 ticks, PROVISIONAL); was frame 6
 	&"holy_light": [2, 10, 128.0, 0.0, 3, 150.0],
 }
+## ● 2027-01-01: the movements a weapon's plain blows are made in, in turn (Strokes; a weapon not in it has the one), each by its name in the figure's sheet.
+## One the sheet has not is shown by the action's own (TallActs.of), which is the cut from over the shoulder. The first again when THIRD_GAP_TICKS have gone by.
+const WEAPON_STROKES: Dictionary[StringName, Array] = {
+	&"sword": [&"cut", &"side", &"thrust"],
+	&"sickle": [&"side", &"cut"],
+}
+## And a skill's, by the action it is done with (● R134: a skill has no movement of its own, it borrows one of a weapon's; what is not here is shown by the
+## action's own). PROVISIONAL: with a sickle there is but the sweep, 240 degrees round him.
+const CAST_STROKES: Dictionary[int, StringName] = {RigData.Anim.SICKLE: &"side"}
 ## PROVISIONAL (not in docs; ● game-concept §12 slice "이단 적 1종(근접)" in the 03-pixel hand-off): one
 ## heretic's hit points and the damage of its knife.
 const HERETIC_HP: int = 40
@@ -1206,7 +1215,7 @@ const SKILL_BY_WEAPON: Dictionary[StringName, StringName] = {
 const SKILLS: Dictionary[StringName, Dictionary] = {
 	&"taunt": {"cooldown": 10 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "radius_px": 64.0, "pull_radius_px": 112.0,
 		"taunt_ticks": 4 * 60},
-	&"piercing_arrow": {"cooldown": 6 * 60, "anim": RigData.Anim.BOW, "impact": 6, "damage": 13, "reach_px": 240.0,
+	&"piercing_arrow": {"cooldown": 6 * 60, "anim": RigData.Anim.BOW, "impact": 3, "damage": 13, "reach_px": 240.0,
 		"speed": 260.0},
 	&"heal": {"cooldown": 5 * 60, "anim": RigData.Anim.MAGIC, "impact": 3, "heal_hp": 25, "range_px": 112.0},
 	&"ground_slam": {"cooldown": 8 * 60, "anim": RigData.Anim.PICKAXE, "impact": 3, "radius_px": 40.0, "damage": 6,
@@ -1214,7 +1223,7 @@ const SKILLS: Dictionary[StringName, Dictionary] = {
 	&"potion_throw": {"cooldown": 0, "anim": RigData.Anim.THROW, "impact": THROW_RELEASE_FRAME},
 	&"crushing_blow": {"cooldown": 8 * 60, "anim": RigData.Anim.SWORD, "impact": 2, "damage": 20, "reach_px": 28.0,
 		"arc_deg": 120.0, "stun_ticks": 60},
-	&"fan_shot": {"cooldown": 5 * 60, "anim": RigData.Anim.BOW, "impact": 6, "damage": 8, "arrows": 3, "spread_aim": 12,
+	&"fan_shot": {"cooldown": 5 * 60, "anim": RigData.Anim.BOW, "impact": 3, "damage": 8, "arrows": 3, "spread_aim": 12,
 		"reach_px": 160.0, "speed": 220.0},
 	&"holy_burst": {"cooldown": 6 * 60, "anim": RigData.Anim.MAGIC, "impact": 3, "damage": 14, "range_px": 112.0,
 		"radius_px": 24.0},
@@ -1224,7 +1233,7 @@ const SKILLS: Dictionary[StringName, Dictionary] = {
 		"slow_pct": 40, "slow_ticks": 3 * 60, "push_px": 16.0},
 	&"guardian_oath": {"cooldown": 20 * 60, "anim": RigData.Anim.MAGIC, "impact": 3, "radius_px": 64.0, "ward_pct": 50,
 		"ward_ticks": 8 * 60},
-	&"arrow_rain": {"cooldown": 15 * 60, "anim": RigData.Anim.BOW, "impact": 6, "range_px": 160.0, "radius_px": 32.0,
+	&"arrow_rain": {"cooldown": 15 * 60, "anim": RigData.Anim.BOW, "impact": 3, "range_px": 160.0, "radius_px": 32.0,
 		"delay_ticks": 15, "damage": 6, "damage_per_focus_pct": 16},
 	&"blessing": {"cooldown": 20 * 60, "anim": RigData.Anim.MAGIC, "impact": 3, "radius_px": 64.0, "duration_ticks": 4 * 60,
 		"interval_ticks": 30, "heal_hp": 5},
@@ -1257,7 +1266,7 @@ const CHOICE_ROWS: Dictionary[StringName, Dictionary] = {
 	## PROVISIONAL (○ combat.md §3), 아처 숲의 영혼들: a herd runs along the aim out to `reach_px`, two `radius_px` wide; whoever it passes is thrown `apart_px` aside,
 	## to the side of the line it stood on. It fills no focus and is no arrow (no arrow benefit of the collection), but like one
 	## it leaves a rare creature that a snare could take alive (R91), and so does a star.
-	&"spirit_herd": {"number": 1, "cooldown": 20 * 60, "anim": RigData.Anim.BOW, "impact": 6, "damage": 12, "reach_px": 128.0, "radius_px": 24.0,
+	&"spirit_herd": {"number": 1, "cooldown": 20 * 60, "anim": RigData.Anim.BOW, "impact": 3, "damage": 12, "reach_px": 128.0, "radius_px": 24.0,
 		"delay_ticks": 6, "step_px": 16.0, "step_ticks": 4, "apart_px": 16.0},
 	## PROVISIONAL (○ combat.md §3), 약초사 하룻밤 숲: on the cursor point `delay_ticks` after the hand; what is left alive in it drags roots about (`slow_pct` for
 	## `slow_ticks`; a leader's are its own shorter ones, BossFight.slow).
@@ -1269,7 +1278,7 @@ const CHOICE_ROWS: Dictionary[StringName, Dictionary] = {
 		"push_px": 24.0},
 	## PROVISIONAL (○ combat.md §3), 아처 별비: a star for each of the last `most` foes his own hits met in `marks_ticks`, within `range_px` and in sight, `step_ticks`
 	## apart; each falls on its foe wherever that walked, and on nobody else. With none marked nothing is spent.
-	&"star_rain": {"number": 2, "cooldown": 20 * 60, "anim": RigData.Anim.BOW, "impact": 6, "damage": 12, "range_px": 160.0, "radius_px": 0.0,
+	&"star_rain": {"number": 2, "cooldown": 20 * 60, "anim": RigData.Anim.BOW, "impact": 3, "damage": 12, "range_px": 160.0, "radius_px": 0.0,
 		"marks_ticks": 5 * 60, "most": 6, "delay_ticks": 36, "step_ticks": 5, "stun_ticks": 20},
 	## PROVISIONAL (○ combat.md §3), 인도자 저녁 종: `tolls` blows where he stood, `step_ticks` apart, each on everyone; fires and pools in it go out.
 	&"evening_bell": {"number": 1, "cooldown": 25 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "damage": 4, "radius_px": 80.0, "delay_ticks": 30,

@@ -802,8 +802,6 @@ func _physics_process(delta: float) -> void:
 	_update_trick_names()
 	player.third_on = _in_session() or arenas.has(current_map) and arenas[current_map].third.on
 	player.swat_on = _in_session() or arenas.has(current_map) and arenas[current_map].swat.ticks >= 0
-	var here: Arena = arena_here()
-	player.third_due = here != null and here.third.due(player.get_instance_id())
 	if world != null and world.village != null:
 		if world.visible:
 			world.village.show_behind(player.sim_position)  # view only: the building or oak he walks behind turns see-through
@@ -3117,7 +3115,11 @@ func talk_to(id: StringName) -> void:
 	elif r.asked_share != null:
 		_ask_share(id, r.asked_share)
 	elif r.gave != null:
-		_thanked(id, r, _favour(id))
+		var seeds: Array = FirstField.gifts(world.data, player.inventory) if id == FirstField.WHO else []
+		if not seeds.is_empty():
+			FirstField.give(world_progress(), player.inventory, seeds)
+			r.gifts = r.gifts + seeds
+		_thanked(id, r, _favour(id) if seeds.is_empty() else NamesKo.FIELD_SICKLE if seeds.size() > 1 else NamesKo.FIELD_GIVEN)
 	else:
 		folk.say(id, r.text)
 
@@ -3475,6 +3477,8 @@ func _note_daylight(was: int, now: int) -> void:
 				_:
 					hud.note(NamesKo.DAWN_JOINED)  # loop 12-24: the gameplay night lasts to the morning
 			_first_dusk_said = true
+		elif now == DayClock.Phase.DAY and loaded != null:
+			_note_road_morning()  # opened again on the day of it
 		return
 	if now == DayClock.Phase.DUSK:
 		# once a run too: a session's client keeps no world age (world_ticks stays 0 there), so it would say it every evening
@@ -5290,7 +5294,7 @@ func _on_respawn_due(p: Player) -> void:
 			if _bag_map >= 0:
 				hud.note(bag_words(p.sim_position, _bag_map, _bag_cell))  # playtest night-6
 		_mind_bag()
-		_bag_map = -1
+		_keep_bag()
 	print("EVENSONG_DEATH respawn who=%s feet=%d,%d" % [p.name, roundi(p.sim_position.x), roundi(p.sim_position.y)])
 
 
@@ -5309,6 +5313,9 @@ var _bag_map: int = -1
 var _bag_cell: Vector2i = Vector2i.ZERO
 ## playtest2 menus-1b: the loaded character's bag (_bag_map / _bag_cell) is still to be named (_note_loaded_bag).
 var _bag_note_due: bool = false
+## That bag once it is named (_keep_bag): as long as it lies there the character's file keeps it, so each time the world opens it is named again.
+var _named_bag_map: int = -1
+var _named_bag_cell: Vector2i = Vector2i.ZERO
 ## The next step is over for this game: a workbench was made and put down, or one stands where the local player stands (playtest2
 ## dungeon1-2: past it, the world's altar at tier 1).
 var _next_done: bool = false
@@ -5588,6 +5595,7 @@ func _guide_tick() -> void:
 			net.tell_deeds(vow)
 	_note_loaded_bag()
 	_tell_what_waits()
+	_step_first_field()
 	_note_breath()
 	_watch_leader()
 	hud.altar_tier = world_progress().altar_tier if world_progress() != null else 0
@@ -5604,10 +5612,18 @@ func _guide_tick() -> void:
 
 
 ## Whether the local player's bag still lies where it fell, as far as this machine knows (another may have taken it up).
-func _bag_lies() -> bool:
-	var w: GameWorld = worlds.get(_bag_map, null)
-	return w == null or (w.data != null and w.data.in_bounds(_bag_cell)
-		and w.data.get_value(WorldData.Layer.PLACEABLE, _bag_cell) == WorldData.PLACEABLE_BAG)
+func _bag_lies(map: int = _bag_map, cell: Vector2i = _bag_cell) -> bool:
+	var w: GameWorld = worlds.get(map, null)
+	return w == null or (w.data != null and w.data.in_bounds(cell)
+		and w.data.get_value(WorldData.Layer.PLACEABLE, cell) == WorldData.PLACEABLE_BAG)
+
+
+## The local player's bag, if he has one, has been named.
+func _keep_bag() -> void:
+	if _bag_map >= 0:
+		_named_bag_map = _bag_map
+		_named_bag_cell = _bag_cell
+	_bag_map = -1
 
 
 ## The loaded character's bag, if it fell in this world: to be named (_note_loaded_bag). Alone and as a host.
@@ -5618,8 +5634,7 @@ func _take_loaded_bag() -> void:
 		_bag_note_due = true
 
 
-## playtest2 menus-1b: the bag the loaded character dropped on leaving (or quitting while dead) said once, as a respawn says it, when it
-## still lies there (another may have taken it up); then it is gone from the character (the next save writes none).
+## playtest2 menus-1b: the loaded character's bag said once, as a respawn says it, when it still lies there (another may have taken it up).
 func _note_loaded_bag() -> void:
 	if not _bag_note_due:
 		return
@@ -5630,7 +5645,7 @@ func _note_loaded_bag() -> void:
 		_fell_cell = _bag_cell
 		_fell_looked = -ERRAND_LOOK_TICKS
 		_fell_ores = FELL_ORES.duplicate()  # what is in it is seen when it is asked (_fell_with): a loaded world is this machine's own
-	_bag_map = -1
+	_keep_bag()
 
 
 ## How far a rose window's light over the fallen player `p` of this machine's map has come (ChoiceCasts.raising).
@@ -5751,10 +5766,10 @@ func _row_under(e: Errand) -> String:
 ## What the village has for him today, in the words of that row ("": nothing, or foes are about).
 func _village_says() -> String:
 	var arena: Arena = arena_here()
-	if _village_calls.is_empty() and _tower_calls.is_empty() or arena == null or Breath.in_fight(arena, player):
+	if arena == null or Breath.in_fight(arena, player):
 		return ""
 	if _village_calls.is_empty():
-		return NamesKo.tower_hint(_tower_calls)
+		return NamesKo.tower_hint(_tower_calls) if not _tower_calls.is_empty() else _field_row
 	return NamesKo.HINT_LAMPS if _village_calls == VillagerTalk.Visit.LAMPS else asks_row(_village_calls)
 
 
@@ -5771,13 +5786,74 @@ func _tell_what_waits() -> void:
 	if current_map == Config.MAP_SURFACE or day_clock.phase() != DayClock.Phase.DAY:
 		_waits_told = true
 		return
-	var d: WorldData = player.data
-	var f: BossFight = boss_fight()
-	if d.chests.keys().any(func(c: Vector2i) -> bool: return d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_BAG) \
-			or f != null and f.room != null and f.room.has_room() and player.sim_position.distance_to(f.room.home_feet()) < WAITS_LEADER_TILES * Config.TILE:
+	if not _may_call_up():
 		return
 	_waits_told = true
 	hud.note_while(_what_waits)
+
+
+## Nothing keeps him below: no bag lies there, and he is not by the leader's room.
+func _may_call_up() -> bool:
+	var d: WorldData = player.data
+	var f: BossFight = boss_fight()
+	return not (d.drops.values().any(func(o: WorldData.Drop) -> bool: return d.get_value(WorldData.Layer.PLACEABLE, o.cell()) == WorldData.PLACEABLE_BAG) \
+			or f != null and f.room != null and f.room.has_room() and player.sim_position.distance_to(f.room.home_feet()) < WAITS_LEADER_TILES * Config.TILE)
+
+
+## The farmer's three seeds (FirstField), alone: the day this machine saw last, and what the row under the line says of them.
+var _field_day: int = -1
+var _field_row: String = ""
+var _field_side: int = -1
+## For so many looks more the farmer has his praise to say, once nobody speaks and he sees him; PROVISIONAL: about ten seconds.
+const PRAISE_LOOKS: int = 20
+var _field_praise: int = 0
+
+
+func _step_first_field() -> void:
+	var p: WorldProgress = world_progress()
+	if _field_praise > 0 and _ticks_run % ERRAND_LOOK_TICKS == 0:
+		_field_praise -= 1
+		if folk != null and player.data == world.data and folk.can_say(FirstField.WHO, player.sim_position, StrawWord.SEES_PX):
+			_field_praise = 0
+			folk.hail(FirstField.WHO, NamesKo.FIELD_PRAISE)
+	if not FirstField.runs(p) or _in_session():
+		_field_row = ""
+		_field_day = -1
+		return
+	var land: GameWorld = _live_world(Config.MAP_SURFACE)
+	if _ticks_run % ERRAND_LOOK_TICKS != 0 or land == null or land.data == null or not ensure_farm(Config.MAP_SURFACE):
+		return
+	if _field_day >= 0 and p.day > _field_day:
+		FirstField.night_over(p)
+	_field_day = p.day
+	var was: FirstField.At = FirstField.at(p)
+	if was != FirstField.At.RIPE:
+		VillageFavour.water(land.data, farms[Config.MAP_SURFACE], land.apply_edit)
+	var garden: Vector3i = FirstField.plots(land.data)
+	# what is ripe by night is told of in the morning, and not in the middle of what keeps him below
+	var may_tell: bool = day_clock.phase() == DayClock.Phase.DAY and (current_map == Config.MAP_SURFACE or _may_call_up())
+	var now: FirstField.At = FirstField.step(p, garden, player.inventory.count_of(FirstField.SEED), may_tell)
+	_field_row = _field_says(land.data, now, garden) if player.data == land.data else ""
+	if now == was:
+		return
+	print("EVENSONG_FIELD %s day=%d at=%d garden=%s" % [FirstField.At.keys()[now], p.day, day_clock.ticks, garden])
+	if now == FirstField.At.RIPE:
+		hud.note_while(func() -> String: return NamesKo.FIELD_RIPE if FirstField.at(world_progress()) == FirstField.At.RIPE else "")
+	elif now == FirstField.At.OVER and garden.z == 0 and world_collection().progress_of(&"crops_reaped") > 0:
+		hud.note_while(func() -> String: return NamesKo.FIELD_DONE)
+		_field_praise = PRAISE_LOOKS
+
+
+func _field_says(d: WorldData, at: FirstField.At, garden: Vector3i) -> String:
+	if at != FirstField.At.GIVEN and at != FirstField.At.RIPE:
+		return ""
+	var tool: StringName = FirstField.SEED if at == FirstField.At.GIVEN else Farming.SICKLE
+	var inv: Inventory = player.inventory
+	if not range(inv.hotbar_size).any(func(i: int) -> bool: return inv.stack_at(i) != null and Gear.base(inv.stack_at(i).id) == tool):
+		return NamesKo.no_tool(tool, RightTool.lack(inv, tool))
+	var c: Vector2i = FirstField.middle(d)
+	_field_side = _side_of(c, _field_side)
+	return NamesKo.field_row(at, "" if _pictured(Villagers.feet(c)) else NamesKo.side(_field_side), mini(garden.y + garden.z, FirstField.SEEDS) if at == FirstField.At.GIVEN else garden.z)
 
 
 ## Those words as they are now ("": nothing waits for him, or he is up).
@@ -6366,11 +6442,13 @@ func _way_down() -> String:
 	if not _way_in.has_area():
 		return ""
 	var at: Vector2 = Vector2(_way_in.get_center()) * Config.TILE
+	return "" if _pictured(at) else NamesKo.side(Procession.compass(at - player.sim_position))
+
+
+## Whether `at` (px) is on the local player's screen.
+func _pictured(at: Vector2) -> bool:
 	var way: Vector2 = (at - player.sim_position) / Config.TILE
-	var seen: bool = absf(way.x) <= ON_SCREEN.x and way.y >= -ON_SCREEN.y and way.y <= ON_SCREEN.z
-	if View3D.live != null:
-		seen = View3D.pictured(at)
-	return "" if seen else NamesKo.side(Procession.compass(way))
+	return View3D.pictured(at) if View3D.live != null else absf(way.x) <= ON_SCREEN.x and way.y >= -ON_SCREEN.y and way.y <= ON_SCREEN.z
 
 
 ## The player has stood in the leader's room (this sitting): he finds it himself from then on. Till then, the side it lay on last. That its corner is on his
@@ -6770,7 +6848,7 @@ func _note_friends_down() -> void:
 	_lives_seen = now
 
 
-## The heretics about to shoot at the local player, and those that have just noticed him (ShotMarks shows those out of the picture).
+## The heretics about to shoot at the local player, and those that have just noticed him (ShotMarks shows those out of the picture, and they are heard).
 func _note_shots() -> void:
 	var a: Arena = net.bots.arena_here() if _in_session() else arenas.get(current_map, null)
 	var none: Array[HereticSim] = []
@@ -6782,6 +6860,9 @@ func _note_shots() -> void:
 		if o != player and o.vitals.alive():
 			others.append(o.sim_position)
 	hud.shot_marks.woken.step(a.heretics if a != null else none, player.data.map_id if a != null and player.vitals.alive() else -1, player.sim_position, others, hud.shot_marks.out_of_it)
+	var woke: HereticSim = hud.shot_marks.woken.woke
+	if woke != null and not Sfx.warning():
+		Sfx.play(&"foe_wakes", woke.pos)
 
 
 ## M4b: after continue_offline the local player fights offline: its death, bag and respawn are Main's
@@ -9658,7 +9739,7 @@ func _watch_respawn() -> void:
 			hud.note(bag_words(player.sim_position, _bag_map, _bag_cell))
 			print("EVENSONG_DEATH bag said map=%d at=%d,%d" % [_bag_map, _bag_cell.x, _bag_cell.y])
 		_mind_bag()
-		_bag_map = -1
+		_keep_bag()
 	_life_seen = life
 
 
@@ -9981,7 +10062,7 @@ func put_test_hello(id: StringName) -> void:
 
 ## --test-favour: (the farmer's) the village's garden sown and dry, the local player beside villager `id` where the clock has it, and its request handed over.
 ## `hands`: false leaves him before that, with it in his bag.
-func put_test_favour(id: StringName, hands: bool = true) -> void:
+func put_test_favour(id: StringName, hands: bool = true, sown: bool = true) -> void:
 	raise_village(true)
 	step_folk()
 	var its: Array[VillagerView] = []
@@ -9992,7 +10073,7 @@ func put_test_favour(id: StringName, hands: bool = true) -> void:
 		print("EVENSONG_TEST_FAVOUR none")
 		return
 	var d: WorldData = world.data
-	for off: Vector2i in Village.layout(Village.kind_of(d)).soil if id == &"farmer" else [] as Array[Vector2i]:
+	for off: Vector2i in Village.layout(Village.kind_of(d)).soil if id == &"farmer" and sown else [] as Array[Vector2i]:
 		world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, off + Village.origin_for(d.size, Village.kind_of(d)), Farming.Field.new(1, 1).value()))
 	for off: Vector2 in [Vector2(20, 0), Vector2(-20, 0), Vector2(0, 20), Vector2(0, -20)] as Array[Vector2]:
 		var c: Vector2i = Aim.feet_cell(its[0].position + off)
@@ -10005,6 +10086,26 @@ func put_test_favour(id: StringName, hands: bool = true) -> void:
 	if hands:
 		talk_to(id)
 	print("EVENSONG_TEST_FAVOUR id=%s at=%s" % [id, Aim.feet_cell(player.sim_position)])
+
+
+## --test-seeds: the farmer's seeds (FirstField) as he gives them, or ripe (`ripe`) and the local player by them.
+func put_test_seeds(ripe: bool) -> void:
+	var p: WorldProgress = world_progress()
+	p.day = maxi(p.day, FirstField.FROM_DAY)
+	if not ripe:
+		put_test_favour(FirstField.WHO, true, false)
+		return
+	raise_village(true)
+	p.served.append(FirstField.WHO)  # or the row would be his request's
+	FirstField.give(p, player.inventory, [[Farming.SICKLE, 1]])
+	var garden: Array[Vector2i] = VillageFavour._garden(world.data)
+	for i: int in mini(FirstField.SEEDS, garden.size()):
+		world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, garden[i], Farming.Field.new(Farming.seed_kind(FirstField.SEED), Farming.RIPE_STAGE).value()))
+	for step: Vector2i in [Vector2i(0, 1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(1, 0)] as Array[Vector2i]:
+		if not garden.is_empty() and not Movement.is_blocked(world.data, garden[0] + step):
+			player.teleport(Villagers.feet(garden[0] + step))
+			camera.follow()
+			break
 
 
 ## --test-road: a day the pilgrim is due, with the first `n` lamps of his road standing. By day the local player stands by the next place wanted (the last
@@ -10182,6 +10283,8 @@ func _apply_test_options(options: CliOptions) -> void:
 		put_test_hello(options.test_hello)
 	if not options.test_favour.is_empty():
 		put_test_favour(options.test_favour)
+	if not options.test_seeds.is_empty():
+		put_test_seeds(options.test_seeds == "ripe")
 	for d: Vector2i in options.test_durability:
 		var st: ItemStack = player.inventory.stack_at(d.x)  # M7a: a worn item for screenshots and tests
 		if st != null and st.max_durability() > 0:
@@ -10944,12 +11047,13 @@ func _character_part(why: String) -> SaveStore.Part:
 	character.hair = player.character.hair_color  # 2-2: the look is the body's
 	character.outfit = player.character.outfit_color
 	character.hp = CharacterSave.hp_to_save(player.vitals)  # R82 (p2-base-q2)
-	# playtest2 menus-1b: a bag no respawn named yet (a death on leaving, a quit while dead) goes with the character; one in another world stays.
+	# playtest2 menus-1b: the last bag goes with the character while it lies there, named or not; one in another world stays.
 	# loop 12-24: a host's too (a client's world has no name here).
-	if _bag_map >= 0 and not world_name.is_empty():
+	var unnamed: bool = _bag_map >= 0
+	if not world_name.is_empty() and (unnamed or _named_bag_map >= 0 and _bag_lies(_named_bag_map, _named_bag_cell)):
 		character.bag_world = world_name
-		character.bag_map = _bag_map
-		character.bag_cell = _bag_cell
+		character.bag_map = _bag_map if unnamed else _named_bag_map
+		character.bag_cell = _bag_cell if unnamed else _named_bag_cell
 	elif before != null and not before.bag_world.is_empty() and before.bag_world != world_name:
 		character.bag_world = before.bag_world
 		character.bag_map = before.bag_map

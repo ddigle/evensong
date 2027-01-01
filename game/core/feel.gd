@@ -328,9 +328,7 @@ static func player_hp(p: Player, before: int, poison: bool, downed: bool) -> voi
 		_live._spark(p.sim_position - Vector2(0, BURN_UP), SPARK_BURN, BURN_SCALE, p.sim_position)
 	else:
 		_live._count(&"player_hurt")
-		var from: Vector2 = p.struck_from
-		if from == Vector2.INF and guess.is_valid():
-			from = guess.call(p.sim_position)
+		var from: Vector2 = blow_from(p)
 		_live._struck(p.sim_position, side_of(from, p.sim_position), p.skills_on and p.skills.warded())
 		if me and not downed and p.gear_on:
 			_live._mail(p, side_of(from, p.sim_position))
@@ -340,6 +338,19 @@ static func player_hp(p: Player, before: int, poison: bool, downed: bool) -> voi
 	elif me:
 		PlayerCamera.add_trauma(hurt_shake(before - hp), HURT_SHAKES.y)
 		Rumble.feel(Rumble.Motor.TAKEN, hurt_shake(before - hp))
+
+
+## Where who struck `p` just now stands, as far as this machine can tell; INF: nowhere, or nobody did.
+static func blow_from(p: Player) -> Vector2:
+	if p.struck_from == Vector2.INF and guess.is_valid():
+		return guess.call(p.sim_position)
+	return p.struck_from
+
+
+## The way (length 1, over the ground as the picture is turned) that blow sends him; ZERO: from no side.
+static func sent(p: Player) -> Vector2:
+	var from: Vector2 = blow_from(p)
+	return Vector2.ZERO if from == Vector2.INF or from.distance_to(p.sim_position) < 1.0 else MapCam.now.in_picture(from.direction_to(p.sim_position))
 
 
 static func hurt_shake(lost: int) -> float:
@@ -636,11 +647,15 @@ func _metal(me: Player, feet: Vector2, up: int, bits: bool) -> void:
 
 
 ## `me` tried a weapon on what stands with its foot at `foot` (Straw): `amount` over it, two straws and a dull thump, and the weapon's metal (`metal`, &"": none)
-## by itself, without the sound of a foe struck. Nothing holds and nothing shakes. `id`: the weapon or the skill it was, for the gleam of the weapon's name.
-static func straw_hit(me: Player, foot: Vector2, amount: int, metal: StringName, id: StringName = &"") -> void:
+## by itself, without the sound of a foe struck. His pose holds as it does for a foe (`how` he struck), for that is how the weapon feels; nothing shakes. `id`: the weapon or
+## the skill it was, for the gleam of the weapon's name.
+static func straw_hit(me: Player, foot: Vector2, amount: int, metal: StringName, id: StringName = &"", how: HereticSim.Struck = HereticSim.Struck.AFAR) -> void:
 	if not shown(me) or amount <= 0:
 		return
 	_live._count(&"straw")
+	var holds: int = Config.BLOW_WEIGHTS[how][3]
+	if holds > 0:
+		me.hold_pose(holds)  # on a guest's machine too: here nobody has to be asked whether he met it
 	_live._number(me, foot, Straw.HEAD_UP, amount, Tone.FOE)
 	Sfx.play(&"mail_hide", foot, STRAW_LOWER)
 	if not metal.is_empty():

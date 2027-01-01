@@ -1,58 +1,34 @@
 class_name ThirdHit
 extends RefCounted
-## docs/design/combat.md "기본 공격의 셋째 타": every third blow of a basic attack that meets a foe, none of the three more than THIRD_GAP_TICKS after
-## the one before, does what its weapon does (Config.THIRD_HITS), on that foe as long as it lives and felt the blow. Its damage is the same. A leader is met and counted
-## but feels nothing of it (● R61: neither pushed nor stunned), nor does a rare creature. `on`: Main.ensure_combat, a session's
-## host (SessionHost._setup_combat; its clients are told of what it shows, Arena.burst_event). Each arena counts its own; not saved.
-
-## PROVISIONAL (due): so long till what is now begun has met somebody: a bow's draw, and an arrow's way over half its reach.
-const DUE_AHEAD: int = 58
+## docs/design/combat.md "기본 공격의 셋째 타": the third of three plain blows in a row (Strokes counts them: ● 2027-01-01, whether the two before it met anybody or not)
+## does what its weapon does (Config.THIRD_HITS) to the foe it meets, as long as that lives and felt the blow. Its damage is the same. A leader
+## feels nothing of it (● R61: neither pushed nor stunned), nor does a rare creature. `on`: Main.ensure_combat, a session's
+## host (SessionHost._setup_combat; its clients are told of what it shows, Arena.burst_event). What is shot takes with it which of them it is (Arena.Shot.of_three).
 
 var on: bool = false
-## The arena's steps (its own `now` is a session's).
-var clock: int = 0
 var _arena: WeakRef
-## Player node instance id -> (the blows that met somebody, the tick of the last).
-var _runs: Dictionary[int, Vector2i] = {}
+## Player node instance id -> which of the three his last one that met somebody was (Strokes.of_three).
+var _met: Dictionary[int, int] = {}
 
 
 func _init(arena: Arena) -> void:
 	_arena = weakref(arena)
 
 
-## A basic attack of player `by` met somebody. Whether it was the third.
-func landed(by: int) -> bool:
+## A basic attack of player `by`, that one of his three, met somebody. Whether it was the third.
+func met(by: int, of_three: int) -> bool:
 	if not on:
 		return false
-	var a: Arena = _arena.get_ref()
-	var run: Vector2i = _runs.get(by, Vector2i.ZERO)
-	var n: int = run.x + 1 if clock - run.y <= Config.THIRD_GAP_TICKS else 1
-	_runs[by] = Vector2i(n % 3, clock)
-	if n == 3:
+	_met[by] = of_three
+	if of_three == 2:
+		var a: Arena = _arena.get_ref()
 		a.count("third_hits")
-	return n == 3
+	return of_three == 2
 
 
-## Whether the last blow of player `by` that met somebody was the second in a row.
+## Whether the last blow of player `by` that met somebody was the second of three.
 func second(by: int) -> bool:
-	return on and _runs.get(by, Vector2i.ZERO).x == 2
-
-
-## Whether what player `by` shoots next is the third, if it meets somebody: two of his did, not long ago, and nothing of his is still on its way that may be it.
-func due(by: int) -> bool:
-	var run: Vector2i = _runs.get(by, Vector2i.ZERO)
-	if not on or run.x != 2 or clock + DUE_AHEAD - run.y > Config.THIRD_GAP_TICKS:
-		return false
-	var a: Arena = _arena.get_ref()
-	return not a.shots.any(func(s: Arena.Shot) -> bool: return s.owner_id == by and s.through == 0 and not s.done and not Skills.ALL.has(s.item))
-
-
-## Everybody left the map: its clock stands still from here on, so no run goes on when they are back. `by`: just that player did.
-func forget(by: int = 0) -> void:
-	if by == 0:
-		_runs.clear()
-	else:
-		_runs.erase(by)
+	return on and _met.get(by, 0) == 1
 
 
 ## Whether the third blow of `item` does anything.

@@ -23,8 +23,8 @@ var most: int
 var _foot: float
 
 
-## `sheet` of ShotArt, its cell and its foot (as CELL and FOOT).
-func _init(sheet: String = "smash", cell: float = CELL, foot: float = FOOT, p_most: int = MOST) -> void:
+## `sheet` of ShotArt, its cell and its foot (as CELL and FOOT). `stays`: it lies there (fine_lie.gdshader).
+func _init(sheet: String = "smash", cell: float = CELL, foot: float = FOOT, p_most: int = MOST, stays: bool = false) -> void:
 	most = p_most
 	name = &"Splash3D"
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -32,7 +32,7 @@ func _init(sheet: String = "smash", cell: float = CELL, foot: float = FOOT, p_mo
 	_foot = foot
 	if not _looks.has(sheet):
 		var look: ShaderMaterial = ShaderMaterial.new()
-		look.shader = View3D.shader("res://view3d/fine_splash.gdshader")
+		look.shader = View3D.shader("res://view3d/fine_lie.gdshader" if stays else "res://view3d/fine_splash.gdshader")
 		look.set_shader_parameter(&"fine", ShotArt.sheet(sheet))
 		look.set_shader_parameter(&"reach", cell * SPARE / 2.0 * Ground3D.PX)
 		_looks[sheet] = look
@@ -63,6 +63,9 @@ func follow(arena: Arena, ground: Ground3D) -> void:
 func _look_for(arena: Arena, ground: Ground3D) -> void:
 	for s: Arena.Splash in arena.splashes:
 		_breaks(s.pos, cell_of(Potions.effect_of(s.item), s.age), ground)
+	for z: Arena.Zone in arena.zones:
+		if z.kind == Arena.ZoneKind.MIST and not Sent.flies(z) and z.age - Sent.TICKS < Config.SPLASH_SHOW_TICKS:
+			_breaks(z.pos, cell_of(Potions.Effect.HEAL, z.age - Sent.TICKS), ground)
 
 
 func _breaks(at: Vector2, cell: int, ground: Ground3D, other_way: bool = false) -> void:

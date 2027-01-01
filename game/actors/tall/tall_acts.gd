@@ -28,7 +28,10 @@ const SHOWN: Dictionary[int, Array] = {
 
 
 ## The movement of `sheet` that shows action or pose `anim`; IDLE: it has none. `drinks`: what is drunk plays the action of a cast (Config.DRINK_ANIM).
-static func of(sheet: TallSheet, anim: int, drinks: bool) -> StringName:
+## `stroke`: which of a weapon's blows it is (Strokes.shows), if the sheet has it.
+static func of(sheet: TallSheet, anim: int, drinks: bool, stroke: StringName = &"") -> StringName:
+	if not stroke.is_empty() and sheet.moves.has(stroke):
+		return stroke
 	var all: Array = [DRINK] if drinks else SHOWN.get(anim, [])
 	for m: StringName in all:
 		if sheet.moves.has(m):
@@ -47,6 +50,16 @@ static func held(class_id: String, item: StringName) -> StringName:
 	return TallSheet.KINDS[clampi(Gear.tier(plain), 0, TallSheet.KINDS.size() - 1)]
 
 
+## What he does with the weapon of his class whatever he has in his hand, which is not seen then: on his knee he leans on it, and he raises it in a rite (and with
+## holy water). A sheet has but one body in those, with the basic one drawn in.
+const WITH_OWN: Array[StringName] = [DOWN, &"magic"]
+
+
+## What is in the hand of `who` in movement `named` of his sheet, `m`.
+static func with_own(who: Character, named: StringName, m: TallSheet.Move) -> StringName:
+	return who.arms if WITH_OWN.has(named) and not m.src.has(TallSheet.BODY) and not TallSheet.KINDS.has(who.wields) else who.wields
+
+
 ## The frame of `m`, its DOWN, `since` so many ticks: onto its knee, and there it breathes.
 static func down(m: TallSheet.Move, since: float) -> int:
 	if m.enter > 0 and since < m.enter_ticks:
@@ -59,11 +72,21 @@ static func up(m: TallSheet.Move, since: float) -> int:
 	return clampi(m.enter - 1 - floori(since * m.enter / m.enter_ticks), 0, maxi(m.enter - 1, 0))
 
 
-## The frame of `m`, in its row `row`, at `tick` of what `lasts` so many and lands on `land` (-1: nothing does): all of them within that time, and held on the last.
+## The tick of a movement that `lasts` so many and lands on `land`, that is to be seen `since` so many ticks after one began what goes on far longer: he raises what he
+## holds as ever and then keeps it up, where his clothes still go, to and fro, and never comes to his way back. PROVISIONAL (by eye): STAYS of what is left of it, and a
+## tick of that for each STAYS_TICKS.
+const STAYS: float = 0.75
+const STAYS_TICKS: int = 4
+static func kept(since: int, lasts: int, land: int) -> int:
+	return since if since < land else land + int(pingpong((since - land) / STAYS_TICKS, floorf((lasts - land) * STAYS)))
+
+
+## The frame of `m`, in its row `row`, at `tick` of what `lasts` so many and lands on `land` (-1: nothing does): all of them within that time, and held on the last; of one
+## that says how it comes back (TallSheet.Move.back) on the last before that.
 static func frame(m: TallSheet.Move, tick: float, lasts: float, land: int = -1, row: int = 0) -> int:
 	if row < m.lands.size() and land > 0 and land < lasts:
 		var at: int = m.lands[row]
 		if tick < land:
 			return clampi(floori(tick * at / land), 0, maxi(at - 1, 0))
-		return clampi(at + floori((tick - land) * (m.frames - at) / (lasts - land)), at, m.frames - 1)
+		return clampi(at + floori((tick - land) * (m.frames - at) / (lasts - land)), at, m.frames - 1 - m.back)
 	return clampi(floori(tick * m.frames / maxf(lasts, 1.0)), 0, m.frames - 1)

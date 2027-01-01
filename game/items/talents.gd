@@ -1,6 +1,6 @@
 class_name Talents
 extends RefCounted
-## docs/design/gear-late.md "가" (● R124: the elites' marks): three elites of a kind of the second dungeon felled, and that kind's two tricks are open to the
+## docs/design/gear-late.md "가" (● R124: the elites' marks): three elites of a kind of the second dungeon felled (fought), and that kind's two tricks are open to the
 ## character: at the anvil one of the two is cut into a piece of silver gear (Crafting.Recipe.rune; the hound's into the weapon, the bloated one's into the
 ## armour, the root's into the hat). It is the piece's own from then on (ItemStack.rune, which the bag, the chest and the character file carry): it stays through a break and does
 ## nothing while broken; another cut in takes its place. No damage and no defence, and nothing on a boss himself.
@@ -100,14 +100,21 @@ static func bites_for(p: Player) -> int:
 	return p.talents.slipped if working(p.inventory.selected_stack()) == FANGS else 0
 
 
-## Heretic `h` was killed in `a` (Arena._on_killed): an elite counts for everybody who fought it, and killed by a blow with LEADER (Arena.striking_rune) the
-## ordinary foes that see it fall cower, each once in its life.
+## Elite `h` is no more: it counts for everybody who fought it, whoever struck last. A bloated one that burst by itself too (Arena): once it is beside him
+## nothing stops that, and a pickaxe or a sickle has two blows till then, so a miner and a herbalist felled none of 21 (docs/design/gear-late.md "가").
+static func fought(h: HereticSim) -> void:
+	if not h.elite or not KINDS.has(h.kind):
+		return
+	for by: int in h.met:
+		var p: Player = instance_from_id(by) as Player
+		if p != null and p.talents != null:
+			p.talents.count(h.kind)
+
+
+## Heretic `h` was killed in `a` (Arena._on_killed): `fought`, and killed by a blow with LEADER (Arena.striking_rune) the ordinary foes that see it fall
+## cower, each once in its life.
 static func fell(a: Arena, h: HereticSim) -> void:
-	if h.elite and KINDS.has(h.kind):
-		for by: int in h.met:
-			var p: Player = instance_from_id(by) as Player
-			if p != null and p.talents != null:
-				p.talents.count(h.kind)
+	fought(h)
 	if a.striking_rune != LEADER:
 		return
 	for o: HereticSim in a.heretics:

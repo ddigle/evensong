@@ -39,6 +39,12 @@ func run() -> Array[String]:
 	rings.follow(a, flat)
 	check(_own(his).w < 1.0 and _own(his).w > 0.5, "it fades before it ends, and is there to its last heal (%s)" % _own(his))
 	check(_own(rocks).z > 0.4 and _own(rocks).z < 0.6, "half the time is gone (%s)" % _own(rocks))
+	var mist: Arena.Zone = a.add_zone(Arena.ZoneKind.MIST, Vector2(200, 260), 32.0, 300, 30, 4, 0)
+	for age: int in [0, Sent.TICKS - 1, Sent.TICKS] as Array[int]:
+		mist.age = age
+		rings.follow(a, flat)
+		check_eq(rings._rings.has(mist.id * 2), age == Sent.TICKS, "the mist's only when its bottle broke (%d)" % age)
+	check(_own(rings._rings[mist.id * 2]).w < 0.2, "and from there it comes")
 	a.zones.clear()
 	a.strikes.clear()
 	rings.follow(a, flat)

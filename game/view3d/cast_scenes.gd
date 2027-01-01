@@ -214,12 +214,22 @@ func bulwark_flung(c: ChoiceCasts.Cast, s: Show) -> void:
 
 ## An arrow of light goes up, and a star comes out over each of his foes.
 func stars_out(c: ChoiceCasts.Cast, s: Show) -> void:
-	var up: MeshInstance3D = beam(Beam.STREAK, over(c.from, 1.4), Vector2(0.4, 4.0), SILVER * 1.6)
+	var bow: Vector3 = _left_him(c, false, 1.4)
+	var up: MeshInstance3D = beam(Beam.STREAK, bow, Vector2(0.4, 4.0), SILVER * 1.6)
 	up.rotation.z = PI - 0.12
-	ease_to(up, ^"position", over(c.from, 16.0) + MapCam.now.turned(Vector3(1.2, 0.0, 0.0)), 0.3, Tween.TRANS_QUAD, Tween.EASE_IN)
+	ease_to(up, ^"position", bow + Vector3(0.0, 14.6, 0.0) + MapCam.now.turned(Vector3(1.2, 0.0, 0.0)), 0.3, Tween.TRANS_QUAD, Tween.EASE_IN)
 	drop(up, 0.32)
 	bits(over(c.from, HAND_HIGH if in_dots() else 1.6), 20, Color(1.0, 2.2, 1.7), 0.6, {"slow": 1.0, "fast": 5.0, "spread": 25.0})
-	for i: int in c.spots.size():
+	_star_each(c, s)
+
+
+## One over each. A guest's own have to be as many as the host says (he hit one more in the meantime).
+func _star_each(c: ChoiceCasts.Cast, s: Show) -> void:
+	while s.rocks.size() > c.spots.size():
+		var one: MeshInstance3D = s.rocks.pop_back()
+		if is_instance_valid(one):
+			one.queue_free()
+	for i: int in range(s.rocks.size(), c.spots.size()):
 		var n: MeshInstance3D
 		if in_dots():
 			n = star(over(c.spots[i], STAR_HIGH), STAR_WIDE, SILVER)
@@ -235,6 +245,8 @@ func stars_out(c: ChoiceCasts.Cast, s: Show) -> void:
 
 ## Each waits over its foe wherever that walks, and falls just before its blow.
 func stars_wait(c: ChoiceCasts.Cast, s: Show) -> void:
+	if s.rocks.size() != c.spots.size():
+		_star_each(c, s)
 	for i: int in range(s.done, s.rocks.size()):
 		var left: float = seconds(c.lands_at(i) - c.age)
 		var up: float = clampf(left / STAR_FALLS, 0.0, 1.0)
@@ -490,12 +502,23 @@ func caps_thrown(c: ChoiceCasts.Cast, s: Show) -> void:
 	s.sky = mark(Mark.CIRCLE, at, c.radius * PX, TEAL * 0.7)
 	s.sky.set_instance_shader_parameter(&"points", 7.0)
 	run(s.sky, &"grow", 0.0, 1.0, sec)
-	var n: MeshInstance3D = beam(Beam.GLOW, over(c.from, 1.2), Vector2(1.2, 1.2), TEAL * 1.4)
-	var from: Vector3 = over(c.from, 1.2)
-	var to: Vector3 = over(at, 0.1)
-	var fly: Callable = func(k: float) -> void: n.position = from.lerp(to, k) + Vector3(0.0, sin(k * PI) * 1.8, 0.0)
+	_thrown(c, TEAL * 1.4, 1.2, 1.8, sec)
+
+
+## What lies in his hand flies to where skill `c` will be, in `sec`, `up` units high: a ball of light, `big` across.
+func _thrown(c: ChoiceCasts.Cast, hue: Vector3, big: float, up: float, sec: float) -> void:
+	var from: Vector3 = _left_him(c, true, 1.2)
+	var n: MeshInstance3D = beam(Beam.GLOW, from, Vector2(big, big), hue)
+	var to: Vector3 = over(c.spots[0], 0.1)
+	var fly: Callable = func(k: float) -> void: n.position = from.lerp(to, k) + Vector3(0.0, sin(k * PI) * up, 0.0)
 	n.create_tween().tween_method(fly, 0.0, 1.0, sec)
 	drop(n, sec + 0.02)
+
+
+## Where what he sends out with `c` leaves him (Sent.leaves); where nobody can say, `up` units over his feet.
+func _left_him(c: ChoiceCasts.Cast, thrown: bool, up: float) -> Vector3:
+	var from: Vector3 = Sent.leaves(c.owner_id, thrown) if in_dots() else Vector3.INF
+	return over(c.from, up) if from == Vector3.INF else over(Vector2(from.x, from.y), from.z * PX)
 
 
 ## The caps are up at once, breathe out their poison and are gone: nothing of it stays on the ground.

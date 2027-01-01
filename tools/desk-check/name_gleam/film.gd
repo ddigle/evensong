@@ -51,7 +51,7 @@ func _blow(p: Player, a: Arena, what: String, weapon: StringName, name: StringNa
 	var afar: bool = Combat.attack_for(weapon).kind != Combat.Kind.MELEE
 	var h: HereticSim = a.spawn_heretic(p.sim_position + Vector2.RIGHT * (56.0 if afar else 20.0), HereticSim.KNIFE)
 	h.cooldown = 100000
-	a.third.forget()  # the third in a row has its own picture and no bits
+	p.strokes = Strokes.new()  # the third in a row has its own picture and no bits
 	p.test_aim = Combat.body_centre(h.pos) - p.sim_position if afar else Vector2.RIGHT * 60.0  # a shot is aimed from over his feet, no way north of them in the turned look
 	await _wait(20)
 	Input.action_press(&"use_item")

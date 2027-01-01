@@ -1,0 +1,2 @@
+script|film.gd|--host=24681 --net-start=1 --look=ma --class=paladin --map=new --seed=8 --weather=clear --test-choice --test-no-spawns --test-no-creatures
+script|film2.gd|--join=127.0.0.1:24681 --class=cleric --net-lag=150

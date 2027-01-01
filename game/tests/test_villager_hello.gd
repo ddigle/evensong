@@ -523,6 +523,8 @@ func _check_row(main: Main) -> void:
 		return main._row_under(e)
 	p.served.clear()
 	p.day += 1
+	p.tales[FirstField.KEY] = FirstField.At.OVER  # his seeds have a row of their own (tests/test_first_field.gd)
+	main._field_row = ""
 	var asks: String = NamesKo.HINT_ASKS.format({"who": farmer})
 	check_eq(row.call(), asks, "nothing under the line: the farmer's request")
 	main._update_next_step()
@@ -588,12 +590,12 @@ func _check_told_below(main: Main) -> void:
 	main.hud.fighting = false
 	check_eq([look.call(), look.call()], [asks, ""], "after it, once")
 	dawn.call()
-	var bag: Vector2i = Aim.feet_cell(stood) + Vector2i(3, 0)
-	d.chests[bag] = WorldData.Chest.new()
-	d.set_value(WorldData.Layer.PLACEABLE, bag, WorldData.PLACEABLE_BAG)
-	check_eq(look.call(), "", "a bag of his lies there: not called away")
-	d.chests.erase(bag)
-	d.set_value(WorldData.Layer.PLACEABLE, bag, WorldData.PLACEABLE_NONE)
+	var had: Inventory = Inventory.new()
+	had.add(&"log", 4)
+	var fell: WorldItems.Outcome = WorldItems.death_drop(d, stood, had)  # as a death leaves it (_on_died)
+	main._world_of(main.player).apply_edits(fell.edits)
+	check_eq([fell.ok(), look.call()], [true, ""], "a bag of his lies there: not called away")
+	main._world_of(main.player).apply_edits(WorldItems.open_bag(d, had, fell.edits[0].cell).edits)
 	main.player.sim_position = main.boss_fight().room.home_feet() + Vector2(0, (Main.WAITS_LEADER_TILES - 1.0) * Config.TILE)
 	check_eq(look.call(), "", "nor from before the leader's room")
 	main.player.sim_position = stood

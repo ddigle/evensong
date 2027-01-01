@@ -1130,6 +1130,16 @@ const HOW_WITHOUT: String = "없이 가도 됩니다"
 ## The same row where that is only advice, or nothing: what the village has today that he was not told of yet (VillagerTalk.Visit.calls).
 const HINT_ASKS: String = "{who}의 부탁을 들어주면 은화를 받습니다"
 const HINT_LAMPS: String = "오늘 해 질 녘에 마을의 등을 켭니다"
+## The farmer's three seeds (FirstField). PROVISIONAL words, all of them (docs/design/life.md 44).
+const FIELD_GIVEN: String = "씨앗이 셋 남았는데, 텃밭에 심어 보시겠어요? 물은 제가 댈게요."
+const FIELD_SICKLE: String = "씨앗이 셋 남았는데, 텃밭에 심어 보시겠어요? 물은 제가 댈게요. 쓰던 낫도 드릴게요."
+const FIELD_SOW: String = "{way} 텃밭에 씨앗 심기 · {n}/{all}"
+const FIELD_SOW_HERE: String = "씨앗을 들고 텃밭의 빈 땅을 클릭해 심기 · {n}/{all}"
+const FIELD_RIPE: String = "마을 텃밭의 약초가 다 익었습니다 · 낫으로 거두세요"
+const FIELD_REAP: String = "{way} 텃밭의 익은 약초 거두기 · 남은 {n}칸"
+const FIELD_REAP_HERE: String = "낫을 들고 익은 약초를 클릭해 거두기 · 남은 {n}칸"
+const FIELD_PRAISE: String = "잘 키우셨네요! 이제 저보다 나으신데요."
+const FIELD_DONE: String = "첫 수확 · 조제대에서 약초 둘로 회복 물약 하나를 만듭니다"
 ## Under the leader's line while he has fewer than Main.LEADER_POTIONS: a word of advice, not a count (taken for a thing he must have; art.md).
 const HINT_POTIONS: String = "물약은 셋쯤 챙기면 든든합니다 · {how}"
 const HOW_PRICE: String = "상인에게 {price}닢씩"
@@ -1818,7 +1828,7 @@ const TALENT_STAYS: String = "부서져도 남습니다."
 const TALENT_ROW: String = "재능 · %s"
 const TALENT_ROW_W: int = 55
 const TALENT_GOES: String = "{name} 대신 새깁니다."
-const TALENT_COUNT: String = "정예 {kind} {n}/{need} · 다 잡으면 재능이 열립니다"
+const TALENT_COUNT: String = "정예 {kind} {n}/{need} · 다 채우면 재능이 열립니다"
 const TALENT_OPEN: String = "{kind}의 재능 둘이 열렸습니다 · 모루에서 은 {part}에 새기세요"
 const TALENT_KINDS: Dictionary[StringName, String] = {&"hound": "타락한 개", &"bloated": "부푼 자", &"root": "뿌리 아가리"}
 
@@ -2333,6 +2343,12 @@ static func no_tool(tool: StringName, lack: RightTool.Lack) -> String:
 	return josa(item(tool), "이", "가") + (TOOL_IN_BAG if lack == RightTool.Lack.BAG else TOOL_BROKEN)
 
 
+## The row under the next step's line while the farmer's seeds are to be sown or cut: `way`: where the garden lies ("": on his screen), `n` done or left.
+static func field_row(at: FirstField.At, way: String, n: int) -> String:
+	var line: String = (FIELD_SOW_HERE if way.is_empty() else FIELD_SOW) if at == FirstField.At.GIVEN else FIELD_REAP_HERE if way.is_empty() else FIELD_REAP
+	return line.format({"way": way, "n": n, "all": FirstField.SEEDS})
+
+
 static func with_swap(line: String) -> String:
 	return SWAP_TAKES.format({"line": line, "swap": GameSettings.action_label(&"hotbar_swap")})
 
@@ -2610,13 +2626,13 @@ static func gear_broken(id: StringName) -> String:
 	return "부서져서 %s만큼만 아프게 합니다. 모루에서 고치세요." % item(Gear.base(id))
 
 
-## What the third blow in a row does (Config.THIRD_HITS), on the weapon's card.
+## What the third blow in a row does where it meets somebody (Config.THIRD_HITS), on the weapon's card.
 const THIRD_HITS: Dictionary[StringName, String] = {
-	&"sword": "세 번 이어 맞히면 마지막 타격이 적을 멀리 밀칩니다.",
-	&"bow": "세 번 이어 맞히면 마지막 화살이 뒤의 적 하나까지 꿰뚫습니다.",
-	&"holy_light": "세 번 이어 맞히면 마지막 빛이 옆의 적 둘에게도 절반의 피해를 줍니다.",
-	&"pickaxe": "세 번 이어 맞히면 마지막 타격에 적이 비틀거립니다.",
-	&"sickle": "세 번 이어 맞히면 마지막 타격에 적이 1초 동안 느려집니다.",
+	&"sword": "이어서 셋째로 친 것이 맞으면 적을 멀리 밀칩니다.",
+	&"bow": "이어서 셋째로 쏜 화살이 맞으면 뒤의 적 하나까지 꿰뚫습니다.",
+	&"holy_light": "이어서 셋째로 쏜 빛이 맞으면 옆의 적 둘에게도 절반의 피해를 줍니다.",
+	&"pickaxe": "이어서 셋째로 친 것이 맞으면 적이 비틀거립니다.",
+	&"sickle": "이어서 셋째로 친 것이 맞으면 적이 1초 동안 느려집니다.",
 }
 ## Under that on the card of one that is swung (Swat).
 const SWAT: String = "때맞춰 휘두르면 날아오는 화살을 쳐 냅니다."

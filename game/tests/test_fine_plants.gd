@@ -38,12 +38,43 @@ func run() -> Array[String]:
 		rows[FinePlants.cell_of(s).position.y] = true
 		over[FinePlants.turned(s)] = true
 	check(rows.size() == FinePlants.VARIANTS and over.size() == 2, "by the tile it is one of %d, some turned over" % FinePlants.VARIANTS)
+	_check_finds(s)
 	s.free()
 	_check_drops()
 	_check_dropped()
 	_check_corners()
 	_check_flies()
+	_check_feet()
 	return failures
+
+
+## A stone or a mushroom of the open: each kind and each of its three is another picture, whole within its cell and on its foot; what was dropped is none.
+func _check_finds(s: Sprite2D) -> void:
+	var sheet: Image = FineFinds.sheet().get_image()
+	check_eq(sheet.get_size(), Vector2i(FineFinds.KINDS.size(), FineFinds.VARIANTS) * FineFinds.CELL, "the finds' sheet")
+	var pictures: Dictionary[PackedByteArray, bool] = {}
+	for i: int in FineFinds.KINDS.size() * FineFinds.VARIANTS:
+		var at: Vector2i = Vector2i(i % FineFinds.KINDS.size(), i / FineFinds.KINDS.size())
+		var one: Image = sheet.get_region(Rect2i(at * FineFinds.CELL, Vector2i.ONE * FineFinds.CELL))
+		pictures[one.get_data()] = true
+		var used: Rect2i = one.get_used_rect()
+		check(used.size.x >= 20 and used.size.x <= 34 and used.size.y >= 10 and used.size.y <= 28 and used.end.y == FineFinds.CELL - 2, "%s, %d: no larger than it should be, on its foot (%s)" % [FineFinds.KINDS[at.x], at.y, used])
+		check(absi(used.position.x + used.end.x - FineFinds.CELL) <= 1, "%s, %d: in the middle (%s)" % [FineFinds.KINDS[at.x], at.y, used])
+	check_eq(pictures.size(), FineFinds.KINDS.size() * FineFinds.VARIANTS, "each another picture")
+	for id: StringName in WorldItems.GATHERABLES:
+		s.texture = ItemView.world_picture(id)
+		var rows: Dictionary[float, bool] = {}
+		for x: int in 40:
+			s.position = FieldView.crop_position(Vector2i(x, 7))
+			var cell: Rect2 = FineFinds.cell_of(s)
+			if FineFinds.KINDS.has(id):
+				check(cell.position.x == FineFinds.KINDS.find(id) * FineFinds.CELL and Rect2(Vector2.ZERO, sheet.get_size()).encloses(cell), "%s: its own column (%s)" % [id, cell])
+			rows[cell.position.y if cell.has_area() else -1.0] = true
+		check(rows.size() == FineFinds.VARIANTS if FineFinds.KINDS.has(id) else rows.has(-1.0) and rows.size() == 1, "%s: one of %d by its tile, or none (%s)" % [id, FineFinds.VARIANTS, rows.keys()])
+		check(FineFinds.KINDS.has(id) or FinePlants.cell_of(s).has_area() or id == &"herb_clump", "%s has a fine picture" % id)
+	for id: StringName in [&"stone_a", &"mushroom_c"] as Array[StringName]:
+		s.texture = ItemIcons.texture_for(id)
+		check(not FineFinds.cell_of(s).has_area(), "%s dropped is what was dropped" % id)
 
 
 ## Two like px that meet at a corner of another fill it, at each of the four alike; and the outline goes by what can be seen, not by the colour of what cannot.
@@ -112,6 +143,43 @@ static func _wide(m: ShaderMaterial) -> int:
 
 ## A dropped thing: its icon with the steps smoothed and nothing else: the middle dots are its own px, no colour is new, and a lone px, a row and a block keep
 ## their shape.
+## No clump of the village's plants stands on a ruler's edge (FieldPlants.frayed): only its edge changes, and always the same way.
+func _check_feet() -> void:
+	var c: Vector2i = FieldPlants.CELL
+	var all: Image = Image.create_empty(c.x * 3, c.y * 2, false, Image.FORMAT_RGBA8)
+	all.fill_rect(Rect2i(4, 12, 40, 20), Color.GREEN)  # a box on its cell's foot, and a heap whose every step is short, one high dot among them
+	for i: int in 8:
+		all.fill_rect(Rect2i(c.x + 4 + i * 3, c.y + 10 + absi(i - 4) * 2, 3, 4), Color.GREEN)
+	all.fill_rect(Rect2i(c.x * 2 + 8, c.y + 31, 30, 1), Color.GREEN)  # no more than a line
+	var got: Image = FieldPlants.frayed(all)
+	check(got.get_data() == FieldPlants.frayed(all).get_data(), "the same leaves each time")
+	var feet: PackedInt32Array = []
+	var grew: int = 0
+	var deep: int = 0
+	for y: int in all.get_height():
+		for x: int in all.get_width():
+			if got.get_pixel(x, y).a > all.get_pixel(x, y).a:
+				grew += 1
+			elif got.get_pixel(x, y).a < all.get_pixel(x, y).a and Rect2i(4 + 3, 12, 40 - 6, 20 - 3).has_point(Vector2i(x, y)):
+				deep += 1
+	check_eq(grew, 0, "nothing is added")
+	check_eq(deep, 0, "the clump itself is whole")
+	for x: int in range(4, 44):
+		var y: int = c.y - 1
+		while got.get_pixel(x, y).a == 0.0:
+			y -= 1
+		feet.append(y)
+	var run: int = 1
+	var longest: int = 1
+	for i: int in range(1, feet.size()):
+		run = run + 1 if feet[i] == feet[i - 1] else 1
+		longest = maxi(longest, run)
+	check(longest < FieldPlants.LEVEL, "its foot is level for %d dots at most" % longest)
+	check(feet.has(c.y - 1), "and still stands on the ground")
+	var heap: Rect2i = Rect2i(c.x, c.y, c.x, c.y)
+	check(got.get_region(heap).get_data() == all.get_region(heap).get_data(), "one with no level edge stays as it was")
+
+
 func _check_drops() -> void:
 	for id: StringName in [&"log", &"sword", &"herb_clump", &"potion_healing"] as Array[StringName]:
 		var icon: Image = LightGen.to_rgba8(ItemIcons.texture_for(id).get_image())

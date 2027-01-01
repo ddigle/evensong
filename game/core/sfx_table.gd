@@ -20,10 +20,12 @@ const EVENTS: Dictionary[StringName, Array] = {
 		"발걸음 (나무)", -3.0],
 	&"near_miss": [-22.0, 2, 1, "tiny_whistle_whoosh_02", "공격을 아슬아슬하게 비킴", 5.0],
 	&"dash": [-30.0, 3, 1, "cloth1,cloth2,cloth3,cloth4", "구르기"],
-	&"sword": [-26.0, 3, 1, "swish_1,swish_3,swish_7,swish_8,swish_9", "검 휘두르기"],
+	&"sword": [-26.0, 3, 1, "swish_7,swish_9", "검 휘두르기: 내려베기 (길고 낮게)", -2.0],
+	&"sword_side": [-26.0, 3, 1, "swish_3,swish_8", "검 휘두르기: 횡베기"],
+	&"sword_thrust": [-26.0, 3, 1, "swish_1,swish_2", "검 휘두르기: 찌르기 (짧고 높게)", 4.0],
 	&"swing": [-29.0, 3, 0, "swish_2,swish_4,swish_5,swish_6", "도구 헛손질"],
 	&"pickaxe_swing": [-26.0, 3, 1, "swish_4,swish_5,swish_6,swish_8", "곡괭이 휘두르기", -5.0],
-	&"bow_draw": [-33.0, 2, 0, "tree_creak", "활시위를 당김", 7.0],
+	&"bow_draw": [-33.0, 2, 0, "bow_creak", "활시위를 당김", 7.0],
 	&"bow_draw_third": [-28.0, 1, 1, "bow_heavy", "활시위를 당김 (셋째 화살)"],
 	&"bow": [-26.0, 3, 1, "pluck_001,pluck_002", "활 쏘기"],
 	&"magic": [-26.0, 3, 1, "glass_001,glass_002,glass_003", "인도자: 빛 쏘기"],
@@ -82,6 +84,7 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"flask_break": [-23.0, 3, 1, "bfh1_glass_breaking_01,bfh1_glass_breaking_05", "약병 깨짐"],
 	&"daze": [-24.0, 2, 1, "sfx1_bell_01", "적이 기절함", -7.0],
 	# heretics and beasts: the warning, then the act
+	&"foe_wakes": [-30.0, 1, 0, "tiny_soil_steps_01", "화면 밖의 적이 알아차림 (예고보다 작게)", -3.0],
 	&"knife_ready": [-25.0, 2, 2, "tiny_knife_unsheathe_02,rsp_unsheathe2,rsp_unsheathe4", "단검 이단: 예고"],
 	&"knife_swing": [-26.0, 3, 1, "swish_10,swish_11,swish_12", "단검 이단: 베기"],
 	&"crossbow_wind": [-24.0, 2, 2, "winch", "석궁 이단: 감기 (예고)"],
@@ -205,7 +208,7 @@ const EVENTS: Dictionary[StringName, Array] = {
 }
 ## The tour's headings: the first event of each group.
 const GROUPS: Dictionary[StringName, String] = {
-	&"step_grass": "몸과 도구", &"taunt": "직업 기술", &"knife_ready": "이단과 타락한 것들", &"boss_wake": "보스 1 이단 지도자", &"saint_wake": "보스 2 타락한 성자",
+	&"step_grass": "몸과 도구", &"taunt": "직업 기술", &"foe_wakes": "이단과 타락한 것들", &"boss_wake": "보스 1 이단 지도자", &"saint_wake": "보스 2 타락한 성자",
 	&"door_open": "세계", &"prayer_start": "제단과 기도", &"pickup": "가방, 창, 제작",
 }
 ## Bells and chimes keep their note (no pitch wobble).
@@ -216,12 +219,22 @@ const TUNED: Array[StringName] = [
 ## The least time between two of one event (msec) where it is more than Sfx.SAME_MOMENT_MS: a held key, a crowd, a row of circles, a zone
 ## that heals twice a second (heard every other time).
 const GAP_MS: Dictionary[StringName, int] = {
-	&"refuse": 380, &"hound_growl": 160, &"knife_ready": 120, &"boss_erupt": 70, &"purify": 110, &"fire_out": 110, &"heal": 110, &"swell": 120, &"heal_pulse": 900,
+	&"refuse": 380, &"foe_wakes": 1500, &"hound_growl": 160, &"knife_ready": 120, &"boss_erupt": 70, &"purify": 110, &"fire_out": 110, &"heal": 110, &"swell": 120, &"heal_pulse": 900,
 	&"light_stops": 500, &"mail_iron": 160, &"mail_hide": 160, &"mail_silver": 160,
 	&"ward_hit": 120, &"boss_volley": 90, &"craft_anvil": 260, &"craft_wood": 260, &"craft_food": 260, &"select": 60, &"note": 250,
 }
 
+## Where in its file a sound begins (sec) that has something else before what it is for. A sickle's two files first scrape softly and cut 0.16 and 0.27 s later, long after the
+## blade came down.
+const FROM: Dictionary[String, float] = {"knifeSlice": 0.21, "knifeSlice2": 0.22}
+
 static var _split: Dictionary[StringName, PackedStringArray] = {}
+
+
+## Where `file` is played from (sec): past the silence at its start.
+static func starts(file: String) -> float:
+	var m: Vector4 = SfxLevels.OF.get(file, Vector4.ZERO)
+	return FROM.get(file, m.z)
 
 
 static func level(ev: StringName) -> float:

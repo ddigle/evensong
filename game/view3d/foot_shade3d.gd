@@ -1,9 +1,11 @@
 class_name FootShade3D
 extends MultiMeshInstance3D
 ## The dark where a figure touches the ground, on every map: the players, the folk, the foes, the beasts and the bosses alike. It is as wide as the feet are in
-## the very picture that is drawn (feet_in), so another sheet or a larger figure needs no number here. Cards3D fills it anew in every frame.
+## the very picture that is drawn (feet_in), so another sheet or a larger figure needs no number here. Cards3D fills it anew in every frame; and a second one, for
+## what grows and lies in the open (FinePlants, FineFinds), whenever that is another.
 
 const MOST: int = 96
+const MOST_LYING: int = 768
 ## What of a picture is its feet: its lowest rows (world px); and what hangs so low that it darkens the ground too, a hem or a shield: half of what that is
 ## wider counts. More than AIR_PX over the ground it is in the air.
 const BAND_PX: float = 2.0
@@ -34,7 +36,7 @@ var _n: int = 0
 
 
 ## `below`: on a map without a sun (a wide dungeon has a light of that kind, which is none).
-func _init(below: bool) -> void:
+func _init(below: bool, most: int = MOST) -> void:
 	name = &"FootShade"
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var sheet: PlaneMesh = PlaneMesh.new()
@@ -43,7 +45,7 @@ func _init(below: bool) -> void:
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.use_custom_data = true
 	multimesh.mesh = sheet
-	multimesh.instance_count = MOST
+	multimesh.instance_count = most
 	multimesh.visible_instance_count = 0
 	var look: ShaderMaterial = ShaderMaterial.new()
 	look.shader = View3D.shader("res://view3d/foot_shade.gdshader")
@@ -59,7 +61,7 @@ func begin() -> void:
 
 ## One more: `at` where the middle of the feet is (units), `lies` the ground's two directions there, `wide` the feet (units), `much` of it (0..1).
 func put(at: Vector3, lies: Basis, wide: float, much: float) -> void:
-	if _n >= MOST or much < 0.02:
+	if _n >= multimesh.instance_count or much < 0.02:
 		return
 	var half: Vector2 = Vector2(wide / 2.0 + PAST, DEEP + DEEPER * wide)
 	multimesh.set_instance_transform(_n, Transform3D(Basis(lies.x * half.x, lies.y, lies.z * half.y), at + Vector3(0.0, UP, 0.0)))

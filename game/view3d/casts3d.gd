@@ -51,6 +51,7 @@ const AIM_HUE: Vector3 = Vector3(0.75, 0.8, 0.9)
 ## PROVISIONAL (○, by eye): whose place is shown to him who cast it from the press on, not only from when it is on its way (0.6 s and 0.3 s later).
 const FROM_PRESS: Array[StringName] = [Skills.ARROW_RAIN, Skills.ROCKFALL]
 const FROM_PRESS_INSIDE: float = 0.25  # of the aimed place's own light in it: all of it outshone the ring that comes after: its rim, then the gold one
+const FADE_SEC: float = 0.15  # PROVISIONAL (by eye): one the host never had is gone in so long
 const FROM_PRESS_LATE: int = 20  # IMPL: so many ticks a session's client waits for the host's word of it
 ## PROVISIONAL (by eye): the herd: where the light of it begins and ends along the line (px before him, past the last spot, over how many), the
 ## height and length of a leap (units, px), px a frame of its run.
@@ -62,6 +63,8 @@ const STRIDE: float = 16.0
 ## PROVISIONAL (by eye): the forest: the tree's size and how long it stands (s); the roots round a foe: how wide and thick (units), and how much
 ## bigger round a leader.
 const TREE_BIG: float = 1.25
+const SEED: float = 0.7  # the ball of light that flies there, and how high it goes
+const SEED_UP: float = 1.0
 const TREE_STAYS: float = 0.95
 const COIL_WIDE: float = 0.5
 const COIL_THICK: float = 0.1
@@ -197,9 +200,29 @@ func follow(a: Arena, open: bool, delta: float) -> void:
 	crowded(a.casts.list if a != null else [] as Array[ChoiceCasts.Cast], [BEAM, MARK, DOME, ROSE_FLOOR, SOLID], delta)
 	for id: int in _shows.keys():
 		if not on.has(id):
-			_shows[id].root.queue_free()  # over, or gone before its time (another map, a fight that ended)
+			if _shows[id].of.guess and a != null:
+				_goes_out(_shows[id])
+			else:
+				_shows[id].root.queue_free()  # over, or gone before its time (another map, a fight that ended)
 			_shows.erase(id)
 			_dark_to = 0.0
+
+
+## A guest's own that his host never had (he was struck there as his hand came down) goes out, all of it at once.
+func _goes_out(s: Show) -> void:
+	for n: Node in s.root.find_children("*", "GeometryInstance3D", true, false):
+		var bits_: GPUParticles3D = n as GPUParticles3D
+		if bits_ != null:
+			bits_.emitting = false
+			continue
+		var one: GeometryInstance3D = n
+		for key: StringName in [&"there", &"gone"] as Array[StringName]:
+			var now_: Variant = one.get_instance_shader_parameter(key)
+			var from: float = now_ if now_ is float else float(key == &"there")
+			run(one, key, from, float(key == &"gone"), FADE_SEC)
+	if s.glow != null and is_instance_valid(s.glow):
+		ease_to(s.glow, ^"bright", 0.0, FADE_SEC)
+	drop(s.root, FADE_SEC)
 
 
 ## The blessing and the mist heal all the while: the pluses rise out of them, wherever they go.
@@ -207,6 +230,8 @@ func _mend_zones(a: Arena) -> void:
 	var on: Dictionary[int, bool] = {}
 	if a != null and plain() != Look.OLD:
 		for z: Arena.Zone in a.zones:
+			if Sent.flies(z):
+				continue
 			on[z.id] = true
 			if not _mends.has(z.id):
 				_mends[z.id] = mend(z.pos, z.radius * PX)
@@ -275,13 +300,14 @@ func show_aim(p: Player, a: Arena, mouse: Vector2) -> void:
 func _go(c: ChoiceCasts.Cast, a: Arena) -> void:
 	if not _shows.has(c.id):
 		_shows[c.id] = Show.new()
+		_shows[c.id].of = c
 		_shows[c.id].done = c.missed if c.cover == 0 else 0  # what stands is put up all the same
 		add_child(_shows[c.id].root)
 		home = _shows[c.id].root
 		match c.skill:
 			Skills.JUDGEMENT: _hang(c, _shows[c.id])
-			Skills.SPIRIT_HERD: _run_out(c)
-			Skills.NIGHT_FOREST: _sprout(c)
+			Skills.SPIRIT_HERD: _run_out(c, _shows[c.id])
+			Skills.NIGHT_FOREST: _seeded(c)
 			Skills.BULWARK: bulwark_up(c, _shows[c.id])
 			Skills.STAR_RAIN: stars_out(c, _shows[c.id])
 			Skills.EVENING_BELL: bell_down(c, _shows[c.id])
@@ -309,14 +335,22 @@ func _go(c: ChoiceCasts.Cast, a: Arena) -> void:
 		stars_wait(c, s)
 	elif c.skill == Thief.CHAIN:
 		chain_runs(c, s)
+	elif c.skill == Skills.SPIRIT_HERD:
+		for run_: Tween in s.runs:
+			if run_.is_valid():
+				run_.set_speed_scale(c.pace)  # with the blows, which a guest's own are not to run ahead of
 	elif c.skill == Skills.BULWARK:
 		bulwark_struck(c, s)
 	elif c.skill == Skills.UPHEAVAL:
 		_rocks_stand(c, s)
 	elif c.skill == Skills.ROSE_WINDOW:
 		window_waits(c, s)
-	elif c.skill == Skills.NIGHT_FOREST and a.casts.mirror and s.done > 0 and c.age < c.lands_at(0) + ROOTS_WAIT:
-		_roots_out(c, s, a)
+	elif c.skill == Skills.NIGHT_FOREST:
+		if not s.sown and c.age >= Sent.TICKS and s.done == 0:
+			s.sown = true
+			_sprout(c)
+		if a.casts.mirror and s.done > 0 and c.age < c.lands_at(0) + ROOTS_WAIT:
+			_roots_out(c, s, a)
 	home = null
 	if c.skill == Skills.JUDGEMENT and s.done == 0:
 		var left: float = float(c.lands_at(0) - c.age) / Config.NET_TICK_RATE
@@ -443,7 +477,7 @@ func _rocks_stand(c: ChoiceCasts.Cast, s: Show) -> void:
 # --- the herd of spirits ------------------------------------------------------------------------------------------------------------------
 
 ## The beasts of the wood as lights, out of the air behind him: the first of them is over each spot when the rules' blow falls there.
-func _run_out(c: ChoiceCasts.Cast) -> void:
+func _run_out(c: ChoiceCasts.Cast, s: Show) -> void:
 	shock(c.from, 2.0, SILVER, 0.5, true)
 	bits(over(c.from, 0.3), 30, Color(0.8, 2.0, 1.6), 0.9, {"box": Vector3(1.4, 0.3, 1.0), "g": 1.0, "slow": 0.2, "fast": 1.2, "burst": 0.3})
 	for r: Array in HERD:
@@ -451,10 +485,10 @@ func _run_out(c: ChoiceCasts.Cast) -> void:
 		var behind: float = r[1]
 		var off: float = r[2]
 		var big: float = r[3]
-		_spirit(c, kind, behind / PX, off * c.radius, big)
+		s.runs.append(_spirit(c, kind, behind / PX, off * c.radius, big))
 
 
-func _spirit(c: ChoiceCasts.Cast, kind: StringName, behind: float, off: float, big: float) -> void:
+func _spirit(c: ChoiceCasts.Cast, kind: StringName, behind: float, off: float, big: float) -> Tween:
 	var cell: Vector2 = Vector2(CreatureView.cell_size(kind))
 	var n: MeshInstance3D = _card(kind, big)
 	var look_: int = way_of(MapCam.now.in_picture(c.dir))
@@ -484,6 +518,7 @@ func _spirit(c: ChoiceCasts.Cast, kind: StringName, behind: float, off: float, b
 		if glow != null:
 			glow.queue_free()
 		still(trail))
+	return t
 
 
 ## One of the herd, not seen yet.
@@ -523,16 +558,24 @@ func _pass(c: ChoiceCasts.Cast, s: Show) -> void:
 
 # --- the forest of a night ----------------------------------------------------------------------------------------------------------------
 
-## A seed lands and the ground stirs: a ring as wide as the blow, roots running out in it.
-func _sprout(c: ChoiceCasts.Cast) -> void:
+## A seed flies from his hand, and a ring as wide as the blow comes up round where it will land.
+func _seeded(c: ChoiceCasts.Cast) -> void:
+	_thrown(c, _wood_hue() * 1.4, SEED, SEED_UP, seconds(Sent.TICKS))
 	var at: Vector2 = c.spots[0]
 	var wide: float = c.radius * PX
-	var sec: float = float(c.delay) / Config.NET_TICK_RATE
+	var sec: float = seconds(c.delay)
 	var ring: MeshInstance3D = mark(Mark.CIRCLE, at, wide, _wood_hue())
 	ring.set_instance_shader_parameter(&"points", 5.0)
 	run(ring, &"grow", 0.0, 1.0, sec * 0.8)
 	run(ring, &"there", 1.0, 0.0, 0.6, sec + 0.4)
 	drop(ring, sec + 1.1)
+
+
+## It lands and the ground stirs, roots running out in the ring.
+func _sprout(c: ChoiceCasts.Cast) -> void:
+	var at: Vector2 = c.spots[0]
+	var wide: float = c.radius * PX
+	var sec: float = seconds(maxi(c.lands_at(0) - c.age, 1))
 	dust(over(at, 0.1), 12, Vector3(0.8, 0.1, 0.6))
 	for i: int in 5:
 		var a: float = TAU * i / 5.0 + 0.4

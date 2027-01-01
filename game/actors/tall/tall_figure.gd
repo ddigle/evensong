@@ -3,13 +3,15 @@ extends TallView
 ## View only (● R124): a Character as the turned look shows it (Character.be_tall), out of its class's TallSheet. It draws what the Character says (what it does,
 ## Character.side: which of the eight ways it looks in the picture); how it goes it is told (went).
 ## Of what its sheet has no picture of (TallActs) it is seen to do as much as a standing one can: it leans into its blow; struck, it is thrown back, and down, it
-## falls over and lies there.
+## falls over and lies there. Struck from a side it goes the other way, whatever its sheet has.
 ## In its hand it has what he holds (Character.wields), as far as its sheet has pictures of it.
 ## ● R128: his hair and clothes have their class's colours; there are none to choose (BodyColors is the small body's).
 ## PROVISIONAL: what of him stays behind in a dash is still the small body's (ThiefScenes).
 
 ## PROVISIONAL (by eye): the ticks it falls over in where its sheet has no picture of that.
 const FALL_TICKS: float = 30.0
+## PROVISIONAL (by eye): a blow from a side sends it as far as a basic one does a foe (px, of which it goes what Fall.rocked says).
+const REELS: float = 10.0
 ## PROVISIONAL (by eye): how much wider the dark under it is while it is on its knee (TallActs.DOWN), with that and the foot behind on the ground too.
 const KNEELS_WIDE: float = 1.3
 ## PROVISIONAL (by eye): how long its lantern, that flared up as a light left it, takes to burn as before (ticks), and which frame that is if its sheet does not say.
@@ -22,6 +24,8 @@ const CALL_OVER: float = 6.0
 ## chest: its arms hang, and farther out it would be in the air), and has it at its mouth.
 const HOLDS: Vector2 = Vector2(0.09, 0.5)
 const BITES: Vector2 = Vector2(0.18, 0.68)
+## PROVISIONAL (by eye): how long each of the frames is seen that bring it back from a blow to how it stands (ticks; TallSheet.Move.back): as long as in the blow.
+const BACK_TICKS: int = Config.ACTION_FRAME_TICKS
 ## IMPL: more ticks than anything it does takes.
 const LONG_AGO: float = 1e6
 
@@ -30,10 +34,12 @@ var _clock: float = 0.0
 var _does: int = -1  # Character.action, and for how long it has been seen to (ticks): who was never seen up lies there
 var _since: float = LONG_AGO
 var _up: float = LONG_AGO  # for how long it has been getting up from its knee (ticks)
+var _struck: StringName = &""  # the blow it has come down with and is not back from
 var _leaps: float = -1.0  # for how long it has been in a dash (ticks); less than 0: it is in none
 var _was: Vector2 = Vector2.INF
 var _kneels: float = 0.0  # how far down on its knee (0 .. 1)
-var _shows: TallSheet.Move = null  # the movement it was last drawn in, and which of its frames
+var _in: StringName = TallSheet.IDLE  # the movement it was last drawn in, and which of its frames
+var _shows: TallSheet.Move = null
 var _shown: int = 0
 var cry: Sprite2D = Sprite2D.new()  # calls(), and where that is (px from its feet, in the picture)
 var _cry_at: Vector2 = Vector2.ZERO
@@ -60,6 +66,7 @@ func wear() -> void:
 	if now == null or now == sheet:
 		return
 	take(now)
+	_struck = &""
 	show_now()
 
 
@@ -83,9 +90,11 @@ func went(to: Vector2, sec: float, ahead: Vector2, leaps: bool) -> void:
 func seen_move() -> StringName:
 	if who.action >= 0:
 		var drinks: bool = who.action == Config.DRINK_ANIM and who.drinks
-		return TallSheet.IDLE if drinks and who.eats else TallActs.of(sheet, who.action, drinks)  # a bottle is drawn in the one, and no bread in any
+		return TallSheet.IDLE if drinks and who.eats else TallActs.of(sheet, who.action, drinks, who.stroke)  # a bottle is drawn in the one, and no bread in any
 	if _rises():
 		return TallActs.DOWN
+	if _comes_back():
+		return _struck
 	return TallActs.DASH if _leaps >= 0.0 and sheet.moves.has(TallActs.DASH) else sheet.shows(gait.move)
 
 
@@ -95,7 +104,15 @@ func _rises() -> bool:
 	return m != null and m.enter > 0 and _up < m.enter_ticks and who.action < 0 and _leaps < 0.0 and gait.move == TallSheet.IDLE
 
 
+## Whether it is on its way back from a blow to how it stands: that is over, and he has not gone or done anything since. So blows that follow each other each begin where the
+## one before ended, on every machine alike: whether one more comes is not known there, of a friend, till it does.
+func _comes_back() -> bool:
+	return not _struck.is_empty() and who.action < 0 and _since < sheet.moves[_struck].back * BACK_TICKS and _leaps < 0.0 and gait.move == TallSheet.IDLE
+
+
 func _frame(m: TallSheet.Move) -> int:
+	if _comes_back():
+		return m.frames - m.back + clampi(floori(_since / BACK_TICKS), 0, m.back - 1)
 	if m == sheet.moves.get(TallActs.DOWN):
 		return TallActs.down(m, _since) if who.action >= 0 else TallActs.up(m, _up)
 	if m == sheet.moves.get(TallActs.DASH):
@@ -140,11 +157,15 @@ func show_now() -> void:
 	if who.action != _does:
 		var knee: TallSheet.Move = sheet.moves.get(TallActs.DOWN)
 		_up = maxf(knee.enter_ticks - _since, 0.0) if knee != null and _does == RigData.Anim.DEATH else LONG_AGO  # helped up at once: from as far as he had come
+		_struck = _in if _does >= 0 and _shows != null and _shows.back > 0 and _row < _shows.lands.size() and _shown >= _shows.lands[_row] else &""
 		_does = who.action
 		_since = 0.0
 	if not _rises():  # and once he has gone he does not begin again
 		_up = LONG_AGO
-	var m: TallSheet.Move = sheet.moves[seen_move()]
+	if not _comes_back():
+		_struck = &""
+	_in = seen_move()
+	var m: TallSheet.Move = sheet.moves[_in]
 	var own: int = WayShown.OF_FACING[who.direction]
 	var side: int = who.side if who.side >= 0 and m.rows != 3 else own
 	_row = sheet.row_in(m, side)  # _frame's
@@ -156,13 +177,15 @@ func show_now() -> void:
 	var falls: float = 0.0
 	if who.action == RigData.Anim.DEATH:
 		falls = falling(_since / FALL_TICKS) if m != sheet.moves.get(TallActs.DOWN) else 0.0
+	elif who.action == RigData.Anim.HURT and who.shoved != Vector2.ZERO:  # as a foe does, whatever his sheet has of it: that goes by the way he looks
+		to = (Ground3D.on_screen(Fall.rocked(who.shoved * REELS, Fall.ROCK_TICKS - maxi(who.tick, 0))) / DOT).round()
 	elif who.action == RigData.Anim.HURT and stands:
 		to = thrown(side, float(who.tick) / Config.HURT_TICKS)
 	elif who.action >= 0 and stands and who.land > 0 and who.tick >= who.land and who.tick * 2 < who.land + _lasts():
 		to = leaning(side)
 	_shows = m
 	_shown = _frame(m)
-	put(m, _shown, side, who.wields, to, falls, -who.rig.position.y / DOT)
+	put(m, _shown, side, TallActs.with_own(who, _in, m), to, falls, -who.rig.position.y / DOT)
 	if cry.visible:
 		_place_cry()  # it may look the other way now
 
@@ -176,8 +199,9 @@ func lantern() -> Vector2:
 
 
 ## Where the weapon of its class in its hand is (px from its feet, in the picture): the end of it if `by_end`, else the middle of what the smith gave it
-## (TallSheet.spot), and of what shines that (lantern). In a step that hides it (a herbalist's sickle) it is where the next one that does not has it. INF: none of
-## them shows any of it. The first blade a class has is drawn with the arm that holds it, and has no picture of its own: it lies where a better one would.
+## (TallSheet.spot), and of what shines that (lantern). In a step that hides it (a herbalist's sickle) it is where the next one that does not has it. Where
+## none of them shows any of it (a staff, drawn with its body) it is where the sheet says its end is (muzzle), or is as he stands; INF: it does not say.
+## The first blade a class has is drawn with the arm that holds it, and has no picture of its own: it lies where a better one would.
 func weapon(by_end: bool) -> Vector2:
 	if lantern() != Vector2.INF:
 		return lantern()
@@ -193,7 +217,10 @@ func weapon(by_end: bool) -> Vector2:
 				var to: Vector2 = sheet.spot(src, _shows.at[l][i], by_end)
 				if to != Vector2.INF:
 					return transform.basis_xform(_shows.at[l][i] - sheet.foot.floor() + _off + to)
-	return Vector2.INF
+	if not TallSheet.KINDS.has(who.wields):
+		return Vector2.INF
+	var end: Vector2 = leaves(_shows)
+	return end if end != Vector2.INF else leaves(sheet.moves[TallSheet.IDLE])
 
 
 ## Where what it has to its mouth is, `lift` (0 .. 1) of the way there from its chest (px from its feet, in the picture); INF: that is not to be shown: it is seen
