@@ -650,7 +650,6 @@ func _show_body(c: Card) -> void:
 		var own: ArrayMesh = deep.body(key) if deep != null else null
 		if own != null:
 			c.body.mesh = own
-			c.body.set_instance_shader_parameter(&"column", 1.0 if String(key).begins_with("pillar") else 0.0)
 			c.body.scale = Vector3.ONE
 			c.body.position = deep.body_at(key, Vector2i((c.node.position / Config.TILE).floor()))
 		if key == &"sack":

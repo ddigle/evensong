@@ -9,7 +9,6 @@ global uniform float shine;
 uniform vec4 folk[12];
 uniform int many = 0;
 instance uniform vec3 tint = vec3(1.0);
-instance uniform float column = 0.0;    // 1: cut through, all that is over him goes
 varying vec3 at;
 varying vec3 wn;
 varying flat float phase;
@@ -34,7 +33,6 @@ void fragment() {
 		if (near.y < 0.25 || at.y < 0.35) { continue; }
 		vec3 p = at + (at - eye) * near.y / by_look(eye.xz - at.xz).y;
 		vec2 q = vec2(by_look(p.xz - folk[i].xy).x / folk[i].z, (p.y - folk[i].w * 0.5) / (folk[i].w * 0.62));
-		q.y = mix(q.y, min(q.y, 0.0), column);
 		by = max(by, hole_by(dot(q, q), floor(px)));
 	}
 	vec2 seam = floor(px + 0.5);
