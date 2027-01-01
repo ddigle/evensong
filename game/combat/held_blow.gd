@@ -6,7 +6,8 @@ extends RefCounted
 ## so soon after the last one (MASH_TICKS) is the button held on.
 ## And whatever his weapon, in a fire or a pool on the ground he walks out first: that has him reel every half second, each blow begun in between held him there
 ## for the next, and so he never came out of it ("불에서 먼저 나온다").
-##   not      a click by itself (it swings at once, as ever), nor the button held while he stands still
+##   not      the button held while he stands still; nor a click by itself, but on the way to somebody close before him: that waits for him CLICK_TICKS at the most,
+##            then it swings ("한 번씩 누른 클릭": who clicked once a blow met one that backs off with one in ten). The ring round his feet is lit the while (Player.click_waits)
 ##   nor      elsewhere what flies (a bow, a staff), nor what is no weapon (an axe, a hoe)
 ## A skill by hand (SKILLS) whose key he presses as he walks waits the same way, but for SKILL_TICKS at the most ("걸으며 누른 스킬"): it holds the feet too, and
 ## pressed two tiles too early it was gone for as long as it takes to be ready again, and had met nobody. Its slot is framed the while (Player.waiting_skill).
@@ -20,6 +21,10 @@ const SPARE_PX: float = 2.0
 const NEAR_PX: float = 80.0
 ## PROVISIONAL: a click less than this after the one before (ticks) is no blow he timed: the quickest of them lasts longer.
 const MASH_TICKS: int = 24
+## PROVISIONAL: how long a click by itself waits (ticks): in a few less he gains too little on one that backs off, and a few more brought hardly anything.
+const CLICK_TICKS: int = 30
+## PROVISIONAL: and for whom: no farther past his reach than this (px). A click from farther off is no blow he mistimed.
+const CLICK_PX: float = 24.0
 ## The swings. Not the ground slam: waiting, it pushed them off at the edge of its circle before they had begun to strike.
 const SKILLS: Array[StringName] = [Skills.CRUSHING_BLOW, Skills.HEAVY_STRIKE, Skills.SWEEP]
 ## PROVISIONAL: how long one waits (ticks), and for whom: as far off as he walks to in that time (px). Then the key is let go, and the skill is still his: a swing of
@@ -45,7 +50,7 @@ func mashes(clicks: bool) -> bool:
 	return _mashes and _since < MASH_TICKS
 
 
-## A tick of his, his feet at `at`; `a`: the fight of his map while the button is held or mashed, else null.
+## A tick of his, his feet at `at`; `a`: the fight of his map while he walks or has something pressed, else null.
 func watch(a: Arena, at: Vector2) -> void:
 	var walks: Dictionary[int, PackedVector2Array] = {}
 	if a == null:
@@ -89,6 +94,29 @@ func waits(a: Arena, p: Player, held: ItemStack, aim: int, cell: Vector2i) -> bo
 		if c.alive() and _meets(a, p, dir, -1 - c.id, c.pos, blow, ticks):
 			return false
 	return not BladeWall.stands_in(a, p.sim_position, dir, blow.reach, blow.arc_deg, cell)
+
+
+## Whether a click by itself on the walk `dir` waits: somebody he walks to is before him, no farther off than he gets in `left` ticks, and the blow would not
+## meet him yet, or no more by the time it comes down.
+func click_waits(a: Arena, p: Player, held: ItemStack, aim: int, cell: Vector2i, dir: Vector2i, left: int) -> bool:
+	var blow: Combat.Attack = Combat.attack_of(p, held.id if held != null else &"")
+	if left <= 0 or a == null or blow == null or blow.kind != Combat.Kind.MELEE or a.burns(p) or not waits(a, p, held, aim, cell):
+		return false
+	var to: Vector2 = Combat.aim_vector(aim)
+	var reach: float = blow.reach + minf(CLICK_PX, Config.WALK_SPEED * left / Config.NET_TICK_RATE)
+	var at: PackedVector2Array = []
+	for h: HereticSim in a.heretics:
+		if h.alive():
+			at.append(h.pos)
+	for c: CreatureSim in a.hunted():
+		if c.alive():
+			at.append(c.pos)
+	if a.boss != null and a.boss.sim != null and a.boss.sim.open_to_hits():
+		at.append(a.boss.sim.pos)
+	for pos: Vector2 in at:
+		if Vector2(dir).dot(pos - p.sim_position) > 0.0 and Combat.melee_hits(a.data, p.sim_position, to, pos, reach, blow.arc_deg):
+			return true
+	return false
 
 
 ## Whether skill `id`, its key down on the walk, waits: somebody he sees is near whom it does not meet yet, and nobody whom it does, nor a loose roof to shake.
