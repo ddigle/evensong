@@ -1,12 +1,14 @@
 extends SceneTree
 ## Films what one who fell to the saint's beam after four of its slams is told: the down screen (the beam), then the five seconds to his waking (the slams, Player.worst).
-## Can both be read, over each other and over the room? For list.txt. Pictures: OUT/down.png, OUT/dead_<seconds left>.png; words: a FILM line for each.
+## At the leader's: after four of his sweeps to the attack asked for (--test-boss-attack), a sweep or another. Can both be read, over each other and over the room?
+## For list.txt. Pictures: OUT/<by what>_down.png, OUT/<by what>_dead_<seconds left>.png; words: a FILM line for each.
 
-const SLAMS: int = 4
+const BLOWS: int = 4
 
 var _out: String = ""
 var _blind: bool = false
 var _main: Main
+var _by: String = ""
 
 
 func _initialize() -> void:
@@ -27,15 +29,17 @@ func _go() -> void:
 		p.vitals.invuln_ticks = 6
 		await physics_frame
 	f.sim.adds_called = true
-	for n: int in SLAMS:
-		await _struck(f, p, BossSim.Attack.SLAM)
+	var last: int = BossSim.Attack.CROSS if f.saint() else f.test_attack
+	_by = BossSim.ATTACK_NAMES[last]
+	for n: int in BLOWS:
+		await _struck(f, p, BossSim.Attack.SLAM if f.saint() else BossSim.Attack.CLEAVE)
 		for i: int in Player.FELLED_TICKS:  # long enough ago that the beam is what puts him down
 			f.sim.recover = 200
 			p.vitals.invuln_ticks = 6
 			await physics_frame
 		p.vitals.hp = Config.PLAYER_HP_MAX
 	p.vitals.hp = 1
-	await _struck(f, p, BossSim.Attack.CROSS)
+	await _struck(f, p, last)
 	for i: int in 60:
 		f.sim.recover = 200
 		await physics_frame
@@ -60,12 +64,12 @@ func _struck(f: BossFight, p: Player, attack: int) -> void:
 
 
 func _shot(name: String, p: Player) -> void:
-	print("FILM %s felled=%s worst=%s/%d down='%s' dead=%s" % [name, p.felled_by, p.worst, p.worst_blows, _main.hud.down_help(), _main.hud.dead_lines()])
+	print("FILM %s_%s felled=%s worst=%s/%d down='%s' dead=%s" % [_by, name, p.felled_by, p.worst, p.worst_blows, _main.hud.down_help(), _main.hud.dead_lines()])
 	if _blind:
 		return
 	paused = true
 	await process_frame
 	await process_frame
 	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png("%s/%s.png" % [_out, name])
+	root.get_texture().get_image().save_png("%s/%s_%s.png" % [_out, _by, name])
 	paused = false
