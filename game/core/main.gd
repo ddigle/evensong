@@ -2173,6 +2173,8 @@ func ensure_combat(id: int) -> bool:
 	a.road_on = true
 	a.mixed_on = true
 	a.mixed_as = CliOptions.current().test_mixed
+	a.pairs_on = true
+	a.pair_as = CliOptions.current().test_pair
 	if BossSim.who_on(id) != &"":
 		a.boss = BossFight.new()  # M12a: offline (a session's arenas have none until M12c)
 		a.boss.setup_for(a, id, w.data.world_seed)  # the dungeon's own seed (a client playing on alone has the host's); 2-3: the saint below
@@ -5650,6 +5652,7 @@ func _guide_tick() -> void:
 	hud.raising = _light_over(player) if player.vitals.life == Vitals.Life.DOWN else 0.0
 	_check_rare_zone()
 	_note_mixed()
+	_note_pair()
 	_note_friends_down()
 	_note_shots()
 	_name_shrine()
@@ -6941,6 +6944,26 @@ func _note_mixed() -> void:
 	if kind != &"":
 		HereticArt.warm([kind])  # a guest never drew one down there
 		hud.note(NamesKo.MIXED[kind], Config.NOTE_GOAL_MS)
+
+
+## The day and world it was last looked up for who is the most of the first dungeon's (_note_pair).
+var _pair_told: Array[int] = []
+
+
+## DayPair: once a day who most of those in the first dungeon are, by the way down to it, or down there who did not hear it above.
+func _note_pair() -> void:
+	var p: WorldProgress = world_progress()
+	if p == null or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
+		return  # a guest does not know the day yet
+	var today: Array[int] = [world.data.world_seed, p.day]
+	if _pair_told == today or current_map != Config.MAP_DUNGEON and not (current_map == Config.MAP_SURFACE and DayPair.by_the_way(world.data, player.sim_position)):
+		return
+	_pair_told = today
+	var pair: StringName = CliOptions.current().test_pair
+	if pair == &"":
+		pair = DayPair.on(world.data.world_seed, p.day)
+	if pair != &"":
+		hud.note(NamesKo.PAIRS[pair], Config.NOTE_GOAL_MS)
 
 
 ## playtest together-2: another player on this map going down (or found down) is said to everyone here, wherever on the map he lies (offline

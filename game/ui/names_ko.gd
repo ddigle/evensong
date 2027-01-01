@@ -1979,6 +1979,11 @@ const MIXED: Dictionary[StringName, String] = {
 	&"knife": "오늘은 타락한 던전에 칼을 든 이단이 섞여 있습니다", &"crossbow": "오늘은 타락한 던전에 석궁을 든 이단이 섞여 있습니다",
 	&"firebomb": "오늘은 타락한 던전에 불을 던지는 이단이 섞여 있습니다", &"flagellant": "오늘은 타락한 던전에 달려드는 이단이 섞여 있습니다",
 	&"priest": "오늘은 타락한 던전에 이단의 사제가 섞여 있습니다"}
+## Who most of those in the first dungeon are today (DayPair; 임시 글), said by the way down to it.
+const PAIRS: Dictionary[StringName, String] = {
+	&"priest_flagellant": "오늘은 던전에 이단의 사제와 달려드는 이단이 많습니다", &"firebomb_flagellant": "오늘은 던전에 불을 던지는 이단과 달려드는 이단이 많습니다",
+	&"knife_firebomb": "오늘은 던전에 칼을 든 이단과 불을 던지는 이단이 많습니다", &"knife_crossbow": "오늘은 던전에 칼과 석궁을 든 이단이 많습니다",
+	&"crossbow_priest": "오늘은 던전에 석궁을 든 이단과 이단의 사제가 많습니다"}
 ## A shrine was struck: who keep it rise (ShrineWatch; 임시 글); the heretics' altar in the first dungeon.
 const SHRINE_CRIES: String = "사당이 울부짖습니다 · 지키는 자가 서 있는 동안은 단단합니다"
 const ALTAR_CRIES: String = "제단이 울부짖습니다 · 지키는 자가 서 있는 동안은 단단합니다"
