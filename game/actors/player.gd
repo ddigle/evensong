@@ -233,6 +233,7 @@ var _buffer_skill_key: int = -1
 var _buffer_skill_slot: int = -1
 var _skill_walk: int = 0  # so many ticks yet may a skill pressed on the walk wait for somebody it meets (HeldBlow.skill_waits)
 var _skill_walks: bool = false  # and does
+var _skill_stood: int = 0  # the ticks he has stood since
 const BUFFER_KEY_1: int = -2
 var _reeled: bool = false  # staggered when the last frame was made
 ## A press of the use button that was not for the held item: the HUD took it (take_use, read by the next make_frame), and the button is
@@ -819,15 +820,19 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 			_buffer_skill_key = skill_slot if skill_slot >= 0 else BUFFER_KEY_1
 			_buffer_skill_slot = inventory.selected
 			_skill_walk = HeldBlow.SKILL_TICKS if input != Vector2i.ZERO else 0
+			_skill_stood = 0
 		elif _buffer_skill_key == BUFFER_KEY_1 and _buffer_skill_slot != inventory.selected \
 				and Skills.kit_skill(class_id(), Skills.Slot.IDENTITY) == Skills.POTION_THROW:
 			_buffer_skill = 0  # nor was that throw for this potion
 		var owes: bool = owes_swing(inventory.selected_stack())
 		var skill_waits: bool = _skill_waits()
-		if dash and _buffer_skill == 1:
+		if dash and (_buffer_skill == 1 or _skill_walks):
 			_buffer_skill = 0  # he gets away instead
 			skill_waits = false
 		var over: bool = act_ready or swing_over()
+		_skill_stood = _skill_stood + 1 if input == Vector2i.ZERO else 0
+		if _skill_stood >= HeldBlow.STOOD_TICKS:
+			_skill_walk = 0  # here, then
 		if _skill_walk > 0:
 			_skill_walk -= 1
 			if _skill_walk == 0 and _skill_walks:

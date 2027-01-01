@@ -26,6 +26,8 @@ const SKILLS: Array[StringName] = [Skills.CRUSHING_BLOW, Skills.HEAVY_STRIKE, Sk
 ## its own so long after the press would be nobody's.
 const SKILL_TICKS: int = 90
 const SKILL_NEAR_PX: float = 112.0
+## PROVISIONAL: who has let go of the walk keys for so long (ticks) means it for where he stands: from one way to another they are up for less.
+const STOOD_TICKS: int = 6
 
 static var off: bool = false  # the tests and the bots: as it was
 

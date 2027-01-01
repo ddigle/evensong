@@ -20,6 +20,7 @@ func run() -> Array[String]:
 	_check_boss()
 	_check_skills()
 	_check_skill_at_once()
+	_check_skill_given_up()
 	return failures
 
 
@@ -258,6 +259,34 @@ func _check_skills() -> void:
 		check(then > 3 and off > reach and runs.pos.distance_to(q.sim_position) <= reach, "%s: one that comes to him is met halfway (tick %d: %.1f px off, %.1f as it lands)" % [id, then, off,
 			runs.pos.distance_to(q.sim_position)])
 		_gone(q)
+
+
+## He waits no longer: who stops goes at it there; a dash or a blow that has him reel takes the press, and it does not come after either.
+func _check_skill_given_up() -> void:
+	for id: StringName in HeldBlow.SKILLS:
+		for what: String in ["stops", "turns", "dashes", "reels"] as Array[String]:
+			var a: Arena = K.kind_arena(C.open_world(Vector2i(60, 20)))
+			var p: Player = _caster(a, id)
+			var foe: HereticSim = a.spawn_heretic(p.sim_position + Vector2(100, 0))
+			var at: Callable = func() -> Vector2: return Combat.body_centre(foe.pos)
+			check_eq(_press(p, _slot(id), 1 if what == "dashes" else 15, at), -1, "%s: he waits" % id)
+			match what:
+				"stops":
+					check_eq(_press(p, -1, 20, at, Vector2i.ZERO), HeldBlow.STOOD_TICKS - 1, "%s, he stops: there" % id)
+				"turns":
+					check_eq(_press(p, -1, HeldBlow.STOOD_TICKS - 1, at, Vector2i.ZERO), -1, "%s, the keys up between two ways: not yet" % id)
+					check_eq([_press(p, -1, 4, at, Vector2i(1, 1)), p.waiting_skill()], [-1, _slot(id)], "%s, and on: he waits still" % id)
+				"dashes", "reels":
+					p.begin_tick()
+					if what == "dashes":
+						p.tick_controls(Vector2i.LEFT, foe.pos, true, false, false, TICK, true)
+						check(p.vitals.dashing(), "%s: he dashes" % id)
+					else:
+						p.take_hit(1)
+						check(p.vitals.staggered(), "%s: he reels" % id)
+					check_eq(_press(p, -1, HeldBlow.SKILL_TICKS + 30, func() -> Vector2: return p.sim_position + Vector2(40, 0), Vector2i.ZERO), -1, "%s, he %s: never after" % [id, what])
+					check_eq([p.waiting_skill(), Skills.refusal(p, _slot(id))], [-1, ""], "%s, he %s: and it is still his" % [id, what])
+			_gone(p)
 
 
 ## What goes at the press, as ever.
