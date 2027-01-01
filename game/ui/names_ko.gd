@@ -571,6 +571,8 @@ const SEAL_HERE: String = "무너진 사당 곁에서 정화하면 훨씬 넓게
 const PROMPT_PURIFY_WIDE: String = "넓게 정화"
 ## Everywhere else. It names the ground: "정화" alone, a shrine in sight, read as something done to the shrine.
 const PROMPT_PURIFY: String = "오염된 땅 정화"
+## The note the two bring once where it is so (Purify.comes_back). PROVISIONAL words.
+const PURIFY_IN_VAIN: String = "이단 사당이 서 있으면 다시 번집니다"
 ## The same while the ring on the ground shows how far (Main._tells_reach): alone, nothing said that the ring was F's.
 const PROMPT_IN_RING: Dictionary[String, String] = {PROMPT_PURIFY: "원 안의 오염된 땅 정화", PROMPT_PURIFY_WIDE: "원 안을 넓게 정화"}
 ## Quality 12-11: the note a prompt brings the first time it shows (by its words).
@@ -580,7 +582,7 @@ const PROMPT_NOTES: Dictionary[String, String] = {
 }
 ## Those of them that wait for the end of a fight and till the rest is read: what a shrine does he can read by it later; the pillars' warns him of the
 ## fight he is in.
-const PROMPT_NOTES_WAIT: Array[String] = [SHRINE_STOPS, ASH_SHRINE_STOPS]
+const PROMPT_NOTES_WAIT: Array[String] = [SHRINE_STOPS, ASH_SHRINE_STOPS, PURIFY_IN_VAIN]
 ## 2-3: what a click or a key does in a panel (ui/info_card.gd).
 const HINTS: Dictionary[String, String] = {
 	"craft": "클릭 · {f} · Enter: 만들기", "craft_many": "Shift+클릭: 한꺼번에 5회까지", "craft_or_many": "클릭: 1회 · Shift+클릭: 5회", "craft_n": "Shift+클릭: {n}회", "craft_n_spares": "Shift+클릭: {n}회 · 상급은 남김", "craft_or_n": "클릭: 1회 · Shift+클릭: {n}회", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "talent": "클릭 · {f} · Enter: 새기기", "gleam": "클릭 · {f} · Enter: 벼리기", "move": "클릭 · {f} · Enter: 옮기기", "raise": "클릭 · {f} · Enter: 올리기", "call": "클릭 · {f} · Enter: 부르기", "day": "클릭 · {f} · Enter: 걸기",
@@ -1056,6 +1058,10 @@ static func torch_tip(named: String) -> String:
 	return "%s · Shift+%s: 던지기" % [named, GameSettings.action_label(&"use_item")]
 
 
+static func field_done(table: bool) -> String:
+	return FIELD_DONE.format({"seeds": josa(PEOPLE[Config.CROP_HARVEST_SEEDS - 1], "과", "와"), "herbs": PEOPLE[Config.CROP_HARVEST_HERBS - 1], "use": FIELD_USE[int(table)]})
+
+
 static func hint(what: String) -> String:
 	var text: String = HINTS.get(what, "")
 	if not Pad.on:
@@ -1190,8 +1196,9 @@ const FIELD_RIPE: String = "마을 텃밭의 약초가 다 익었습니다 · �
 const FIELD_REAP: String = "{way} 텃밭의 익은 약초 거두기 · 남은 {n}칸"
 const FIELD_REAP_HERE: String = "낫을 들고 익은 약초를 클릭해 거두기 · 남은 {n}칸"
 const FIELD_PRAISE: String = "잘 키우셨네요! 이제 저보다 나으신데요."
-const FIELD_DONE: String = "첫 수확 · 조제대에서 약초 둘로 회복 물약 하나를 만듭니다"
-const FIELD_DONE_TABLE: String = "첫 수확 · 작업대에서 조제대를 만들면 약초로 물약을 만듭니다"  # he has had no such table
+## The first harvest: what each tile gave, which is why one sows again, and what the herbs are good for (by whether he has had an alchemy table).
+const FIELD_DONE: String = "첫 수확 · 한 칸에 씨앗 {seeds} 약초 {herbs} · {use}"
+const FIELD_USE: Array[String] = ["조제대를 만들면 물약이 됩니다", "조제대에서 물약이 됩니다"]
 ## Under the leader's line while he has fewer than Main.LEADER_POTIONS: a word of advice, not a count (taken for a thing he must have; art.md).
 const HINT_POTIONS: String = "물약은 셋쯤 챙기면 든든합니다 · {how}"
 const HOW_PRICE: String = "상인에게 {price}닢씩"
