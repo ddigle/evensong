@@ -22,6 +22,7 @@ func run() -> Array[String]:
 	_check_what_stands()
 	_check_past_walls()
 	_check_out_of_shot()
+	_check_stuck()
 	_check_boss()
 	_check_skills()
 	_check_skill_at_once()
@@ -392,6 +393,32 @@ func _check_out_of_shot() -> void:
 				var mouse: Callable = func() -> Vector2: return Combat.aim_origin(p.sim_position) + Vector2(60, 0)
 				check_eq(_hold(p, 3, Vector2i.ZERO, mouse, false), 1, "%s, %s: but standing he shoots" % [item, what])
 				_gone(p)
+
+
+## Who walks at somebody and is up against something: after HeldBlow.STUCK_TICKS his blows come as if he stood, one upon the other, till he turns another way.
+func _check_stuck() -> void:
+	for item: StringName in [&"sword", &"sickle", &"bow"] as Array[StringName]:
+		var d: WorldData = C.open_world(Vector2i(40, 20))
+		for y: int in range(-4, 5):
+			d.set_value(WorldData.Layer.WALL, HERE + Vector2i(1, y), Walls.pack(Walls.KIND_BEDROCK, 0))
+		var a: Arena = K.kind_arena(d)
+		var p: Player = _hand(a, item, "paladin" if item == &"sword" else "herbalist" if item == &"sickle" else "archer")
+		a.spawn_heretic(C.feet(HERE) + Vector2(60, 0))
+		var at: Callable = func() -> Vector2: return Combat.body_centre(C.feet(HERE) + Vector2(60, 0))
+		var ticks: int = 0  # since his feet got on
+		var was: Vector2 = Vector2.ZERO
+		while _hold(p, 1, Vector2i.RIGHT, at, false) == 0 and ticks < 60:
+			ticks = ticks + 1 if p.sim_position == was else 0
+			was = p.sim_position
+		check(absi(ticks - HeldBlow.STUCK_TICKS) <= 1, "%s, up against a wall: his blow comes (after %d ticks)" % [item, ticks])
+		var long: int = p.action_ticks(p.action_anim)
+		check_eq(_hold(p, long * 2 + 2, Vector2i.RIGHT, at, false), 2, "%s: and the next ones at once" % item)
+		while p.mid_action():
+			_hold(p, 1, Vector2i.UP, at, false)
+		was = p.sim_position
+		check_eq(_hold(p, 6, Vector2i.UP, at, false), 0, "%s, another way: he waits again" % item)
+		check(p.sim_position.y < was.y - 4.0, "%s: and walks" % item)
+		_gone(p)
 
 
 ## Whether the next blow to the right with `item` waits, the tile beside him that is marked `cell`.

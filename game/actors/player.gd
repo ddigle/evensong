@@ -794,6 +794,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	var mashes: bool = held_blow.mashes(use_pressed)
 	var fight: Arena = arena_provider.call() if (input != Vector2i.ZERO or use_held or use_pressed or _buffer_use > 0 or skill or skill_slot >= 0 or _buffer_skill > 0) and arena_provider.is_valid() else null
 	held_blow.watch(fight, sim_position)
+	held_blow.walks(sim_position, input, vitals.alive() and not vitals.dashing() and not mid_action() and not vitals.staggered())
 	click_waits = false
 	_press_taken = false
 	# 2-1b: the input buffer (Config.INPUT_BUFFER_TICKS) holds a press until it can start, or until it runs out (then it goes through
