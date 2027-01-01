@@ -1106,7 +1106,7 @@ func tell_draw(frame: NetProtocol.InputFrame) -> void:
 ## walks.
 func look_on(frame: NetProtocol.InputFrame) -> void:
 	if vitals.dashing():
-		shown.aims(Vector2(vitals.dash_dir), facing)
+		shown.aims(Vector2(vitals.dash_dir), _drawn_facing(vitals, facing))
 	elif action_anim == RigData.Anim.WATERING:  # a tile is found from his feet, a blow's way from his chest: the can points at what gets wet
 		shown.aims(Vector2(action_cell - Aim.feet_cell(sim_position)), facing)
 	elif action_anim >= 0:
@@ -1125,7 +1125,7 @@ var _told_at: float = 0.0
 ## (along a wall that is the way he slides, not the key he holds).
 func look_told(at: Interpolation.Snap) -> void:
 	if at.vitals != null and at.vitals.dashing():
-		shown.aims(Vector2(at.vitals.dash_dir), at.facing)
+		shown.aims(Vector2(at.vitals.dash_dir), _drawn_facing(at.vitals, at.facing))
 	elif at.action >= 0:
 		shown.told(at.facing, at.turn)
 	elif at.walking and at.pos.distance_squared_to(sim_position) > 0.0001:
@@ -1133,10 +1133,17 @@ func look_told(at: Interpolation.Snap) -> void:
 	_told_at = at.tick
 
 
+## The rules' way, `rules`, that a body is drawn by: in a dash the dash's own. They turn him to the mouse while he aims, and he is not to go with his back first (● the
+## dash is a charge). Nothing of the rules reads it.
+static func _drawn_facing(v: Vitals, rules: int) -> int:
+	return Movement.facing_for(v.dash_dir, rules) if v.dashing() else rules
+
+
 ## Turns the drawn body: the rules' way, or with the ground turned the picture that shows him so.
 func _show_way() -> void:
-	shown.keep(facing)
-	var seen: int = facing if MapCam.now.turns == 0 else shown.picture(facing)
+	var by: int = _drawn_facing(vitals, facing)
+	shown.keep(by)
+	var seen: int = by if MapCam.now.turns == 0 else shown.picture(by)
 	character.side = -1 if MapCam.now.turns == 0 else MapCam.now.side(shown.sector)
 	if character.direction != seen:  # perf [16] (_sync_view)
 		character.direction = seen as RigData.Dir
