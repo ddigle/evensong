@@ -302,6 +302,9 @@ func _check_view() -> void:
 		MapCam.now = look
 		view.sync(none)
 		check(view.strike_rings[s1.id].visible != look.dotted and view.zones[z1.id].visible != look.dotted, "in the turned look OurRings3D has them, in no other")
+		for kind: int in OurRings3D.BLOWS:
+			var lies: Node2D = view.burst_grounds[made[kind].id]
+			check((lies.get_node(^"Sprite") as Sprite2D).visible != look.dotted, "burst %d: and what it leaves on the ground" % kind)
 	MapCam.now = was
 	view.clear()
 

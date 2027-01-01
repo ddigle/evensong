@@ -12,6 +12,7 @@
 import math, shutil, sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
+import blaze
 import fine
 import falls
 import lands
@@ -491,7 +492,7 @@ def build():
         "fall_rock_f01": [[image(r) for r in ROCKS]],
         "splash_f01": [[splash(e, f) for f in range(SPLASH_FRAMES)] for e in range(3)],
         "fine_f01": fine.rows(),
-    } | lights.sheets() | smash.sheets() | burst.sheets() | roots.sheets() | clears.sheets() | lands.sheets() | falls.sheets()
+    } | lights.sheets() | smash.sheets() | burst.sheets() | roots.sheets() | clears.sheets() | lands.sheets() | falls.sheets() | blaze.sheets()
     for name, rows in sheets.items():
         grid(rows).save(OUT / f"{name}.png")
     return sheets

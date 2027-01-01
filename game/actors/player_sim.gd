@@ -153,7 +153,7 @@ const POISON_TICK: int = 1024
 const CHANNEL_STARTED: int = 2048
 const CHANNEL_DONE: int = 4096
 const CHANNEL_BROKEN: int = 8192
-## 2-1b: a dash cut the playing action off this frame (Config.DASH_CANCEL_FROM_TICK; with DASHED), or a skill the rest of a swing (`cuts`; with STARTED).
+## 2-1b: a dash cut the playing action off this frame (Config.DASH_CANCEL_FROM_TICK; with DASHED), or a skill or a drink the rest of a swing (`cuts`; with STARTED).
 const CUT: int = 16384
 ## Player.take_hit: a thief's husk took the blow (Thief.sheds): it met him and did nothing.
 const SHED: int = 32768
@@ -254,7 +254,7 @@ func step(data: WorldData, dir: Vector2i, look: int, anim: int, cell: Vector2i, 
 		_dash_move(data, delta)
 		return events
 	if cuts and action >= 0 and RigData.is_action(anim):
-		action = -1  # a skill in the place of the rest of a swing that has landed (Player.swing_over)
+		action = -1  # a skill or a drink in the place of the rest of a swing that has landed (Player.swing_over)
 		events |= CUT
 	if action < 0 and RigData.is_action(anim):
 		action = anim

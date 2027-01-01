@@ -26,13 +26,19 @@ const SHADE_AT: Vector2 = Vector2(1.0, 2.0)
 const SPECKS: int = 9
 const SPECK_MS: int = 460
 ## The answers: how fast they fly (px/s), what pulls them down (px/s2, below 0: they rise), how wide about straight up (radians), their colour and, with
-## a second, that of every other one.
+## a second, that of every other one. `of`: what the larger half of them are, if not a stroke (Speck.cells).
+const RING: Array[Vector2] = [Vector2(0, -1), Vector2(-1, 0), Vector2(1, 0), Vector2(0, 1)]
+const CROSS: Array[Vector2] = [Vector2(0, 0), Vector2(0, -1), Vector2(-1, 0), Vector2(1, 0), Vector2(0, 1)]
 const SPARKS: Dictionary = {"speed": 95.0, "pull": 260.0, "wide": 1.3, "colours": [Color(1.0, 0.62, 0.22), Color(1.0, 0.86, 0.5)]}
 const CHIPS: Dictionary = {"speed": 70.0, "pull": 280.0, "wide": 1.2, "colours": [Color(0.72, 0.52, 0.32), Color(0.5, 0.35, 0.22)]}
 const GRIT: Dictionary = {"speed": 65.0, "pull": 300.0, "wide": 1.2, "colours": [Color(0.66, 0.63, 0.6), Color(0.45, 0.42, 0.42)]}
 const STEAM: Dictionary = {"speed": 26.0, "pull": -30.0, "wide": 0.5, "colours": [Color(0.93, 0.91, 0.86, 0.6)]}
-const BUBBLES: Dictionary = {"speed": 38.0, "pull": -20.0, "wide": 0.7}
-const LIGHTS: Dictionary = {"speed": 44.0, "pull": -10.0, "wide": 1.5}
+const BUBBLES: Dictionary = {"speed": 38.0, "pull": -20.0, "wide": 0.7, "of": RING}
+const LIGHTS: Dictionary = {"speed": 44.0, "pull": -10.0, "wide": 1.5, "of": CROSS}
+## How long a stroke is as it sets out (px), the larger and the others, and how much of its colour the end of it has.
+const LONG: int = 6
+const SHORT: int = 3
+const TAIL: float = 0.5
 const GOLD: Color = Color(1.0, 0.82, 0.42)
 ## What the workbench and the hand make of stone.
 const OF_STONE: Array[StringName] = [&"stone_wall", &"stone_floor", &"magic_circle", &"axe"]
@@ -62,7 +68,18 @@ class Speck:
 	var pull: float
 	var colour: Color
 	var big: bool
+	var of: Array[Vector2] = []
 	var age: float = 0.0  # ms
+
+	## The px it is on now, its head first. Nothing of it is wider than one: beside what the anvil itself throws up (Feel.Ember) squares were another game's.
+	func cells() -> PackedVector2Array:
+		var left: float = 1.0 - age / SPECK_MS
+		if of.is_empty():
+			return MadeView.stroke(at, way, MadeView.long_now(big, left))
+		var out: PackedVector2Array = []
+		for c: Vector2 in of if big and left > 0.35 else [Vector2.ZERO] as Array[Vector2]:
+			out.append(at.round() + c)
+		return out
 
 
 var flights: Array[Flight] = []
@@ -156,6 +173,7 @@ func _answers(kind: StringName, made: StringName, from: Vector2) -> void:
 	var colours: Array = how["colours"]
 	var speed: float = how["speed"]
 	var wide: float = how["wide"]
+	var of: Array = how.get("of", [])
 	for i: int in SPECKS:
 		var s: Speck = Speck.new()
 		s.at = from
@@ -165,6 +183,7 @@ func _answers(kind: StringName, made: StringName, from: Vector2) -> void:
 		s.pull = how["pull"]
 		s.colour = colours[i % colours.size()]
 		s.big = i % 2 == 0
+		s.of.assign(of)
 		specks.append(s)
 	set_process(true)
 	queue_redraw()
@@ -219,6 +238,27 @@ func step(ms: float) -> void:
 	queue_redraw()
 
 
+## How long a stroke is with so much of its time `left` (1 to 0): most of it while it is bright.
+static func long_now(big: bool, left: float) -> int:
+	return maxi(roundi((LONG if big else SHORT) * (1.0 - (1.0 - left) * (1.0 - left))), 1)
+
+
+## `long` px in a line one wide, from `at` back along `way`: each is beside the last, straight or corner to corner.
+static func stroke(at: Vector2, way: Vector2, long: int) -> PackedVector2Array:
+	var step_: Vector2 = way / maxf(maxf(absf(way.x), absf(way.y)), 0.001)
+	var head: Vector2 = at.round()
+	var out: PackedVector2Array = []
+	for i: int in long:
+		out.append(head - (step_ * i).round())
+	return out
+
+
+## `cells` drawn on `on`, each a px. `fades`: the last of more than one is fainter.
+static func put(on: CanvasItem, cells: PackedVector2Array, colour: Color, fades: bool = true) -> void:
+	for i: int in cells.size():
+		on.draw_rect(Rect2(cells[i], Vector2.ONE), Color(colour, colour.a * TAIL) if fades and i > 0 and i == cells.size() - 1 else colour)
+
+
 ## Where flight `f` is now (the middle of its picture).
 static func place(f: Flight) -> Vector2:
 	var t: float = clampf(f.age / FLY_MS, 0.0, 1.0)
@@ -230,8 +270,7 @@ func _draw() -> void:
 	for s: Speck in specks:
 		if s.age < 0.0:
 			continue
-		var left: float = 1.0 - s.age / SPECK_MS
-		draw_rect(Rect2(s.at.round(), Vector2(2, 2) if s.big else Vector2.ONE), Color(s.colour, s.colour.a * minf(left * 2.0, 1.0)))
+		put(self, s.cells(), Color(s.colour, s.colour.a * minf((1.0 - s.age / SPECK_MS) * 2.0, 1.0)), s.of.is_empty())
 	for f: Flight in flights:
 		if f.age < 0.0:
 			continue
