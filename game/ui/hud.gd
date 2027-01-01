@@ -1648,7 +1648,7 @@ func made_first(r: Crafting.Recipe, steps: Array[Crafting.Recipe]) -> void:
 	Sfx.ui(blow)
 	for j: int in r.inputs.size():
 		if steps.any(func(by: Crafting.Recipe) -> bool: return by.output == r.inputs[j].item):
-			made.show_first(r.station, r.inputs[j].item, crafting.input_slot(row, j + int(r.is_repair())))
+			made.show_first(r.station, r.inputs[j].item, crafting.slot_of(row, j))
 
 
 ## What the bag has more of since the last look, now `items` (item -> count) in `slots` (what each holds, as a number) and `on` him, was made at the open
