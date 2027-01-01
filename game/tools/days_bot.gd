@@ -348,12 +348,12 @@ class Newcomer:
 	func _on_the_way() -> String:
 		var near: Dictionary[Vector2i, int] = reachable()
 		var d: WorldData = data()
-		var small: String = _hares() if second and d.map_id != Config.MAP_SURFACE else ""
+		var small: String = _hares() if second and silver and d.map_id != Config.MAP_SURFACE else ""
 		if not small.is_empty():
 			return small
 		for id: int in d.drops:
 			var fell: WorldData.Drop = d.drops[id]
-			if not (fell.item == ItemDB.MONEY or Element.CRYSTALS.has(fell.item) or ORE_OF.values().has(fell.item) or second and d.map_id == Config.MAP_DUNGEON2 and LOAD.has(fell.item)) \
+			if not (fell.item == ItemDB.MONEY or Element.CRYSTALS.has(fell.item) or ORE_OF.values().has(fell.item) or second and silver and d.map_id == Config.MAP_DUNGEON2 and LOAD.has(fell.item)) \
 					or not _saw(fell.cell()) \
 					or _fell_tries.get(id, 0) >= 3:
 				continue
