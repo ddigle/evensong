@@ -1822,9 +1822,7 @@ func _sync_view() -> void:
 	if _hold_to < 0 or action_tick >= _hold_to:
 		_hold = maxi(_hold - 1, 0)
 	altar_mark.visible = carrying_altar  # M5b
-	altar_mark.raise(not kinds.is_empty())  # 2-3: else it sits on the head
-	var over: int = character.tall.over() if character.tall != null else 0
-	altar_mark.position.y -= over
+	altar_mark.raise(not kinds.is_empty(), character.tall != null, character.tall.over() if character.tall != null else 0)  # 2-3: else it sits on the head
 	if head_name != null:
 		head_name.rest_on(not kinds.is_empty(), carrying_altar, prayer_mark.kind != PrayerMark.Kind.NONE)
 
