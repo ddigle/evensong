@@ -102,8 +102,9 @@ static func spoken_for(arena: Arena, p: Player) -> bool:
 	var dir: Vector2 = way(p)
 	var reach: float = a.reach + SPARE_PX
 	var arc: float = a.arc_deg + SPARE_DEG + (EIGHTH_DEG if p.held_from_state else 0.0)
+	var digs: bool = BossFight.miner_blow(p, item)
 	for h: HereticSim in arena.heretics:
-		if h.alive() and (Combat.in_arc(from, dir, h.pos, reach, arc) or h.rooted() and next_to(Aim.feet_cell(h.pos), marked[0])):
+		if h.alive() and (Combat.in_arc(from, dir, h.pos, reach, arc) or digs and h.rooted() and next_to(Aim.feet_cell(h.pos), marked[0])):
 			return true
 	for c: CreatureSim in arena.hunted():
 		if c.alive() and Combat.in_arc(from, dir, c.pos, reach, arc):
