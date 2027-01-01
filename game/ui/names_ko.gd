@@ -1256,6 +1256,14 @@ const AT_STATION: String = "%s (%s)"  # the circle, which the first crystal brin
 const DOWN_ALONE: String = "곁에 아무도 없습니다"
 ## In its place for who fell to a blow without having dashed (Player.missed_the_dash): he has time to read it now. PROVISIONAL words.
 const DOWN_DASH: String = "{dash} 대시로 지나가면 맞지 않습니다"
+## But of what runs or flies along a line a dash at it, from farther than it takes him (40 px), ends on that line while it still only warns; and of what comes down on a
+## circle one across it ends inside, but from its middle. What is never struck, by what put him down (tests/test_down_way.gd counts every tick of each). The leader's bolts
+## are three lines: far from him a dash aside goes from one to the next. PROVISIONAL words.
+const DOWN_ASIDE: String = "바닥의 줄 옆으로 {dash} 대시하면 맞지 않습니다"
+const DOWN_OFF: String = "바닥의 줄 밖으로 {dash} 대시하면 맞지 않습니다"
+const DOWN_OUT: String = "바닥의 테 밖으로 {dash} 대시하면 맞지 않습니다"
+const DOWN_WAYS: Dictionary[StringName, String] = {&"crossbow": DOWN_ASIDE, &"flagellant": DOWN_ASIDE, &"hound": DOWN_ASIDE, &"root": DOWN_ASIDE,
+	&"bolt": DOWN_OFF, &"scatter": DOWN_OUT, &"debris": DOWN_OUT, &"roof": DOWN_OUT}
 ## By what put him down (Player.felled_by), whether he dashed or not: what is never struck. The saint's slam goes off once, when the circle round him is full: a dash out
 ## of it is in time in every tick of it, in the middle of a swing too; one through him is struck in most, and who swings cannot walk. So with his beams and a dash
 ## between two of them: at him or away from him it stays on the line. The leader's sweep is a fan before him that fills: out of it is in time whenever, and through him too
