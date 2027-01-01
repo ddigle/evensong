@@ -528,9 +528,8 @@ func _show_burst_ground(b: Arena.Burst, n: Node2D, sprite: Sprite2D, sheet: Stri
 	if not n.get_meta(BLADE, false):  # the blade goes round the striker
 		n.position = on
 		sprite.position -= MapCam.now.in_picture(lands).round()
-	var ground_part: Sprite2D = _burst_ground(b, on).get_node(^"Sprite") as Sprite2D
-	ground_part.visible = not OurRings3D.has_blow(b.kind)
-	SkillVfx.show(ground_part, strip, SkillVfx.once_frame(strip, b.age, Config.SKILL_BURST_TICKS), 0.0, 0.0, scale)
+	SkillVfx.show(_burst_ground(b, on).get_node(^"Sprite") as Sprite2D, strip, SkillVfx.once_frame(strip, b.age, Config.SKILL_BURST_TICKS),
+		0.0, 0.0, scale)
 
 
 ## The node of burst `b` on the ground layer, now at `at`.
@@ -539,6 +538,7 @@ func _burst_ground(b: Arena.Burst, at: Vector2) -> Node2D:
 	if n == null:
 		n = _sprite_node("BurstGround_%d" % b.id, _ground_layer())
 		burst_grounds[b.id] = n
+	(n.get_node(^"Sprite") as Sprite2D).visible = not OurRings3D.has_blow(b.kind)
 	n.position = at
 	return n
 

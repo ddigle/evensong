@@ -6,13 +6,15 @@ extends Node3D
 ## tells it from the others on it, and nothing inside. And the circle of a prayer under way (PrayerView), of dashes that creep round while one may still join,
 ## and how far the light of the altar that is carried would reach from where it would stand (AltarGhost), of short ones. And one ring that is the heretics': round
 ## a shrine for each who keeps it (ShrineWard.rings), whole and violet; it warns of nothing. It follows the ground; what stands before it hides it; a warning is over it.
-## And what a blow of ours leaves on the ground while it is seen (BLOWS, our_blow.gdshader), in place of the flat game's strip of it (SkillVfx.GROUND).
+## And what a blow of ours leaves on the ground while it is seen (BLOWS, our_blow.gdshader), in place of the flat game's strip of it (SkillVfx.GROUND); and the ring
+## under an animal a snare can take.
 
-enum Kind {BLESSING, MIST, RAIN, ROCKS, PRAYER, LIGHT, KEPT, SLAM, HEAVY, HOLY, RAIN_LANDS, ROCKS_LAND, OATH, TAUNT}
+enum Kind {BLESSING, MIST, RAIN, ROCKS, PRAYER, LIGHT, KEPT, SLAM, HEAVY, HOLY, RAIN_LANDS, ROCKS_LAND, OATH, TAUNT, TAKEN, SNARE}
 
 ## Arena.BurstKind -> what of it is drawn here.
 const BLOWS: Dictionary[int, Kind] = {Arena.BurstKind.SLAM: Kind.SLAM, Arena.BurstKind.HEAVY: Kind.HEAVY, Arena.BurstKind.HOLY: Kind.HOLY,
-	Arena.BurstKind.RAIN: Kind.RAIN_LANDS, Arena.BurstKind.ROCKS: Kind.ROCKS_LAND, Arena.BurstKind.OATH: Kind.OATH, Arena.BurstKind.TAUNT: Kind.TAUNT}
+	Arena.BurstKind.RAIN: Kind.RAIN_LANDS, Arena.BurstKind.ROCKS: Kind.ROCKS_LAND, Arena.BurstKind.OATH: Kind.OATH, Arena.BurstKind.TAUNT: Kind.TAUNT,
+	Arena.BurstKind.CAPTURE: Kind.TAKEN}
 const DISC_PX: float = 8.0  ## a blow's is on all of the ground within its circle: rows so far apart (a wide one's an eighth of its reach), to OVER_PX past that; so long are its pieces
 const OVER_PX: float = 3.0
 
@@ -29,6 +31,7 @@ const LIGHT: int = 1 << 41
 const KEPT: int = 1 << 42  ## and with where it lies and how wide it is, those of a kept shrine
 const CREEPS: float = 0.25  ## of what its dashes have still to go (steps of PrayerView) so much in a frame: they go evenly, not by steps
 const BLOW: int = 1 << 43  ## and with its id, a blow's
+const SNARE: int = 1 << 44  ## and with the animal's id, one a snare can take
 const LEVEL: int = 24  ## at so many places round it the ground is asked for its height: where all of it is level the ring is only moved
 
 var _ground: Ground3D
@@ -84,6 +87,10 @@ func follow(a: Arena, flat: Flat3D, cards: Cards3D = null, prayer: PrayerView = 
 		for b: Arena.Burst in a.bursts:
 			if BLOWS.has(b.kind):
 				_show(BLOW | b.id, BLOWS[b.kind], SkillVfx.lands(b), b.radius, (b.age + 0.5) / maxi(Config.SKILL_BURST_TICKS, 1), 1.0, seen)
+		for c: CreatureSim in (a.herd.list if a.herd != null else [] as Array[CreatureSim]):
+			if c.can_be_taken():
+				var wide: float = c.num_f("hit_radius_px") + CreatureView.GLOW_MARGIN_PX
+				_show(SNARE | c.id, Kind.SNARE, cards.animal(c) if cards != null else c.pos, wide, floorf(float(c.clock) / CreatureView.GLOW_STEP_TICKS), 1.0, seen)
 		for r: Vector3 in ShrineWard.rings(a):
 			_show(KEPT | int(r.y) << 21 | int(r.x) << 7 | int(r.z), Kind.KEPT, Vector2(r.x, r.y), r.z, 0.0, 1.0, seen)
 	for k: int in _rings.keys():
