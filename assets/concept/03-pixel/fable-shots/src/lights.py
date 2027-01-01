@@ -15,6 +15,7 @@ INK = (25, 16, 15)
 ROSE = [(255, 250, 255), (255, 196, 234), (255, 143, 208)]
 GOLD = [(255, 250, 228), (255, 236, 160), (251, 214, 96)]
 FIRE = [(255, 243, 200), (255, 210, 98), (240, 150, 44), (204, 92, 22), (140, 44, 16)]    # the first two as the old flame's
+HEARTH = [(255, 214, 124), (234, 146, 44), (190, 80, 18), (136, 44, 14), (86, 27, 14)]    # darker: it is so wide that by night the other was one yellow patch
 HERESY = [(255, 154, 58), (255, 122, 26), (216, 66, 28), (163, 34, 26), (90, 16, 16)]    # the heretics' fire, as the old one's
 CANDLE = [(255, 246, 220), (244, 201, 93), (201, 147, 43)]
 WOOD = [(128, 84, 58), (94, 60, 44), (64, 40, 34)]    # as dark as the one in his hand
@@ -117,18 +118,17 @@ def flame(k, big=1.0, tones=FIRE):
 
 
 def hearth(k):
-    """A low wide fire of small tongues over a bed of glow: under a pot."""
+    """Under a pot: tongues out of the logs, the nearer ones lower, and between their feet the logs and a few embers. On one bed with a level edge it lay before the stones."""
     foot, on = FIRE_CELL // 2 + FOOT, {}
-    for x in range(-22, 23):
-        for y in range(-8, 2):
-            d = (x / 22.5) ** 2 + ((y + 3.2) / 4.6) ** 2
-            if d <= 1:
-                on[(FIRE_CELL // 2 + x, foot + y)] = FIRE[1 if d < 0.5 else 2 if d < 0.86 else 3]
-    for i, (x, big) in enumerate(((-16, 0.62), (16, 0.58), (-6, 0.86), (6, 0.76))):
-        one = tongue(foot - 1, FIRE_CELL / 2 - 0.5 + x, (k + i * 3) % FRAMES, big)
-        for q, c in one.items():
-            if q not in on or FIRE.index(c) < FIRE.index(on[q]):
+    for i, (x, up, big) in enumerate(((-3, 5, 0.74), (6, 5, 0.58), (-12, 3, 0.50), (13, 2, 0.40), (-5, 0, 0.36), (4, -1, 0.42))):
+        for q, c in tongue(foot - up, FIRE_CELL / 2 - 0.5 + x, (k + i * 3) % FRAMES, big, HEARTH).items():
+            if q not in on or HEARTH.index(c) < HEARTH.index(on[q]):
                 on[q] = c
+    for i, (x, up) in enumerate(((-17, 2), (-10, 0), (-1, -2), (9, -1), (17, 1))):
+        glow = HEARTH[2 if (k + i * 3) % FRAMES < 4 else 3]
+        for d in range(-1, 2):
+            on.setdefault((FIRE_CELL // 2 + x + d, foot - up), glow)
+        on.setdefault((FIRE_CELL // 2 + x, foot - up - 1), HEARTH[2])
     return shown(on)
 
 

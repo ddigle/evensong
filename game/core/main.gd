@@ -3961,7 +3961,8 @@ func _watch_talents() -> void:
 		var n: int = talents.felled[kind]
 		print("EVENSONG_TALENT %s %d of %d" % [kind, n, Config.TALENT_ELITES])
 		if Talents.known(kind) and n <= Config.TALENT_ELITES:
-			hud.note(NamesKo.talent_count(kind, n), Config.NOTE_GOAL_MS if n == Config.TALENT_ELITES else Config.NOTE_MS)
+			var row: String = hud.next_hint if not hud.next_hint.is_empty() else "".join(hud.next_step)
+			hud.note(NamesKo.talent_count(kind, n, row.ends_with(NamesKo.TALENT_TILL)), Config.NOTE_GOAL_MS if n == Config.TALENT_ELITES else Config.NOTE_MS)
 			if crafting_open():
 				hud.crafting.refresh()
 	talents.news.clear()
@@ -5861,7 +5862,10 @@ func _after_silver(up: bool) -> String:
 		if Talents.known(kind) and n < Config.TALENT_ELITES and n > felled:
 			most = kind
 			felled = n
-	return NamesKo.talent_count(most, felled) if felled > 0 else name_row
+	if felled == 0:
+		return name_row
+	var count: String = NamesKo.talent_count(most, felled)
+	return "" if hud.notes_or_will(count) else count  # the note of the first says the same: after it
 
 
 ## The first kind whose talents are open to `t`'s character while the silver piece in bag `inv` they go into has none, and what one takes is there (&"": none).

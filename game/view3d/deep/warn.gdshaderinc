@@ -68,12 +68,19 @@ void fragment() {
 	float dark = 0.0;    // a dark dot beside every line
 	float glow = 0.0;    // its light on the stones round it
 	if (kind == 6) {
-		vec2 d = abs(floor(up_ * 32.0) + 0.5);
-		float s = c_.z * 32.0;
+		float fine_ = look_dots > 1.5 ? 64.0 : 32.0;    // as many dots to a unit as the picture has
+		vec2 d = abs(floor(up_ * fine_) + 0.5);
+		float s = c_.z * fine_;
 		float lo = min(d.x, d.y), hi = max(d.x, d.y);
 		float star = step(hi, s) * step(lo, 1.0) + step(d.x + d.y, s * 0.46) + step(abs(d.x - d.y), 1.0) * step(hi, s * 0.42);
+		float heart = step(d.x + d.y, s * 0.62);
+		if (look_dots > 1.5) {    // four rays that thin out and four short ones between them, of bars it was a cross of bricks: as far and at the least as white in the middle as that
+			vec2 a = vec2(abs(d.x - d.y), d.x + d.y) * 0.7071;
+			star = step((lo - 0.5) * (1.0 + 6.0 * hi / s) + hi, s) + step(min(a.x, a.y) * 2.0 + max(a.x, a.y), s * 0.66) + step(d.x + d.y, s * 0.5 + 2.0);
+			heart = max(step((lo - 0.5) * (1.4 + 5.0 * hi / s) + hi, s * 0.72), step(d.x + d.y, s * 0.5 + 1.0));
+		}
 		if (star < 0.5) { discard; }
-		ALBEDO = mix(tone * 2.0, pale * 2.6, step(d.x + d.y, s * 0.62)) * k_.a;
+		ALBEDO = mix(tone * 2.0, pale * 2.6, heart) * k_.a;
 		ALPHA = k_.a;
 	} else {
 		vec2 d = floor(wp.xz * 32.0);
