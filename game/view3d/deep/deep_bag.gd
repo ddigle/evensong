@@ -8,18 +8,18 @@ var uv: PackedVector2Array = []
 var uv2: PackedVector2Array = []
 var tint: PackedColorArray = []
 var index: PackedInt32Array = []
-## What the next pieces have in UV2: light of their own.
+## What the next pieces have in UV2: light of their own, and for each corner of a quad how near to the upper edge of a broken face it is (DeepWalls.BRIM; 0: not).
 var lift: float = 0.0
+var brim: Vector4 = Vector4.ZERO
 
 
 ## Corner after corner; `turned`: seen from the other side.
 func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, ua: Vector2, ub: Vector2, uc: Vector2, ud: Vector2, ta: Color, tb: Color, tc: Color, td: Color, turned: bool) -> void:
 	var k: int = at.size()
-	var own: Vector2 = Vector2(lift, 0.0)
 	at.append_array([a, b, c, d])
 	normal.append_array([n, n, n, n])
 	uv.append_array([ua, ub, uc, ud])
-	uv2.append_array([own, own, own, own])
+	uv2.append_array([Vector2(lift, brim.x), Vector2(lift, brim.y), Vector2(lift, brim.z), Vector2(lift, brim.w)])
 	tint.append_array([ta, tb, tc, td])
 	if turned:
 		index.append_array([k, k + 1, k + 2, k, k + 2, k + 3])

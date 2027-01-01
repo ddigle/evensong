@@ -38,7 +38,7 @@ vec3 way(vec3 d, vec3 n, float much) {
 	return normalize(n * max(d.z, 0.2) + (t * d.x + b * d.y) * much);
 }
 void fragment() {
-	if (gate_open(at, CAMERA_POSITION_WORLD)) { discard; }
+	float by = gate_by(at, CAMERA_POSITION_WORLD);
 	vec4 m = texture(land, (at.xz - frame.xy) / frame.zw);
 	bool above = UV.y * float(textureSize(atlas, 0).y) < 767.9;
 	vec4 c;
@@ -74,6 +74,10 @@ void fragment() {
 			if (!aside && abs(wn.y) < 0.8) { vec2 px = vec2(at.x, -at.y) * 32.0; vec2 seam = floor(px + 0.5); uv = (seam + clamp((px - seam) / max(fwidth(px), vec2(1e-5)), -0.5, 0.5)) / vec2(768.0, 192.0) - vec2(0.0, 0.02); }
 			c = textureLod(raw_, uv, 0.0);
 			d = texture(raw_n, uv).xyz * 2.0 - 1.0;
+			if (UV2.y > 0.0) {    // its joints are wide: where one met the edge over ore the wall ended in a black piece with straight sides. Up there the stone under it goes on, and the edge itself catches the light, as the hewn stones' does
+				vec3 under = max(textureLod(raw_, uv + vec2(0.0, 14.0 / 192.0), 0.0).rgb, textureLod(raw_, uv + vec2(0.0, 25.0 / 192.0), 0.0).rgb);
+				c.rgb = mix(c.rgb, max(c.rgb, under * 0.9), smoothstep(0.1, 0.5, UV2.y)) * (1.0 + 0.35 * smoothstep(0.84, 0.9, UV2.y));    // PROVISIONAL (by eye)
+			}
 			if (row > 865.0) { c.rgb *= 0.62; }
 		} else {
 			vec2 uv = UV + vec2(turn.x, -turn.y) * 32.0 / vec2(textureSize(atlas, 0));
@@ -88,7 +92,8 @@ void fragment() {
 	}
 	vec3 k = COLOR.rgb;
 	if (above) k = mix(k, k / vec3(0.62, 0.60, 0.62), smoothstep(1.012, 1.022, k.r / max(k.g, 1e-4)));
-	ALBEDO = c.rgb * k;
+	if (by > 0.0 && holed(by, c.rgb, at)) { discard; }
+	ALBEDO = c.rgb * k * hole_cut(by, c.rgb, at);
 	// the rock is a frame, not a place: lit at its lip, gone two tiles further in, in whole dots. In front of a room it climbs along the look, so there it stays lit for longer.
 	vec2 q = floor(at.xz * 32.0);
 	float grain = fract(sin(dot(floor(q / 2.0), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;

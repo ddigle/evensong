@@ -54,6 +54,7 @@ uniform float lobe_from = 73.0;
 uniform vec2 lobe_day = vec2(0.32, 1.16);    // how light the lobes of a crown's deep corner and of its lit corner are
 #include "mass.gdshaderinc"
 #include "cam.gdshaderinc"
+const float BUSH = 1.5;    // PROVISIONAL: a crown whose heart is no higher than that over its foot (units) has no trunk to see
 varying flat float gone_k;
 #include "far.gdshaderinc"
 #include "res://view3d/window.gdshaderinc"
@@ -66,7 +67,8 @@ float crown_gone(vec3 heart) {
 }
 varying float mass_m;
 varying vec3 mass_c;
-varying flat float lobed;
+varying flat vec3 leaf_of;    // x: whether it is a lobe, yz: where its tree's trunk stands (NO_TRUNK: a bush's). In one, for there are as many varyings as some graphics cards take
+#define lobed leaf_of.x
 varying vec3 wp;
 varying flat vec3 mid;
 varying flat vec3 crown;
@@ -108,6 +110,7 @@ void vertex() {
 	mass_m = mass_at(wp.xz);
 	VERTEX = wp;
 	vec3 heart = vec3(MODEL_MATRIX[0].y, MODEL_MATRIX[0].z, MODEL_MATRIX[1].x);
+	leaf_of.yz = heart.y - MODEL_MATRIX[1].z > BUSH ? heart.xz : NO_TRUNK;
 	gone_k = wood_gone(heart == vec3(0.0) ? at.z : heart.z);    // one mesh holds the crowns of the village and of the wood behind it; the leaves that only cast tell no heart
 	if (PROJECTION_MATRIX[3][3] < 0.5) {
 		float near = max(crisp.x + (VIEW_MATRIX * vec4(heart, 1.0)).z, 0.0);    // soft start: a crown only a little too near hardly moves, so it keeps its order against its neighbours
@@ -145,7 +148,7 @@ void fragment() {
 	}
 	ALPHA = t.a > 0.5 ? 1.0 : 0.0;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
-	float seen_ = IN_SHADOW_PASS ? 0.0 : window_through(wp, CAMERA_POSITION_WORLD, hero, true);    // the player behind it shows
+	float seen_ = IN_SHADOW_PASS ? 0.0 : crown_at(wp, leaf_of.yz, CAMERA_POSITION_WORLD, hero);    // the player behind it shows
 	if (look_dots > 1.5 ? far_open(gone_k, FRAGCOORD.xy) || opens(seen_, t.r, wp) : far_open(max(gone_k, seen_), FRAGCOORD.xy)) discard;
 	if (!IN_SHADOW_PASS) {
 		vec4 a = rule_a[row];

@@ -18,6 +18,7 @@ func run() -> Array[String]:
 		check(true, "no art here: nothing else of it is asked")
 		return failures
 	_check_files()
+	_check_thin()
 	for map: int in MAPS:
 		for s: int in SEEDS:
 			_check_map(map, s)
@@ -111,6 +112,18 @@ static func _pull(at: PackedVector3Array, spot: Vector2, eye: Transform3D, lens:
 	return NAN
 
 
+## The hole about somebody behind a thing (things.gdshader) is cut in what hides him, and not in a torch's post.
+func _check_thin() -> void:
+	DeepPieces.load_all()
+	for key: StringName in [&"torch0", &"torch1", &"brazier", &"pots1"] as Array[StringName]:
+		var lot: DeepLot = DeepLot.new(Vector2i.ZERO)
+		lot.put(key, Vector3.ZERO)
+		var whole: int = 0
+		for u: Vector2 in lot.things.uv2:
+			whole += int(u.x > DeepLot.WHOLE.x / 2.0)
+		check_eq(whole, lot.things.uv2.size() if key in DeepLot.THIN else 0, "%s stays whole: %s" % [key, key in DeepLot.THIN])
+
+
 func _check_files() -> void:
 	for second: bool in [false, true]:
 		for f: String in DeepLook.new(second).paths():
@@ -142,6 +155,14 @@ func _check_map(map: int, s: int) -> void:
 	for l: DeepLot in w.lots.values():
 		lit += l.lamps.size()
 	check(lit >= torches, "%s: they burn (%d of %d)" % [what, lit, torches])
+	var edge: int = 0
+	var other: int = 0
+	for l: DeepLot in w.lots.values():  # the upper edge of a broken face is told to the shader, of nothing else
+		for i: int in l.cut.solid.uv2.size():
+			if l.cut.solid.uv2[i].y > 0.0:
+				edge += int(l.cut.solid.uv2[i].y == 1.0)
+				other += int(l.cut.solid.uv[i].y * DeepCut.SIZE.y < DeepCut.RAW_ROW - 0.5 or l.cut.solid.uv[i].y * DeepCut.SIZE.y > 962.5)
+	check(edge > 0 and other == 0, "%s: broken faces have an upper edge (%d corners, %d of other stones)" % [what, edge, other])
 	check(p.stairs.has_area(), "%s: the way out" % what)
 	check(not p.pillars.is_empty() and p.pillars.all(func(c: Vector2i) -> bool: return not p.rock(c.x, c.y)), "%s: the pillars stand on floor" % what)
 

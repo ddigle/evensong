@@ -8535,7 +8535,8 @@ func _strike(h: Hammer) -> void:
 		hud.crafting.in_time = 0
 		return
 	Sfx.ui(&"hammer_hit", SfxScene.HAMMER_STEPS[mini(hud.crafting.in_time, SfxScene.HAMMER_STEPS.size() - 1)])
-	Feel.hammered(player, _station_feet() - Vector2(0, FixtureView.ANVIL_TOP.x), FixtureView.ANVIL_TOP.y, hud.crafting.in_time)
+	var top: Vector2i = FixtureView.anvil_top()
+	Feel.hammered(player, _station_feet() - Vector2(0, top.x), top.y, hud.crafting.in_time)
 	hud.crafting.in_time += 1
 	if _in_session():
 		net.queue_op(craft_request(Crafting.index_of(h.recipe.id), true))
@@ -8591,7 +8592,8 @@ func _first_silver(item: StringName, at: Vector2) -> void:
 	print("EVENSONG_CRAFT first silver item=%s" % item)
 	Sfx.ui(&"hammer_hit")
 	Sfx.later(FIRST_BELL_SEC, &"gear_first")
-	Feel.first_silver(player, at - Vector2(0, FixtureView.ANVIL_TOP.x), FixtureView.ANVIL_TOP.y)
+	var top: Vector2i = FixtureView.anvil_top()
+	Feel.first_silver(player, at - Vector2(0, top.x), top.y)
 	hud.note(NamesKo.first_silver(item))
 
 

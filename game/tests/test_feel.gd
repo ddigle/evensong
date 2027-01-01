@@ -525,6 +525,25 @@ func _check_face() -> void:
 	check_eq(Debris3D.depth_of(d, true), 2.0, "no wide dungeon: two")
 	d.set_value(WorldData.Layer.WALL, c + Vector2i(1, 0), Walls.pack(Walls.KIND_STONE, 0))
 	check_eq(Feel.face_of(d, c, 2.0), Vector2.INF, "and before both: neither")
+	# a tree's off its bark, between its middle and the axe, in the turned look: beside the middle it lay on the ground behind the trunk
+	var before: MapCam = MapCam.now
+	var mid: Vector2 = (Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE
+	var p: Player = add_node(Player.new()) as Player
+	p.local_input = false
+	p.setup(d, "paladin", mid, RigData.Dir.EAST)
+	for look: MapCam in [MapCam.MA, MapCam.OLD] as Array[MapCam]:
+		MapCam.use(look)
+		for way: Vector2 in [Vector2.LEFT, Vector2.UP, Vector2.RIGHT, Vector2.DOWN] as Array[Vector2]:
+			_clear()
+			p.sim_position = mid + way * Config.TILE
+			_feel._chip_frame = -1
+			_feel._frame = -1
+			Feel.chip(p, c, true)
+			var s: Feel.Spark = _feel.get_child(_feel.get_child_count() - 1) as Feel.Spark
+			check(s != null and s.modulate == Feel.CHIP_WOOD, "of wood")
+			check(s != null and (s.feet.is_equal_approx(mid + way * Feel.BARK_PX)) == (look == MapCam.MA), "%s: a chip on the side of who swings from %s (%s)" % ["turned" if look == MapCam.MA else "as ever", way, s.feet - mid if s != null else Vector2.INF])
+	MapCam.use(before)
+	_clear()
 
 
 func _clear() -> void:

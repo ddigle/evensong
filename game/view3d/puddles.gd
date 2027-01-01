@@ -54,7 +54,7 @@ static func _between(at: Vector2, of: Image, again: bool) -> Color:
 	return four[0].lerp(four[1], f.x).lerp(four[2].lerp(four[3], f.x), f.y)
 
 
-## A texel a cell of the village. R: 1 where none stands; G: how much of the cells round it has none; B: 0 at the village's edge, 1 inside. Null for no river village.
+## A texel a cell of the village. R: 1 where none stands; G: how much of the cells round it has none; B: 0 at the village's edge, 1 inside; A: 1 where the land is stone or planks. Null for no river village.
 static func bars(data: WorldData) -> Image:
 	var l: Village.Layout = Village.layout_of(data)
 	if l == null or l.land == null:
@@ -68,7 +68,7 @@ static func bars(data: WorldData) -> Image:
 	for c: Vector2i in l.floor_cells:
 		if not l.trodden.has(c) and not l.plot_at.has(c) and not l.soil.has(c) and not wet.has(c) and _level(l.land, c):
 			free[c] = true
-	var img: Image = Image.create_empty(l.size.x, l.size.y, false, Image.FORMAT_RGB8)
+	var img: Image = Image.create_empty(l.size.x, l.size.y, false, Image.FORMAT_RGBA8)
 	for y: int in l.size.y:
 		for x: int in l.size.x:
 			var c: Vector2i = Vector2i(x, y)
@@ -77,7 +77,7 @@ static func bars(data: WorldData) -> Image:
 				for i: int in range(-1, 2):
 					barred += int(not free.has((c + Vector2i(i, j)).clamp(Vector2i.ZERO, l.size - Vector2i.ONE)))
 			var inside: int = mini(mini(x, y), mini(l.size.x - 1 - x, l.size.y - 1 - y))
-			img.set_pixel(x, y, Color(0.0 if free.has(c) else 1.0, barred / 9.0, clampf(inside / EDGE, 0.0, 1.0)))
+			img.set_pixel(x, y, Color(0.0 if free.has(c) else 1.0, barred / 9.0, clampf(inside / EDGE, 0.0, 1.0), float(l.trodden.has(c))))
 	return img
 
 
