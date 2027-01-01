@@ -722,6 +722,7 @@ func _check_compare() -> void:
 	var who: Player = Player.new()  # as the HUD asks, played alone: the third blow's line is there where it takes no other's place
 	who.setup(C.open_world(), "paladin", Vector2(160, 160))
 	who.third_on = true
+	who.inventory.seen[Element.CRYSTALS[0]] = true  # he knows where elements are put on
 	_nodes.append(who)
 	var with_third: int = 0
 	var weapons: int = 0

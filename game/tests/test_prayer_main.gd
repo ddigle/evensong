@@ -133,6 +133,7 @@ func _check_main() -> void:
 	var r: Rect2i = main.world.data.altar_rect
 	var south: Vector2i = Vector2i(r.position.x + 1, r.end.y)  # the middle tile just south of the altar
 	_check_tap_and_hold(main, r, south)
+	_check_asked(main, south)
 	_check_prompt(main, south)
 	_check_lift_blocked(main, south)
 	_check_conflicts(main, south)
@@ -184,6 +185,48 @@ func _check_tap_and_hold(main: Main, r: Rect2i, south: Vector2i) -> void:
 	check(not main.prayer.running() and main.prayer.meditators.is_empty(), "carried: a tap prays nothing")
 	check_eq(main.place_altar(p, Vector2i(south.x, south.y - 1)), "", "put back down")
 	check(main.world.data.altar_rect.has_area(), "the altar stands again")
+
+
+static func _asks(main: Main, p: Player) -> bool:
+	var k: PackedStringArray = main.prompt_for(p)
+	return k.size() == 2 and k[1].begins_with(NamesKo.PROMPT_MEDITATE)
+
+
+## When F's meditation is offered (Main.circle_ticks), and its words till he has done it once.
+func _check_asked(main: Main, south: Vector2i) -> void:
+	var p: Player = place(main, "paladin", south, 0)
+	p.aim_sector = Aim.Sector.SOUTH
+	var first: String = NamesKo.prompt_meditate(true)
+	check_eq(first, "묵상 · 3초 · 5분 동안 피해 +5%", "its words")
+	check(Hud.prompt_rect(GameSettings.action_label(&"interact"), first, Config.HOTBAR_SLOTS, Vector2i(480, 270)).size.x <= 240, "in half the screen's width")
+	main.circle_ticks = 0
+	main._meditated = false
+	main._watch_circle()
+	check(main.circle_ticks == 1 and not _asks(main, p), "where he begins: not offered")
+	main.circle_ticks = Main.MEDITATE_ASKED_AFTER - 1
+	main._watch_circle()
+	check(_asks(main, p), "half a minute there: offered")
+	main.circle_ticks = 1
+	p.teleport(Arena.spawn_feet(south + Vector2i(0, 20)))
+	main._watch_circle()
+	check(main.circle_ticks == -1 and not _asks(main, p), "out of it")
+	p.teleport(Arena.spawn_feet(south))
+	main._watch_circle()
+	check_eq(main.prompt_for(p)[1], first, "and in again: offered, with what it brings")
+	p.prayer_role = Prayer.Role.MEDITATING
+	main._watch_circle()
+	p.prayer_role = Prayer.Role.NONE
+	main._watch_circle()
+	check_eq(main.prompt_for(p)[1], first, "broken off: the same words")
+	p.prayer_role = Prayer.Role.MEDITATING
+	main._watch_circle()
+	p.prayer_role = Prayer.Role.NONE
+	p.skills.zeal_pct = Config.MEDITATE_ZEAL_PCT
+	p.skills.zeal_ticks = 600
+	main._watch_circle()
+	p.skills.zeal_pct = 0
+	p.skills.zeal_ticks = 0
+	check_eq(main.prompt_for(p)[1], NamesKo.PROMPT_MEDITATE, "done once: the word alone")
 
 
 ## The HUD's words for F in the circle are what the tap does (Prayer.tap_does), in a session too (there the prayer is the host's or the mirror).

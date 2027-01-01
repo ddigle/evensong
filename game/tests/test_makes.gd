@@ -12,7 +12,9 @@ var _nodes: Array[Node] = []
 func run() -> Array[String]:
 	_check_lists()
 	_check_bright()
+	NamesKo.throws_told = true  # a Main of another test left its own
 	_check_cards()
+	_check_when_told()
 	_check_mending()
 	await _check_shows()
 	for n: Node in _nodes:
@@ -159,16 +161,18 @@ func _check_cards() -> void:
 				continue
 			var s: ItemStack = ItemStack.new(id, ItemDB.get_def(id).stack_max, g)
 			var makes: Array[Array] = Crafting.makes(id, "", inv)
-			var cards: Array[InfoCard.Content] = [InfoCard.of_sale(s, inv)]
+			var cards: Array[InfoCard.Content] = [InfoCard.of_sale(s, inv), InfoCard.of_sale(s, inv, null, WorldProgress.new())]
 			for hint: String in ["swap", "drop", "store", "take"]:  # one of them, as Hud.card_now
 				cards.append(InfoCard.of_gear(s, inv))
 				cards[-1].line(NamesKo.hint(hint))
 			for c: InfoCard.Content in cards:
-				check_eq(_icons_in(c), makes, "%s: its card's icons" % id)
+				if c != cards[1] or not _icons_in(c).is_empty():  # with what he still buys today under it the longest loses them: then its words are all there (_check_words)
+					check_eq(_icons_in(c), makes, "%s: its card's icons" % id)
 				check(makes.is_empty() or s.max_durability() <= 0, "%s: gear is no material" % id)
 				if s.max_durability() <= 0:
 					tallest = maxi(tallest, InfoCard.height_of(c, InfoCard.rows_of(c).size()))
 			check(_icons_in(InfoCard.of_stack(s)).is_empty(), "%s: not where nobody's bag is known" % id)
+			_check_words(s, cards)
 			most = maxi(most, makes.size())
 			for row: Array in makes:
 				var out: StringName = row[0]
@@ -184,7 +188,8 @@ func _check_cards() -> void:
 	var full: InfoCard.Content = InfoCard.of_gear(ItemStack.new(SILVER, 1, 0), inv)
 	var rows: int = InfoCard.rows_of(full).size()
 	var high: int = InfoCard.height_of(full, rows)
-	var bare: InfoCard.Content = InfoCard.of_stack(ItemStack.new(SILVER, 1, 0))
+	var bare: InfoCard.Content = InfoCard.of_gear(ItemStack.new(SILVER, 1, 0), inv)
+	bare.leave_icons_out()
 	check_eq(high - InfoCard.height_of(bare, InfoCard.rows_of(bare).size()), InfoCard.ICONS_H, "the card grows by the icons' own height")
 	InfoCard._fit(full, high, [NamesKo.item_note(SILVER)])
 	check_eq(InfoCard.height_of(full, InfoCard.rows_of(full).size()), high, "it fits: nothing goes")
@@ -193,6 +198,51 @@ func _check_cards() -> void:
 	full = InfoCard.of_gear(ItemStack.new(SILVER, 1, 0), inv)
 	InfoCard._fit(full, high - 1, [NamesKo.item_note(SILVER)])
 	check(_icons_in(full).is_empty() and full.says(NamesKo.item_note(SILVER)), "a pixel less: they go, the words stay")
+
+
+## Of `s`, sold (the first two of `cards`) and held: with the pictures not in words as well what it is for, but something of what it is or where it
+## comes from, and no word at the merchant's of its being sold; without them all its words.
+func _check_words(s: ItemStack, cards: Array[InfoCard.Content]) -> void:
+	var short: Array[String] = [NamesKo.item_does(s.id, s.grade, true), NamesKo.item_note(s.id, true)]
+	var whole: Array[String] = [NamesKo.item_does(s.id, s.grade), NamesKo.item_note(s.id)]
+	check(not "".join(whole).contains("‹") and not "".join(whole).contains("›") and not "".join(short).contains("›"), "%s: the marks are not shown" % s.id)
+	if s.max_durability() > 0:
+		return
+	check(not "".join(short).is_empty(), "%s: more than a name and pictures" % s.id)
+	for i: int in cards.size():
+		var drawn: bool = not _icons_in(cards[i]).is_empty()
+		for k: int in 2:
+			var words: String = short[k] if drawn else whole[k]
+			if i < 2:
+				for sells: String in NamesKo.SELLS:
+					words = words.trim_suffix(sells).strip_edges()
+			check(words.is_empty() or cards[i].says(words), "%s, card %d: '%s'" % [s.id, i, words])
+			check(short[k] == whole[k] or not drawn or not cards[i].says(whole[k]), "%s, card %d: the pictures say '%s'" % [s.id, i, whole[k]])
+
+
+## The merchant's crystals to who never had one, where an element is put on his gear, and who throws a potion.
+func _check_when_told() -> void:
+	var knows: Inventory = _all_seen()
+	var fresh: Inventory = Inventory.new()
+	for i: int in Shop.offers().size():
+		var id: StringName = Shop.offer_at(i).item
+		if Element.CRYSTALS.has(id):
+			var of: String = NamesKo.CRYSTAL_NEW.format({"element": NamesKo.ELEMENTS[Element.ALL[Element.CRYSTALS.find(id)]]})
+			check(InfoCard.of_offer(Shop.new(), fresh, i, 0).says(of) and InfoCard.of_offer(Shop.new(), knows, i, 0).says(NamesKo.item_does(id)), "%s: '%s' till he had one" % [id, of])
+	var who: Player = Player.new()
+	who.setup(C.open_world(), "paladin", Vector2(160, 160))
+	_nodes.append(who)
+	var sword: ItemStack = ItemStack.new(&"sword_t2", 1, 0)
+	var at: String = InfoCard._used_line(sword)
+	check(not at.is_empty() and not InfoCard.of_stack(sword, who).says(at), "no crystal yet: not where one goes")
+	who.inventory.seen[Element.CRYSTALS[1]] = true
+	check(InfoCard.of_stack(sword, who).says(at), "one had: '%s'" % at)
+	var was: bool = NamesKo.throws_told
+	for told: bool in [true, false]:
+		NamesKo.throws_told = told
+		check_eq(NamesKo.item_note(&"potion_healing").is_empty() and NamesKo.item_note(&"potion_buff").is_empty(), not told, "who throws them: %s" % told)
+		check(not NamesKo.item_note(&"potion_poison").is_empty(), "his own he is told of either way")
+	NamesKo.throws_told = was
 
 
 ## Every worn piece, with an element or not: the anvil's own row (its material, held / needed) in its note, in the bag, a chest, at the merchant's
