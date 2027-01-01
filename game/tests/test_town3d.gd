@@ -17,6 +17,7 @@ func run() -> Array[String]:
 	_check_ring()
 	_check_north()
 	_check_told()
+	_check_beds()
 	_check_air()
 	await _check_let_go()
 	if not Town3D.is_drawn(KIND):
@@ -347,6 +348,30 @@ func _check_told() -> void:
 	var field: String = FileAccess.get_file_as_string("res://view3d/card.gdshader")
 	check(FileAccess.get_file_as_string("res://view3d/town/told.gdshaderinc").count("if (!signs_any)") == 2, "and none asks while there is none")
 	check("warned.gdshaderinc" in field and "warned(ground_behind(spot, " in field, "and the field's grass, where it is after it is turned")
+
+
+## The village's beds give way to who walks there as the field's grass does, told by the same feet; only where the picture is drawn in dots.
+func _check_beds() -> void:
+	var was: MapCam = MapCam.now
+	var code: String = FileAccess.get_file_as_string(SHADERS + Town3D.BEDS)
+	var most: String = "trod_by[%d]" % Decor3D.FEET
+	check("stands_at(" in code and most in FileAccess.get_file_as_string(SHADERS + "trod.gdshaderinc"), "the beds ask who is there, as many as the grass knows of")
+	var t: Town3D = Town3D.new()
+	var m: ShaderMaterial = ShaderMaterial.new()
+	m.shader = load(SHADERS + Town3D.BEDS) as Shader
+	t.beds.append(m)
+	var feet: PackedVector4Array = [Vector4(3.0, 4.0, 2.0, 4.0)]
+	feet.resize(Decor3D.FEET)
+	MapCam.now = MapCam.MA
+	t.tread(feet, 1)
+	check_eq(m.get_shader_parameter(&"trod_n"), 1, "one is there")
+	check_eq(m.get_shader_parameter(&"trod_by"), feet, "and where")
+	for cam: MapCam in [MapCam.OLD, MapCam.LAND, MapCam.CAVE] as Array[MapCam]:
+		MapCam.now = cam
+		t.tread(feet, 1)
+		check_eq(m.get_shader_parameter(&"trod_n"), 0, "every other look stays as it was")
+	MapCam.now = was
+	t.free()
 
 
 func _check_only_here() -> void:
