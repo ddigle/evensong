@@ -14,6 +14,8 @@ const ROCKS: float = 0.3
 const ROCK_TICKS: int = 12
 ## PROVISIONAL (by eye): a blow that is seen to go level from the striker's left to his right (Strokes) sends it so far round that way (clockwise over the ground).
 const ACROSS: float = PI / 4.0
+## And one that is seen to come down aslant from over his right shoulder to his left (SwingArc.SLANT, ● 2027-01-01) half as far round the other way.
+const ASLANT: float = PI / 8.0
 ## What does not fall: grown into the ground (nor does that rock), or about to burst where it stands.
 const STAYS: Array[StringName] = [HereticSim.ROOT, HereticSim.BLOATED]
 
@@ -34,7 +36,9 @@ static func way(at: Vector2, by: int, from: Vector2, facing: int) -> Vector2:
 static func struck(at: Vector2, by: int, from: Vector2, facing: int, how: HereticSim.Struck) -> Vector2:
 	var out: Vector2 = way(at, by, from, facing)
 	var p: Player = Creatures.player_of(by) if by > 0 and how == HereticSim.Struck.BY_HAND else null
-	return out.rotated(ACROSS) if p != null and p.strokes.seen_on(p.character) == SwingArc.SIDE else out
+	if p == null or p.character.tall == null:
+		return out
+	return out.rotated(-ASLANT) if p.strokes.shows == SwingArc.CUT else out.rotated(ACROSS) if p.strokes.seen_on(p.character) == SwingArc.SIDE else out
 
 
 ## Where one that lives is of `whole`, as far as it would have slid, `left` ticks before it is over (ROCK_TICKS as it is struck).

@@ -304,7 +304,7 @@ func _check_falls() -> void:
 	p.free()
 
 
-## One that lives rocks back from the blow and stands again where it stood (the picture only), a blade swung level sends it aside as well, and what poison takes,
+## One that lives rocks back from the blow and stands again where it stood (the picture only), a blade swung level or aslant sends it aside as well, and what poison takes,
 ## what grows there and what a wall stands behind does not go.
 func _check_rocks() -> void:
 	var d: WorldData = C.open_world(Vector2i(60, 40))
@@ -325,10 +325,10 @@ func _check_rocks() -> void:
 	p.character.be_tall(true)
 	var herd: Creatures = Creatures.new()
 	herd.setup(d, 1, false)
-	for row: Array in [["a cut", Vector2(24, 0), HereticSim.KNIFE, &"cut", HereticSim.Struck.BY_HAND, Vector2(far, 0)], ["a level one", Vector2(24, 0), HereticSim.KNIFE, &"side", HereticSim.Struck.BY_HAND, Vector2(far, 0).rotated(Fall.ACROSS)],
+	for row: Array in [["a cut", Vector2(24, 0), HereticSim.KNIFE, &"cut", HereticSim.Struck.BY_HAND, Vector2(far, 0).rotated(-Fall.ASLANT)], ["a level one", Vector2(24, 0), HereticSim.KNIFE, &"side", HereticSim.Struck.BY_HAND, Vector2(far, 0).rotated(Fall.ACROSS)],
 			["a level one to the north", Vector2(0, -24), HereticSim.KNIFE, &"side", HereticSim.Struck.BY_HAND, Vector2(0, -far).rotated(Fall.ACROSS)],
 			["a thrust he has no picture of", Vector2(24, 0), HereticSim.KNIFE, &"thrust", HereticSim.Struck.BY_HAND, Vector2(far, 0)], ["a skill", Vector2(24, 0), HereticSim.KNIFE, &"side", HereticSim.Struck.HAND_SKILL, Vector2(_slide(HereticSim.Struck.HAND_SKILL) * Fall.ROCKS, 0)],
-			["one that will burst", Vector2(24, 0), HereticSim.BLOATED, &"cut", HereticSim.Struck.BY_HAND, Vector2(far, 0)], ["a root", Vector2(24, 0), HereticSim.ROOT, &"cut", HereticSim.Struck.BY_HAND, Vector2.ZERO],
+			["one that will burst", Vector2(24, 0), HereticSim.BLOATED, &"cut", HereticSim.Struck.BY_HAND, Vector2(far, 0).rotated(-Fall.ASLANT)], ["what no blade strikes", Vector2(24, 0), HereticSim.KNIFE, &"", HereticSim.Struck.BY_HAND, Vector2(far, 0)], ["a root", Vector2(24, 0), HereticSim.ROOT, &"cut", HereticSim.Struck.BY_HAND, Vector2.ZERO],
 			["against a wall", beside - AT, HereticSim.KNIFE, &"cut", HereticSim.Struck.BY_HAND, Vector2.ZERO], ["a deer", Vector2(24, 0), &"deer", &"side", HereticSim.Struck.BY_HAND, Vector2(far, 0).rotated(Fall.ACROSS)]]:
 		var off_him: Vector2 = row[1]
 		var at: Vector2 = AT + off_him
