@@ -180,6 +180,11 @@ var skills_alive: bool = true
 var skills_copy_tick: int = 0
 var heard_tick: int = -1
 var heard_at: int = 0
+## How many of this machine's own ticks nothing has come from the host's (NetTransport.word_came), not even an answer to a ping: his game stands still, or
+## the line is cut. Ticks, not time: while this game itself stood still it counted none. And the most there were, and how often he was told (waits).
+var silent_ticks: int = 0
+var silent_peak: int = 0
+var waits_told: int = 0
 ## M10b: the host's prayer as this client has it (NetPrayer), prayer messages taken and malformed ones.
 var prayer_net: NetPrayer = NetPrayer.new()
 var prayer_msgs: int = 0
@@ -1142,6 +1147,23 @@ func _feel_shot(me: Player, frame: NetProtocol.InputFrame) -> void:
 		_throws_after = frame.pick
 	if combat != null and me.action_anim >= 0 and me.action_tick == Player.impact_tick_of(me.action_item, me.action_anim):
 		combat.let_go(me, me.action_item, me.action_aim, frame.seq, _throws_to, _throws_after)
+
+
+## Whether the guest is to be told that he waits for the host's answer (HostWait): in the session, and nothing has come for so long.
+func waits() -> bool:
+	return heard_tick >= 0 and not leaving and silent_ticks >= Config.NET_WAIT_TICKS
+
+
+## Every tick: whether anything `came` from the host's machine since the last one.
+func count_silence(came: bool) -> void:
+	var waited: bool = waits()
+	silent_ticks = 0 if came else silent_ticks + 1
+	silent_peak = maxi(silent_peak, silent_ticks)
+	if waits() and not waited:
+		waits_told += 1
+		s.log_event("host", "silent for %d ticks" % silent_ticks)
+	elif waited and not waits():
+		s.log_event("host", "answers again")
 
 
 func tick(action: NetBot.Action) -> void:

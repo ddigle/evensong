@@ -370,6 +370,7 @@ var friend_marks: FriendMarks
 var shrine_name: PlaceName
 var shot_marks: ShotMarks
 var low_hp: LowHp
+var host_wait: HostWait
 
 
 func _init() -> void:
@@ -413,6 +414,8 @@ func _init() -> void:
 	add_child(made)
 	made.landed.connect(_redraw_soon)
 	made.struck.connect(_strike_second)
+	host_wait = HostWait.new()
+	add_child(host_wait)  # over the panels too: nothing in them is answered meanwhile
 
 
 func _ready() -> void:
