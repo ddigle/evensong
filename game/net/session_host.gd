@@ -1084,7 +1084,7 @@ func _attack(m: NetMember, item: StringName) -> void:
 	for e: EditLog.WorldEdit in edits:
 		apply_world_edit(e, m.map_id)
 		_changed = true
-	var shrine: Array[EditLog.WorldEdit] = _cell_edits(edits)  # M12c: a kill's relic drop is no shrine
+	var shrine: Array[EditLog.WorldEdit] = _shrine_edits(edits)  # M12c: a kill's relic drop is no shrine
 	if not shrine.is_empty():
 		s.log_event("shrine_broken", "slot=%d map=%d at=%d,%d" % [m.slot, m.map_id, shrine[0].cell.x, shrine[0].cell.y])
 
@@ -2450,7 +2450,7 @@ func _step_arenas() -> void:
 			for e: EditLog.WorldEdit in edits:
 				apply_world_edit(e, map)
 				_changed = true
-			var shrine: Array[EditLog.WorldEdit] = _cell_edits(edits)  # M12c: the boss's relic drops are no shrine
+			var shrine: Array[EditLog.WorldEdit] = _shrine_edits(edits)  # M12c: the boss's relic drops are no shrine
 			if not shrine.is_empty():
 				s.log_event("shrine_broken", "map=%d at=%d,%d (a shot)" % [map, shrine[0].cell.x, shrine[0].cell.y])
 			for sp: Arena.Splash in a.splashes:
@@ -4626,11 +4626,11 @@ static func slot_with(inv: Inventory, id: StringName) -> int:
 	return -1
 
 
-## The cell edits among `edits` (a shrine breaking; a relic's drop is a drop edit).
-static func _cell_edits(edits: Array[EditLog.WorldEdit]) -> Array[EditLog.WorldEdit]:
+## Those of `edits` that leave a shrine broken (a drop is none, nor the rock a foe brought down: Arena._fell_rock).
+static func _shrine_edits(edits: Array[EditLog.WorldEdit]) -> Array[EditLog.WorldEdit]:
 	var out: Array[EditLog.WorldEdit] = []
 	for e: EditLog.WorldEdit in edits:
-		if e.kind == EditLog.Kind.CELL:
+		if e.kind == EditLog.Kind.CELL and e.layer == WorldData.Layer.PLACEABLE and e.value == WorldData.PLACEABLE_SHRINE_BROKEN:
 			out.append(e)
 	return out
 

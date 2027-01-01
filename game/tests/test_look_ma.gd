@@ -588,6 +588,21 @@ func _check_wood(main: Main, view: View3D) -> void:
 	check(sides[0] > 60 and sides[1] > 60 and over.is_empty(), "%s trees to the south and the east, %d hide a part of the map: %s" % [sides, over.size(), over.slice(0, 4)])
 
 
+## What grows on tile `c` stands in its middle where the look is turned, and what flies off it and into the hand comes from there; else on its lower edge. The flat game's own
+## picture stays on the edge.
+func _check_middle(view: View3D, card: Cards3D.Card, c: Vector2i, where: String) -> void:
+	var turned: bool = MapCam.now.dotted
+	var at: Vector2 = (Vector2(c) + Vector2(0.5, 0.5 if turned else 1.0)) * Config.TILE
+	check_eq(view.cards._stands(card), at, "%s: %s stands on its tile" % [where, card.node.name])
+	check_eq(card.node.position, FieldView.crop_position(c), "%s: %s, flat, is where it was" % [where, card.node.name])
+	check_eq(Takes3D.place_of(view.world.data, EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, 0)), at, "%s: into the hand from there" % where)
+	check_eq(Debris3D.on_tile(c), at - Vector2(0.0, 0.0 if turned else 0.3 * Config.TILE), "%s: and leaves fly off it there" % where)
+	if turned:
+		var ground: Vector3 = view.ground.at(at)
+		var off: Vector3 = card.mesh.position - ground
+		check(Vector2(off.x, off.z).length() < 0.6, "%s: so it is drawn (%s from there)" % [where, off])
+
+
 ## The dark under what stands there: as wide as its feet, along the picture, under the very part of the picture that they are in, turned over or not.
 func _check_under(view: View3D, card: Cards3D.Card, where: String) -> void:
 	var spot: Transform3D = view.cards._under(card)
@@ -618,6 +633,7 @@ func _check_fine(main: Main, view: View3D, where: String) -> void:
 		var s: Sprite2D = card.node as Sprite2D
 		if s.name == StringName("Gather_%d_%d" % [stone.x, stone.y]):
 			found += 1
+			_check_middle(view, card, stone, where)
 			if MapCam.now.dotted:
 				var its: Texture2D = (card.mesh.material_override as ShaderMaterial).get_shader_parameter(&"sheet")
 				_check_under(view, card, where)
@@ -629,6 +645,8 @@ func _check_fine(main: Main, view: View3D, where: String) -> void:
 		if not crop and s.name != &"Drop_990002":
 			continue
 		found += 1
+		if crop:
+			_check_middle(view, card, c, where)
 		var worn: Texture2D = (card.mesh.material_override as ShaderMaterial).get_shader_parameter(&"sheet")
 		var turned: bool = MapCam.now.dotted
 		check(worn == (s.texture if not turned else FinePlants.sheet() if crop else FineDrops.dropped(&"log")), "%s: %s out of its own sheet" % [where, s.name])

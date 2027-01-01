@@ -281,10 +281,10 @@ class BossPlayer:
 			if to_go > 0 and _seen(_volley, _f.sim.pos):
 				for dir: Vector2 in _f.sim.volley_dirs:
 					out.append(_shot(_volley, to_go, BossSim.attack_num(BossSim.Attack.VOLLEY, "damage"), Combat.body_point(_f.sim.pos), dir,
-						BossSim.attack_num(BossSim.Attack.VOLLEY, "range_px"), BossSim.attack_num(BossSim.Attack.VOLLEY, "speed")))
+						BossSim.attack_num(BossSim.Attack.VOLLEY, "range_px"), BossSim.attack_num(BossSim.Attack.VOLLEY, "speed"), false))
 		for q: BossFight.Bolt in _f.bolts:
 			if not q.done and (not eyes.is_valid() or _since.has(_volley) or _seen(7500000000000 + q.id, q.pos)):
-				out.append(_shot(_volley, 0, q.damage, q.pos, q.dir, q.left * q.speed * TICK, q.speed))
+				out.append(_shot(_volley, 0, q.damage, q.pos, q.dir, q.left * q.speed * TICK, q.speed, false))
 		var blow: BossSim.Attack = _own_blow()
 		var left: int = BossSim.strike_tick(blow) - _f.sim.state_ticks
 		var key: int = 8000000000000 + _tick - _f.sim.state_ticks

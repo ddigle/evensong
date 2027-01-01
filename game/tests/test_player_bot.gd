@@ -32,6 +32,8 @@ func run() -> Array[String]:
 		_check_kind(kind, true, 0)
 	_check_kind(HereticSim.HOUND, false, 40)  # slowed (percent)
 	_check_kind(HereticSim.BLOATED, false, 0, true)
+	for kind: StringName in SHOOT:
+		_check_kind(kind, false, 0, false, Talents.SPITS)
 	Combat._up = Vector2.UP.rotated(-PI / 4.0)  # the ground turned under the camera: a bolt is drawn over its line another way, and so is he
 	for kind: StringName in SHOOT:
 		_check_kind(kind, false, 0)
@@ -41,6 +43,9 @@ func run() -> Array[String]:
 	Combat.look_from(null)
 	_check_corners()
 	_check_back()
+	_check_fire()
+	_check_hand()
+	_check_all()
 	for cam: MapCam in [MapCam.OLD, MapCam.LAND, MapCam.CAVE, MapCam.MA] as Array[MapCam]:
 		_check_screen(cam)
 	return failures
@@ -139,12 +144,81 @@ func _check_back() -> void:
 	p.free()
 
 
-func _check_kind(kind: StringName, elite: bool, slow: int, dead: bool = false) -> void:
+## With nobody to fight he does not stay where it burns (seen: five seconds of it, his foe gone and two potions left).
+func _check_fire() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 40))
+	C.wall(d, Vector2i(22, 20))  # not the way he would take
+	var p: Player = Player.new()
+	p.setup(d, "paladin", Vector2(20.5, 20.5) * Config.TILE)
+	p.inventory.add(&"sword", 1)
+	PlayerBot.dress(p, "basic", {})
+	var a: Arena = K.kind_arena(d)
+	var bot: PlayerBot = PlayerBot.new(null, a, p, "novice", "basic", 1)
+	var at: Vector2 = p.sim_position
+	var none: Array[PlayerBot.Threat] = []
+	check_eq(bot._best_dir(none, false), Vector2i.ZERO, "nobody and no fire: he stands")
+	var f: Arena.Fire = Arena.Fire.new()
+	f.pos = at - Vector2(10, 0)
+	f.radius = 24.0
+	f.ticks = 100000
+	a.fires.append(f)
+	for t: int in 60:
+		bot.play()
+	check(p.sim_position.distance_to(f.pos) > f.radius and p.sim_position.distance_to(at) < 32.0, "nobody, and it burns under him: off it and no farther (%.0f px from the middle)" % p.sim_position.distance_to(f.pos))
+	p.free()
+
+
+## No bot is broken by what another was given (those that build on fight_bot.gd are in no other test).
+func _check_all() -> void:
+	for file: String in DirAccess.get_files_at("res://tools"):
+		if file.ends_with("_bot.gd"):
+			var bot: GDScript = load("res://tools/" + file)
+			check(bot != null and bot.can_instantiate(), "%s can be run" % file)
+
+
+## The mouse of a hand that is late and shakes: so many ticks behind, and so far off on the whole; one that is neither is where he means it.
+func _check_hand() -> void:
+	var p: Player = Player.new()
+	p.setup(C.open_world(Vector2i(40, 40)), "archer", Vector2(320, 320))
+	p.inventory.add(&"bow", 1)
+	PlayerBot.dress(p, "basic", {})
+	var bot: PlayerBot = PlayerBot.new(null, K.kind_arena(p.data), p, "ordinary", "basic", 1)
+	check_eq(bot._by_hand(Vector2(400, 320)), Vector2(400, 320), "where he means it")
+	bot.lag = 5
+	var behind: Array[float] = []
+	for t: int in 12:
+		behind.append(bot._by_hand(Vector2(400 + t, 320)).x)
+	check_eq(behind.slice(5), [400.0, 401.0, 402.0, 403.0, 404.0, 405.0, 406.0] as Array[float], "five ticks behind")
+	bot._mice.clear()
+	var me: Vector2 = p.sim_position
+	bot._foe = bot._a.spawn_heretic(me + Vector2(100, 0), &"knife")
+	for t: int in 6:  # it walks; what he means lies nearer than it, and is as much less behind
+		bot._foe.pos = me + Vector2(100, 2 * t)
+		bot._by_hand(bot._aim())
+	var was: Vector2 = Combat.body_centre(me + Vector2(100, 0))
+	check(bot._mice[0].is_equal_approx(was), "five ticks ago it stood there")
+	check(bot._by_hand(me).is_equal_approx(me), "on himself it is never late")
+	bot._mice.resize(5)
+	bot._mice.fill(was)
+	var half: Vector2 = bot._by_hand(me.lerp(bot._aim(), 0.5))
+	check(half.distance_to(me.lerp(was, 0.5)) < 0.01, "halfway to it: halfway to where it was (%s)" % half)
+	bot._foe = null
+	bot.lag = 0
+	bot.shake = 4.0
+	bot._mice.clear()
+	var sum: float = 0.0
+	for t: int in 6000:
+		sum += rad_to_deg((bot._by_hand(Vector2(400, 320)) - p.sim_position).angle()) ** 2
+	check(absf(sqrt(sum / 6000.0) - 4.0) < 0.5, "it shakes %.1f degrees" % sqrt(sum / 6000.0))
+	p.free()
+
+
+func _check_kind(kind: StringName, elite: bool, slow: int, dead: bool = false, rune: int = Talents.NONE) -> void:
 	var n: Count = Count.new()
 	for turn: int in 8:
 		for aside: float in ASIDE:
-			_blow(n, kind, elite, slow, dead, Vector2.RIGHT.rotated(turn * TAU / 8.0), aside)
-	var what: String = "%s%s%s%s%s" % [kind, " elite" if elite else "", " slowed" if slow > 0 else "", " dead" if dead else "", " turned" if Combat.lifted(1.0) != Vector2.UP else ""]
+			_blow(n, kind, elite, slow, dead, Vector2.RIGHT.rotated(turn * TAU / 8.0), aside, rune)
+	var what: String = "%s%s%s%s%s%s" % [kind, " elite" if elite else "", " dragged" if rune != Talents.NONE else "", " slowed" if slow > 0 else "", " dead" if dead else "", " turned" if Combat.lifted(1.0) != Vector2.UP else ""]
 	check(n.landed >= 8, "%s: %d of 40 land" % [what, n.landed])
 	check_eq(n.unseen, 0, "%s: he knows of every blow that lands" % what)
 	check_eq(n.off, 0, "%s: and when it does" % what)
@@ -152,7 +226,7 @@ func _check_kind(kind: StringName, elite: bool, slow: int, dead: bool = false) -
 
 
 ## One attack of a `kind`, `way` toward him, on him `aside` px to the side of where he stood when it began (`dead`: it is killed there instead).
-func _blow(n: Count, kind: StringName, elite: bool, slow: int, dead: bool, way: Vector2, aside: float) -> void:
+func _blow(n: Count, kind: StringName, elite: bool, slow: int, dead: bool, way: Vector2, aside: float, rune: int) -> void:
 	var d: WorldData = C.open_world(Vector2i(40, 40))
 	var a: Arena = K.kind_arena(d)
 	var h: HereticSim = a.spawn_heretic(Vector2(320, 320), kind, elite)
@@ -161,6 +235,13 @@ func _blow(n: Count, kind: StringName, elite: bool, slow: int, dead: bool, way: 
 	p.inventory.add(&"sword", 1)
 	var wrong: String = PlayerBot.dress(p, "basic", {})
 	check(wrong.is_empty(), wrong)
+	if rune != Talents.NONE:  # which slows what flies at him
+		p.talents = Talents.new()
+		p.gear_on = true
+		var hat: ItemStack = ItemStack.new(&"hat_t2", 1, 0)
+		hat.rune = rune
+		p.inventory.wear(hat)
+		check(Talents.wears(p, rune), "he has it on")
 	var bot: PlayerBot = PlayerBot.new(null, a, p, "ordinary", "basic", 1)
 	if slow > 0:
 		a.slow_heretic(h, slow, 600)

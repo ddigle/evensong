@@ -109,7 +109,7 @@ static func place_of(d: WorldData, e: EditLog.WorldEdit) -> Vector2:
 				WorldData.Layer.PLACEABLE:
 					gone = GONE.has(e.value)
 			if gone and d.get_value(e.layer, e.cell) != e.value:
-				return (Vector2(e.cell) + Vector2(0.5, 1.0)) * Config.TILE
+				return Cards3D.foot_on(e.cell) if e.layer == WorldData.Layer.VEGETATION else (Vector2(e.cell) + Vector2(0.5, 1.0)) * Config.TILE
 	return Vector2.INF
 
 
