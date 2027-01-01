@@ -1844,6 +1844,9 @@ const ALTAR_CLEANSE_TIER: int = 2
 ## relic bench rows without an item out, shown once that boss was killed. BOSS_CALL_REWARD: [item, count] rows for the one who paid.
 const CALL_LEADER: StringName = &"call_leader"
 const CALL_SAINT: StringName = &"call_saint"
+## A vow that broke, taken again by its boss's door (Vow.lies_open): so long after the boss fell, and no farther from a tile of the doorway.
+const VOW_AGAIN_TICKS: int = 120
+const VOW_AGAIN_TILES: float = 2.5
 const CALL_RECIPES: Array = [["relic", CALL_LEADER, 1, [[&"money", 40]]], ["relic", CALL_SAINT, 1, [[&"money", 80]]]]
 const BOSS_CALL_REWARD: Dictionary[StringName, Array] = {
 	CALL_LEADER: [[&"ore_iron", 4], [ANY_CRYSTAL, 1]], CALL_SAINT: [[&"ore_silver", 4], [ANY_CRYSTAL, 1]]}

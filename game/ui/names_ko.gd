@@ -602,6 +602,10 @@ const VOW_ASKS: Dictionary[StringName, String] = {
 const VOW_ROWS: Dictionary[StringName, String] = {&"few_wounds": "덜 맞기 다짐", &"stepped_aside": "피하기 다짐", &"short_night": "빨리 잡기 다짐",
 	&"dry_flask": "물약 끊기 다짐", &"remembers_iron": "철 장비 다짐"}
 const VOW_DOES: String = "{asks}. 지키면 {weapon}에 '{name}' 이름만 붙습니다."  # a name for the one he has: no other weapon, and none stronger
+## By the door of a boss who fell with the vow on him broken (Main._press_again; PROVISIONAL words): what F does, once and once more; what the first says, and short of money.
+const PROMPT_AGAIN: Array[String] = ["깨진 {row} 다시 하기 · {price}닢", "{price}닢 내고 다시 부르기"]
+const AGAIN_OFFER: String = "다시 부릅니다: {asks} · {price}닢 · 한 번 더 누르세요"
+const AGAIN_SHORT: String = "다시 부르는 데 {price}닢이 듭니다 · 지금 {have}닢"
 const VOW_TAKEN: String = "다짐: {asks} · 깨지면 이번에는 이름만 못 얻습니다"  # one try with each call (the bench: the boss waits already), and nothing else is lost
 const VOW_DOES_SHORT: String = "{asks}. 지키면 '{name}' 이름만 붙습니다."  # in a session, whose card has more to ask (VOW_SHARE_SHORT)
 const VOW_DOES_STILL: String = "{asks}. 지키면 {weapon}에 '{name}' 이름만 붙고, 못 지켜도 보상은 그대로입니다."  # where the card has the room (InfoCard.vow_words)

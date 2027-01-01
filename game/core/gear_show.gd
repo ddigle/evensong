@@ -41,10 +41,11 @@ extends Node
 ##   find     the silver armour kept on the screen, a chest with little silver under much stone aimed at: the silver first; _chest it open, _shop the
 ##            iron armour kept, at the merchant's: the ore of both its bars
 ##   vow      the relic bench on the leader's call with a vow; _many its card as in a session; _fight the fight with how it stands under his bar, _broken the moment it breaks,
+##            _again it broke, he has fallen and the player stands by his door: F is for it again, _again_sure once pressed;
 ##            _kept he has fallen and the silver weapon goes by its new name, _names the card of its row in the worn gear's panel, with two to choose from;
 ##            _held taken, the same card says what it asks; _row taken, the bench again: its own row says so;
 ##            _saint the bench on the saint's call in iron alone, silver on him: the card says what breaks it; _tomb that bench on the tomb's vow; _told the same by his room, he asleep
-const SHOWS: PackedStringArray = ["vow", "vow_many", "vow_fight", "vow_broken", "vow_kept", "vow_names", "vow_held", "vow_row", "vow_saint", "vow_tomb", "vow_told", "marks", "marks_card", "marks_fight", "compare", "low", "broke", "broke_spare", "pin", "pinned", "hammer", "hammered", "talents", "talents_over", "talents_hat", "wear", "light", "light_on", "worn", "hint", "door", "door_bottle", "first", "chest", "many", "batch", "stow", "refill", "refilled", "stow_left", "beside", "mend", "peek", "shop", "sell",
+const SHOWS: PackedStringArray = ["vow", "vow_many", "vow_fight", "vow_broken", "vow_again", "vow_again_sure", "vow_kept", "vow_names", "vow_held", "vow_row", "vow_saint", "vow_tomb", "vow_told", "marks", "marks_card", "marks_fight", "compare", "low", "broke", "broke_spare", "pin", "pinned", "hammer", "hammered", "talents", "talents_over", "talents_hat", "wear", "light", "light_on", "worn", "hint", "door", "door_bottle", "first", "chest", "many", "batch", "stow", "refill", "refilled", "stow_left", "beside", "mend", "peek", "shop", "sell",
 	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two", "slots_pad_empty", "slots_named_empty", "slots_named_pad",
 	"hat", "hat_iron", "hat_silver", "hat_ice", "hat_earth", "hat_on", "hat_none", "hat_sell",
 	"makes", "makes_chest", "makes_sell", "makes_pad", "makes_many", "makes_named", "makes_log", "makes_log_own", "cost", "cost_worn", "better", "better_chest", "better_pad", "better_sell", "better_tool", "find", "find_chest", "find_shop"]
@@ -90,7 +91,7 @@ func set_up() -> void:
 	p.teleport(p.sim_position + Vector2(Config.TILE, 0))  # from the bench to the anvil (Altar2Start.set_up)
 	main.camera.follow()
 	match what:
-		"vow", "vow_many", "vow_fight", "vow_broken", "vow_kept", "vow_held", "vow_row":
+		"vow", "vow_many", "vow_fight", "vow_broken", "vow_again", "vow_again_sure", "vow_kept", "vow_held", "vow_row":
 			_call_with_a_vow()
 		"vow_saint", "vow_tomb", "vow_told", "marks_fight":
 			_call_the_saint()
@@ -552,12 +553,31 @@ func _in_the_fight() -> void:
 	if not f.sim.awake():
 		f.wake([p] as Array[Player])
 	f.sim.hp = f.sim.hp_max * 3 / 5
-	f.record.add(p.get_instance_id(), FightRecord.Did.BLOWS, Vow.number(&"few_wounds", "blows", p.class_id()) + (1 if what == "vow_broken" else 0))
+	f.record.add(p.get_instance_id(), FightRecord.Did.BLOWS, Vow.number(&"few_wounds", "blows", p.class_id()) + (1 if what == "vow_broken" or what.begins_with("vow_again") else 0))
+	if what.begins_with("vow_again"):
+		_by_his_door(f)
 	if what == "vow_kept":
 		f.hit(f.sim.hp, p.get_instance_id())
 		main._log_boss(main.arenas[Config.MAP_DUNGEON])
 		p.inventory.select(p.inventory.selected + 1)
 		_back_in_hand.call_deferred(p)
+
+
+## The vow on `f` broken, he dead, what he left picked up and the player by the door of his room.
+func _by_his_door(f: BossFight) -> void:
+	var p: Player = main.player
+	main._watch_vow(f)
+	f.hit(f.sim.hp, p.get_instance_id())
+	main._log_boss(main.arenas[Config.MAP_DUNGEON])
+	p.data.drops.clear()
+	p.teleport(Arena.spawn_feet(Main.outside_door(f.room, p.data)))
+	main.camera.follow()
+	for i: int in Config.VOW_AGAIN_TICKS:
+		main.vow.rest(f, main._vow_world())
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
+	if what == "vow_again_sure":
+		main.pick_up()
 
 
 ## The weapon put away and drawn again: the HUD says its name.
