@@ -78,6 +78,7 @@ func _check_seen() -> void:
 		sims.append(a.spawn_heretic(p.sim_position + MapCam.now.on_map(Vector2(100.0 + 20.0 * i, 60.0)), HereticSim.KNIFE))
 	await _both(60)  # they come up out of nothing
 	main.process_mode = Node.PROCESS_MODE_DISABLED
+	TickWay.part = 1.0  # they are moved, and no tick goes by
 	var cards: Cards3D = view.cards
 	var his: Cards3D.Card = cards._of[p]
 	var foes: Array[Cards3D.Card] = []
@@ -133,6 +134,7 @@ func _check_seen() -> void:
 	check_eq(foes[0].veil, 1.0, "nobody to be hidden")
 	p.visible = true
 	main.process_mode = Node.PROCESS_MODE_INHERIT
+	TickWay.part = -1.0
 	main.remove_child(view)
 	view.free()
 	main.get_parent().remove_child(main)
