@@ -24,6 +24,7 @@ func run() -> Array[String]:
 	await _check_seen()
 	await _check_played()
 	await _check_saint()
+	await _check_lowered()
 	await _check_marks()
 	await _check_again()
 	await _check_tomb()
@@ -392,9 +393,9 @@ func _check_seen() -> void:
 	_quit(main)
 
 
-func _open(name: String = "Vows") -> Main:
+func _open(name: String = "Vows", class_id: String = "paladin") -> Main:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
-	main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + _dir, "--world=" + name, "--character=" + name, "--class=paladin", "--test-no-spawns"]))
+	main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + _dir, "--world=" + name, "--character=" + name, "--class=" + class_id, "--test-no-spawns"]))
 	add_node(main)
 	main.set_physics_process(false)
 	await await_frames(1)
@@ -589,6 +590,55 @@ func _check_saint() -> void:
 	main._watch_vow(f)
 	check(main.vow.taken.is_empty() and _said(main, NamesKo.VOW_WHY["drank"]), "a potion: broken")
 	_fell(main, f)
+	_quit(main)
+
+
+## One that was taken, and written in his file, before its number came down (here: in a narrow dungeon's world, which then is a wide one): it holds as he comes back, on
+## his way and by the room, for the number is read in the fight alone; there the new one counts. And the day's, which has no such number, holds too.
+func _check_lowered() -> void:
+	const IRON: StringName = &"remembers_iron"
+	var main: Main = await _open("Lowered", "archer")
+	main.ensure_combat(Config.MAP_DUNGEON2)
+	var f: BossFight = main.arenas[Config.MAP_DUNGEON2].boss
+	var p: Player = main.player
+	for part: int in Gear.PARTS.size():
+		p.inventory.put_on(part, null)
+	for slot: int in p.inventory.size():
+		p.inventory.slots[slot] = null
+	main.world_progress().defeat_boss2()
+	f.sim.state = BossSim.State.DEAD
+	for hit: int in [1, 2] as Array[int]:
+		Vow.wide = false
+		_call(main, IRON)
+		check_eq([main.vow.taken, Vow.number(IRON, "blows", p.class_id())], [IRON, 4], "setup: taken by the old number")
+		var sheet: CharacterSave.Sheet = CharacterSave.Sheet.new()
+		sheet.name = "Vower"
+		sheet.class_id = "archer"
+		sheet.vow.take(IRON, main.world_name)
+		Vow.wide = true
+		var back: CharacterSave.Result = CharacterSave.read(CharacterSave.encode(sheet))
+		check(back.ok() and back.fitted.is_empty(), "his file opens with nothing put right: %s %s" % [back.error, back.fitted])
+		main.vow = back.character.vow
+		main.hud.vow = main.vow
+		for i: int in 3:
+			main._watch_vow(f)
+		check_eq([main.vow.taken, main.vow.begun], [IRON, false], "the number came down: it holds, and has not begun")
+		_wake(main, f)
+		main._watch_vow(f)
+		check(main.vow.taken == IRON and main.hud.vow_line.contains("0/1"), "awake: by the new number: %s" % main.hud.vow_line)
+		f.record.add(p.get_instance_id(), FightRecord.Did.BLOWS, hit)
+		main._watch_vow(f)
+		check_eq(main.vow.taken, IRON if hit == 1 else &"", "%d taken of the 1 there may be" % hit)
+		_fell(main, f)
+		check_eq(main.vow.names.has(IRON), hit == 1, "and so the name")
+		main.vow.names.clear()
+	for id: StringName in Config.DAY_VOWS:
+		Vow.wide = false
+		main.vow.take(id, main.world_name)
+		Vow.wide = true
+		main._watch_vow(f)
+		check_eq(main.vow.taken, id, "%s, the day's: no boss's fight is its own" % id)
+	Vow.wide = false
 	_quit(main)
 
 
