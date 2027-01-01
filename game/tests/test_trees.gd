@@ -167,6 +167,20 @@ func _check_chop() -> void:
 		check_eq(inv.count_of(&"log"), Config.TREE_LOGS, "%s: %d logs" % [class_id, Config.TREE_LOGS])
 		check_eq(Forest.chop_refusal(w, on(t + Vector2i(1, 1)), &"axe", t), Forest.WHY_NO_TREE, "%s: a stump is no tree" % class_id)
 	check_eq([Config.TREE_CHOP_HITS, Config.TREE_LOGS], [5, 4], "the provisional numbers")
+	# The silver axe: the third swing fells a tree, or the first after two and more of the stone one's; the logs are as many.
+	check_eq([Forest.fells(&"axe"), Forest.fells(&"axe_t2"), Forest.fells(&"pickaxe_t2"), Forest.fells(&"")], [0, Config.SILVER_AXE_LEFT_HITS, 0, 0], "the silver axe alone")
+	for stone: int in Config.TREE_CHOP_HITS:
+		var w: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED)
+		var forest: Forest = Forest.new(w)
+		var inv: Inventory = Inventory.new()
+		for i: int in stone:
+			forest.chop(feet, inv, &"axe", t)
+		var silver: int = 0
+		var r: Forest.Result = null
+		while r == null or not r.felled and silver < Config.TREE_CHOP_HITS:
+			r = forest.chop(feet, inv, &"axe_t2", t)
+			silver += 1
+		check_eq([silver, r.felled, inv.count_of(&"log")], [maxi(1, Config.TREE_CHOP_HITS - Config.SILVER_AXE_LEFT_HITS - stone), true, Config.TREE_LOGS], "after %d of the stone axe's" % stone)
 	# A full inventory: the logs lie on the trunk tile; at MAX_DROPS they are lost.
 	var full: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED)
 	var forest2: Forest = Forest.new(full)

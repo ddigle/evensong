@@ -41,7 +41,7 @@ func _classes() -> Array[String]:
 
 func _check_table() -> void:
 	var ids: Array = Config.DAY_VOWS.keys()
-	var all: Array[Crafting.Recipe] = Crafting.recipes().filter(func(r: Crafting.Recipe) -> bool: return not r.for_him())  # the talents' and the names' came after them
+	var all: Array[Crafting.Recipe] = Crafting.recipes().filter(func(r: Crafting.Recipe) -> bool: return not r.for_him() and not Config.SILVER_TOOL_BASE.has(r.output))  # the talents', the names' and the silver axe's came after them
 	check_eq(all.slice(-ids.size()).map(func(r: Crafting.Recipe) -> StringName: return r.id), ids, "their rows come after every other, whose index a CRAFT sends")
 	var inv: Inventory = Inventory.new()
 	for id: StringName in ids:
