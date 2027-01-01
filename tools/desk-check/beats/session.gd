@@ -76,7 +76,7 @@ func _turn(from: int, k: int, way: int, hosts: bool) -> void:
 	if mine:
 		if _armed < 0:
 			_armed = p.inventory.selected
-		p.inventory.select(1 if id == Skills.POTION_THROW else _armed)
+		_main.net.queue_op(_main.request(NetProtocol.Op.SELECT, 1 if id == Skills.POTION_THROW else _armed))
 		p.test_aim = towards * (20.0 if id != Skills.POTION_THROW else 80.0)
 	if _host:
 		_ready(p, towards)
