@@ -220,6 +220,10 @@ hero={
 "type": "vec3",
 "value": Vector3(0, -1000, 0)
 }
+past_roof={
+"type": "float",
+"value": 0.0
+}
 look_dots={
 "type": "float",
 "value": 1.0

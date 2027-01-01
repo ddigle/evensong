@@ -26,7 +26,7 @@ func run() -> Array[String]:
 func _check_place() -> void:
 	var at: Vector2i = HostWait.top_middle(Config.VIEW_SIZE)
 	var plate: Rect2i = Hud.mid_plate(at, HostWait.WORDS)
-	check(plate.position.y >= Hud.centre_stack_end(true, true) and plate.end.y < Config.VIEW_SIZE.y / 2 - 2 * Config.TILE, "the line stands over his head (%s)" % plate)
+	check(plate.position.y >= Hud.centre_stack_end(true, 1) and plate.end.y < Config.VIEW_SIZE.y / 2 - 2 * Config.TILE, "the line stands over his head (%s)" % plate)
 	check(Rect2i(Vector2i.ZERO, Config.VIEW_SIZE).encloses(plate), "and in the view")
 
 

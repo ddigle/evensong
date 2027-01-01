@@ -144,6 +144,7 @@ var bars: Image
 var _data: WorldData
 var _tier: int = -1
 var _raised: Dictionary[StringName, bool] = {}
+var roofs: int = 0  ## the buildings of Roofs.AT that stand, a bit each; but for the tower
 var _altar_lit: float = -1.0
 var _mats: Array[ShaderMaterial] = []
 var _forge: Array[ShaderMaterial] = []
@@ -310,7 +311,7 @@ func setup(data: WorldData) -> void:
 func _spare_folk(pools: ShaderMaterial) -> void:
 	if _pools_on_folk == null:
 		_pools_on_folk = Shader.new()
-		_pools_on_folk.code = pools.shader.code.replace("shader_type spatial;", "shader_type spatial;\nstencil_mode read, compare_equal, 1;\n#define ON_FOLK").replace(
+		_pools_on_folk.code = pools.shader.code.replace("shader_type spatial;", "shader_type spatial;\nstencil_mode read, compare_equal, 2;\n#define ON_FOLK").replace(
 			"#include \"", "#include \"res://view3d/town/")
 	var on: ShaderMaterial = pools.duplicate() as ShaderMaterial
 	on.shader = _pools_on_folk
@@ -476,6 +477,11 @@ func _piece(n: Node3D) -> Piece:
 	return p
 
 
+## The same with the tower, once it is under its roof.
+func roofs_now() -> int:
+	return roofs | (1 << Roofs.TOWER if tower != null and tower.at >= Tower3D.ROOFED else 0)
+
+
 ## The plot of the building whose middle is `at` (tiles from the altar's); &"": what comes with the tier.
 func _plot_at(at: Vector2) -> StringName:
 	var l: Village.Layout = Village.layout_of(_data)
@@ -494,6 +500,7 @@ func look(at_once: bool = false) -> void:
 		var up: bool = Village.raised(_data, p.id)
 		changed = changed or _raised.get(p.id, false) != up
 		_raised[p.id] = up
+	roofs = Roofs.standing(_data)
 	_altar_at = _data.altar_rect
 	var here: bool = _altar_at.has_area() and _altar_at.position == Village.origin_of(_data) + l.altar
 	var off: Vector3 = Vector3.ZERO

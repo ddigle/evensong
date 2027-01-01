@@ -1,8 +1,10 @@
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, shadows_disabled, fog_disabled, cull_disabled;
+stencil_mode read, compare_not_equal, 2;    // not over the folk (Cards3D.marking): past_roof would draw it before them all
 #include "zone.gdshaderinc"
 #define LIES_UNDER
 #include "warned.gdshaderinc"
+global uniform float past_roof;    // > 0: so much nearer (units) is drawn what warns while this machine's player is behind a roof (Roofs)
 // BurningGround3D: what lies where a firebomb burns. Its cloth follows the ground (BurningGround3D.cloth).
 const float PAST = 6.0;    // BurningGround3D.LIGHT_PX
 instance uniform vec4 own;    // phase, how far it hurts (px), how hot (0..1), whether the player stands in it
@@ -19,7 +21,7 @@ void vertex() {
 	// drawn as if it lay a little nearer, as aim_mark.gdshaderinc does
 	vec4 v = VIEW_MATRIX * w;
 	vec4 p = PROJECTION_MATRIX * v;
-	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + 0.2, 1.0);
+	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + 0.2 + past_roof, 1.0);
 	p.z = q.z / q.w * p.w;
 	POSITION = p;
 }
