@@ -17,6 +17,7 @@ func run() -> Array[String]:
 	_check_ring()
 	_check_north()
 	_check_told()
+	_check_spare()
 	_check_beds()
 	_check_air()
 	await _check_let_go()
@@ -348,6 +349,25 @@ func _check_told() -> void:
 	var field: String = FileAccess.get_file_as_string("res://view3d/card.gdshader")
 	check(FileAccess.get_file_as_string("res://view3d/town/told.gdshaderinc").count("if (!signs_any)") == 2, "and none asks while there is none")
 	check("warned.gdshaderinc" in field and "warned(ground_behind(spot, " in field, "and the field's grass, where it is after it is turned")
+
+
+## The trees' shade lies over the whole picture: laid once more where the folk's mark is, it gives them back their part of it, and goes with the hours as the first.
+func _check_spare() -> void:
+	var t: Town3D = Town3D.new()
+	var pools: ShaderMaterial = ShaderMaterial.new()
+	pools.shader = load("res://view3d/town/pools.gdshader") as Shader
+	pools.set_shader_parameter(&"crown", 0.5)
+	pools.set_meta(&"hours", {"crown": [0.5, 0.2, 0.0]})
+	t._mats.append(pools)
+	t.told.append(pools)
+	t._spare_folk(pools)
+	var on: ShaderMaterial = pools.next_pass as ShaderMaterial
+	check("stencil_mode read, compare_equal, 1;\n#define ON_FOLK" in on.shader.code and not "#include \"cam" in on.shader.code, "it is laid on the folk alone")
+	check_eq(on.get_shader_parameter(&"crown"), 0.5, "as deep as the first")
+	check_eq(on.get_meta(&"hours"), pools.get_meta(&"hours"), "and by the same hours")
+	check(t._mats.has(on) and t.told.has(on) and not t._far_mats.has(on), "whoever tells the first tells it too")
+	check(not "stencil_mode" in pools.shader.code, "and the first is as it was: it asks for nobody")
+	t.free()
 
 
 ## The village's beds give way to who walks there as the field's grass does, told by the same feet; only where the picture is drawn in dots.
