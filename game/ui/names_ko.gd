@@ -1175,6 +1175,8 @@ const NEW_RECIPE: String = "새 제작법 · %s"
 ## Under the down bars: nobody else on the map, or someone who could come, or a rose window's light over him that gets him up; the revive bar's
 ## label; F held while down.
 const DOWN_ALONE: String = "곁에 아무도 없습니다"
+## In its place for who fell to a blow without having dashed (Player.missed_the_dash): he has time to read it now. PROVISIONAL words.
+const DOWN_DASH: String = "{dash} 대시로 지나가면 맞지 않습니다"
 ## Without the friend's key: it is told on the friend's own screen (friend_down), and on this one F held gives up (DOWN_GIVE_UP). While it stood here both judges
 ## who were to press something at once held F to get up.
 const DOWN_HELP: String = "그 전에 동료가 곁에서 일으켜 주면 이 자리에서 일어납니다"

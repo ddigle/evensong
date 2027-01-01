@@ -3280,6 +3280,8 @@ func stamina_color() -> Color:
 
 ## What the fallen player is told under their bars.
 func down_help() -> String:
+	if down_alone and raising <= 0.0 and player != null and player.vitals.revive_ticks <= 0 and player.missed_the_dash():
+		return NamesKo.DOWN_DASH.format({"dash": GameSettings.action_label(&"dash")})
 	return NamesKo.down_line(down_alone, raising > 0.0, player != null and player.vitals.revive_ticks > 0)
 
 
