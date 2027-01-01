@@ -6298,6 +6298,8 @@ class Errand:
 	var herbs: int = 0
 	var herbs_had: bool = false  # once he had them all: neither line nor row speaks of them again (docs/design/life-first.md, ○)
 	var tells: String = ""
+	## While the merchant's potions are out: how he who has no armour comes by it (coat_way; "": he has some, or nothing towards it).
+	var coat: String = ""
 	var in_turn: String = ""  # what the row says next, when it says two things by turns (Main._errand_hint): their plate is as wide as the wider needs
 
 	## The side the miner's line names: up here the dungeon's, down there the iron's.
@@ -6337,6 +6339,8 @@ class Errand:
 		if sold_out():
 			if fell.has(wants):
 				return NamesKo.HINT_FELL.format({"where": fell[wants]})
+			if potion and not coat.is_empty():
+				return NamesKo.HINT_COAT.format({"how": coat})
 			return NamesKo.HINT_POTIONS_OUT if potion else NamesKo.HINT_OUT if others else NamesKo.hint_back_in(back_in)
 		if not up:
 			return ""
@@ -6427,24 +6431,56 @@ func _errand_hint(e: Errand) -> String:
 		if e.must_wait() and not _guest():
 			var ticks: int = e.shop.back_in(world_collection())
 			e.back_in = ceili(ticks / (60.0 * Config.NET_TICK_RATE)) if ticks >= 0 else -1
+		elif e.up and e.wants == &"potion_healing":
+			_count_money(e, &"armor_t1")
+			e.coat = coat_way(player.inventory, _station_chests, e.shop.left_of(&"armor_t1") > 0, e.money, e.goods)
 	elif e.up:
-		var inv: Inventory = player.inventory
-		e.money = Shop.money_in(inv)
-		if e.money < Shop.price_of(e.wants):
-			if _ticks_run - _worth_looked >= ERRAND_LOOK_TICKS or _worth_with != e.money:
-				_worth_looked = _ticks_run
-				_worth_with = e.money
-				_worth = Vector3i(sells_for(inv, sale_day(), e.herbs if e.wants == &"potion_healing" else 0), 0, mini(Shop.pays_for(&"wild_healing"), Shop.still_buys(&"wild_healing", sale_day())))
-				if range(inv.size()).any(func(i: int) -> bool: return inv.stack_at(i) != null and Gear.base(inv.stack_at(i).id) == Forest.AXE):
-					_worth.y = mini(Config.TREE_LOGS * Shop.pays_for(&"log"), Shop.still_buys(&"log", sale_day()))
-			e.goods = _worth.x
-			e.tree = _worth.y
-			e.herb = _worth.z
+		_count_money(e, e.wants)
 	if e.tells.is_empty():
 		return e.hint()
 	var second: bool = _ticks_run % (2 * HINT_TURN_TICKS) >= HINT_TURN_TICKS
 	e.in_turn = e.hint() if second else e.tells
 	return e.tells if second else e.hint()
+
+
+## Into `e`: his money, and if it does not pay for `item`, what would bring more.
+func _count_money(e: Errand, item: StringName) -> void:
+	var inv: Inventory = player.inventory
+	e.money = Shop.money_in(inv)
+	if e.money >= Shop.price_of(item):
+		return
+	if _ticks_run - _worth_looked >= ERRAND_LOOK_TICKS or _worth_with != e.money:
+		_worth_looked = _ticks_run
+		_worth_with = e.money
+		_worth = Vector3i(sells_for(inv, sale_day(), e.herbs if e.wants == &"potion_healing" else 0), 0, mini(Shop.pays_for(&"wild_healing"), Shop.still_buys(&"wild_healing", sale_day())))
+		if range(inv.size()).any(func(i: int) -> bool: return inv.stack_at(i) != null and Gear.base(inv.stack_at(i).id) == Forest.AXE):
+			_worth.y = mini(Config.TREE_LOGS * Shop.pays_for(&"log"), Shop.still_buys(&"log", sale_day()))
+	e.goods = _worth.x
+	e.tree = _worth.y
+	e.herb = _worth.z
+
+
+## How who has no armour comes by the iron one with what he has now, the nearest way first: the anvil, the merchant (`sold`: he has it), what the bag brings, or
+## what of it is short yet ("": he wears or carries some, or has nothing at all towards it). An ore counts as its ingot, the same anvil smelts it.
+## docs/design/life-days.md, ○: of five bots that had not beaten the leader four had none on the third day, while the row told them to go without.
+static func coat_way(inv: Inventory, stores: Dictionary[StringName, Array], sold: bool, money: int, goods: int) -> String:
+	var top: int = Gear.part_of(&"armor_t1")
+	if Gear.all_of(inv).any(func(s: ItemStack) -> bool: return s != null and Gear.part_of(s.id) == top):
+		return ""
+	var any: bool = false
+	var short: String = ""
+	for ing: Crafting.Ingredient in Crafting.recipe(&"armor_t1").inputs:
+		var ore: Crafting.Ingredient = Crafting.recipe(ing.item).inputs[0]
+		var have: int = count_with(stores, &"armor_t1", inv, ing) + count_with(stores, ing.item, inv, ore)
+		any = any or have > 0
+		if have < ing.count and short.is_empty():
+			short = NamesKo.HOW_MORE.format({"of": NamesKo.ingredient(ing), "have": have, "need": ing.count})
+	if short.is_empty():
+		return NamesKo.HOW_ANVIL
+	var price: int = Shop.price_of(&"armor_t1")
+	if sold and money + goods >= price:
+		return NamesKo.ore_bought(&"armor_t1") if money >= price else NamesKo.HOW_BAG.format({"n": goods})
+	return short if any else ""
 
 
 ## On which side of the player the first dungeon's way in lies ("": on his screen, or there is none).
