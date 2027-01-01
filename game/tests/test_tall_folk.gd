@@ -549,13 +549,14 @@ func _check_folk() -> void:
 	var m: MerchantView = add_node(MerchantView.new()) as MerchantView
 	var was: float = m.prompt.position.y
 	m.be_tall(true)
-	check(not m.rig.visible and m.prompt.position.y == -HIGH * TallSheet.DOT - MerchantView.PROMPT_GAP - MerchantView.PROMPT_SIZE.y, "the merchant's coin is over his own head")
+	check(not m.rig.visible and m.prompt.position == Vector2(-17.0, -32.0) * TallSheet.DOT - Vector2(0.0, HIGH * TallSheet.DOT + MerchantView.FINE_GAP), "the merchant's bubble is over his own head")
+	check(m.prompt.texture.resource_path == MerchantView.FINE and m.prompt.scale == Vector2.ONE * TallSheet.DOT and m.prompt.material == null, "in his own dots, and in the light he stands in")
 	for dir: int in [RigData.Dir.EAST, RigData.Dir.WEST] as Array[int]:
 		m.facing = dir
 		m._process(0.01)
 		check((m.tall.scale.x < 0.0) == (dir == RigData.Dir.WEST), "he looks at who stands there")
 	m.be_tall(false)
-	check(m.rig.visible and m.prompt.position.y == was, "and the small one again")
+	check(m.rig.visible and m.prompt.position.y == was and m.prompt.texture == MerchantView.prompt_texture() and m.prompt.scale == Vector2.ONE and m.prompt.material != null, "and the small one again")
 	m.queue_free()
 	TallSheet._known["farmer"] = null
 	TallSheet._known["merchant"] = null
