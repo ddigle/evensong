@@ -52,9 +52,43 @@ func run() -> Array[String]:
 	rings.follow(null, flat)
 	_check_prayer(rings, flat)
 	_check_light(rings, flat)
+	_check_blows(rings, a, flat)
 	MapCam.use(MapCam.OLD)
 	flat.free()
 	return failures
+
+
+## What a blow of ours leaves on the ground: all of the ground within its reach, where it landed, as old as the blow, and gone with it.
+func _check_blows(rings: OurRings3D, a: Arena, flat: Flat3D) -> void:
+	var slam: Arena.Burst = a.add_burst(Arena.BurstKind.SLAM, Vector2(200, 200), 40.0)
+	var heavy: Arena.Burst = a.add_burst(Arena.BurstKind.HEAVY, Vector2(300, 200), 24.0)
+	heavy.aim = Combat.AIM_STEPS / 4
+	heavy.age = Config.SKILL_BURST_TICKS / 2
+	rings.follow(a, flat)
+	var at: Dictionary[Arena.Burst, Vector2] = {slam: Vector2(200, 200), heavy: Vector2(300, 215)}
+	for b: Arena.Burst in at:
+		var m: MeshInstance3D = rings._rings[OurRings3D.BLOW | b.id]
+		check_eq(m.get_instance_shader_parameter(&"kind"), int(OurRings3D.BLOWS[b.kind]), "burst %d: its own picture" % b.kind)
+		check_eq((m.material_override as ShaderMaterial).shader.resource_path.get_file(), "our_blow.gdshader", "by the blows' shader")
+		var where: Vector3 = rings._at[OurRings3D.BLOW | b.id]
+		check_eq(Vector2(where.x, where.y), at[b], "where it landed")
+		var off: PackedVector2Array = m.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+		var least: float = INF
+		var most: float = 0.0
+		for p: Vector2 in off:
+			least = minf(least, p.length())
+			most = maxf(most, p.length())
+		check(least == 0.0 and most > b.radius + 2.0 and most < b.radius + 8.0, "all the ground within its reach (%.1f to %.1f)" % [least, most])
+		check(absf(_own(m).z - (b.age + 0.5) / Config.SKILL_BURST_TICKS) < 1e-3 and _own(m).y == b.radius, "as old as the blow (%s)" % _own(m))
+	a.bursts.clear()
+	rings.follow(a, flat)
+	check(rings._rings.is_empty(), "and gone with it")
+	var source: String = FileAccess.get_file_as_string("res://view3d/our_blow.gdshader")
+	for kind: int in OurRings3D.BLOWS:
+		check(source.contains("kind == %d" % OurRings3D.BLOWS[kind]), "burst %d: the shader has a picture for it" % kind)
+	for kind: int in SkillVfx.BURSTS:
+		if kind != Arena.BurstKind.BODY_BURST:  # a foe's own
+			check_eq(OurRings3D.BLOWS.has(kind), SkillVfx.GROUND.has(SkillVfx.BURSTS[kind][0]), "burst %d: none of ours is left with the flat game's" % kind)
 
 
 ## A prayer's circle: the rules' own, its dashes creep on while one may join and stop where they are when the turns begin.
