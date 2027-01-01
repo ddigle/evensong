@@ -1,7 +1,7 @@
 class_name Flames3D
 extends MultiMeshInstance3D
 ## View only, through a camera of whole dots (MapCam.dotted): the fire of every solid that has one (Cards3D.FIRES), and a torch thrown (TorchThrow), four times
-## as fine as the flat game's pictures of them, which Cards3D leaves out there. All in one draw, by the shader of what flies (Stuck3D): ShotArt's "fire", eight
+## as fine as the flat game's pictures of them, which Cards3D leaves out there; and the candles of no solid (`candles`: the rare zone's stones). All in one draw, by the shader of what flies (Stuck3D): ShotArt's "fire", eight
 ## pictures of each. The solid is the flat game's, and so is the light.
 
 const MOST: int = 256  ## at once; any more are not drawn. PROVISIONAL (a base full of torches: 140 in the world, 40 in the picture)
@@ -18,6 +18,8 @@ static var _look: ShaderMaterial
 ## CrystalLight.COLOURS; 0: its own).
 var burning: Array[Transform3D] = []
 var looks: Array[Color] = []
+## Where in the world those others' wicks end (View3D).
+var candles: PackedVector3Array = []
 
 
 func _init() -> void:
@@ -65,6 +67,8 @@ func follow(cards: Cards3D) -> void:
 				if flame != null and flame.visible:
 					var phase: int = flame.get_meta(&"phase", 0)
 					_burns(c.wicks[i] + up, c.burns[i] + (t + phase * 3) % FRAMES, _hue(c.node))
+		for i: int in mini(candles.size(), MOST - burning.size()):
+			_burns(candles[i] + up, CANDLE + (t + i * 3) % FRAMES, 0)
 	visible = not burning.is_empty()
 	for i: int in burning.size():
 		multimesh.set_instance_transform(i, burning[i])
