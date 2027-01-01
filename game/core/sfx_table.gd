@@ -23,7 +23,7 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"sword": [-26.0, 3, 1, "swish_1,swish_3,swish_7,swish_8,swish_9", "검 휘두르기"],
 	&"swing": [-29.0, 3, 0, "swish_2,swish_4,swish_5,swish_6", "도구 헛손질"],
 	&"pickaxe_swing": [-26.0, 3, 1, "swish_4,swish_5,swish_6,swish_8", "곡괭이 휘두르기", -5.0],
-	&"bow_draw": [-33.0, 2, 0, "tree_creak", "활시위를 당김", 7.0],
+	&"bow_draw": [-33.0, 2, 0, "bow_creak", "활시위를 당김", 7.0],
 	&"bow_draw_third": [-28.0, 1, 1, "bow_heavy", "활시위를 당김 (셋째 화살)"],
 	&"bow": [-26.0, 3, 1, "pluck_001,pluck_002", "활 쏘기"],
 	&"magic": [-26.0, 3, 1, "glass_001,glass_002,glass_003", "인도자: 빛 쏘기"],

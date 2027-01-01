@@ -432,7 +432,7 @@ func _check_shown() -> void:
 	var d: WorldData = B.open_dungeon()
 	var p: Player = player(d, "archer", Arena.spawn_feet(Vector2i(20, 20)))
 	add_node(p)
-	var rows: Array[Array] = [[&"bow", RigData.Anim.BOW, &"bow", 6 * Config.ACTION_FRAME_TICKS, false],
+	var rows: Array[Array] = [[&"bow", RigData.Anim.BOW, &"bow", Combat.impact_tick(&"bow"), false],
 		[&"pickaxe", RigData.Anim.PICKAXE, &"pickaxe_swing", Mining.impact_tick(), false], [&"pickaxe", RigData.Anim.PICKAXE, &"pickaxe", Mining.impact_tick(), true]]
 	p.held_from_state = true
 	for row: Array in rows:
@@ -855,6 +855,28 @@ func _check_arrows() -> void:
 		far.ears.hear(client.arena, true)
 		_sfx.clock_ms += 500
 	check_eq(count(&"arrow_pierce"), 3, "three of a guest's own, two of them seen twice: each heard once: %s" % [_sfx.played])
+	forget()
+	for id: int in [-4, 0, -4, -5, -6, 0, -6, -4, 7]:  # and what stays on the ground
+		client.arena.strikes.clear()
+		client.arena.zones.clear()
+		client.arena.casts.list.clear()
+		if id != 0:
+			var st: Arena.Strike = Arena.Strike.new()
+			st.id = id * 10
+			client.arena.strikes.append(st)
+			far.ears.hear(client.arena, true)
+			var z: Arena.Zone = Arena.Zone.new()
+			z.id = id * 10 - 1
+			client.arena.zones.append(z)
+			var c: ChoiceCasts.Cast = client.arena.casts.plan(Skills.BULWARK, p, p.sim_position)
+			c.id = id * 10 - 2
+			client.arena.casts.list.append(c)
+		far.ears.hear(client.arena, true)
+		_sfx.clock_ms += 500
+	check_eq([count(&"rain_call"), count(&"blessing"), count(&"oath")], [4, 4, 4], "a guest's own back in sight is heard no second time: %s" % [_sfx.played])
+	client.arena.strikes.clear()
+	client.arena.zones.clear()
+	client.arena.casts.list.clear()
 	view.get_parent().queue_free()
 	far.get_parent().queue_free()
 
