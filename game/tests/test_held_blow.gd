@@ -20,6 +20,7 @@ func run() -> Array[String]:
 	_check_fire()
 	_check_as_ever()
 	_check_what_stands()
+	_check_past_walls()
 	_check_boss()
 	_check_skills()
 	_check_skill_at_once()
@@ -302,11 +303,58 @@ func _check_what_stands() -> void:
 	check_eq(_next(a, &"sword"), true, "a foe behind his back")
 
 
-## Whether the next blow to the right with `item` waits.
-func _next(a: Arena, item: StringName) -> bool:
+## The tile beside him is a wall's or a crop's, and somebody is farther on: whom he walks at, and when he digs or cuts all the same.
+func _check_past_walls() -> void:
+	var side: Vector2i = HERE + Vector2i(1, 1)
+	for row: Array in [["rock", Walls.KIND_ROCK, &"pickaxe", Vector2(60, 0), true], ["rock, nobody there", Walls.KIND_ROCK, &"pickaxe", Vector2.ZERO, false],
+			["rock, and one off to the side", Walls.KIND_ROCK, &"pickaxe", Vector2(30, -52), false], ["rock, and one too far", Walls.KIND_ROCK, &"pickaxe", Vector2(HeldBlow.SKILL_NEAR_PX + 4.0, 0), false],
+			["rock, and one behind rock", Walls.KIND_ROCK, &"pickaxe", Vector2(60, 0), false, true],
+			["what nobody breaks", Walls.KIND_BEDROCK, &"pickaxe", Vector2(60, 0), true, true], ["his own wall", Walls.KIND_STONE, &"pickaxe", Vector2(60, 0), true, true],
+			["what nobody breaks, nobody there", Walls.KIND_BEDROCK, &"pickaxe", Vector2.ZERO, false],
+			["a ripe crop", Walls.KIND_NONE, &"sickle", Vector2(60, 0), true], ["a ripe crop, nobody there", Walls.KIND_NONE, &"sickle", Vector2.ZERO, false]] as Array[Array]:
+		var what: String = row[0]
+		var kind: int = row[1]
+		var item: StringName = row[2]
+		var off: Vector2 = row[3]
+		var d: WorldData = C.open_world(Vector2i(30, 20))
+		if kind == Walls.KIND_NONE:
+			d.set_value(WorldData.Layer.VEGETATION, side, Farming.Field.new(Farming.KIND_HEALING, Farming.RIPE_STAGE).value())
+		else:
+			d.set_value(WorldData.Layer.WALL, side, Walls.pack(kind, 0))
+		if row.size() > 5:
+			for y: int in range(-2, 3):
+				C.wall(d, HERE + Vector2i(2, y))
+		var a: Arena = K.kind_arena(d)
+		if off != Vector2.ZERO:
+			a.spawn_heretic(C.feet(HERE) + off)
+		check_eq(_next(a, item, side), row[4], "beside him %s: he goes on" % what)
+	var e: WorldData = C.open_world(Vector2i(30, 20))
+	var b: Arena = K.kind_arena(e)
+	b.spawn_heretic(C.feet(HERE) + Vector2(32, 0), HereticSim.ROOT)
+	check_eq(_next(b, &"pickaxe"), false, "a root two tiles off is dug at")
+	e.set_value(WorldData.Layer.PLACEABLE, HERE + Vector2i.RIGHT, WorldData.PLACEABLE_TREE)
+	check_eq(_next(b, &"pickaxe"), true, "and not past a tree: no swing of his gets there")
+	for somebody: bool in [false, true] as Array[bool]:
+		var g: WorldData = C.open_world(Vector2i(30, 20))
+		for y: int in Config.SHRINE_FOOTPRINT.y:
+			for x: int in Config.SHRINE_FOOTPRINT.x:
+				g.set_value(WorldData.Layer.PLACEABLE, HERE + Vector2i(x + 1, y + 1), WorldData.PLACEABLE_SHRINE)
+		var f: Arena = K.kind_arena(g)
+		check(f.shrine_rect().has_area(), "setup: a shrine")
+		if somebody:
+			f.spawn_heretic(C.feet(HERE) + Vector2(60, 0), HereticSim.PRIEST)
+		check_eq(_next(f, &"sword"), somebody, "a shrine beside him, and %s" % ["a priest he walks after: he goes on" if somebody else "nobody: he strikes it"])
+		var p: Player = _hand(f, &"sword")
+		p.held_blow.watch(f, p.sim_position)
+		check_eq(p.held_blow.skill_waits(f, p, Skills.CRUSHING_BLOW, Combat.aim_code(Vector2.RIGHT)), somebody, "so with his skill")
+		_gone(p)
+
+
+## Whether the next blow to the right with `item` waits, the tile beside him that is marked `cell`.
+func _next(a: Arena, item: StringName, cell: Vector2i = HERE + Vector2i.RIGHT) -> bool:
 	var p: Player = _hand(a, item, "miner" if item == &"pickaxe" else "herbalist" if item == &"sickle" else "paladin")
 	p.held_blow.watch(a, p.sim_position)
-	var waits: bool = p.held_blow.waits(a, p, p.inventory.selected_stack(), Combat.aim_code(Vector2.RIGHT), HERE + Vector2i.RIGHT)
+	var waits: bool = p.held_blow.waits(a, p, p.inventory.selected_stack(), Combat.aim_code(Vector2.RIGHT), cell)
 	_gone(p)
 	return waits
 
