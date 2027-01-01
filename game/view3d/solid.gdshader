@@ -51,7 +51,7 @@ void fragment() {
 		EMISSION += vein_light(px, TIME) * vein_of(c.rgb) * 0.22;
 	}
 	float open_by = open_at(w, own_at, CAMERA_POSITION_WORLD);
-	float cut = cut_of(open_by, w, c.rgb);
+	float cut = cut_of(open_by, w, own_at, c.rgb);
 	ALBEDO *= cut;
 	EMISSION *= cut;
 	ALPHA = c.a;
