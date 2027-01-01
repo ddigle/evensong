@@ -7,6 +7,7 @@ render_mode unshaded, blend_mul, depth_draw_never, shadows_disabled, fog_disable
 // laid.gdshader, whose next pass this is, can only add light.
 const vec3 GAIN = vec3(5.0, 3.9, -1.0);    // of zone_light()'s red: less blue than there was, or the night's blue stays as it is. PROVISIONAL (by eye and by how far the edge stands out of soil, grass and stone)
 uniform float nearer = 0.12;    // as laid.gdshader's
+global uniform float overcast;    // View3D._set_sky
 
 void vertex() {
 	high = VERTEX.y;
@@ -23,5 +24,5 @@ void fragment() {
 	if (ends < 0.004) {
 		discard;
 	}
-	ALBEDO = vec3(1.0) + GAIN * ends;
+	ALBEDO = max(vec3(1.0) + GAIN * ends * (1.0 + overcast), 0.1);    // in the rain there is less to light
 }
