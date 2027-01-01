@@ -17,12 +17,20 @@ const BOX: Rect2 = Rect2(-CELL * DOT / 2.0, -CELL * DOT, CELL * DOT, CELL * DOT)
 
 static var _sheet: Texture2D
 static var _columns: Dictionary[Texture2D, int] = {}
+static var _feet: Dictionary[Rect2, Vector3] = {}
 
 
 static func sheet() -> Texture2D:
 	if _sheet == null:
 		_sheet = load(SHEET) as Texture2D
 	return _sheet
+
+
+## FootShade3D.feet_in() of `cell`, from its middle (world px).
+static func feet(cell: Rect2) -> Vector3:
+	if _feet.is_empty():
+		_feet = FinePlants.all_feet(sheet(), CELL)
+	return _feet.get(cell, Vector3.ZERO)
 
 
 ## Where what `s` shows is on the sheet; empty: it is none.

@@ -565,9 +565,9 @@ func _check_fine(main: Main, view: View3D, where: String) -> void:
 		var s: Sprite2D = card.node as Sprite2D
 		if s.name == StringName("Gather_%d_%d" % [stone.x, stone.y]):
 			found += 1
-			var m: ShaderMaterial = card.mesh.material_override as ShaderMaterial
 			if MapCam.now.dotted:
-				check(card.mesh.mesh == Cards3D.unit() and m.get_shader_parameter(&"sheet") == FineFinds.sheet() and card.as_far == -1.0, "%s: a stone is a picture, dot for dot" % where)
+				var its: Texture2D = (card.mesh.material_override as ShaderMaterial).get_shader_parameter(&"sheet")
+				check(card.mesh.mesh == Cards3D.unit() and its == FineFinds.sheet() and card.as_far == -1.0, "%s: a stone is a picture, dot for dot" % where)
 			else:
 				check(card.mesh.mesh == Solids3D.mesh(&"stone_a", "props"), "%s: a stone is a solid" % where)
 			continue
@@ -580,6 +580,8 @@ func _check_fine(main: Main, view: View3D, where: String) -> void:
 		check(worn == (s.texture if not turned else FinePlants.sheet() if crop else FineDrops.dropped(&"log")), "%s: %s out of its own sheet" % [where, s.name])
 		check((card.glint != null) == (turned and not crop), "%s: %s glints" % [where, s.name])
 		check(card.as_far == (-1.0 if turned else 0.0), "%s: %s dot for dot" % [where, s.name])
+	var low: int = view.cards._plain.filter(func(card: Cards3D.Card) -> bool: return card.shown.has_area()).size()
+	check((low > 3) == MapCam.now.dotted and view.cards.under_plain.multimesh.visible_instance_count == low, "%s: a shade under each that grows or lies there (%d)" % [where, low])
 	check_eq(found, 3, "%s: the crop, the log and the stone have cards" % where)
 	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, stone, 0))
 	w.apply_edit(EditLog.WorldEdit.drop_remove(990002))

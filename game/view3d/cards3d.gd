@@ -127,6 +127,7 @@ class Card:
 	var fallen: Texture2D  # what it shows of a thing somebody dropped there (FineDrops.dropped), and its glint
 	var glint: MeshInstance3D
 	var dots_of: MapCam
+	var shown: Rect2  # its cell on FineFinds' or FinePlants' sheet; empty: none, or not to be seen
 	var grows: bool = false  # one who may have a figure of his own (TallView)
 	var tall: bool = false  # and he is seen by it (_grow): in a cell of TALL, or
 	var middle: bool = false  # of MIDDLE
@@ -199,6 +200,8 @@ var deep: Deep3D  # null but in a wide dungeon with its picture
 var sheet: SubViewport
 var embers: Embers3D = null  # on the surface only
 var shades: FootShade3D
+var under_plain: FootShade3D  # under what grows and lies in the open, in the picture's own dots
+var _under_old: bool = true  # one of those is another now
 var _behind: ShaderMaterial = null  # too: a heretic's, where he is hidden
 static var _marks: Shader = null
 var data: WorldData  # of the map
@@ -314,6 +317,8 @@ func setup(entities: Node2D, p_ground: Ground3D, p_solids: Solids3D) -> void:
 	_sheet_mat = material(sheet.get_texture(), 0.0)
 	shades = FootShade3D.new(cave != null or deep != null)
 	add_child(shades)
+	under_plain = FootShade3D.new(cave != null or deep != null, FootShade3D.MOST_LYING)
+	add_child(under_plain)
 	if cave == null and deep == null:
 		embers = Embers3D.new()
 		add_child(embers)
@@ -358,6 +363,7 @@ func _left(n: Node) -> void:
 		var c: Card = _of[node]
 		_of.erase(node)
 		_plain.erase(c)
+		_under_old = _under_old or c.shown.has_area()
 		_fallen.erase(c)
 		_alive.erase(c)
 		_over.erase(c)
@@ -795,6 +801,7 @@ func _show_plain(c: Card) -> void:
 	var on: bool = s.visible and s.texture != null and s.modulate.a > 0.02
 	c.mesh.visible = on
 	if not on:
+		_shows(c, Rect2())
 		return
 	var finds: bool = MapCam.now.dotted and FineFinds.cell_of(s).has_area()
 	if not finds and bodies().has(s.texture):
@@ -827,11 +834,12 @@ func _show_plain(c: Card) -> void:
 	if s.modulate.a != c.there:  # a building or tree picture before someone behind it (VillageView.show_behind)
 		c.there = s.modulate.a
 		c.mesh.set_instance_shader_parameter(&"there", c.there)
+	_shows(c, FineFinds.cell_of(s) if finds else FinePlants.cell_of(s) if c.fine_plant else Rect2())
 	if finds:
-		_lay(c, s.position, FineFinds.BOX, FineFinds.cell_of(s))
+		_lay(c, s.position, FineFinds.BOX, c.shown)
 		return
 	if c.fine_plant:
-		_lay(c, s.position, FinePlants.BOX, FinePlants.cell_of(s), FinePlants.turned(s))
+		_lay(c, s.position, FinePlants.BOX, c.shown, FinePlants.turned(s))
 		return
 	if c.fallen != null:
 		_lay(c, FineDrops.foot(c.fallen, s.position - Vector2(0.0, 0.5 * Config.TILE)), FineDrops.box(c.fallen), Rect2(Vector2.ZERO, c.fallen.get_size()))
@@ -844,6 +852,28 @@ func _show_plain(c: Card) -> void:
 		var one: Vector2 = s.texture.get_size() / Vector2(s.hframes, s.vframes)
 		src = Rect2(Vector2(s.frame_coords) * one, one)
 	_lay(c, s.position, s.get_rect(), src, s.flip_h)
+
+
+func _shows(c: Card, cell: Rect2) -> void:
+	if cell != c.shown:
+		c.shown = cell
+		_under_old = true
+
+
+## The dark under what grows and lies in the open: where the sun's own shadow of a thing so low begins, it was already a hand's breadth away, and all of it hung in
+## the air.
+func _shade_plain() -> void:
+	_under_old = false
+	under_plain.begin()
+	for c: Card in _plain:
+		if not c.shown.has_area():
+			continue
+		var at: Vector2 = (c.node as Sprite2D).position
+		var feet: Vector3 = FineFinds.feet(c.shown) if c.fine_find else FinePlants.feet(c.shown)
+		var aside: float = feet.x * (-1.0 if c.mesh.scale.x < 0.0 else 1.0)
+		var turn: Basis = Basis(Vector3.UP, MapCam.now.yaw)
+		under_plain.put(_foot(c, at) + turn.x * aside * Ground3D.PX, ground.lies(at, FootShade3D.SLOPE_PX) * turn, feet.y * Ground3D.PX, 1.0)
+	under_plain.end()
 
 
 ## Plain picture `n` stands `much` as high as it is for this frame, and the wider the lower (Grows3D). Null, or one without a card: nothing.
@@ -958,6 +988,8 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 	if embers != null:
 		embers.end()
 	shades.end()
+	if _under_old:
+		_shade_plain()
 
 
 ## Whoever has a figure of his own for this look is shown by it, if there is a cell for it. He may take another class while he stands there.
@@ -1031,7 +1063,7 @@ func _shade(c: Card, at: Vector2, much: float, delta: float) -> void:
 	var on: Vector2 = at + Vector2(c.shade.x, c.shade.y)
 	if on.distance_squared_to(c.slope_at) > FootShade3D.SLOPE_PX * FootShade3D.SLOPE_PX:
 		c.slope_at = on
-		c.slope = ground.lies(on, FootShade3D.SLOPE_PX)
+		c.slope = ground.lies(on, FootShade3D.SLOPE_PX) * Basis(Vector3.UP, MapCam.now.yaw)  # wide along the picture, not along the map
 	shades.put(_foot(c, on), c.slope, c.shade.z * Ground3D.PX, c.shade.w * much)
 
 
