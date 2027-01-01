@@ -1,6 +1,7 @@
 extends SceneTree
 ## The archer's arrows and a crossbow's bolts on the open ground south of the river village: in the air, in a tree, in the ground and knocked away.
-## OUT/<ma | was>_<fly_0 .. fly_7 | ground | bolt | bolt_ground | knocked>.png
+## And what a bow and the holy light let go with each element on them (--look=ma), a foe's bolt by it in the picture after.
+## OUT/<ma | was>[_night]_<fly_0 .. fly_7 | <element>_<bow | light>_<0 | 3> | ground | bolt | bolt_ground | knocked>.png
 const FIELD: Vector2i = Vector2i(60, 74)
 const FAR: float = 88.0
 var _main: Main
@@ -22,7 +23,7 @@ func _go() -> void:
 	_main.camera.lead_on = false
 	var p: Player = _main.player
 	p.local_input = false
-	_look = "ma" if MapCam.now.dotted else "was"
+	_look = ("ma" if MapCam.now.dotted else "was") + ("_night" if OS.get_cmdline_user_args().has("--time=night") else "")
 	var at: Vector2 = Arena.spawn_feet(FIELD)
 	print("EVENSONG_FILM stands: %s" % Arena.terrain_can_stand(p.data, at))
 	p.teleport(at)
@@ -34,6 +35,13 @@ func _go() -> void:
 		await _wait(9)
 		await _shot("fly_%d" % i)
 		await _wait(20)
+	for element: StringName in Element.ALL if MapCam.now.dotted else []:
+		for with: String in ["bow", "light"]:
+			for i: int in [0, 3] as Array[int]:
+				a.player_attack(p, StringName("%s_t1_%s" % ["bow" if with == "bow" else "holy_light", element]), Combat.aim_code(Vector2.from_angle(TAU * i / 8.0)))
+				await _wait(9)
+				await _shot("%s_%s_%d" % [element, with, i])
+				await _wait(40)
 	await _wait(30)
 	await _shot("ground")
 	await _wait(260)
