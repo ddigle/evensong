@@ -198,7 +198,7 @@ class Day:
 
 	## Whether he is in a fight; then this was his tick of it.
 	func _fights() -> bool:
-		_calm = 0 if _foe_near() else _calm + 1
+		_calm = 0 if _foe_near() or _on_fire() else _calm + 1
 		if fighter != null and (_calm > CALM_TICKS or not main.player.vitals.alive() or act_map != main.current_map):
 			fighter = null
 			for h: HereticSim in main.arenas[act_map].heretics if act_map == main.current_map else [] as Array[HereticSim]:
@@ -389,6 +389,12 @@ class Day:
 	func _foe_near() -> bool:
 		return main.player.vitals.alive() and main.arenas.has(main.current_map) and main.arenas[main.current_map].heretics.any(func(h: HereticSim) -> bool:
 			return _alone_till.get(h.id, 0) <= ticks and _near(h))
+
+	## Whether fire burns under him: thrown over a wall, by one he does not see, it is a fight too (the fighter goes round to him, or off it). A pool is not: it
+	## lies there for good, and may be the way.
+	func _on_fire() -> bool:
+		return main.player.vitals.alive() and main.arenas.has(main.current_map) and main.arenas[main.current_map].fires.any(func(f: Arena.Fire) -> bool:
+			return f.pos.distance_to(main.player.sim_position) <= f.radius)
 
 	func _near(h: HereticSim) -> bool:
 		return h.alive() and h.pos.distance_to(main.player.sim_position) < (HUNTED_PX if h.has_target else FOE_PX) and Combat.line_clear(data(), h.pos, main.player.sim_position)

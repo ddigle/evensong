@@ -126,6 +126,8 @@ var _held: bool = false
 ## View only: how far the corpse has fallen to ash (Cards3D shows it), over its last ASH_TICKS. PROVISIONAL (by eye).
 const ASH_TICKS: int = 36
 var ash: float = 0.0
+## View only: he has made ready to strike, or struck, since he came. Who has only just come is whole from then on (Cards3D).
+var warned: bool = false
 ## Fall: the ground under it (its feet's way as it falls), and how far it slides in all.
 var data: WorldData
 var _falls: Vector2 = Vector2.ZERO
@@ -284,6 +286,7 @@ func show_trick(name_text: String, near: bool, ink: Color = UiText.INK) -> void:
 func show_sim(h: HereticSim) -> void:
 	sim_id = h.id
 	ash = h.ashen(ASH_TICKS)
+	warned = warned or h.alive() and h.state == HereticSim.State.ATTACK  # a guest may see him first in the middle of it
 	var by_itself: bool = h.kind == HereticSim.BLOATED and not h.alive() and h.burst_in == 0  # R75: it burst, nobody hit it
 	if _snd_id == h.id and is_visible_in_tree() and not by_itself:
 		var lost: int = _snd_hp - h.hp
