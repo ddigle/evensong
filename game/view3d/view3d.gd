@@ -532,6 +532,7 @@ func _start() -> void:
 		warn.over(ground)
 		DeepWarn.tells = true
 	solids.players = cards.players
+	solids.foes = cards.foes_at
 	var d: WorldData = world.data
 	solids.burnt = func(foot: Vector2) -> bool: return d.get_value(WorldData.Layer.PLACEABLE, Vector2i(((foot - Vector2(0.0, 1.0)) / Config.TILE).floor())) == WorldData.PLACEABLE_BURNT
 	cards.cave = cave

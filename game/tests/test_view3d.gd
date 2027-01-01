@@ -1786,6 +1786,19 @@ func _check_game() -> void:
 	check(view.solids.falling.size() == 1 and not view.solids.shown.has(felled) and is_instance_valid(trunk), "a felled tree does not vanish")
 	view.solids.follow(Solids3D.FALL_TIME)
 	check(trunk.basis.y.normalized().y < 0.6 and trunk.basis.y.x < 0.0, "it goes over, away from the nearest player")
+	for seen_by: MapCam in [MapCam.OLD, MapCam.MA] as Array[MapCam]:
+		var was: MapCam = MapCam.now
+		MapCam.now = seen_by
+		for k: int in 8:
+			var away: Vector2 = Vector2.from_angle(k * TAU / 8.0)
+			var to: Vector3 = Solids3D.goes(Vector2(100, 100), Vector2(100, 100) - away * 16.0)
+			var seen: Vector2 = seen_by.in_picture(Vector2(to.x, to.z))
+			check(absf(seen.x) > 0.8 and seen.dot(seen_by.in_picture(away)) > 0.5, "across the picture, away from who stands there (%s of %s)" % [seen, away])
+			var there: Vector2 = Vector2(100, 100) + Vector2(to.x, to.z) * 40.0
+			var past: Vector3 = Solids3D.goes(Vector2(100, 100), Vector2(100, 100) - away * 16.0, 48.0, [there] as Array[Vector2])
+			var other: Vector2 = seen_by.in_picture(Vector2(past.x, past.z))
+			check(signf(other.x) == signf(seen.x) and (seen.y < -0.1 or other.y < seen.y - 0.1), "over a foe's head, not on him, if it can (%s, not %s)" % [other, seen])
+		MapCam.now = was
 	var lay: float = trunk.position.y
 	view.solids.follow(Solids3D.LIE_TIME + Solids3D.GONE_TIME * 0.5)
 	check_eq(trunk.position.y, lay, "thinned out where it lies")
