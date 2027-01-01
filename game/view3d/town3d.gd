@@ -68,6 +68,8 @@ const HALOS: String = "halos.gdshader"
 ## What leaves a warning on the ground in sight (told.gdshaderinc): the low plants, the grass between the stones, and the shade of the trees.
 const TOLD: Array[String] = [BEDS, "tuft.gdshader", "sprigs.gdshader", POOLS]
 const POOLS: String = "pools.gdshader"
+## The shade at the feet of houses, things and stones: what darkens the ground lies under the fog, as the figures' own does (FootShade3D).
+const FEET: Array[String] = ["foot.gdshader", "under.gdshader", "rock_foot.gdshader"]
 const BEDS: String = "plants.gdshader"
 ## How high the land is: told.gdshaderinc's names, and POOLS's.
 const TOLD_LAND: Dictionary[StringName, StringName] = {&"told_land": &"ground", &"told_box": &"box", &"told_hill": &"hill"}
@@ -228,6 +230,13 @@ static func middle_of(data: WorldData) -> Vector3:
 	return Vector3(at.x, 0.0, at.y / Ground3D.A)
 
 
+## Of FEET: under the fog, where one sheet of it lies over the whole picture.
+static func _lay_low(g: GeometryInstance3D) -> void:
+	var m: ShaderMaterial = g.material_override as ShaderMaterial
+	if MapCam.now.dotted and m != null and m.shader.resource_path.get_file() in FEET:
+		g.sorting_offset = FootShade3D.BEFORE_FOG
+
+
 ## Lays it on the village of `data`.
 func setup(data: WorldData) -> void:
 	name = &"Town3D"
@@ -253,7 +262,10 @@ func setup(data: WorldData) -> void:
 			_far.append(n)
 		if g != null and g.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY and g.material_override is BaseMaterial3D:
 			g.material_override = shade
-		if g == null or g.material_override == null or known.has(g.material_override):
+		if g == null or g.material_override == null:
+			continue
+		_lay_low(g)
+		if known.has(g.material_override):
 			continue
 		known[g.material_override] = true
 		var m: ShaderMaterial = g.material_override as ShaderMaterial

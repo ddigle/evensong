@@ -4,6 +4,7 @@ uniform vec3 tint = vec3(1.0, 0.33, 0.035);    // linear
 uniform float much = 0.3;
 uniform float heart = 1.3;
 uniform float up = 1.0;
+#define HOUSE_BESIDE (look_dots > 1.5 ? 0.30 : 0.10)    // a lamp hangs so far before its wall: its light was left in the air where the house had gone
 #include "veil.gdshaderinc"
 void vertex() {
 	vec2 veil_q = house_veil(MODEL_MATRIX, vec3(0.0)); veil_k = house_gone(MODEL_MATRIX[3].xyz, CAMERA_POSITION_WORLD, veil_q.x, veil_q.y);

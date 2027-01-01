@@ -34,6 +34,7 @@ float gate_gone(vec3 her, bool pier) {
 }
 // only for the play camera's own look (a shadow map looks another way): the player stands behind it, so it is not drawn
 bool veil_open(vec3 v, mat4 view, mat4 inv, vec2 px) {
-	return veil_k > 0.02 && veil_k > fract(52.9829 * fract(dot(floor(px), vec2(0.06711056, 0.00583715)))) * 0.98 && dot(inv[2].xyz, LOOK_FROM) > 0.995;
+	float from = look_dots > 1.5 ? 0.5 : max(fract(52.9829 * fract(dot(floor(px), vec2(0.06711056, 0.00583715)))) * 0.98, 0.02);    // in a picture of whole dots a thing of the yard goes at once: a net of them was a grey gauze
+	return veil_k > from && dot(inv[2].xyz, LOOK_FROM) > 0.995;
 }
 #endif
