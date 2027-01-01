@@ -1351,10 +1351,16 @@ func players() -> Array[Vector2]:
 
 ## Where the player who is at `p` by the rules (world px) is drawn between two ticks; `p`: nobody is.
 func drawn_by(p: Vector2) -> Vector2:
+	var who: Player = player_at(p)
+	return between(who) if who != null else p
+
+
+## The player who is at `p` by the rules (world px); null: nobody.
+func player_at(p: Vector2) -> Player:
 	for c: Card in _alive:
 		if is_instance_valid(c.node) and c.node is Player and (c.node as Player).sim_position.is_equal_approx(p):
-			return between(c.node as Player)
-	return p
+			return c.node as Player
+	return null
 
 
 ## Where animal `c` is drawn now: between two ticks, as its card (where the rules have it, if it has none).

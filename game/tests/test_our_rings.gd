@@ -218,6 +218,9 @@ func _check_snare(rings: OurRings3D, a: Arena, flat: Flat3D, ground: Ground3D) -
 	check_eq(rope.shown(), 0, "no rope: nobody threw one")
 	var thrower: Vector2 = Vector2(210, 180)
 	herd.hold(fox, 20, Combat.body_point(thrower))
+	for t: int in Capture.LEAVES_TICK - 1:
+		rope.follow(herd, 1.0)
+		check_eq(rope.shown(), 0, "his arm is not out yet")
 	for t: int in 10:
 		rope.follow(herd, 1.0)
 		var look: ShaderMaterial = rope._ropes[0].material_override
@@ -227,7 +230,7 @@ func _check_snare(rings: OurRings3D, a: Arena, flat: Flat3D, ground: Ground3D) -
 		var on: Vector2 = Vector2(way.x, way.z)
 		check(Vector2(from.x, from.z).is_equal_approx(Vector2(ground.at(thrower).x, ground.at(thrower).z)), "from where he stands")
 		check(absf(on.angle_to(Vector2(whole.x, whole.z))) < 0.01, "straight to the animal, however the ground is turned")
-		check((t + 1 >= Snare3D.FLIES) == on.is_equal_approx(Vector2(whole.x, whole.z)), "tick %d: it is there when it has flown" % t)
+		check((t >= Snare3D.FLIES) == on.is_equal_approx(Vector2(whole.x, whole.z)), "tick %d: it is there when it has flown" % t)
 	check_eq(rope.shown(), 1, "one rope")
 	var view: CreatureView = add_node(CreatureView.new()) as CreatureView
 	view.show_sim(fox)

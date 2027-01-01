@@ -494,9 +494,11 @@ func pose_held() -> bool:
 	return _hold_to >= 0
 
 
-## The tick of the action under way that its picture shows, once a sync: its own, but for a pose that is held. What comes after that goes by the
+## The tick of the action under way that its picture shows, once a sync: its own, but for a snare's (Capture.seen_tick) and for a pose that is held. What comes after that goes by the
 ## faster and ends with the action, which knows nothing of it.
 func _shown_tick() -> int:
+	if action_anim == Config.CAPTURE_ANIM and Capture.is_snare(heard_item()):
+		return Capture.seen_tick(action_tick)
 	if _hold_to < 0 or action_tick < _hold_to:
 		return action_tick
 	if _hold > 0:
