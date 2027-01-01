@@ -1171,6 +1171,7 @@ const HINT_COAT: String = "철 갑옷이면 덜 아픕니다 · {how}"  # shorte
 ## Under the saint's line down there, and under the way to her: what silver is for, to who never had a silver weapon of his own (Main.silver_way). PROVISIONAL words.
 const HINT_SILVER: String = "이곳 벽의 은광석으로 은 장비를 만듭니다 · {have}/{need}"
 const HINT_SILVER_TOO: String = "이곳 벽의 은광석으로 {item}도 만듭니다 · {have}/{need}"  # the armour and the hat, once he has the weapon
+const HINT_SILVER_UP: String = "{item}의 은광석 {have}/{need} · 타락한 던전에서 캡니다"  # up on the surface, where nothing else is to be said
 const HINT_SILVER_ALL: String = "은이 모였습니다 · {where}에서 {item}"
 const HINT_SILVER_SHORT: String = "은이 모였습니다 · {item}에는 {more}"
 const UP_ANVIL: String = "지상의 모루"
@@ -1877,7 +1878,9 @@ const TALENT_STAYS: String = "부서져도 남습니다."
 const TALENT_ROW: String = "재능 · %s"
 const TALENT_ROW_W: int = 55
 const TALENT_GOES: String = "{name} 대신 새깁니다."
-const TALENT_COUNT: String = "정예 {kind} {n}/{need} · 다 채우면 재능이 열립니다"
+const TALENT_COUNT_SHORT: String = "정예 {kind} {n}/{need}"  # while the row under the next step's line says what for
+const TALENT_TILL: String = " · 다 채우면 재능이 열립니다"
+const TALENT_COUNT: String = TALENT_COUNT_SHORT + TALENT_TILL
 const TALENT_OPEN: String = "{kind}의 재능 둘이 열렸습니다 · 모루에서 은 {part}에 새기세요"
 const TALENT_KINDS: Dictionary[StringName, String] = {&"hound": "타락한 개", &"bloated": "부푼 자", &"root": "뿌리 아가리"}
 
@@ -1905,8 +1908,8 @@ static func talent_goes(rune: int) -> String:
 
 
 ## The `n`th elite of `kind` fell.
-static func talent_count(kind: StringName, n: int) -> String:
-	return (TALENT_COUNT if n < Config.TALENT_ELITES else TALENT_OPEN).format({"kind": TALENT_KINDS[kind], "n": n, "need": Config.TALENT_ELITES, "part": talent_part(kind)})
+static func talent_count(kind: StringName, n: int, short: bool = false) -> String:
+	return (TALENT_OPEN if n >= Config.TALENT_ELITES else TALENT_COUNT_SHORT if short else TALENT_COUNT).format({"kind": TALENT_KINDS[kind], "n": n, "need": Config.TALENT_ELITES, "part": talent_part(kind)})
 
 
 ## The part of the silver gear a kind's talents go into.
@@ -2018,6 +2021,11 @@ const MIXED: Dictionary[StringName, String] = {
 	&"knife": "오늘은 타락한 던전에 칼을 든 이단이 섞여 있습니다", &"crossbow": "오늘은 타락한 던전에 석궁을 든 이단이 섞여 있습니다",
 	&"firebomb": "오늘은 타락한 던전에 불을 던지는 이단이 섞여 있습니다", &"flagellant": "오늘은 타락한 던전에 달려드는 이단이 섞여 있습니다",
 	&"priest": "오늘은 타락한 던전에 이단의 사제가 섞여 있습니다"}
+## Who most of those in the first dungeon are today (DayPair; 임시 글), said by the way down to it.
+const PAIRS: Dictionary[StringName, String] = {
+	&"priest_flagellant": "오늘은 던전에 이단의 사제와 달려드는 이단이 많습니다", &"firebomb_flagellant": "오늘은 던전에 불을 던지는 이단과 달려드는 이단이 많습니다",
+	&"knife_firebomb": "오늘은 던전에 칼을 든 이단과 불을 던지는 이단이 많습니다", &"knife_crossbow": "오늘은 던전에 칼과 석궁을 든 이단이 많습니다",
+	&"crossbow_priest": "오늘은 던전에 석궁을 든 이단과 이단의 사제가 많습니다"}
 ## A shrine was struck: who keep it rise (ShrineWatch; 임시 글); the heretics' altar in the first dungeon.
 const SHRINE_CRIES: String = "사당이 울부짖습니다 · 지키는 자가 서 있는 동안은 단단합니다"
 const ALTAR_CRIES: String = "제단이 울부짖습니다 · 지키는 자가 서 있는 동안은 단단합니다"

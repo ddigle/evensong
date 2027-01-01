@@ -14,6 +14,10 @@ uniform bool meadow_fine = false;    // then there is no meadow in the flat pict
 uniform float moon = 0.0;    // 0 till the sun is down, 1 by night (View3D)
 // What the meadow makes of the moon's blue light: by itself it was as blue as water beside the village's grass and its own bushes. PROVISIONAL (by eye).
 const vec3 MOONLIT = vec3(1.28, 1.1, 0.68);
+// And of what is left of it under a closed sky: what is as dark as that the picture's last tones turn navy (the village's air), and the field lay as blue as water round its
+// own green bushes. Darker than on a clear night all the same. PROVISIONAL (by eye).
+const vec3 CLOUDED = vec3(1.2, 1.5, 0.8);
+global uniform float overcast;    // View3D._set_sky
 uniform float cave = 0.0;    // 1: past the map lies rock, no meadow
 uniform float veins = 0.0;    // how much the violet lines live: 1 in the second dungeon, less in the corrupted land above
 uniform sampler2D rock : source_color, filter_nearest, repeat_disable;    // the tileset: ROCK_AT is a plain 16 px piece of the rock's top
@@ -106,7 +110,7 @@ void fragment() {
 			grass *= step(0.5, water.a);
 		}
 	}
-	ALBEDO = c * mix(vec3(1.0), MOONLIT, moon * grass) * (1.0 - s.a) * under_clouds(cell);
+	ALBEDO = c * mix(vec3(1.0), MOONLIT * mix(vec3(1.0), CLOUDED, overcast), moon * grass) * (1.0 - s.a) * under_clouds(cell);
 	vec3 lit = zone_dots(cell + 0.5, cell);
 	lit += shine * drawn * (1.0 - smoothstep(0.01, 0.04, abs(v.a - 0.9)));    // glow_mark.gdshader's
 	if (veins > 0.0) {

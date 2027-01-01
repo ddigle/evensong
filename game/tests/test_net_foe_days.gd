@@ -155,6 +155,8 @@ func _check_mixed() -> void:
 		var his: WorldProgress = guest.s.client.progress
 		check(his.day == day and MixedDay.kind_on(guest.surface.data.world_seed, his.day) == kind and kind == MixedDay.kind_on(r.surface.data.world_seed, day),
 			"day %d: %s for the host and the guest" % [day, kind])
+		var pair: StringName = r.host.arenas[Config.MAP_DUNGEON].day_pair()
+		check((pair == &"") == (day == 1) and DayPair.on(guest.surface.data.world_seed, his.day) == pair, "day %d: most of those in the first dungeon are %s for both" % [day, pair])
 		if kind != &"":
 			kinds[kind] = true
 	check(kinds.size() == 5 and r.host.arenas[Config.MAP_DUNGEON].mixed_kind() == &"", "every kind once in fifteen days, down there alone")

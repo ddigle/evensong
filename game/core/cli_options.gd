@@ -378,6 +378,8 @@ var test_greet: String = ""  # "come" or "stroke"
 var test_hare: String = ""  # "below" or "home"
 ## --test-mixed=<kind>: that kind of the first dungeon's is in the second one whatever the day (MixedDay; offline).
 var test_mixed: StringName = &""
+## --test-pair=<pair>: those two are the most of the first dungeon's whatever the day (a key of DayPair.PAIRS).
+var test_pair: StringName = &""
 ## M11b test flags: tiles from the zone's middle (null = none); [kind, percent] ([] = none); entries (-1 = none) and kills.
 var test_at_zone: Variant = null
 var test_near_creature: Array = []
@@ -876,6 +878,10 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.test_mixed = StringName(value)
 				if not Config.HERETIC_MIX["dungeon"].has(o.test_mixed):
 					o.errors.append("%s: expected --test-mixed=<%s>" % [raw, "|".join(Config.HERETIC_MIX["dungeon"].keys())])
+			"test-pair":
+				o.test_pair = StringName(value)
+				if not DayPair.PAIRS.has(o.test_pair):
+					o.errors.append("%s: expected --test-pair=<%s>" % [raw, "|".join(DayPair.PAIRS.keys())])
 			"test-no-creatures":
 				o.test_no_creatures = true
 			"test-room":

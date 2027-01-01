@@ -17,7 +17,7 @@ const HEAD_AWAY: Vector2 = Vector2(5.0, 21.0)
 const TORCH: Vector2 = Vector2(8.0, 17.0)
 const ON_HIM: float = 1.0
 const ON_HOUND: float = 0.7
-## Where the picture is of whole dots so much of the red air lies over the folk, on whatever card (their stencil's mark: Cards3D._marking). Round them it is whole:
+## Where the picture is of whole dots so much of the red air lies over the folk, on whatever card (their stencil's mark: Cards3D.marking). Round them it is whole:
 ## he is seen from as far.
 const ON_FOLK: float = 0.5
 

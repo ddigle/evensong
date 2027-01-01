@@ -8,6 +8,8 @@ extends RefCounted
 ## for the next, and so he never came out of it ("불에서 먼저 나온다").
 ##   not      the button held while he stands still; nor a click by itself, but on the way to somebody close before him: that waits for him CLICK_TICKS at the most,
 ##            then it swings ("한 번씩 누른 클릭": who clicked once a blow met one that backs off with one in ten). The ring round his feet is lit the while (Player.click_waits)
+##            And while its button is still down nobody knows yet which of the two it is: with somebody before him within NEAR_PX it waits as the held one does ("첫 칼":
+##            the first blow of one who came up with the button down cut the air nine times in ten), and let go before HELD_TICKS it was a click
 ##   nor      elsewhere what flies (a bow, a staff), nor what is no weapon (an axe, a hoe)
 ## A skill by hand (SKILLS) whose key he presses as he walks waits the same way, but for SKILL_TICKS at the most ("걸으며 누른 스킬"): it holds the feet too, and
 ## pressed two tiles too early it was gone for as long as it takes to be ready again, and had met nobody. Its slot is framed the while (Player.waiting_skill).
@@ -26,6 +28,8 @@ const MASH_TICKS: int = 24
 const CLICK_TICKS: int = 30
 ## PROVISIONAL: and for whom: no farther past his reach than this (px). A click from farther off is no blow he mistimed.
 const CLICK_PX: float = 24.0
+## PROVISIONAL: a button down for so long (ticks), and nobody within a click's own way yet, is held and no click any more: let go then, it owes him no blow.
+const HELD_TICKS: int = 12
 ## The swings. Not the ground slam: waiting, it pushed them off at the edge of its circle before they had begun to strike.
 const SKILLS: Array[StringName] = [Skills.CRUSHING_BLOW, Skills.HEAVY_STRIKE, Skills.SWEEP]
 ## PROVISIONAL: how long one waits (ticks), and for whom: as far off as he walks to in that time (px). Then the key is let go, and the skill is still his: a swing of
@@ -35,9 +39,9 @@ const SKILL_NEAR_PX: float = 112.0
 ## PROVISIONAL: who has let go of the walk keys for so long (ticks) means it for where he stands: from one way to another they are up for less.
 const STOOD_TICKS: int = 6
 
-## PROVISIONAL, for a guest: so many ticks of his lateness his reach makes up for (on a line without delay he is that late, and met as many as the host does); and
-## so near (px) is near enough, however late he is: asked to be nearer, he stood on top of it and had no swing.
-const LATE_COVERED: int = 8
+## PROVISIONAL, for a guest: so many ticks of his lateness are made up for over there, where his blow meets a foe where it was FoeTrail.TICKS ago too (two more: on a
+## line without delay he is that late, and met as many as the host does); and so near (px) is near enough, however late he is: nearer he cannot get to one that walks on.
+const LATE_COVERED: int = FoeTrail.TICKS + 2
 const CLOSE_PX: float = 10.0
 
 static var off: bool = false  # the tests and the bots: as it was
@@ -105,13 +109,13 @@ func waits(a: Arena, p: Player, held: ItemStack, aim: int, cell: Vector2i) -> bo
 
 
 ## Whether a click by itself on the walk `dir` waits: somebody he walks to is before him, no farther off than he gets in `left` ticks, and the blow would not
-## meet him yet, or no more by the time it comes down.
-func click_waits(a: Arena, p: Player, held: ItemStack, aim: int, cell: Vector2i, dir: Vector2i, left: int) -> bool:
+## meet him yet, or no more by the time it comes down. `down`: its button still is, and so it waits for who is within NEAR_PX, however long.
+func click_waits(a: Arena, p: Player, held: ItemStack, aim: int, cell: Vector2i, dir: Vector2i, left: int, down: bool = false) -> bool:
 	var blow: Combat.Attack = Combat.attack_of(p, held.id if held != null else &"")
-	if left <= 0 or a == null or blow == null or blow.kind != Combat.Kind.MELEE or a.burns(p) or not waits(a, p, held, aim, cell):
+	if left <= 0 and not down or dir == Vector2i.ZERO or a == null or blow == null or blow.kind != Combat.Kind.MELEE or a.burns(p) or not waits(a, p, held, aim, cell):
 		return false
 	var to: Vector2 = Combat.aim_vector(aim)
-	var reach: float = blow.reach + minf(CLICK_PX, Config.WALK_SPEED * left / Config.NET_TICK_RATE)
+	var reach: float = NEAR_PX if down else blow.reach + minf(CLICK_PX, Config.WALK_SPEED * left / Config.NET_TICK_RATE)
 	var at: PackedVector2Array = []
 	for h: HereticSim in a.heretics:
 		if h.alive():

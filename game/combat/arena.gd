@@ -351,6 +351,12 @@ var road_on: bool = false
 ## whatever the day (&"": the day's).
 var mixed_on: bool = false
 var mixed_as: StringName = &""
+## DayPair: whether two of the first dungeon's five are the most of them each day (Main, SessionHost), the pair a test or a bot has there whatever the day, whose
+## day it was when somebody was last down there, and who came up by himself since (DayPair.turn).
+var pairs_on: bool = false
+var pair_as: StringName = &""
+var pair_day: int = 0
+var rolled: Dictionary[int, bool] = {}
 ## PROVISIONAL (by eye): the ring under one about to be raised, and where a root comes up (px).
 const TRICK_MARK_PX: float = 12.0
 ## The shrine (dungeon): its footprint while it stands, hit points, display flash.
@@ -1035,6 +1041,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 			chapel.priest.prayer = chapel.prayed if chapel.fill() > 0.0 else 0
 	if tomb != null and not players.is_empty():
 		edits.append_array(tomb.step(self, players))
+	DayPair.turn(self, players)
 	if spawning and not players.is_empty() and not (ambush != null and ambush.under_way()) and not (tomb != null and tomb.fought(self, players)):
 		spawn_timer += 1
 		if _spawn_cells_due and spawn_timer >= spawn_interval() - SPAWN_CELLS_AHEAD_TICKS and alive_heretics() < cap():
@@ -3593,6 +3600,8 @@ func _spawn_rolled(feet: Vector2, c: Vector2i, players: Array[Player]) -> Hereti
 		var first: HereticSim = spawn_heretic(feet, HereticSim.HOUND)
 		_pack_tries = spawn_pack(first, players)
 		return first
+	if pairs_on and map_id == Config.MAP_DUNGEON:
+		rolled[next_id] = true
 	return spawn_heretic(feet, roll_kind(next_id), take_elite(next_id, c))
 
 
@@ -3624,6 +3633,14 @@ func mixed_kind() -> StringName:
 	return mixed_as if mixed_as != &"" or p == null else MixedDay.kind_on(data.world_seed, p.day)
 
 
+## The two most of those in the first dungeon are today (a key of DayPair.PAIRS; &"": none).
+func day_pair() -> StringName:
+	if map_id != Config.MAP_DUNGEON:
+		return &""
+	var p: WorldProgress = WorldProgress.of(data) if pairs_on else null
+	return pair_as if pair_as != &"" or p == null else DayPair.on(data.world_seed, p.day)
+
+
 ## 2-3: the kind of the heretic with id `id` (Config.HERETIC_MIX by weight, from a hash of the world, the map and the id).
 func roll_kind(id: int) -> StringName:
 	var mix: Dictionary = Config.HERETIC_MIX.get(mix_key(), {})
@@ -3631,6 +3648,9 @@ func roll_kind(id: int) -> StringName:
 	if more != &"":
 		mix = mix.duplicate()
 		mix[more] = MixedDay.WEIGHT
+	var pair: StringName = day_pair()
+	if pair != &"":
+		mix = DayPair.PAIRS[pair]
 	var total: int = 0
 	for k: StringName in Config.HERETIC_KINDS:
 		var w: int = mix.get(k, 0)

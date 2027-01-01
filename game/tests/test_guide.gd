@@ -608,6 +608,10 @@ func _check_silver_row() -> void:
 		inv.add(&"ore_silver", need - 2)
 		inv.add(&"ingot_silver", 1)
 		check_eq([row.call(inv, class_id, Config.MAP_SURFACE), row.call(inv, class_id, Config.MAP_DUNGEON2)], ["", NamesKo.HINT_SILVER.format({"have": need - 1, "need": need})], "%s: a bar counts as its ore" % class_id)
+		for piece: StringName in [silver, &"armor_t2", &"hat_t2"] as Array[StringName]:
+			var far: String = Main.silver_way(Inventory.new(), piece, none, Config.MAP_SURFACE, true)
+			check(far.begins_with(NamesKo.item(piece) + "의 은광석 0/") and far.contains("타락한 던전에서"), "%s: with nothing else to say, where it is (%s)" % [class_id, far])
+			check(UiText.width(far) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2, "'%s' stays in the middle half (%d px)" % [far, UiText.width(far)])
 		inv.add(&"ore_silver", 1)
 		var short: String = "은이 모였습니다 · %s에는 널빤지 0/1" % NamesKo.item(silver)
 		check(Crafting.refusal(Crafting.recipe(silver), class_id, inv) == Crafting.WHY_MISSING, "setup: no planks yet")
@@ -728,6 +732,21 @@ func _check_aside(main: Main, line: Callable) -> void:
 	main._village_calls = &""
 	main._update_next_step()
 	check(main.hud.next_step.size() == 2 and main.hud.next_step[1].contains("땅 결정") and main.hud.next_hint.is_empty(), "alone, where the line was (%s)" % [main.hud.next_step])
+	# No crystal left either: up here the silver he has not got, and only once the way down is open and no vow of his is broken by it.
+	_without(bag, [&"crystal_earth", &"ore_silver", &"ingot_silver"])
+	var alone: Callable = func() -> String:
+		main._aside_looked = -Main.ERRAND_LOOK_TICKS
+		main._update_next_step()
+		return main.hud.next_step[1] if main.hud.next_step.size() == 2 else ""
+	var tier: int = main.world_progress().altar_tier
+	main.world_progress().altar_tier = 0
+	check(not str(alone.call()).contains("은광석"), "the way down shut: not a word of silver")
+	main.world_progress().altar_tier = Config.ENTRANCE2_TIER
+	check(str(alone.call()).contains("의 은광석 0/"), "open: what is next of it and where it is (%s)" % alone.call())
+	main.vow.take(&"remembers_iron", main._vow_world())
+	check(Vow.number(&"remembers_iron", "iron", main.player.class_id()) > 0 and not str(alone.call()).contains("은광석"), "held to iron: none of it")
+	main.vow.drop()
+	main.world_progress().altar_tier = tier
 	for x: int in on.size.x:
 		ground.set_value(WorldData.Layer.PLACEABLE, on.position + Vector2i(x, 0), were[x])
 	main._next_done = false

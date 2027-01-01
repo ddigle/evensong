@@ -738,6 +738,17 @@ func _check_game() -> void:
 		main._watch_talents()
 		check(main.hud.notes_or_will(NamesKo.talent_count(HereticSim.HOUND, n + 1)), "the %d. is said" % (n + 1))
 	check_eq(main.talents.fresh, [HereticSim.HOUND] as Array[StringName], "its rows are to be shown him")
+	for under: bool in [true, false]:  # the row under a line, and alone as the line
+		var row: String = NamesKo.talent_count(HereticSim.ROOT, 1)
+		main.hud.show_next_step("line" if under else row, "", row if under else "")
+		main.talents.felled[HereticSim.BLOATED] = 0
+		main.talents.count(HereticSim.BLOATED)
+		main._watch_talents()
+		check(main.hud.notes_or_will("정예 부푼 자 1/3") and not main.hud.notes_or_will(NamesKo.talent_count(HereticSim.BLOATED, 1)), "the row says what for (%s): the note is the count alone" % under)
+		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
+	main.hud.show_next_step("")
+	main.talents.felled.erase(HereticSim.BLOATED)
 	main.open_crafting(station)
 	var now: Array[Crafting.Recipe] = _shown(main)
 	check_eq(now.map(func(r: Crafting.Recipe) -> int: return r.rune), [Talents.FANGS, Talents.LEADER], "three: both of the hound's, for his weapon")
