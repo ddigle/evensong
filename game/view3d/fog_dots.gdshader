@@ -11,8 +11,9 @@ uniform bool thrifty = false;    // View3D.cheap: without the middle one
 global uniform vec3 hero;
 uniform sampler2D land : filter_linear, repeat_disable;    // how high the ground is (units), 0 at its edges
 uniform vec4 land_at = vec4(0.0, 0.0, 1.0, 1.0);    // its corner and size (units, x and z)
-const vec3 TOP = vec3(0.7, 2.6, 7.0);    // how high each layer goes (units): the middle one as far as a head, the last over the trees
-const vec3 THICK = vec3(0.25, 0.22, 0.24);    // how much of what lies on the ground each hides where it is thickest
+const vec3 TOP = vec3(0.7, 2.6, 20.0);    // how high each layer goes (units): the middle one as far as a head, the last far over the trees: where it ended just above them
+    // their crowns had next to none of it and hung black over the white
+const vec3 THICK = vec3(0.28, 0.14, 0.30);    // how much of what lies on the ground each hides where it is thickest
 const float STEPS = 40.0;
 const float AT_HIM = 0.12;    // how much of it is left about the player
 const float STANDS_OUT = 0.25;    // card.gdshader draws whoever stands half a unit nearer to the eye, that is so much higher
