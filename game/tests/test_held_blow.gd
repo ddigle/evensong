@@ -96,7 +96,9 @@ func _check_walks_up() -> void:
 func _check_first_press() -> void:
 	for row: Array in [["let go soon", 5, 66.0, Vector2i.RIGHT, 5], ["let go at the last", HeldBlow.HELD_TICKS - 1, 76.0, Vector2i.RIGHT, HeldBlow.HELD_TICKS - 1], ["let go late", HeldBlow.HELD_TICKS + 2, 78.0, Vector2i.RIGHT, -1],
 			["let go late, and close from the first", HeldBlow.HELD_TICKS + 2, 48.0, Vector2i.RIGHT, 19],
-			["nobody near", 40, HeldBlow.NEAR_PX + 4.0, Vector2i.RIGHT, 0], ["he stands", 40, 66.0, Vector2i.ZERO, 0], ["behind him", 40, -66.0, Vector2i.RIGHT, 0]] as Array[Array]:
+			["nobody near", 40, HeldBlow.NEAR_PX + 4.0, Vector2i.RIGHT, 0], ["he stands", 40, 66.0, Vector2i.ZERO, 0], ["behind him", 40, -66.0, Vector2i.RIGHT, 0],
+			["a hound", 40, 66.0, Vector2i.RIGHT, 0, HereticSim.HOUND], ["a hound a step or two off, as a click", 40, 48.0, Vector2i.RIGHT, 19, HereticSim.HOUND],
+			["a hound, and somebody behind it", 5, 62.0, Vector2i.RIGHT, 5, HereticSim.HOUND, 70.0]] as Array[Array]:
 		var what: String = row[0]
 		var down: int = row[1]
 		var far: float = row[2]
@@ -104,7 +106,11 @@ func _check_first_press() -> void:
 		var goes: int = row[4]
 		var a: Arena = K.kind_arena(C.open_world(Vector2i(40, 20)))
 		var p: Player = _hand(a, &"sword")
-		var foe: HereticSim = a.spawn_heretic(p.sim_position + Vector2(far, 0))
+		var kind: StringName = row[5] if row.size() > 5 else HereticSim.KNIFE
+		var foe: HereticSim = a.spawn_heretic(p.sim_position + Vector2(far, 0), kind)
+		if row.size() > 6:
+			var behind: float = row[6]
+			a.spawn_heretic(p.sim_position + Vector2(behind, 0))
 		var began: int = -1
 		var lit: int = 0
 		for t: int in down + 6:
@@ -281,6 +287,9 @@ func _check_what_stands() -> void:
 	a.herd.list.clear()
 	var root: HereticSim = a.spawn_heretic(C.feet(HERE) + Vector2(16, 0), HereticSim.ROOT)
 	check_eq(_next(a, &"pickaxe"), false, "a root")
+	check_eq([_next(a, &"sword"), _next(a, &"sickle")], [false, false], "under a blade it is as anybody")
+	root.pos = C.feet(HERE) + Vector2(32, 0)
+	check_eq([_next(a, &"pickaxe"), _next(a, &"sword"), _next(a, &"sickle")], [false, true, true], "a root two tiles off, the mouse on the tile between: dug out, and no blade comes to it")
 	root.hp = 0
 	root.state = HereticSim.State.DEAD
 	check_eq(_next(a, &"pickaxe"), true, "a dead one")

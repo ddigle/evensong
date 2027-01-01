@@ -99,8 +99,9 @@ func waits(a: Arena, p: Player, held: ItemStack, aim: int, cell: Vector2i) -> bo
 		return false
 	var dir: Vector2 = Combat.aim_vector(aim)
 	var ticks: int = Combat.impact_tick(item) / (Config.THIEF_PACE if Thief.blades(p, item) else 1)
+	var digs: bool = BossFight.miner_blow(p, item)  # Arena.dig_roots: a blade on the tile beside a root meets nothing
 	for h: HereticSim in a.heretics:
-		if h.alive() and (h.rooted() and BladeWall.next_to(Aim.feet_cell(h.pos), cell) or _meets(a, p, dir, h.id, h.pos, blow, ticks)):
+		if h.alive() and (digs and h.rooted() and BladeWall.next_to(Aim.feet_cell(h.pos), cell) or _meets(a, p, dir, h.id, h.pos, blow, ticks)):
 			return false
 	for c: CreatureSim in a.hunted():
 		if c.alive() and _meets(a, p, dir, -1 - c.id, c.pos, blow, ticks):
@@ -110,6 +111,8 @@ func waits(a: Arena, p: Player, held: ItemStack, aim: int, cell: Vector2i) -> bo
 
 ## Whether a click by itself on the walk `dir` waits: somebody he walks to is before him, no farther off than he gets in `left` ticks, and the blow would not
 ## meet him yet, or no more by the time it comes down. `down`: its button still is, and so it waits for who is within NEAR_PX, however long.
+## But not for a hound: it comes by itself, and is struck after its leap. Who walked on into three of them lost more than who had stood in that first swing (the
+## paladin 24 and 28 of 100 in 120 fights, and as much more when he dashed), from wherever he had pressed.
 func click_waits(a: Arena, p: Player, held: ItemStack, aim: int, cell: Vector2i, dir: Vector2i, left: int, down: bool = false) -> bool:
 	var blow: Combat.Attack = Combat.attack_of(p, held.id if held != null else &"")
 	if left <= 0 and not down or dir == Vector2i.ZERO or a == null or blow == null or blow.kind != Combat.Kind.MELEE or a.burns(p) or not waits(a, p, held, aim, cell):
@@ -118,7 +121,7 @@ func click_waits(a: Arena, p: Player, held: ItemStack, aim: int, cell: Vector2i,
 	var reach: float = NEAR_PX if down else blow.reach + minf(CLICK_PX, Config.WALK_SPEED * left / Config.NET_TICK_RATE)
 	var at: PackedVector2Array = []
 	for h: HereticSim in a.heretics:
-		if h.alive():
+		if h.alive() and not (down and h.kind == HereticSim.HOUND):
 			at.append(h.pos)
 	for c: CreatureSim in a.hunted():
 		if c.alive():
