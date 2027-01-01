@@ -609,12 +609,15 @@ func _check_silver_row() -> void:
 		inv.add(&"ingot_silver", 1)
 		check_eq([row.call(inv, class_id, Config.MAP_SURFACE), row.call(inv, class_id, Config.MAP_DUNGEON2)], ["", NamesKo.HINT_SILVER.format({"have": need - 1, "need": need})], "%s: a bar counts as its ore" % class_id)
 		inv.add(&"ore_silver", 1)
+		var short: String = "은이 모였습니다 · %s에는 널빤지 0/1" % NamesKo.item(silver)
+		check(Crafting.refusal(Crafting.recipe(silver), class_id, inv) == Crafting.WHY_MISSING, "setup: no planks yet")
+		check_eq([row.call(inv, class_id, Config.MAP_SURFACE), row.call(inv, class_id, Config.MAP_DUNGEON2)], [short, short], "%s: silver enough, and no plank: not sent to the anvil for nothing" % class_id)
+		check(UiText.width(short) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2, "'%s' stays in the middle half" % short)
+		inv.add(&"planks", 1)
 		var says: Array[String] = [row.call(inv, class_id, Config.MAP_SURFACE), row.call(inv, class_id, Config.MAP_DUNGEON2)]
 		check(says[0].contains(" · 모루에서 " + NamesKo.item(silver)) and says[1].contains(" · 지상의 모루에서 " + NamesKo.item(silver)), "%s: enough: to the anvil (%s)" % [class_id, says])
 		for text: String in says:
 			check(UiText.width(text) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2, "'%s' stays in the middle half (%d px)" % [text, UiText.width(text)])
-		check(Crafting.refusal(Crafting.recipe(silver), class_id, inv) == Crafting.WHY_MISSING, "setup: no planks yet")
-		inv.add(&"planks", 1)
 		check_eq(Crafting.refusal(Crafting.recipe(silver), class_id, inv), "", "%s: and there it is made of that" % class_id)
 		inv.add(silver, 1)
 		for piece: StringName in [&"armor_t2", &"hat_t2"] as Array[StringName]:  # he had one: what silver guards him with, one after the other
