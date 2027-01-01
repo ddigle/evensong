@@ -509,9 +509,17 @@ static func _under_feet(fire: Arena.Fire) -> bool:
 ## Playtest night-5: whether feet at `feet` stand in a fire or a pool on the map shown (the arena's own reach: within the radius).
 static func burning_at(feet: Vector2) -> bool:
 	var a: Arena = shown_arena()
-	if a == null:
-		return false
-	for f: Arena.Fire in a.fires + a.pools:
+	return a != null and _reached(a.fires + a.pools, feet)
+
+
+## Whether they stand in a corruption pool there.
+static func pool_at(feet: Vector2) -> bool:
+	var a: Arena = shown_arena()
+	return a != null and _reached(a.pools, feet)
+
+
+static func _reached(ground_of: Array[Arena.Fire], feet: Vector2) -> bool:
+	for f: Arena.Fire in ground_of:
 		if not f.rising() and feet.distance_to(f.pos) <= f.radius:
 			return true
 	return false

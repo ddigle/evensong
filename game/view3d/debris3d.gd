@@ -40,7 +40,7 @@ const TAKEN_BITS: int = 12
 const TAKEN_LIGHT: float = 0.2
 const TAKEN_UP: float = 0.3
 const TAKEN_SEC: float = 0.6
-## PROVISIONAL (by eye): how much dust a dash leaves at a time, and how far apart (px).
+## PROVISIONAL (by eye): how much dust a dash leaves at a time (half of it in the armour that makes it lighter), and how far apart (px).
 const DASH_DUST: int = 6
 const DASH_GAP: float = 9.0
 ## PROVISIONAL (by eye): one struck down throws so many bits (a creature half), from how far up (units), in such colours; of more in one frame (a
@@ -325,7 +325,7 @@ func dashes(folk: Array[Player]) -> void:
 		if (not last.is_finite() or last.distance_to(p.position) >= DASH_GAP) and _may():
 			on[me] = p.position
 			_dim(_puff)
-			_once(DASH_DUST, 0.5, _dust, _fine(View3D.Bit.DUST, _puff), ground.at(p.position) + Vector3(0.0, 0.1, 0.05))
+			_once(DASH_DUST / 2 if p.light_dash() else DASH_DUST, 0.5, _dust, _fine(View3D.Bit.DUST, _puff), ground.at(p.position) + Vector3(0.0, 0.1, 0.05))
 	_dashed = on
 
 
