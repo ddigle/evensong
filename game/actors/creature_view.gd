@@ -464,7 +464,7 @@ func show_sim(c: CreatureSim, once: bool = false) -> void:
 		glow_phase = phase
 		rope_to = rope
 		halo.queue_redraw()
-	halo.visible = phase >= 0 or rope != Vector2i.ZERO
+	halo.visible = (phase >= 0 or rope != Vector2i.ZERO) and not MapCam.now.dotted  # there OurRings3D and Snare3D have them
 
 
 ## f02: the idle sheet's frame `c` shows now (IDLE_PLAY), STAND when it walks, lies dead, is stunned or held by a snare (it stands still).

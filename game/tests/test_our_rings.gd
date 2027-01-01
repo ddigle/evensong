@@ -52,9 +52,91 @@ func run() -> Array[String]:
 	rings.follow(null, flat)
 	_check_prayer(rings, flat)
 	_check_light(rings, flat)
+	_check_blows(rings, a, flat)
+	_check_snare(rings, a, flat, ground)
 	MapCam.use(MapCam.OLD)
 	flat.free()
 	return failures
+
+
+## What a blow of ours leaves on the ground: all of the ground within its reach, where it landed, as old as the blow, and gone with it.
+func _check_blows(rings: OurRings3D, a: Arena, flat: Flat3D) -> void:
+	var slam: Arena.Burst = a.add_burst(Arena.BurstKind.SLAM, Vector2(200, 200), 40.0)
+	var heavy: Arena.Burst = a.add_burst(Arena.BurstKind.HEAVY, Vector2(300, 200), 24.0)
+	heavy.aim = Combat.AIM_STEPS / 4
+	heavy.age = Config.SKILL_BURST_TICKS / 2
+	rings.follow(a, flat)
+	var at: Dictionary[Arena.Burst, Vector2] = {slam: Vector2(200, 200), heavy: Vector2(300, 215)}
+	for b: Arena.Burst in at:
+		var m: MeshInstance3D = rings._rings[OurRings3D.BLOW | b.id]
+		check_eq(m.get_instance_shader_parameter(&"kind"), int(OurRings3D.BLOWS[b.kind]), "burst %d: its own picture" % b.kind)
+		check_eq((m.material_override as ShaderMaterial).shader.resource_path.get_file(), "our_blow.gdshader", "by the blows' shader")
+		var where: Vector3 = rings._at[OurRings3D.BLOW | b.id]
+		check_eq(Vector2(where.x, where.y), at[b], "where it landed")
+		var off: PackedVector2Array = m.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+		var least: float = INF
+		var most: float = 0.0
+		for p: Vector2 in off:
+			least = minf(least, p.length())
+			most = maxf(most, p.length())
+		check(least == 0.0 and most > b.radius + 2.0 and most < b.radius + 8.0, "all the ground within its reach (%.1f to %.1f)" % [least, most])
+		check(absf(_own(m).z - (b.age + 0.5) / Config.SKILL_BURST_TICKS) < 1e-3 and _own(m).y == b.radius, "as old as the blow (%s)" % _own(m))
+	a.bursts.clear()
+	rings.follow(a, flat)
+	check(rings._rings.is_empty(), "and gone with it")
+	var source: String = FileAccess.get_file_as_string("res://view3d/our_blow.gdshader")
+	for kind: int in OurRings3D.BLOWS:
+		check(source.contains("kind == %d" % OurRings3D.BLOWS[kind]), "burst %d: the shader has a picture for it" % kind)
+	check(source.contains("kind == %d" % OurRings3D.Kind.SNARE), "and for what a snare can take")
+	for kind: int in SkillVfx.BURSTS:
+		if kind != Arena.BurstKind.BODY_BURST:  # a foe's own
+			check_eq(OurRings3D.BLOWS.has(kind), SkillVfx.GROUND.has(SkillVfx.BURSTS[kind][0]), "burst %d: none of ours is left with the flat game's" % kind)
+
+
+## An animal a snare can take has its ring, as wide as it is, which blinks; one that is held has a rope to the hand that threw it, and the flat game draws neither.
+func _check_snare(rings: OurRings3D, a: Arena, flat: Flat3D, ground: Ground3D) -> void:
+	var herd: Creatures = Creatures.mirror(a.data)
+	var fox: CreatureSim = CreatureSim.new()
+	fox.id = 3
+	fox.kind = &"lamp_fox"
+	fox.hp = fox.hp_max()
+	fox.pos = Vector2(240, 200)
+	herd.list.append(fox)
+	a.herd = herd
+	var rope: Snare3D = add_node(Snare3D.new()) as Snare3D
+	rope.setup(ground)
+	rings.follow(a, flat)
+	check(not rings._rings.has(OurRings3D.SNARE | fox.id), "in good health: no ring")
+	fox.hp = 4
+	for beat: int in 2:
+		fox.clock = CreatureView.GLOW_STEP_TICKS * beat
+		rings.follow(a, flat)
+		var m: MeshInstance3D = rings._rings[OurRings3D.SNARE | fox.id]
+		check(_own(m).y == fox.num_f("hit_radius_px") + CreatureView.GLOW_MARGIN_PX and _own(m).z == float(beat), "its ring, and it blinks (%s)" % _own(m))
+	rope.follow(herd, 1.0)
+	check_eq(rope.shown(), 0, "no rope: nobody threw one")
+	var thrower: Vector2 = Vector2(210, 180)
+	herd.hold(fox, 20, Combat.body_point(thrower))
+	for t: int in 10:
+		rope.follow(herd, 1.0)
+		var look: ShaderMaterial = rope._ropes[0].material_override
+		var from: Vector3 = look.get_shader_parameter(&"from")
+		var way: Vector3 = look.get_shader_parameter(&"way")
+		var whole: Vector3 = ground.at(fox.pos) - ground.at(thrower)
+		var on: Vector2 = Vector2(way.x, way.z)
+		check(Vector2(from.x, from.z).is_equal_approx(Vector2(ground.at(thrower).x, ground.at(thrower).z)), "from where he stands")
+		check(absf(on.angle_to(Vector2(whole.x, whole.z))) < 0.01, "straight to the animal, however the ground is turned")
+		check((t + 1 >= Snare3D.FLIES) == on.is_equal_approx(Vector2(whole.x, whole.z)), "tick %d: it is there when it has flown" % t)
+	check_eq(rope.shown(), 1, "one rope")
+	var view: CreatureView = add_node(CreatureView.new()) as CreatureView
+	view.show_sim(fox)
+	check(view.rope_to != Vector2i.ZERO and not view.halo.visible, "the flat game's are left out")
+	fox.hold_ticks = 0
+	rope.follow(herd, 1.0)
+	check(rope.shown() == 0 and rope._since.is_empty(), "let go: none")
+	a.herd = null
+	rings.follow(a, flat)
+	check(rings._rings.is_empty(), "no animals, no ring")
 
 
 ## A prayer's circle: the rules' own, its dashes creep on while one may join and stop where they are when the turns begin.

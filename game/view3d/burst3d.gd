@@ -8,7 +8,7 @@ extends Splash3D
 ##   sack   a bloated one bursts: the light in him comes out through the rents, what filled him runs out over the rules' circle and no farther, and his sack comes
 ##          down in flaps. It soon is bare in the middle: the pool lies there, and whoever stands behind is seen.
 ##   splat  a root's spit that ended (HereticKindsView.splashes: no burst of the arena's): where it flew, and its drops on the ground under that
-##   dug    the ground breaks open: earth, and torn roots
+##   dug    the ground breaks open: earth, and torn roots; for a root the saint calls too (BossFight.flashes, "rise")
 ##   clear  a corruption pool cleansed: it burns away in light from its rim in, and thin steam goes up
 ##   doused burning ground put out: its flames sink to embers, a few threads of smoke
 ##   heave  the ground slammed: heaps of earth all round, that run out to the circle as its ring does (SkillVfx "slam_ground")
@@ -92,6 +92,9 @@ func _look_for(arena: Arena, ground: Ground3D) -> void:
 			for i: int in BossFightView.PEBBLES.size():
 				_breaks(d.pos + LeaderArt.rock_off(d.radius, i), age, ground, i % 2 == 1)
 		return
+	for f: BossFight.Flash in arena.boss.flashes if kind == Arena.BurstKind.ROOT_DUG and arena.boss != null else [] as Array[BossFight.Flash]:
+		if f.what == &"rise" and f.age < Config.SKILL_BURST_TICKS:
+			_breaks(f.pos, f.age * COLUMNS / maxi(Config.SKILL_BURST_TICKS, 1), ground, posmod(f.id, 2) == 1)
 	for b: Arena.Burst in arena.bursts:
 		if (Arena.BurstKind.RAIN if b.blow and b.kind == Arena.BurstKind.SLAM else b.kind) != kind or not _for(b.radius):
 			continue

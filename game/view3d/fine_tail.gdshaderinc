@@ -7,6 +7,8 @@ const vec3 DUST[4] = { vec3(0.659, 0.643, 0.659), vec3(0.541, 0.525, 0.549), vec
 
 const vec3 SLIME[5] = { vec3(0.886, 0.910, 0.502), vec3(0.690, 0.769, 0.282), vec3(0.471, 0.573, 0.196), vec3(0.290, 0.384, 0.149), vec3(0.118, 0.165, 0.078) };
 
+const float CLOT = 1.4;
+
 // What is on the weapon that let it go, by Element.ALL (fire, ice, earth): the palest, its colour (Feel.SPARK_ELEMENT), the dark of it. The fire's dark is no
 // red: that is the foes'.
 const vec3 CHARMS[9] = {
@@ -143,6 +145,9 @@ vec4 tail(int what, vec2 d, float way, float flown) {
 	}
 	if (trail == 5) {
 		return slime(u, v, flown, d, to);
+	}
+	if (trail == 7) {    // what the saint throws is so much larger than what a root spits, and of the same stuff
+		return slime(u / CLOT, v / CLOT, flown / CLOT, d / CLOT, to);
 	}
 	if (trail == 3) {    // an arrow's, from its feathers up
 		float b = -u - 28.0;

@@ -45,6 +45,8 @@ const MARGIN: int = 4
 const HOT: Color = Color8(0xff, 0xf1, 0xc9)
 const HAMMER_BAR_H: int = 3
 const HAMMER_SPECKS: int = 14
+const HAMMER_SPECK_FROM: float = 6.0
+const HAMMER_SPECK_FALL: float = 14.0
 ## 2-3 (IMPL): between the class mark and a recipe's name.
 const NAME_GAP: int = 3
 ## IMPL: at least so much between the station's name and the word at the header's right. With 3 they read as one: "작업대G:".
@@ -56,10 +58,6 @@ const ARCHER_MARK: Array = [".1.", "111", ".1.", ".1.", "1.1"]   # M11b: the arc
 ## IMPL: a chest, lid and lock (5x4), at an input slot's top right (_chest_mark).
 const CHEST_MARK: Array = ["11111", "11.11", ".....", "11111"]
 const CHEST_W: int = 5
-## IMPL (by eye): what is made first of its ore as the row is pressed (raw_of): the bar this faint while he has none, the ore's own picture so large (px) in
-## the slot's lower left corner, half its size: pixel for pixel, the view is drawn whole (project.godot, stretch viewport).
-const UNMADE_ALPHA: float = 0.4
-const RAW_PX: int = 8
 ## A name tag (9x7) hung on the lower right corner of what a vow's row brings back, most of it outside the slot (_vow_tag): what is kept there gives a
 ## weapon its name, and the plain call's row has the same picture without it. "k" outline, "i" ivory, "s" its shaded edge, "w" writing.
 const VOW_TAG: Array = ["..kkkkkkk", ".kiiiiiik", "kiiiiiiik", "kikiwwwik", "kiiiiiiik", ".kssssssk", "..kkkkkkk"]
@@ -739,10 +737,16 @@ func _draw_hammer(i: int) -> void:
 	draw_rect(Rect2(Vector2(o), Vector2(Hud.SLOT, Hud.SLOT)), Color(HOT, 0.8 * left))
 	_frame(row.grow(1), Color(HOT, left))
 	for k: int in HAMMER_SPECKS:
-		var way: Vector2 = Vector2.from_angle(TAU * k / HAMMER_SPECKS + 0.2)
-		var far: float = (10.0 + 8.0 * (k % 3)) * (1.0 - left * left)
-		draw_rect(Rect2((c + way * far + Vector2(0, 14.0 * (1.0 - left) * (1.0 - left))).round(), Vector2(2, 2) if k % 2 == 0 else Vector2.ONE),
-			Color(HOT if k % 3 == 0 else MARK_OK, minf(left * 2.0, 1.0)))
+		MadeView.put(self, hammer_speck(k, c, left), Color(HOT if k % 3 == 0 else MARK_OK, minf(left * 2.0, 1.0)))
+
+
+## The px speck `k` of a good blow on what lies round `c` is on with so much of its time `left` (1 to 0): out from the edge of the picture, and down.
+static func hammer_speck(k: int, c: Vector2, left: float) -> PackedVector2Array:
+	var way: Vector2 = Vector2.from_angle(TAU * k / HAMMER_SPECKS + 0.2)
+	var far: float = 10.0 + 8.0 * (k % 3)
+	var gone: float = 1.0 - left
+	var at: Vector2 = c + way * lerpf(HAMMER_SPECK_FROM, far, 1.0 - left * left) + Vector2(0.0, HAMMER_SPECK_FALL * gone * gone)
+	return MadeView.stroke(at, way * far * 2.0 * left + Vector2(0.0, 2.0 * HAMMER_SPECK_FALL * gone), MadeView.long_now(k % 2 == 0, left))
 
 
 ## What a player is to go for to make `r`: the inputs there is too little of, if nothing else keeps him from it (Crafting.refusal says one reason).
@@ -766,19 +770,17 @@ func _inputs(i: int, short: Array[Crafting.Ingredient] = []) -> void:
 	if r.inputs.is_empty():
 		UiText.draw(self, o + Vector2i(1, 3), NamesKo.VOW_FREE, UiText.DIM)
 	var from: Array[WorldData.Chest] = Crafting.stores(r, chests)
+	var free: int = inputs_max() - inputs_shown(r)
 	for ing: Crafting.Ingredient in r.inputs:
 		var piece: ItemStack = Gear.to_enchant(inventory, ing.items()) if ing.stays else null  # R89: as worn as it is
-		var parts: Array[Array] = [[Crafting.shown_input(inventory, ing, from), ing.count]]
-		if r.is_repair():
-			parts = Crafting.parts(inventory, ing, chests)  # one worn hide and one whole: both
+		var parts: Array[Array] = parts_of(r, ing, free, raw_of(r, ing) if short.is_empty() else &"")
+		free -= parts.size() - 1
 		for part: Array in parts:
 			var id: StringName = part[0]
 			var n: int = part[1]
-			var raw: StringName = raw_of(r, ing) if short.is_empty() else &""
-			_slot(o, id, 1 if short.has(ing) else n, ing.grade, piece.durability if piece != null else -1, UNMADE_ALPHA if not raw.is_empty() and Crafting.have_input(inventory, ing, from) == 0 else 1.0)
-			if not raw.is_empty():
-				_raw_mark(ItemIcons.texture_for(raw), o)
-			if mends_from_chest(r, id) if r.is_repair() else Crafting.from_chests(inventory, ing, from) > 0:
+			var as_: Crafting.Ingredient = part[2]
+			_slot(o, id, 1 if short.has(ing) else n, as_.grade, piece.durability if piece != null else -1)
+			if mends_from_chest(r, id) if r.is_repair() and as_ == ing else Crafting.from_chests(inventory, as_, from) > 0:
 				_chest_mark(o)
 			if short.has(ing):
 				_frame(Rect2i(o, Vector2i(Hud.SLOT, Hud.SLOT)), SHORT)
@@ -792,6 +794,38 @@ func raw_of(r: Crafting.Recipe, ing: Crafting.Ingredient) -> StringName:
 		return &""
 	var by: Crafting.Recipe = Crafting.made_here(r, ing)
 	return by.inputs[0].item if by != null else &""
+
+
+## What the slots of input `ing` of `r` show, each [item, count, the input it is taken as]. What is made first for it, of `raw` (raw_of), is there as what
+## goes as the row is pressed: the ore itself in the bar's place or, where some bars are there and the row has a `free` slot, those bars and the ore behind
+## them (without one: the bars, all of them; the card says the rest). The bar it is made into first is the card's to tell.
+func parts_of(r: Crafting.Recipe, ing: Crafting.Ingredient, free: int, raw: StringName) -> Array[Array]:
+	var from: Array[WorldData.Chest] = Crafting.stores(r, chests)
+	var out: Array[Array] = []
+	if raw.is_empty() and r.is_repair():
+		for part: Array in Crafting.parts(inventory, ing, chests):  # one worn hide and one whole: both
+			out.append([part[0], part[1], ing])
+		return out
+	var there: int = Crafting.have_input(inventory, ing, from)
+	if raw.is_empty() or there > 0:
+		out.append([Crafting.shown_input(inventory, ing, from), ing.count if raw.is_empty() or free < 1 else there, ing])
+	if not raw.is_empty() and (there == 0 or free > 0):
+		var by: Crafting.Recipe = Crafting.made_here(r, ing)
+		var goes: Crafting.Ingredient = Crafting.input_of(by.inputs[0], Crafting.times_first(by, ing, inventory, from))
+		out.append([raw, goes.count, goes])
+	return out
+
+
+## Where row `i` shows its input `j`: the first slot of it.
+func slot_of(i: int, j: int) -> Vector2i:
+	var r: Crafting.Recipe = recipes[i]
+	var free: int = inputs_max() - inputs_shown(r)
+	var k: int = int(r.is_repair())
+	for before: int in j:
+		var n: int = parts_of(r, r.inputs[before], free, raw_of(r, r.inputs[before])).size()
+		k += n
+		free -= n - 1
+	return input_slot(i, k)
 
 
 ## Not in the rust of what is short: nothing is to be fetched for it.
@@ -816,15 +850,15 @@ func _tally(have: int, need: int, o: Vector2i) -> void:
 
 
 ## A slot at `o` with `item`, its count and grade dot; M7a: `durability` >= 0 draws its bar (Hud.draw_durability) when less
-## than full (a repair's output: full, so no bar). `alpha`: of its picture.
-func _slot(o: Vector2i, item: StringName, count: int, grade: int, durability: int = -1, alpha: float = 1.0) -> void:
+## than full (a repair's output: full, so no bar).
+func _slot(o: Vector2i, item: StringName, count: int, grade: int, durability: int = -1) -> void:
 	var r: Rect2i = Rect2i(o, Vector2i(Hud.SLOT, Hud.SLOT))
 	draw_rect(Rect2(r), Hud.FILL)
 	_frame(r, Hud.FRAME_DARK)
 	_frame(r.grow(-1), Hud.FRAME)
 	var tex: Texture2D = ItemIcons.texture_for(item)
 	if tex != null:
-		draw_texture(tex, Vector2(o + Vector2i(1, 1)), Color(1.0, 1.0, 1.0, alpha))
+		draw_texture(tex, Vector2(o + Vector2i(1, 1)))
 	if grade == ItemDB.Grade.FINE:
 		draw_rect(Rect2(Vector2(o + Vector2i(2, 2)), Vector2(2, 2)), Hud.FINE_MARK)
 	if count > 1:
@@ -843,14 +877,6 @@ func _chest_mark(o: Vector2i) -> void:
 	var at: Vector2i = o + Vector2i(Hud.SLOT - CHEST_W - 2, 2)
 	draw_rect(Rect2(Vector2(at - Vector2i.ONE), Vector2(CHEST_W + 2, CHEST_MARK.size() + 2)), PANEL_FILL)
 	_pixels(CHEST_MARK, at, MARK_OK)
-
-
-## On the input slot at `o`: it is made first, of what has icon `tex` (raw_of). With an edge toward the bar it lies on.
-func _raw_mark(tex: Texture2D, o: Vector2i) -> void:
-	var at: Rect2 = Rect2(o + Vector2i(1, Hud.SLOT - 1 - RAW_PX), Vector2(RAW_PX, RAW_PX))
-	for by: Vector2 in [Vector2.UP, Vector2.RIGHT] as Array[Vector2]:
-		draw_texture_rect(tex, Rect2(at.position + by, at.size), false, Color.BLACK)
-	draw_texture_rect(tex, at, false)
 
 
 ## On the output slot at `o`: this row is a vow's, a talent's or a gleam's, on paper of `ink`.

@@ -5,7 +5,7 @@ extends MultiMeshInstance3D
 ## knows of them: nobody picks one up, none is saved or sent. A guest sees them by the ends of the shots he is told of anyway.
 ## Through a camera of whole dots (MapCam.dotted) it draws all that flies as well, four times as fine (ShotArt's "fine", fine_arrow.gdshader,
 ## fine_flight.gdshader): the arrows, the holy light, the thrown bottles, what a strike brings down out of the sky, a loose roof's stones and a
-## boss's pillar's.
+## boss's pillar's, and what the corrupted saint throws.
 ## All that stand in one draw (stuck.gdshader). What it stood in gone, it goes too. A warning on the ground lies over them: the flat game's by that shader, a wide
 ## dungeon's (DeepWarn) for being drawn after them.
 
@@ -51,7 +51,7 @@ const SIDE: float = 27.0  # stuck.gdshader's CELL
 const ENEMY: float = 32.0  # its picture; from STANDS on standing()'s: the player's, then the foes'
 const STANDS: float = 64.0
 ## Of the fine sheet alone, its cells after the arrows' four rows: the potions (Potions.Effect; ShotArt.FLASK_FRAMES turns each), the heretics' fire, the holy
-## light, the rocks (each shape's turns), what a root spits.
+## light, the rocks (each shape's turns), what a root spits, what the corrupted saint throws.
 const FLASKS: int = 4 * ShotArt.DIRS
 const BOMBS: int = FLASKS + 3 * ShotArt.FLASK_FRAMES
 const LIGHTS: int = 5 * ShotArt.DIRS
@@ -61,8 +61,10 @@ const ROCK_SHAPES: int = 3
 const ROCK_TURNS: int = 4
 const SPITS: int = ROCKS + ROCK_SHAPES * ROCK_TURNS
 const SPIT_FRAMES: int = 8
+const CLOTS: int = SPITS + SPIT_FRAMES
+const CLOT_FRAMES: int = 4
 ## What one leaves behind it in the air (fine_tail.gdshaderinc), and how wide that is drawn (px).
-enum Trail { NONE, FLAME, LIGHT, RAIN, ROCK, SLIME, WISP }
+enum Trail { NONE, FLAME, LIGHT, RAIN, ROCK, SLIME, WISP, CLOT }
 ## The element on the weapon it left is told with it: so many times one more than its place in Element.ALL. An arrow has a WISP for it alone, the holy light's tail
 ## ends in its colour; a skill's has none.
 const CHARMED: int = 8
@@ -72,6 +74,10 @@ const LIGHT_STEP_PX: float = 7.0
 const SPIT_STEP_PX: float = 6.0
 const BURN_STEP_PX: float = 12.0
 const ROCK_TICKS: int = 4
+## The same: ticks for each of a clot's frames, and how many dots of what it drags behind it come out of it in one; and how far over where it lands its middle is (px).
+const CLOT_TICKS: int = 4
+const CLOT_DRAGS: float = 9.0
+const CLOT_HALF: float = 5.0
 ## Out of the sky (px): how far over the ground an arrow's middle is as its point touches it, and a rock's; and how much higher than the first (of its height)
 ## each of the next three begins, that they do not come down as one.
 const ARROW_HALF: float = 7.5
@@ -120,7 +126,7 @@ var flying: Array[Arrow] = []  # as they are drawn now: none but in whole dots
 var _ways: Dictionary[Vector3i, TickWay] = {}
 var _had: Dictionary[Vector3i, TickWay] = {}
 var _between: bool = true  # false: a guest's (TickWay.on)
-enum Flies { BOLT, SPIT, BOMB, SHOT, FLASK, RISE, FALL, STONE, LOB }
+enum Flies { BOLT, SPIT, BOMB, SHOT, FLASK, RISE, FALL, STONE, LOB, CLOT }
 var debris: Debris3D  # what flies as one stops (null: nothing)
 var _ground: Ground3D
 var _data: WorldData
@@ -254,6 +260,8 @@ func _see_flying(a: Arena, view: CombatView) -> void:
 		var aside: Vector2 = view.aside_of_bolt(b) if view != null else Vector2.ZERO
 		_trails(_flies(Vector3i(Flies.SPIT, b.id, 0), b.pos + MapCam.now.on_map(aside * Vector2(1.0, 0.0)), SPITS + int(b.pos.distance_to(b.origin) / SPIT_STEP_PX) % SPIT_FRAMES,
 			Config.SHOT_DRAW_LIFT_PX - aside.y), Trail.SLIME, b.dir, b.pos - b.origin)
+	if a.boss != null and a.boss.saint():
+		_clots(a.boss, view.boss_view.thrown if view != null and view.boss_view != null else {} as Dictionary[int, Vector3])
 	for f: Arena.Flask in a.bombs:
 		var aside: Vector2 = view.aside_of_bomb(f) if view != null else Vector2.ZERO
 		_flies(Vector3i(Flies.BOMB, f.id, 0), f.pos + MapCam.now.on_map(aside * Vector2(1.0, 0.0)), BOMBS + int(f.pos.distance_to(f.origin) / BURN_STEP_PX) % ShotArt.FLASK_FRAMES,
@@ -294,6 +302,22 @@ func _left_at(id: int, by: int, thrown: bool) -> Vector3:
 	if not _left.has(id):
 		_left[id] = Sent.leaves(by, thrown)
 	return _left[id]
+
+
+## What the corrupted saint throws, on its way onto its circle (SaintView.blob_at). `hands`: BossFightView.thrown.
+func _clots(f: BossFight, hands: Dictionary[int, Vector3]) -> void:
+	for c: BossFight.Circle in f.circles:
+		var from: Vector3 = hands.get(c.id, Vector3.INF)
+		var now: Vector3 = SaintView.blob_at(c, from)
+		if now == Vector3.INF:
+			continue
+		var one: Arrow = _flies(Vector3i(Flies.CLOT, c.id, 0), Vector2(now.x, now.y), CLOTS + c.age / CLOT_TICKS % CLOT_FRAMES, now.z + CLOT_HALF)
+		if one == null:
+			return
+		var step: Vector3 = SaintView.blob_at(c, from, 1) - now
+		one.trail = Trail.CLOT
+		one.angle = (Ground3D.on_screen(MapCam.now.in_picture(Vector2(step.x, step.y))) - Vector2(0.0, step.z)).angle()
+		one.flown = SaintView.blob_ticks(c, from) * CLOT_DRAGS
 
 
 ## The arrows of a rain go up from the bow before they come down.
