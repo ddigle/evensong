@@ -48,7 +48,12 @@ void fragment() {
 	float drawn = in_view.x * in_view.y;
 	vec4 v = (signs_fine ? finer(flat_view, UV - flat_at, ivec4(ivec2(0), textureSize(flat_view, 0))) : textureLod(flat_view, q, 0.0)) * drawn;    // a pool's rim has teeth too
 	float ash = ash_left(v.a);
-	if (ash > 0.0) {
+	bool cut = false;
+	vec4 blade = ash > 0.0 ? ash_blade(flat_view, flat_at, UV, cut) : vec4(0.0);
+	if (cut || blade.a > 0.0) {
+		ash = 0.0;
+		v = blade;
+	} else if (ash > 0.0) {
 		v = vec4(ash_under(v.rgb, ash, UV), 1.0);
 	}
 	vec3 c = v.rgb / max(v.a, 0.01);    // over nothing each drawing left its colour times its alpha

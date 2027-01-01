@@ -51,7 +51,12 @@ void fragment() {
 	vec4 v = signs_fine ? finer(flat_view, UV - flat_at, ivec4(ivec2(0), textureSize(flat_view, 0))) : textureLod(flat_view, q, 0.0);    // as town/laid.gdshader: a pool's rim, a field's
 	float drawn = in_view.x * in_view.y * in_map.x * in_map.y;
 	float ash = ash_left(v.a);
-	if (ash > 0.0) {
+	bool cut = false;
+	vec4 blade = ash > 0.0 ? ash_blade(flat_view, flat_at, UV, cut) : vec4(0.0);
+	if (blade.a > 0.0) {
+		ash = 0.0;
+		v = blade;
+	} else if (ash > 0.0) {
 		vec3 seen = mix(v.rgb * 12.92, 1.055 * pow(v.rgb, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, v.rgb));
 		seen = ash_under(seen, ash, UV);
 		v = vec4(mix(seen / 12.92, pow((seen + 0.055) / 1.055, vec3(2.4)), step(0.04045, seen)), 1.0);

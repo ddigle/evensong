@@ -50,7 +50,7 @@ func _check_land() -> void:
 	var flat: String = FileAccess.get_file_as_string("res://world/ash_flat.gdshaderinc")
 	var share: float = flat.get_slice("ASH_SHARE = ", 1).get_slice(";", 0).to_float()
 	check(share > 0.95 and share < 0.97, "no mark that glows (0.9), and not whole (%s)" % share)
-	check(code.count("ASH_SHARE)") == 2, "by an edge and deep in it")
+	check(code.count("ASH_SHARE)") == 3, "by an edge, by a field and deep in it")
 	var dots: Texture2D = load(Flat3D.ASH_DOTS) as Texture2D
 	check(Vector2(dots.get_size()) == Vector2(TilesetBuilder.MACRO_TILES * Config.TILE, TilesetBuilder.MACRO_TILES * Config.TILE) * Vector2(4.0, 2.0),
 		"as much of the land as the tiles' painting holds (%s)" % dots.get_size())

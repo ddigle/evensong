@@ -10,7 +10,8 @@ uniform sampler2D meadow : source_color, filter_nearest, repeat_enable;
 const vec2 WANDER = vec2(5.0, 1.8);
 const vec2 OVER = vec2(19.0, 5.0);
 const float CUT = 0.42;    // under a half: a single tile is no less than it was
-const vec3 LIP = vec3(0.62, 0.72, 0.6);    // the meadow's last px, and the bare ground's first beneath it, the light coming from the map's upper left
+const vec3 LIP = vec3(0.62, 0.72, 0.6);    // the meadow's last px where the land beyond it is nearer to the camera (right and down on the map), and the bare ground's
+// first beneath it. On its other side blades stand before the land (ash.gdshaderinc).
 const float UNDER = 0.72;
 varying vec2 world;
 
@@ -64,18 +65,26 @@ float bad(vec2 at) {
 	return step(CUT, mix(mix(t.x, t.y, f.x), mix(t.z, t.w, f.x), f.y));
 }
 
+// A px of the corrupted land as the tiles paint it: grey, or violet.
+bool ashen(vec3 c) {
+	return c.g < c.r && c.r - c.b < 0.11;
+}
+
 void fragment() {
 	vec2 at = floor(world) + 0.5;
+	bool its = terrain(ivec2(floor(at / 16.0))) > 0.9;
 	if (by_edge(ivec2(floor(at / 16.0)))) {
 		float here = bad(at);
 		if (here > 0.5) {
 			float over = min(min(abs(bad(at - vec2(1.0, 0.0))), abs(bad(at - vec2(0.0, 1.0)))), abs(bad(at - vec2(1.0))));
 			COLOR = vec4(ASH_FLAT * mix(UNDER, 1.0, over), ASH_SHARE);
 		} else if (here > -0.5) {
-			float by = max(max(bad(at - vec2(1.0, 0.0)), bad(at + vec2(1.0, 0.0))), max(bad(at - vec2(0.0, 1.0)), bad(at + vec2(0.0, 1.0))));
+			float by = max(bad(at + vec2(1.0, 0.0)), bad(at + vec2(0.0, 1.0)));
 			COLOR.rgb = textureLod(meadow, at / 512.0, 0.0).rgb * mix(vec3(1.0), LIP, max(by, 0.0));
+		} else if (its && ashen(COLOR.rgb)) {
+			COLOR = vec4(ASH_FLAT, ASH_SHARE);
 		}
-	} else if (terrain(ivec2(floor(at / 16.0))) > 0.9) {
+	} else if (its) {
 		COLOR = vec4(ASH_FLAT, ASH_SHARE);
 	}
 }
