@@ -12,8 +12,12 @@ const NORTH: float = 12.0
 const CUT: float = 0.13  # px off a tile's picture where a dot is a quarter of a px: crisp() blends half a one
 ## Where a picture is of whole dots, grass stands at a wall's foot where it grows (walls_fine.py): this far before the stone (px), this high, and where in the sheet.
 const BEFORE: float = 0.5
+const LEVEL: float = 0.03  # units: ground that rises no more than this under a wall is flat enough for it
 const GRASS_HIGH: float = 6.0
 const GRASS: int = BuildView.Face.RIGHT_END * BuildView.FABLE_PHASES.x + BuildView.FABLE_PHASES.x
+## What is worn bright of a top's edge, and of a face's upper one (px of walls_fine.py's pictures).
+const ARRIS: float = 1.25
+const LIP: float = 2.0
 const STEP: float = 0.01  # units: a lower one between two walls, or under one, is not closed
 
 var builds: BuildView
@@ -64,7 +68,7 @@ func follow(revision: int = -1) -> void:
 		for c: Vector2i in _lawn.keys():
 			if grows(builds.data, c) != _lawn[c]:
 				_lawn.erase(c)
-				_edited(c)
+				_edited(c + Vector2i.UP)  # the walls it lies before: two tiles up, or beside it
 	for k: Vector2i in _stale:
 		_make(k)
 	_stale.clear()
@@ -130,7 +134,7 @@ static func alone(door: bool) -> ArrayMesh:
 	return m
 
 
-## Whether grass stands before a wall on tile `c`.
+## Whether grass stands before a wall on tile `c`. The village's earth paths are grass in the data: weeds there, too.
 static func grows(data: WorldData, c: Vector2i) -> bool:
 	return data.map_id == Config.MAP_SURFACE and data.in_bounds(c) and data.get_value(WorldData.Layer.FLOOR, c) == Terrain.GRASS and not data.has_floor_piece(c) \
 		and not Walls.is_wall(data, c)
@@ -210,6 +214,12 @@ func _wall(c: Vector2i) -> void:
 		var n: Array[Vector3] = [Vector3.BACK, Vector3.RIGHT, Vector3.FORWARD, Vector3.LEFT]
 		var down: Vector3 = Vector3(0.0, on.x - on.y, 0.0)
 		for i: int in 4:
+			if MapCam.now.dotted:
+				deep.position.y = stone.position.y + LIP  # the lip is the top's alone
+				deep.size.y = minf(deep.size.y, HEIGHT - LIP)
+				if i % 2 == 1:
+					_side(i == 1, p[i].x, r, Vector2(on.x, on.y), deep.position.y, deep.size.y)
+					continue
 			_quad(p[i], p[(i + 1) % 4], p[(i + 1) % 4] + down, p[i] + down, n[i], deep, 1.0)
 	if open:  # nothing over the opening (the flat game's picture of it is a sill), only the leaf at its side
 		if face:
@@ -227,15 +237,22 @@ func _wall(c: Vector2i) -> void:
 		_flat(a.x, a.z, b.x, from / Ground3D.A * Ground3D.PX, b.y, Rect2(first * Config.TILE, top.position.y, Config.TILE, NORTH))
 	var z0: float = from / Ground3D.A * Ground3D.PX
 	var src_y: float = top.position.y + from - r.position.y
+	var on_it: int = m
+	if MapCam.now.dotted and from > c.y * Config.TILE and m & 1 == 0:  # begins NORTH in: the edge of its picture, and then the stones that lie there
+		_flat(a.x, z0, b.x, (from + ARRIS) / Ground3D.A * Ground3D.PX, b.y, Rect2((m | 4 if face or meets_rock(d, c) else m) * Config.TILE, src_y, Config.TILE, ARRIS))
+		from += ARRIS
+		z0 = from / Ground3D.A * Ground3D.PX
+		src_y = top.position.y + from - c.y * Config.TILE
+		on_it = m | 1
 	if face or meets_rock(d, c):
-		_flat(a.x, z0, b.x, z, b.y, Rect2((m | 4) * Config.TILE, src_y, Config.TILE, split - from))
+		_flat(a.x, z0, b.x, z, b.y, Rect2((on_it | 4) * Config.TILE, src_y, Config.TILE, split - from))
 		var on_y: float = BuildView.phase_of(c + Vector2i.DOWN, BuildView.FABLE_PHASES) * Config.TILE if MapCam.now.dotted else float(top.position.y)  # or its own again
 		_flat(a.x, z, b.x, b.z, b.y, Rect2(((top_mask(d, c, c.y + 1) & ~4) | 1) * Config.TILE, on_y, Config.TILE, Config.TILE))
 	else:
-		_flat(a.x, z0, b.x, b.z, b.y, Rect2(m * Config.TILE, src_y, Config.TILE, r.end.y - from))
+		_flat(a.x, z0, b.x, b.z, b.y, Rect2(on_it * Config.TILE, src_y, Config.TILE, r.end.y - from))
 	if face:
 		_face(c, a, b)
-		if MapCam.now.dotted and not Walls.is_door(d, c) and on.y - on.x <= STEP:
+		if MapCam.now.dotted and not Walls.is_door(d, c) and on.y - on.x <= LEVEL:
 			_grass(c + Vector2i(0, 2), c.x, Vector3(a.x, a.y, b.z + BEFORE * Ground3D.PX), Vector3(b.x, a.y, b.z + BEFORE * Ground3D.PX), 0.0, Config.TILE)
 	elif Walls.is_open_door(d, c + Vector2i(0, 1)):  # seen through the opening
 		_quad(Vector3(a.x, b.y, b.z), b, Vector3(b.x, a.y, b.z), Vector3(a.x, a.y, b.z), Vector3.BACK, stone, 1.0)
@@ -252,8 +269,8 @@ func _wall(c: Vector2i) -> void:
 			_over(n, Vector3(x, b.y, b.z if east else a.z), Vector3(x, b.y, a.z if east else b.z), Vector3.RIGHT if east else Vector3.LEFT, stone)
 			continue
 		if MapCam.now.dotted:
-			_side(east, x, r, Vector2(a.y, b.y))
-			if east and on.y - on.x <= STEP:
+			_side(east, x, r, Vector2(a.y, b.y), BuildView.FABLE_FACES_Y, HEIGHT)
+			if east and on.y - on.x <= LEVEL:
 				_side_grass(c.x + 1, x + BEFORE * Ground3D.PX, r, a.y)
 			continue
 		var near: Vector3 = Vector3(x, 0, b.z)
@@ -265,9 +282,9 @@ func _wall(c: Vector2i) -> void:
 		_quad(one + hi, two + hi, two + lo, one + lo, Vector3.RIGHT if east else Vector3.LEFT, stone, 1.0)
 
 
-## The east or the west side of a wall on foot `r` at `x`, from `high`.x up to its y, where the camera sees it as well as the face: each tile of it has a tile's stones,
+## The east or the west side of a wall on foot `r` at `x`, from `high`.x up to its y (`tall` px of a face's picture from `src_y` on), where the camera sees it as well as the face: each tile of it has a tile's stones,
 ## which run on from one to the next (one tile's over all of it were twice as broad as those of the face).
-func _side(east: bool, x: float, r: Rect2, high: Vector2) -> void:
+func _side(east: bool, x: float, r: Rect2, high: Vector2, src_y: float, tall: float) -> void:
 	var t: int = Config.TILE
 	for row: int in range(floori(r.position.y / t), ceili(r.end.y / t)):
 		var from: float = maxf(r.position.y, row * t)
@@ -275,7 +292,7 @@ func _side(east: bool, x: float, r: Rect2, high: Vector2) -> void:
 		var left: float = to if east else from  # as seen from outside
 		var right: float = from if east else to
 		var at: int = BuildView.Face.MIDDLE * BuildView.FABLE_PHASES.x + posmod(-row if east else row, BuildView.FABLE_PHASES.x)
-		var src: Rect2 = Rect2(at * t + absf(left - (row + (1 if east else 0)) * t), BuildView.FABLE_FACES_Y, to - from, HEIGHT)
+		var src: Rect2 = Rect2(at * t + absf(left - (row + (1 if east else 0)) * t), src_y, to - from, tall)
 		var k: float = Ground3D.PX / Ground3D.A
 		_quad(Vector3(x, high.y, left * k), Vector3(x, high.y, right * k), Vector3(x, high.x, right * k), Vector3(x, high.x, left * k),
 			Vector3.RIGHT if east else Vector3.LEFT, src, 1.0)
