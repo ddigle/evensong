@@ -116,6 +116,9 @@ void fragment() {
 #ifdef FLIES
 	ALBEDO = c.rgb * under_clouds(stands) * folk_lift;
 	EMISSION = c.rgb * (zone_light(stands) + shine);
+#ifdef UNDER
+	ALPHA = c.a;    // after all that is solid, and no depth of its own
+#endif
 #elif defined(LIES)
 	ALBEDO = c.rgb * LIT * under_clouds(stands);
 	EMISSION = c.rgb * LIT * zone_light(stands);

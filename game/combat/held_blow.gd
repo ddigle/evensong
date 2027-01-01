@@ -11,6 +11,7 @@ extends RefCounted
 ##   nor      elsewhere what flies (a bow, a staff), nor what is no weapon (an axe, a hoe)
 ## A skill by hand (SKILLS) whose key he presses as he walks waits the same way, but for SKILL_TICKS at the most ("걸으며 누른 스킬"): it holds the feet too, and
 ## pressed two tiles too early it was gone for as long as it takes to be ready again, and had met nobody. Its slot is framed the while (Player.waiting_skill).
+## A guest sees them late and is heard late: what stands just under his blade here has walked off there. So he waits for that much more of their walk (late).
 ## Asked by the machine whose hand it is as it makes its frame (Player.make_frame): of a frame without a blow nobody else hears, so no rule and no wire knows.
 
 ## PROVISIONAL: how long it watches a foe's walk to say where it will be as the blade comes down (ticks): a step of its eight ways, not a flinch.
@@ -34,8 +35,15 @@ const SKILL_NEAR_PX: float = 112.0
 ## PROVISIONAL: who has let go of the walk keys for so long (ticks) means it for where he stands: from one way to another they are up for less.
 const STOOD_TICKS: int = 6
 
+## PROVISIONAL, for a guest: so many ticks of his lateness his reach makes up for (on a line without delay he is that late, and met as many as the host does); and
+## so near (px) is near enough, however late he is: asked to be nearer, he stood on top of it and had no swing.
+const LATE_COVERED: int = 8
+const CLOSE_PX: float = 10.0
+
 static var off: bool = false  # the tests and the bots: as it was
 
+## In a room of somebody else: how many ticks lie between the foes as they are shown here and his blow there (SessionClient._behind). They have walked on by then.
+var late: int = 0
 var _walks: Dictionary[int, PackedVector2Array] = {}  # by a foe's id, an animal's below 0: where it was, the oldest first
 var _since: int = MASH_TICKS  # ticks since he clicked
 var _mashes: bool = false
@@ -151,11 +159,18 @@ func _sees(a: Arena, p: Player, pos: Vector2) -> bool:
 
 ## `ticks` from now, walking on as it does.
 func _comes_under(a: Arena, p: Player, dir: Vector2, id: int, pos: Vector2, reach: float, arc: float, ticks: int) -> bool:
-	var on: Vector2 = _goes(id, pos) * ticks
+	var on: Vector2 = _by_then(id, pos, ticks, reach)
 	var there: Vector2 = pos + on
 	if on.dot(pos - p.sim_position) < 0.0 and pos.distance_to(p.sim_position) <= reach:
 		there = pos  # it comes to him, and goes no farther than that
 	return Combat.melee_hits(a.data, p.sim_position, dir, there, reach - (SPARE_PX if there != pos else 0.0), arc)
+
+
+## How far it gets in `ticks`, and for a guest till then over there.
+func _by_then(id: int, pos: Vector2, ticks: int, reach: float) -> Vector2:
+	var goes: Vector2 = _goes(id, pos)
+	var on: Vector2 = goes * ticks
+	return on if late <= LATE_COVERED else (goes * (ticks + late - LATE_COVERED)).limit_length(maxf(on.length(), reach - SPARE_PX - CLOSE_PX))
 
 
 ## How it walks (px a tick).
@@ -169,5 +184,5 @@ func _meets(a: Arena, p: Player, dir: Vector2, id: int, pos: Vector2, blow: Comb
 	var arc: float = blow.arc_deg + BladeWall.SPARE_DEG
 	if not Combat.melee_hits(a.data, p.sim_position, dir, pos, blow.reach, arc):
 		return false
-	var on: Vector2 = _goes(id, pos) * ticks
+	var on: Vector2 = _by_then(id, pos, ticks, blow.reach)
 	return (pos + on).distance_to(p.sim_position) <= blow.reach - SPARE_PX or on.dot(pos - p.sim_position) <= 0.0

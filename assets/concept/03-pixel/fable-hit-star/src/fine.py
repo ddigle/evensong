@@ -2,6 +2,7 @@
 # 첫 두 장은 옛 별만큼 크고 밝다: 닿은 순간이 옅어지면 안 된다. measure가 센다.
 # 실행: uv run -q --no-project --with pillow python -B assets/concept/03-pixel/fable-hit-star/src/fine.py [--copy]
 # 출력 ../hit_star_fine_f01.png (3x2 칸, 뒤 두 칸은 빔). --copy: game/art/vfx/hit_star_fine.png로 바이트 복사.
+# 작은 별 ../hit_star_small_f01.png (26x27 칸, 가운데 (13, 14)): 돌이나 나무를 칠 때, 불과 독의 바닥에서 다칠 때, 날아온 것을 쳐 낼 때. game/art/vfx/hit_star_small.png
 # /// script
 # requires-python = ">=3.12"
 # dependencies = ["pillow"]
@@ -14,6 +15,7 @@ from PIL import Image
 HERE = Path(__file__).parent.parent
 OUT = HERE / "hit_star_fine_f01.png"
 GAME = OUT.parents[4] / "game" / "art" / "vfx" / "hit_star_fine.png"
+SMALL = HERE / "hit_star_small_f01.png"
 W, H, COLUMNS = 52, 54, 3
 MID = (27.0, 29.0)            # hit_star_f01's (13, 14) is a px: its middle
 INK, WHITE, PALE, GOLD, DEEP = (25, 12, 8), (255, 255, 255), (255, 232, 150), (255, 166, 58), (214, 98, 30)
@@ -78,6 +80,38 @@ def frame(f):
     return im
 
 
+def small(f):
+    """The star of a chip: half as large, and not the large one made smaller, whose rays would be less than a dot."""
+    global W, H, MID
+    was, (W, H, MID) = (W, H, MID), (26, 27, (13.5, 14.5))
+    on = {}
+    q = math.pi / 2
+    if f == 0:
+        for i in range(4):
+            ray(on, i * q, 0, 10, 4.4, 1.0, 0.62)
+            ray(on, i * q + q / 2, 0, 6, 3.4, 1.0, 0.50)
+    elif f == 1:
+        for i in range(4):
+            ray(on, i * q, 5.0, 12, 2.6, 1.0, 0.42)
+            ray(on, i * q + q / 2, 6.5, 10, 1.8, 1.0, 0.25)
+    elif f == 2:
+        for i in range(4):
+            ray(on, i * q, 9.0, 12, 1.4, 1.0, 0.0)
+            dot(on, i * q + q / 2, 10.5, 0.8)
+    else:
+        for i in range(4):
+            dot(on, i * q + 0.3, 11.5, 0.6)
+    W, H, MID = was
+    im = Image.new("RGBA", (26, 27))
+    for (x, y) in on:
+        for p in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if p not in on and 0 <= p[0] < 26 and 0 <= p[1] < 27:
+                im.putpixel(p, INK + (255,))
+    for p, c in on.items():
+        im.putpixel(p, c + (255,))
+    return im
+
+
 def light(im):
     """How much light a frame gives (its dots by their brightness), and how wide it is."""
     px = [(x, y, im.getpixel((x, y))) for y in range(im.height) for x in range(im.width)]
@@ -92,6 +126,11 @@ for f in range(4):
     sheet.paste(frame(f), at)
     print("frame", f, "light and width:", light(frame(f)), "was", light(old.crop((*at, at[0] + W, at[1] + H))))
 sheet.save(OUT)
+little = Image.new("RGBA", (26 * COLUMNS, 27 * 2))
+for f in range(4):
+    little.paste(small(f), (f % COLUMNS * 26, f // COLUMNS * 27))
+little.save(SMALL)
 if "--copy" in sys.argv:
     shutil.copyfile(OUT, GAME)
+    shutil.copyfile(SMALL, GAME.with_name("hit_star_small.png"))
 print("wrote", OUT.name)
