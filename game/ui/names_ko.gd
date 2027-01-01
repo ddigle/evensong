@@ -1869,11 +1869,11 @@ const TRICKS: Dictionary[StringName, Array] = {
 	&"flagellant": ["두 번의 돌진", "피의 서약"], &"priest": ["여럿을 덮는 손", "일으키는 기도"], &"hound": ["두 번의 이빨", "우두머리"],
 	&"bloated": ["넓은 웅덩이", "흩어지는 몸"], &"root": ["세 갈래 침", "숨는 뿌리"]}
 ## The talents (Talents), each named after the trick it is. ○ words.
-const TALENT_DOES: Array[String] = ["", "대시로 피한 뒤의 첫 타격이 보통 적을 멈춥니다.",
-	"쓰러뜨리면 {tiles}칸 안의 보통 적이 {cower} 움츠립니다.", "내가 밟고 선 웅덩이는 두 배로 빨리 마릅니다.", "웅덩이 안에서는 적이 나를 절반 거리에서 알아봅니다.",
+const TALENT_DOES: Array[String] = ["", "예고를 대시로 피하면 첫 타격이 보통 적을 멈춥니다.",
+	"쓰러뜨리면 {tiles}칸 안의 보통 적이 {cower} 움츠립니다.", "내 {pools}칸 안의 웅덩이가 두 배로 빨리 마릅니다(보스 빼고).", "웅덩이 {pools}칸 안이면 적이 나를 절반 거리에서 봅니다.",
 	"내 {drag}칸 안의 화살과 침이 느려집니다(보스 빼고).", "{marks}칸 안 정예가 있는 쪽을 알려 줍니다."]
 ## And what the piece's own card has the room to add.
-const TALENT_MORE: Array[String] = ["", " 기본 공격만, 피한 지 {slip} 안에.", " 기본 공격만, 적마다 한 번.", "", "", "", ""]
+const TALENT_MORE: Array[String] = ["", " 기본 공격만, {slip} 안에. 쓰러지면 곁의 적이 멈춥니다.", " 기본 공격만, 적마다 한 번.", "", "", "", ""]
 ## A name's gleam (Vow.gleams). ○ words.
 const GLEAM_ROW: String = "이름 벼리기"
 const GLEAM_DOES: String = "맞힐 때 튀는 조각의 빛깔만 바뀝니다. 세지지 않습니다."
@@ -1900,7 +1900,7 @@ static func talent(rune: int) -> String:
 
 static func talent_does(rune: int, whole: bool = false) -> String:
 	return (TALENT_DOES[rune] + (TALENT_MORE[rune] if whole else "")).format({"tiles": roundi(Config.TALENT_COWER_PX / Config.TILE),
-		"drag": roundi(Config.TALENT_DRAG_PX / Config.TILE), "marks": Config.TALENT_MARKS_TILES, "cower": span(Config.TALENT_COWER_TICKS), "slip": "%.1f초" % (float(Config.TALENT_SLIP_TICKS) / Config.NET_TICK_RATE)})
+		"drag": roundi(Config.TALENT_DRAG_PX / Config.TILE), "pools": roundi(Config.TALENT_POOL_PX / Config.TILE), "marks": Config.TALENT_MARKS_TILES, "cower": span(Config.TALENT_COWER_TICKS), "slip": "%.1f초" % (float(Config.TALENT_SLIP_TICKS) / Config.NET_TICK_RATE)})
 
 
 ## What is cut into `s`, for its card ("": nothing, or nothing this build knows).

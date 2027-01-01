@@ -487,6 +487,13 @@ func _check_blows_codec() -> void:
 		check(back.events[i].same_as(events[i]), "event %d as it was sent" % i)
 	for n: int in bytes.size():
 		check(not NetProtocol.decode_shots(bytes.slice(0, n)).ok, "cut to %d B: refused" % n)
+	var slip: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
+	slip.kind = NetProtocol.ShotEvent.Kind.NEAR_MISS
+	slip.owner = 7
+	slip.sub = 1
+	slip.tick = 123457
+	var slipped: NetProtocol.ShotEvents = NetProtocol.decode_shots(NetProtocol.encode_shots(Config.MAP_DUNGEON, [slip, near] as Array[NetProtocol.ShotEvent]))
+	check(slipped.ok and slipped.events[0].same_as(slip) and slipped.events[0].sub == 1 and slipped.events[1].sub == 0, "a dash away from one is told apart from one through it")
 	var told: FightRecord = FightRecord.told(back.events[4], 42)
 	check(told.ticks == r.ticks and told.called and told.people == 4 and told.by[42] == r.by[7], "the record as the host had it, under this machine's player")
 	var on: NetProtocol.ShotEvents = NetProtocol.decode_shots(NetProtocol.encode_shots(Config.MAP_DUNGEON, [r.event(7, 5, WorldProgress.BOSS_SAINT, true)] as Array[NetProtocol.ShotEvent]))

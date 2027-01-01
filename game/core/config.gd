@@ -2038,8 +2038,8 @@ const CORRUPTED_ELITE_DROPS: Array = [[&"money", 20], [&"ore_silver", 1], [ANY_C
 ## R89: a drop row's item that is one of the element crystals (Element.elite_crystal).
 const ANY_CRYSTAL: StringName = &"any_crystal"
 ## ● R124 (Talents, docs/design/gear-late.md "가"), the numbers PROVISIONAL: so many elites of a kind open its two; cutting one in takes so many silver ingots
-## and crystals of any kind. LEADER: ordinary foes so near (px, 3 tiles) a kill cower so long, each once in its life. FANGS: a blow within SLIP ticks of a foe's blow that passed through his dash
-## has an ordinary foe stand still so long. WIDE: ticks a pool he stands in loses beside its own one. SCATTERED: how far a foe sees him in a pool, in percent. HIDDEN: how far off he is told of an elite. SPITS: so near him a foe's
+## and crystals of any kind. LEADER: ordinary foes so near (px, 3 tiles) a kill cower so long, each once in its life. FANGS: a blow within SLIP ticks of a foe's blow that passed through his dash,
+## or that he dashed from while it was on its way, has an ordinary foe stand still so long, or the nearest in COWER px if it falls. WIDE: ticks a pool no farther than POOL px (3 tiles) from him loses beside its own one. SCATTERED: how far a foe sees him so near a pool, in percent. HIDDEN: how far off he is told of an elite. SPITS: so near him a foe's
 ## bolt goes at so much of its speed.
 const TALENT_ELITES: int = 3
 const TALENT_MARKS_TILES: int = 24
@@ -2048,6 +2048,7 @@ const TALENT_DRAG_PCT: int = 60
 const TALENT_INGOTS: int = 1
 const TALENT_CRYSTALS: int = 2
 const TALENT_COWER_PX: float = 48.0
+const TALENT_POOL_PX: float = 48.0
 const TALENT_COWER_TICKS: int = 60
 const TALENT_SLIP_TICKS: int = 90
 const TALENT_FANGS_TICKS: int = 40

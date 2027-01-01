@@ -52,6 +52,7 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"mail_iron": [-25.0, 1, 0, "rsp_armor_light", "맞음: 철 갑옷이 막아 냄", -2.0],
 	&"mail_hide": [-25.0, 1, 0, "rsp_cloth_heavy", "맞음: 희귀 갑옷이 막아 냄", -2.0],
 	&"mail_silver": [-25.0, 1, 0, "rsp_chainmail1", "맞음: 은 갑옷이 막아 냄", 4.0],
+	&"talent_held": [-24.0, 1, 1, "sign_held", "재능이 적을 멈춤"],
 	&"death": [-19.5, 4, 1, "impactSoft_heavy_000,impactSoft_heavy_001,impactSoft_heavy_002,impactSoft_heavy_003,impactSoft_heavy_004", "쓰러짐"],
 	&"revive": [-21.0, 2, 2, "cure7", "다시 일어남"],
 	&"shot_wall": [-28.0, 3, 0, "wm_wood_hit_03,wm_wood_hit_04", "화살이 벽에 박힘"],
@@ -214,13 +215,13 @@ const GROUPS: Dictionary[StringName, String] = {
 ## Bells and chimes keep their note (no pitch wobble).
 const TUNED: Array[StringName] = [
 	&"lamp_lit", &"prayer_start", &"prayer_turn", &"prayer_end", &"nightfall", &"dawn", &"oath", &"craft_relic", &"blessing", &"saint_warn_cross", &"note",
-	&"runner_call", &"pilgrim", &"belfry", &"belfry_below", &"vow_kept", &"vow_broken", &"hammer_hit",
+	&"runner_call", &"pilgrim", &"belfry", &"belfry_below", &"vow_kept", &"vow_broken", &"hammer_hit", &"talent_held",
 ]
 ## The least time between two of one event (msec) where it is more than Sfx.SAME_MOMENT_MS: a held key, a crowd, a row of circles, a zone
 ## that heals twice a second (heard every other time).
 const GAP_MS: Dictionary[StringName, int] = {
 	&"refuse": 380, &"foe_wakes": 1500, &"hound_growl": 160, &"knife_ready": 120, &"boss_erupt": 70, &"purify": 110, &"fire_out": 110, &"heal": 110, &"swell": 120, &"heal_pulse": 900,
-	&"light_stops": 500, &"mail_iron": 160, &"mail_hide": 160, &"mail_silver": 160,
+	&"light_stops": 500, &"talent_held": 600, &"mail_iron": 160, &"mail_hide": 160, &"mail_silver": 160,
 	&"ward_hit": 120, &"boss_volley": 90, &"craft_anvil": 260, &"craft_wood": 260, &"craft_food": 260, &"select": 60, &"note": 250,
 }
 
