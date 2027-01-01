@@ -64,15 +64,11 @@ func edited(view: View3D, e: EditLog.WorldEdit, was: int) -> void:
 			if Farming.Field.of(e.value).ripe():
 				_leaves[e.cell] = true
 	elif sown(e, was) and _shown(view, e.cell):
-		view.debris.burst(_at(e.cell), SOWN_BITS, Debris3D.lit(Debris3D.EARTH), false, Debris3D.FIELD_UP, true)
-
-
-static func _at(c: Vector2i) -> Vector2:
-	return (Vector2(c) + Vector2(0.5, 0.7)) * Config.TILE
+		view.debris.burst(Debris3D.on_tile(e.cell), SOWN_BITS, Debris3D.lit(Debris3D.EARTH), false, Debris3D.FIELD_UP, true)
 
 
 static func _shown(view: View3D, c: Vector2i) -> bool:
-	return Rect2(Vector2.ZERO, view.get_viewport().get_visible_rect().size).grow(RIM).has_point(view.on_screen(_at(c)))
+	return Rect2(Vector2.ZERO, view.get_viewport().get_visible_rect().size).grow(RIM).has_point(view.on_screen(Debris3D.on_tile(c)))
 
 
 ## One frame, after the cards'.
@@ -93,14 +89,14 @@ func follow(view: View3D, delta: float) -> void:
 		plots[c] = left
 		view.cards.stretch(crop, height(maxf(-left, 0.0) / SEC))
 		if left < 0.0 and before >= 0.0 and _leaves.has(c):
-			view.debris.burst(_at(c), RIPE_BITS, Debris3D.lit(Debris3D.LEAF), false, Debris3D.TAKEN_UP, true)
+			view.debris.burst(Debris3D.on_tile(c), RIPE_BITS, Debris3D.lit(Debris3D.LEAF), false, Debris3D.TAKEN_UP, true)
 
 
 ## No more than MOST spring and MOST_BITS of them throw leaves: the nearest to the player.
 func _leave_the_far(view: View3D) -> void:
 	var feet: Vector2 = view.main.player.position
 	var near: Array[Vector2i] = plots.keys()
-	near.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return _at(a).distance_squared_to(feet) < _at(b).distance_squared_to(feet))
+	near.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return Debris3D.on_tile(a).distance_squared_to(feet) < Debris3D.on_tile(b).distance_squared_to(feet))
 	var ripe: int = 0
 	for i: int in near.size():
 		var c: Vector2i = near[i]
