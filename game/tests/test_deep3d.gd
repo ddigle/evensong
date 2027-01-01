@@ -24,6 +24,7 @@ func run() -> Array[String]:
 			_check_map(map, s)
 		_check_dug(map)
 		_check_crests(map)
+		_check_teeth(map)
 		_check_guest(map)
 	for s: int in SEEDS:
 		_check_spots(s)
@@ -250,6 +251,45 @@ func _check_crests(map: int) -> void:
 					hidden += int(top.z > at.z and top.y - top.z * DeepLand.SLOPE > seen + DeepVeins.CREST_NEAR + 0.01)
 	check(n > 0, "map %d: there is ore on a crest" % map)
 	check_eq(hidden, 0, "map %d: ore on a crest behind higher rock" % map)
+
+
+## Hewn stones reach over the broken rock that stands beside them, no two courses alike and never over nothing; the rest of the wall is as it is without that.
+func _check_teeth(map: int) -> void:
+	var d: WorldData = _dungeon(map, SEEDS[0])
+	var w: DeepWork = _work(map, SEEDS[0], d)
+	var plan: DeepPlan = w.plan
+	var toothed: int = 0
+	var far: int = 0
+	var over_nothing: int = 0
+	for y: int in d.size.y:
+		for x: int in d.size.x:
+			for side: DeepCut.Facing in [DeepCut.Facing.SOUTH, DeepCut.Facing.EAST] as Array[DeepCut.Facing]:
+				var cut: DeepCut = DeepCut.new(plan, w.shape)
+				if not cut.hewn(x, y, side):
+					continue
+				var mason: DeepMason = DeepMason.new(cut)
+				var s0: int = x if DeepCut.across(side) else y
+				mason.wall(x, y, side, DeepCut.plane_of(x, y, side), s0, 0.0)
+				var way: Vector2i = DeepCut.along(side)
+				for e: int in [-1, 1] as Array[int]:
+					var c: Vector2i = Vector2i(x, y) + way * e
+					var broken: bool = mason._broken(s0 + e, DeepMason.ROW * DeepMason.DOT)
+					if cut.hewn(c.x, c.y, side):
+						continue
+					var ends: Dictionary[int, bool] = {}
+					for p: Vector3 in cut.solid.at:
+						var out: float = ((p.x if DeepCut.across(side) else p.z) - s0 - (1.0 if e > 0 else 0.0)) * e
+						if out > 0.001:
+							ends[roundi(out / DeepMason.DOT)] = true
+					if broken:
+						toothed += int(ends.size() > 1)
+					else:
+						over_nothing += int(not ends.is_empty() and not plan.rock(c.x, c.y))
+					for dots: int in ends:
+						far += int(dots > DeepMason.TEETH[1].y)
+	check(toothed > 4, "map %d: stones of more than one length reach over the broken rock beside them (%d walls)" % [map, toothed])
+	check_eq(over_nothing, 0, "map %d: no stone hangs where no rock is" % map)
+	check_eq(far, 0, "map %d: none reaches into the ore" % map)
 
 
 ## In a function of its own: the engine keeps what an expression passed through until the function it is in ends.
