@@ -90,6 +90,9 @@ const METAL_SWING_FRAMES: int = 12
 ## PROVISIONAL (by eye, the desktop 12-30): how far over that number a broken run's word starts: over what he has just cut out of the foe beside him too.
 const RUN_UP: int = 28
 const HAMMER_SPARKS: int = 4
+## Struck in time one after another at an open anvil (CraftingPanel.in_time, which the notes go up by), each throws one pair more than the last to both
+## sides, up to so many (half of the first silver's). PROVISIONAL (by eye).
+const HAMMER_PAIRS: int = 3
 ## The first silver gear made (docs/design/gear.md): small sparks thrown from round the station's body, in pairs to both sides, one pair every
 ## FIRST_GAP_SEC, and a harder shake. PROVISIONAL (by eye): the half circle over it they start on (FIRST_FROM, about FIRST_UP px over its
 ## feet: the body stays bare) and how much farther they fly (FIRST_FLY). FIRST_ORDER: each pair's place, 0 out to the side .. 5 up.
@@ -285,12 +288,17 @@ static func gear_broke(p: Player) -> void:
 	PlayerCamera.add_trauma(Config.SHAKE_OWN_HIT)
 
 
-## Player `p` struck the repaired metal at its moment (Hammer): sparks fly at `at` (the anvil's feet, world px), their light with them.
-static func hammered(p: Player, at: Vector2) -> void:
+## Player `p` struck the repaired metal at its moment (Hammer): sparks fly at `at` (the anvil's feet, world px), their light with them. `run`: how many he
+## struck in time right before it.
+static func hammered(p: Player, at: Vector2, run: int = 0) -> void:
 	if p == null or not is_instance_valid(p) or not shown(p):
 		return
 	for i: int in HAMMER_SPARKS:
 		_live._spark(at - Vector2(0, BURN_UP), SPARK_BURN if i % 2 == 1 else SPARK_FOE, 1.0, at)
+	for i: int in mini(run, HAMMER_PAIRS):
+		_live._count(&"hammer_pair")
+		if _live.is_inside_tree():
+			_live.get_tree().create_timer(FIRST_GAP_SEC * (i + 1)).timeout.connect(_live._first_pair.bind(i, at))
 	PlayerCamera.add_trauma(Config.SHAKE_CHIP)
 
 

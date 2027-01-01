@@ -1,8 +1,8 @@
 extends SceneTree
 ## Films the one more blow on a new piece of gear (items/hammer.gd, docs/design/gear.md "망치질"): the card before it, the metal at its brightest, struck in time,
-## and left alone. For list.txt:
+## and left alone; then four struck in time one after another, whose sparks grow (Feel.HAMMER_PAIRS). For list.txt:
 ##   script|film.gd|--map=new --seed=9 --time=9000 --class=paladin --test-altar-tier=2 --test-no-spawns --test-no-creatures --weather=clear
-## Pictures: OUT/newhot_<before | bright | struck | left>.png
+## Pictures: OUT/newhot_<before | bright | struck | left>.png, newhot_run<1..4>_<ticks since>.png
 const SWORD: StringName = &"sword_t1"
 var _out: String = OS.get_environment("OUT")
 var _blind: bool = DisplayServer.get_name() == "headless" or _out.is_empty()  # then only the course is run
@@ -45,6 +45,18 @@ func _go() -> void:
 	await _until(Config.HAMMER_TICKS)
 	await _wait(3)
 	await _shot("left")
+	for run: int in 4:
+		for age: int in [5, 11]:
+			await _cool()
+			inv.clear()
+			inv.add(&"ingot_iron", 12)
+			inv.add(&"planks", 9)
+			_main.hud.crafting.in_time = run
+			_main.craft_row(_row)
+			await _until(Config.HAMMER_FROM_TICKS + 4)
+			_main.craft_row(_row)
+			await _wait(age)
+			await _shot("run%d_%d" % [run + 1, age])
 	quit()
 
 
