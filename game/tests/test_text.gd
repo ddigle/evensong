@@ -550,6 +550,7 @@ func _check_milestone_fits() -> void:
 		NamesKo.ROOT_GULPED]
 	lines.append_array(stowed_lines)
 	lines.append_array(NamesKo.RELIC_GOT.values())
+	lines.append_array(NamesKo.AMBUSH_MORE.values())
 	for by: Array in NamesKo.AMBUSHED_BY.values():
 		lines.append_array(PackedStringArray(by))
 	for note: int in NetProtocol.Note.values():

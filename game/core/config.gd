@@ -2155,6 +2155,11 @@ const AMBUSH_OTHERS: Dictionary[int, Array] = {
 		{"kinds": [&"root", &"root", &"root", &"root", &"hound", &"hound", &"hound", &"hound", &"hound", &"hound", &"hound", &"root"], "together": 4},
 		{"kinds": [&"bloated", &"bloated", &"bloated", &"bloated", &"hound", &"hound", &"hound", &"root", &"hound", &"hound", &"hound", &"root", &"hound", &"bloated"], "together": 4, "gap": 4 * 60}]}
 const AMBUSH_MIDDLE_TILES: int = 1
+## PROVISIONAL (○ 총괄, docs/design/foes.md "한 물결 더"): an ambush beaten there leaves a ring on the room's middle for AMBUSH_MORE_TICKS. Whoever steps on it, all who stand being in the
+## room, calls the next of the orders, as often in a row as there are numbers here: so much silver ore lies on the ring when that wave is beaten. While the elites rest it is a promise,
+## kept as they have rested, so no more elites come in an hour than did.
+const AMBUSH_MORE: Dictionary[int, Array] = {MAP_DUNGEON2: [1, 2]}
+const AMBUSH_MORE_TICKS: int = 20 * 60
 const AMBUSH_WARN_TICKS: int = 60
 const AMBUSH_GAP_TICKS: int = 240
 ## The second dungeon's comes AMBUSH_TOGETHER at a time, AMBUSH_GAPS apart, each from another side (of the AMBUSH_SIDES nearest places); its hounds are

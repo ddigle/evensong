@@ -1488,6 +1488,8 @@ static func told(note: int, n: int, map: int, friend: String = "") -> String:
 		words = ALTAR_CRIES
 	elif note == NetProtocol.Note.AMBUSHED and AMBUSHED_BY.has(map) and n >= 1 and n <= AMBUSHED_BY[map].size():
 		words = AMBUSHED_BY[map][n - 1]
+	elif note == NetProtocol.Note.AMBUSH_MORE:
+		return String(AMBUSH_MORE.get(Ambush.ring_of(n), "")).format({"n": Ambush.silver_of(map, n)})
 	elif note == NetProtocol.Note.TOMB_WARNED and friend.is_empty() and Tomb.warned_of(n) in range(1, TOMB_INSIDE.size() + 1):
 		words = TOMB_INSIDE[Tomb.warned_of(n) - 1]
 	return words.format({"who": friend, "held": TOMB_HELD[clampi(Tomb.warned_of(n), 0, TOMB_HELD.size() - 1)], "boss": BOSS_NAMES[Config.CALL_SAINT if map == Config.MAP_DUNGEON2 else Config.CALL_LEADER],
@@ -1959,6 +1961,9 @@ const AMBUSHED_BY: Dictionary[int, Array] = {
 	Config.MAP_DUNGEON: ["중얼거리는 소리가 다가옵니다", "타는 냄새가 다가옵니다"],
 	Config.MAP_DUNGEON2: ["발밑에서 뿌리가 꿈틀거립니다", "젖은 발소리가 다가옵니다"]}
 const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
+## The ring it leaves in the second dungeon, by Ambush.Ring (임시 글; none: nothing is said).
+const AMBUSH_MORE: Dictionary[int, String] = {Ambush.Ring.OPEN: "발자국을 밟으면 한 물결이 더 옵니다 · 은광석 {n}개", Ambush.Ring.PROMISED: "곧 다음 물결이 옵니다",
+	Ambush.Ring.APART: "모두 방 안에 있어야 다음 물결이 옵니다"}
 ## The first growl of an elite hound on its way within hearing (Roamers; 임시 글).
 const PACK_ROAMS: String = "으르렁거리는 소리가 돌아다닙니다"
 ## ● R124 (MixedDay; 임시 글): which heretics are among the corrupted of the second dungeon today, said by the way down to it.
@@ -1995,13 +2000,15 @@ const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetP
 	NetProtocol.Note.HAULER_RUNS: HAULER_RUNS, NetProtocol.Note.HAULER_CAUGHT: HAULER_CAUGHT, NetProtocol.Note.HAULER_GONE: HAULER_GONE,
 	NetProtocol.Note.PACK_DEN: PACK_DEN, NetProtocol.Note.DEN_QUIET: DEN_QUIET,
 	NetProtocol.Note.DEER_PASS: DEER_PASS, NetProtocol.Note.SHRINE_CRIES: SHRINE_CRIES,
+	NetProtocol.Note.AMBUSH_MORE: "",  # by what has become of the ring: AMBUSH_MORE
 	NetProtocol.Note.FELLED: "전투불능이 되었습니다"}  # never shown: down() says it
 ## Those of them that come at him or his place, with something still to be done about it (Hud.warn).
 const TOLD_WARNS: Array[int] = [NetProtocol.Note.AMBUSHED, NetProtocol.Note.TOMB_WARNED, NetProtocol.Note.TOMB_OPENED, NetProtocol.Note.RUNNER_RUNS,
 	NetProtocol.Note.RUNNER_CAME, NetProtocol.Note.CHAPEL_SEEN, NetProtocol.Note.CHAPEL_DONE, NetProtocol.Note.PROCESSION_COMES, NetProtocol.Note.PROCESSION_PRAYS,
 	NetProtocol.Note.PACK_HOWLS, NetProtocol.Note.HAULER_RUNS, NetProtocol.Note.SHRINE_CRIES]
 ## What each of these makes an end of: the note that told him what to do about it goes as this one comes (Main._on_told).
-const TOLD_ENDS: Dictionary[int, int] = {NetProtocol.Note.AMBUSH_BEATEN: NetProtocol.Note.AMBUSHED,
+const TOLD_ENDS: Dictionary[int, int] = {NetProtocol.Note.AMBUSH_BEATEN: NetProtocol.Note.AMBUSHED, NetProtocol.Note.AMBUSHED: NetProtocol.Note.AMBUSH_MORE,
+	NetProtocol.Note.AMBUSH_MORE: NetProtocol.Note.AMBUSH_MORE,
 	NetProtocol.Note.TOMB_OPENED: NetProtocol.Note.TOMB_WARNED, NetProtocol.Note.TOMB_WON: NetProtocol.Note.TOMB_OPENED,
 	NetProtocol.Note.RUNNER_CAUGHT: NetProtocol.Note.RUNNER_RUNS, NetProtocol.Note.RUNNER_CAME: NetProtocol.Note.RUNNER_RUNS,
 	NetProtocol.Note.CHAPEL_BROKEN: NetProtocol.Note.CHAPEL_SEEN, NetProtocol.Note.CHAPEL_DONE: NetProtocol.Note.CHAPEL_SEEN,
