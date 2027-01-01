@@ -35,6 +35,7 @@ func run() -> Array[String]:
 	_check_pool_clearing()
 	_check_pool_clearing_south_wall()
 	_check_root()
+	_check_gulp()
 	_check_elites()
 	_check_views()
 	_check_poses()
@@ -735,6 +736,101 @@ func _check_root() -> void:
 	check(a.dig_roots(miner, Mining.PICKAXE, t) == 0 and cult.hp == cult.max_hp(), "a heretic is not dug out")
 
 
+## Gulp: a full mouth struck from before it swallows its spit; not too early, not from behind, not by who struck too early, nor in a session yet.
+func _check_gulp() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	for elite: bool in [false, true] as Array[bool]:
+		for row: Array in [
+				["full, from before it", [[Gulp.FULL_FROM, 0.0]], true],
+				["a little to the side", [[Gulp.FULL_FROM, 40.0]], true],
+				["from its side", [[Gulp.FULL_FROM, 60.0]], false],
+				["from behind", [[Gulp.FULL_FROM, 180.0]], false],
+				["too early", [[Gulp.FULL_FROM / 2.0, 0.0]], false],
+				["too early, and again", [[Gulp.FULL_FROM / 2.0, 0.0], [Gulp.FULL_FROM, 0.0]], false],
+				["early from behind, then into it", [[Gulp.FULL_FROM / 2.0, 180.0], [Gulp.FULL_FROM, 0.0]], true]]:
+			var said: String = "%s%s" % ["an elite, " if elite else "", row[0]]
+			var a: Arena = K.kind_arena(d)
+			var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(12, 10)), HereticSim.ROOT, elite)
+			h.trick = false
+			var p: Player = player(d, "paladin", h.pos + Vector2(20, 0))
+			var ps: Array[Player] = [p]
+			K.ticks(a, ps, 1)
+			var took: int = 0
+			for blow: Array in row[1]:
+				var part: float = blow[0]
+				var side: float = blow[1]
+				while h.state_ticks < ceili(h.telegraph() * part):
+					K.ticks(a, ps, 1)
+				p.sim_position = h.pos + h.attack_dir.rotated(deg_to_rad(side)) * 20.0
+				var had: int = h.hp
+				a.striking = HereticSim.Struck.BY_HAND
+				a.hit_heretic(h, 3, p.get_instance_id())
+				a.striking = HereticSim.Struck.AFAR
+				took += had - h.hp
+			var gulped: bool = row[2]
+			var blows: Array = row[1]
+			check_eq(took, 3 * blows.size() + (h.num_i("damage") if gulped else 0), "%s: what it takes" % said)
+			check_eq(a.bursts.any(func(b: Arena.Burst) -> bool: return b.kind == Arena.BurstKind.GULP), gulped, "%s: it bursts in its mouth" % said)
+			check_eq(Gulp.spoiled(h), blows[0][0] < Gulp.FULL_FROM and blows[0][1] == 0.0, "%s: whether it opens only half way" % said)
+			K.ticks(a, ps, h.telegraph())
+			check_eq(a.stat("spits"), 0 if gulped else 3 if elite else 1, "%s: what leaves it" % said)
+			if gulped:
+				check(h.cooldown > 0 and h.state == HereticSim.State.CHASE, "%s: it waits as after a spit" % said)
+				while not h.telegraphing():
+					K.ticks(a, ps, 1)
+				K.ticks(a, ps, h.telegraph())
+				check(a.stat("spits") > 0, "%s: the next one leaves it" % said)
+			else:  # the next one is another chance for him
+				while not (Gulp.full(h) and a.stat("attacks") > 1):
+					K.ticks(a, ps, 1)
+				p.sim_position = h.pos + h.attack_dir * 20.0
+				a.striking = HereticSim.Struck.BY_HAND
+				a.hit_heretic(h, 3, p.get_instance_id())
+				check_eq(a.stat("gulps"), 1, "%s: the next one is swallowed" % said)
+	# nobody has them all who stands before it and never stops, whatever he swings
+	for every: int in [PlayerSim.action_ticks(RigData.Anim.SWORD), PlayerSim.action_ticks(RigData.Anim.PICKAXE), PlayerSim.action_ticks(RigData.Anim.SWORD) / Config.THIEF_PACE]:
+		var a: Arena = K.kind_arena(d)
+		var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(12, 10)), HereticSim.ROOT, true)
+		h.trick = false
+		var p: Player = player(d, "paladin", h.pos + Vector2(20, 0))
+		var ps: Array[Player] = [p]
+		a.striking = HereticSim.Struck.BY_HAND
+		for t: int in 6000:
+			K.ticks(a, ps, 1)
+			p.vitals.hp = Config.PLAYER_HP_MAX
+			h.hp = h.max_hp()
+			if t % every == 0:
+				a.hit_heretic(h, 3, p.get_instance_id())
+		check(a.stat("attacks") > 10 and a.stat("gulps") * 2 < a.stat("attacks"), "a blow every %d ticks: %d of %d spits swallowed" % [every, a.stat("gulps"), a.stat("attacks")])
+	# an arrow by the way it flies, wherever the archer is by then; what another foe does in a player's name, and a host's arena: nothing
+	for row: Array in [["an arrow into it", -1.0, false, true], ["an arrow into its back", 1.0, false, false], ["a burst beside it", 0.0, false, false],
+			["an arrow into it, in a session", -1.0, true, false]]:
+		var a: Arena = K.kind_arena(d)
+		a.logging = row[2]
+		var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(12, 10)), HereticSim.ROOT)
+		var p: Player = player(d, "archer", h.pos + Vector2(100, 0))
+		var ps: Array[Player] = [p]
+		K.ticks(a, ps, 1 + ceili(h.telegraph() * Gulp.FULL_FROM))
+		var way: float = row[1]
+		if way != 0.0:
+			var bow: Combat.Attack = Combat.attack_for(&"bow")
+			var s: Arena.Shot = Arena.Shot.new()
+			s.dir = h.attack_dir * way
+			s.pos = Combat.body_point(h.pos) - s.dir * 10.0
+			s.speed = bow.speed
+			s.left = 60
+			s.damage = bow.damage
+			s.item = &"bow"
+			s.owner_id = p.get_instance_id()
+			a.shots.append(s)
+			p.sim_position = h.pos + Vector2(0, 90)
+			K.ticks(a, ps, 6)
+			check(h.hp < h.max_hp(), "setup: %s struck it" % row[0])
+		else:
+			a.hit_heretic(h, 3, p.get_instance_id())
+		check_eq(a.stat("gulps"), 1 if row[3] else 0, "%s: swallowed" % row[0])
+
+
 func _check_elites() -> void:
 	var d: WorldData = C.open_world(Vector2i(40, 20))
 	# the hound lunges twice
@@ -811,6 +907,14 @@ func _check_views() -> void:
 	for t: int in 60:
 		view.sync()
 	check(view.splashes.is_empty(), "that plays once")
+	a.add_burst(Arena.BurstKind.GULP, a.heretics[-1].pos, float(Config.TILE))
+	view.sync()
+	view.sync()
+	check_eq(view.splashes.size(), 1, "a spit swallowed: a splash at the mouth, once")
+	for t: int in 60:
+		view.sync()
+	check(view.splashes.is_empty(), "and it goes, whether the burst is there still or not")
+	a.bursts.clear()
 	a._spit(a.heretics[-1])
 	view.sync()
 	a.on_emptied()

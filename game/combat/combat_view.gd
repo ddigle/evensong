@@ -122,6 +122,7 @@ const BURST_COLOURS: Array[Array] = [
 	[Color8(0xef, 0xe3, 0xc6), Color8(0xf4, 0xc9, 0x5d)],
 	[Color8(0x9a, 0x2a, 0x20), Color8(0x2a, 0x12, 0x12)],
 	[Color8(0xc0, 0x6a, 0x2e), Color8(0x6f, 0x55, 0x22)],
+	[Color8(0x9a, 0x2a, 0x20), Color8(0x2a, 0x12, 0x12)],  # a root's gulp, drawn as the splash of its spit (HereticKindsView), never as a ring
 ]
 const BURST_DOT_SPACING_PX: float = 6.0
 const BURST_MIN_DOTS: int = 8
@@ -444,6 +445,8 @@ func _shot_node(s: Arena.Shot) -> Node2D:
 func _sync_bursts() -> void:
 	var seen: Dictionary[int, bool] = {}
 	for b: Arena.Burst in arena.bursts:
+		if b.kind == Arena.BurstKind.GULP:
+			continue  # HereticKindsView._sync_gulps
 		seen[b.id] = true
 		var n: Node2D = bursts.get(b.id, null)
 		if n == null:

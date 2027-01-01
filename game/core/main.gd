@@ -2505,6 +2505,18 @@ func _note_breath() -> void:
 	hud.note(NamesKo.GROUND_BREATHES, Config.NOTE_GOAL_MS)
 
 
+## The first time a root swallows its spit here (Gulp), once a game: what did that, and how one who shoots from afar comes to it. Nothing else tells of it.
+var _gulp_noted: bool = false
+
+
+func _note_gulp() -> void:
+	var a: Arena = arena_here() if not _gulp_noted and current_map == Config.MAP_DUNGEON2 else null
+	if a == null or a.stat("gulps") == 0:
+		return
+	_gulp_noted = true
+	hud.note(NamesKo.ROOT_GULPED, Config.NOTE_GOAL_MS)
+
+
 ## R92: one tick of the oak village's people, on any machine that shows it: where the clock puts them (Villagers), those whose house stands. A
 ## surface opened or received (its data is new) gets them anew; in a session the host takes what is handed over (VillagerTalk.Visit.alone off). They block nothing.
 func step_folk() -> void:
@@ -5597,6 +5609,7 @@ func _guide_tick() -> void:
 	_tell_what_waits()
 	_step_first_field()
 	_note_breath()
+	_note_gulp()
 	_watch_leader()
 	hud.altar_tier = world_progress().altar_tier if world_progress() != null else 0
 	_update_next_step()
