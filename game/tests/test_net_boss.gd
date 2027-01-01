@@ -1664,12 +1664,24 @@ func _check_struck_at() -> void:
 		check_eq(net.struck_at(home + Vector2(reach + 20.0, 0), lands + 3), [] as Array[Vector2], "%s: out of its reach" % name)
 		check_eq(net.struck_at(near, lands - 20), [] as Array[Vector2], "%s: not yet" % name)
 		check_eq(net.struck_at(near, lands + 40), [] as Array[Vector2], "%s: long over" % name)
+		check_eq([net.strikes_soon(near, lands - 20, 6), net.strikes_soon(near, lands - 20, 16), net.strikes_soon(near, lands + 20, 16)], [false, true, false],
+			"%s: due before a blow of his is heard of, %d ticks there and back" % [name, 16])
+		check(not net.strikes_soon(home + Vector2(reach + 20.0, 0), lands, 6), "%s: not for one out of its reach" % name)
 		t.stop = lands - 5
+		check(not net.strikes_soon(near, lands, 6), "%s: nor cut short" % name)
 		check_eq(net.struck_at(near, lands + 3), [] as Array[Vector2], "%s: cut short" % name)
 	for attack: int in [BossSim.Attack.VOLLEY, BossSim.Attack.BURN, BossSim.Attack.SCATTER]:
 		net.attacks[0].attack = attack
 		net.attacks[0].stop = -1
 		check_eq(net.struck_at(home, 1000 + BossSim.strike_tick(attack)), [] as Array[Vector2], "%s: from no side" % BossSim.ATTACK_NAMES[attack])
+	net.attacks.clear()
+	var c: NetBoss.CircleTrack = NetBoss.CircleTrack.new()
+	c.tick = 1000
+	c.telegraph = 60
+	c.pos = home
+	c.radius = 16.0
+	net.circles[1] = c
+	check_eq([net.strikes_soon(home, 1030.0, 10), net.strikes_soon(home, 1050.0, 10), net.strikes_soon(home + Vector2(40, 0), 1050.0, 10)], [false, true, false], "a circle on the ground: as it is about to come down, in it")
 
 
 ## A guest's pose holds on the tick his blow by hand comes down on the boss as he sees it, however long the way, and longer for a skill; not out of its reach, nor for

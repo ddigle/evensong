@@ -1723,9 +1723,10 @@ func _draw_shot(tr: ShotTrack, t: float) -> void:
 
 
 ## How this player `p`, whose blow comes down now, strikes the boss where he sees it (HereticSim.Struck; by hand: BY_HAND, HAND_SKILL), or -1: for his own pose alone
-## (Feel.foreseen). Of the boss only, which is large and goes slowly: what runs or backs off was often no longer there at the host's (docs/design/combat.md, 화살 쳐 내기).
-func meets(p: Player) -> int:
-	if arena == null or arena.boss == null:
+## (Feel.foreseen). Of the boss only, which is large and goes slowly: what runs or backs off was often no longer there at the host's (docs/design/combat.md, 화살 쳐 내기). Nor as it is about to
+## strike him: that cuts his blow short before the host, `trip` ticks there and back from host tick `t_fresh`, has it come down.
+func meets(p: Player, t_fresh: float, trip: int) -> int:
+	if boss == null or arena.boss == null or boss.strikes_soon(p.sim_position, t_fresh, trip):
 		return -1
 	var item: StringName = p.action_item
 	var how: HereticSim.Struck = HereticSim.Struck.BY_HAND

@@ -1016,7 +1016,7 @@ const DUG_TICKS: int = 60
 func _note_swing(me: Player, frame: NetProtocol.InputFrame) -> void:
 	if frame == null or me.action_anim < 0 or me.action_tick != Player.impact_tick_of(me.action_item, me.action_anim):
 		return
-	var meets: int = combat.meets(me) if combat != null else -1
+	var meets: int = combat.meets(me, clock.host_tick_at(Interpolation.RemoteClock.now_ticks()), prediction.pending.size()) if combat != null else -1
 	if meets >= 0:
 		Feel.foreseen(me, meets)
 	if Skills.is_skill(me.action_item):
