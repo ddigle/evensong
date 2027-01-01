@@ -50,7 +50,7 @@ void fragment() {
 		vec2 px = floor(flat_px(w) + vec2(0.0, w.y * 32.0));    // up along the pillar
 		EMISSION += vein_light(px, TIME) * vein_of(c.rgb) * 0.22;
 	}
-	float open_by = open_at(w, CAMERA_POSITION_WORLD);
+	float open_by = open_at(w, own_at, CAMERA_POSITION_WORLD);
 	float cut = cut_of(open_by, w, c.rgb);
 	ALBEDO *= cut;
 	EMISSION *= cut;
