@@ -5,7 +5,8 @@
 # dependencies = ["pillow"]
 # ///
 """A bow drawn with an arrow on it, aslant as the other weapons are. Upright and at rest it was read as the letter D; aslant with its string straight, as a pickaxe.
-The limbs are the tier's: wood, the iron armour's grey, silver's blue, with the other weapons' gold at the tips. The stars are theirs too (build.py)."""
+The limbs are the tier's: wood, the iron armour's grey, silver's blue, and gold at the silver one's tips alone: with
+it on the grey one too the two were taken for each other. The stars are theirs too (build.py)."""
 import shutil
 import sys
 
@@ -18,7 +19,7 @@ INK = "#2a1610"
 # t: the tips, W and w: a limb toward its end and toward the hand, s: the string
 TIERS = {
     "bow": {"t": "#c98f5a", "W": "#8f5a30", "w": "#b98048", "s": "#f1ddb3"},
-    "bow_t1": {"t": "#f6bd13", "W": "#6f7171", "w": "#b7b9ba", "s": "#e6e5e0"},
+    "bow_t1": {"t": "#e6e5e0", "W": "#6f7171", "w": "#b7b9ba", "s": "#cfcbc4"},
     "bow_t2": {"t": "#f6c567", "W": "#5b7096", "w": "#b4cdf0", "s": "#ffffff"},
 }
 HALF = {
