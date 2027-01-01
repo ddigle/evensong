@@ -448,6 +448,9 @@ const WEAPON_STROKES: Dictionary[StringName, Array] = {
 	&"sword": [&"cut", &"side", &"thrust"],
 	&"sickle": [&"side", &"cut"],
 }
+## And a skill's, by the action it is done with (● R134: a skill has no movement of its own, it borrows one of a weapon's; what is not here is shown by the
+## action's own). PROVISIONAL: with a sickle there is but the sweep, 240 degrees round him.
+const CAST_STROKES: Dictionary[int, StringName] = {RigData.Anim.SICKLE: &"side"}
 ## PROVISIONAL (not in docs; ● game-concept §12 slice "이단 적 1종(근접)" in the 03-pixel hand-off): one
 ## heretic's hit points and the damage of its knife.
 const HERETIC_HP: int = 40

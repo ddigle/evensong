@@ -10,6 +10,7 @@ const EAST: Vector2 = Vector2(80, 0)
 func run() -> Array[String]:
 	_check_turns()
 	_check_broken()
+	_check_casts()
 	_check_crop()
 	_check_friend()
 	_check_figure()
@@ -86,6 +87,29 @@ func _check_broken() -> void:
 	_rest(p)
 	p.inventory.select(0)
 	check_eq(_sees(p, 30), [&"cut"] as Array[StringName], "and so has this one after it")
+
+
+## ● R134: a skill borrows one of them: the sweep goes round him, whichever blow is next; another's screen knows it for a skill and by its action.
+func _check_casts() -> void:
+	for row: Array in [["herbalist", &"sickle", Skills.SWEEP, &"side"], ["paladin", &"sword", Skills.CRUSHING_BLOW, &""], ["miner", &"pickaxe", Skills.HEAVY_STRIKE, &""]]:
+		var class_id: String = row[0]
+		var item: StringName = row[1]
+		var goes: StringName = row[3]
+		var p: Player = _man(class_id, item)
+		for blows: int in 2:
+			p.skills.cooldowns.fill(0)
+			check_eq(_sees(p, 1, Skills.Slot.WEAPON), [goes] as Array[StringName], "%s's skill, %d blows before it" % [class_id, blows])
+			check_eq(p.action_skill, row[2], "setup: it was that")
+			_rest(p)
+			_sees(p, 20)
+			_rest(p)
+		p.shown_casts = true
+		p.action_anim = ItemDB.get_def(item).action
+		p.action_tick = 3
+		p.action_skill = &""
+		p._sync_view()
+		check_eq(p.character.stroke, goes, "%s's, as a friend sees it" % class_id)
+		p.action_anim = -1
 
 
 func _check_crop() -> void:

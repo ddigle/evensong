@@ -79,7 +79,7 @@ func play(what: StringName) -> void:
 	_anim = ItemDB.get_def(what).action if strikes else Skills.anim(what)
 	_land = Player.impact_tick_of(what, _anim) if strikes else Skills.impact_tick(what)
 	_tick = 0.0
-	var all: Array = Config.WEAPON_STROKES.get(what, [&""])
+	var all: Array = Config.WEAPON_STROKES.get(what, [&""]) if strikes else [Config.CAST_STROKES.get(_anim, &"")]
 	figure.stroke = all[_turn % all.size()]
 	_turn += int(strikes)
 	_show()

@@ -29,8 +29,11 @@ func see(p: Player, now: int) -> void:
 		_turn = _next if with == _with and now - _landed_at <= Config.THIRD_GAP_TICKS else 0
 	if from < 0 or p.held_from_state and _tick <= Player.SHOWN_LATE_TICKS:  # the picture has a friend's action before the way he faces
 		_works = p.reaps()
-	if all.is_empty() or p.shown_casts or ItemDB.get_def(with).action != _anim:
-		return  # a skill is none of them, nor does one break the turn
+	if p.shown_casts or not p.action_skill.is_empty():
+		shows = Config.CAST_STROKES.get(_anim, &"")  # a skill is none of them, nor does one break the turn
+		return
+	if all.is_empty() or ItemDB.get_def(with).action != _anim:
+		return
 	var turn: int = 0 if _works else _turn % all.size()
 	shows = all[turn]
 	var land: int = p.landing_tick()
