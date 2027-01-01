@@ -195,7 +195,7 @@ func _check_words(id: StringName, gift: String) -> void:
 		check(lines.size() <= 4 and " ".join(lines) == NamesKo.villager_tale(id, at), "%s: part %d fits four short lines: %d" % [id, at, lines.size()])
 	check(SpeechBubble.lines_of(NamesKo.VILLAGER_BAG_FULL_GIFT).size() <= 4, "so does the full bag's")
 	check(NamesKo.knows_refusal(VillagerTalk.WHY_FULL_GIFT), "and the refusal has words")
-	check(VillageTales.gifts(id, 12).is_empty() == gift.is_empty() and (gift.is_empty() or NamesKo.tale_gift(VillageTales.gifts(id, 12)).contains(gift)), "the note names the gift: %s" % gift)
+	check(VillageTales.gifts(id, 12).is_empty() == gift.is_empty() and (gift.is_empty() or NamesKo.paid(20, VillageTales.gifts(id, 12)).contains(gift)), "the note names the gift: %s" % gift)
 
 
 ## The day's turn at the grindstone: what it is good for, what it says no to without its turn being gone, and one a day.

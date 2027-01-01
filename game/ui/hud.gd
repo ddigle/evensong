@@ -797,6 +797,18 @@ func unsay(text: String) -> void:
 		_redraw_soon()
 
 
+## The note that says `text` says `now` from here on, and stays as long as a new one, without another sound. False: none says it.
+func reword(text: String, now: String) -> bool:
+	var i: int = _note_texts.find(text)
+	if i < 0:
+		return false
+	_note_texts[i] = now
+	_note_until[i] = Time.get_ticks_msec() + Config.NOTE_MS
+	_note_long.erase(text)
+	_redraw_soon()
+	return true
+
+
 ## Whether a note says `text` now.
 func noting(text: String) -> bool:
 	return _note_texts.has(text)
