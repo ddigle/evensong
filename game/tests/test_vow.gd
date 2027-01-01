@@ -266,10 +266,14 @@ func _check_row(main: Main) -> void:
 	check_eq(main._after_silver(true), "타락한 개 재능을 모루에서 은 무기에 새깁니다", "both there: the talent first")
 	bag.stack_at(0).rune = Talents.FANGS
 	check(str(main._after_silver(true)).contains("새 이름"), "cut in: the name")
+	main.vow.names.assign([Config.FIRST_NAMES[0]])
+	check(str(main._after_silver(true)).contains("새 이름"), "a name of his iron days: of the vows he was not told yet")
+	main.vow.names.append(ASIDE)
+	check_eq(main._after_silver(true), "", "one by a vow: no more of it")
 	for class_id: String in Config.CLASSES:
 		var weapon: String = NamesKo.item(Vow.silver(class_id))
-		for id: StringName in Array(Config.VOWS.keys()) + Config.DAY_NAMES.values():
-			_fits(NamesKo.hint_name(id, weapon, Main.call_price(id), class_id))
+		for id: StringName in Config.VOWS:
+			_fits(NamesKo.hint_name(weapon, Main.call_price(id)))
 	for kind: StringName in Talents.KINDS:
 		_fits(NamesKo.hint_talent(kind))
 		_fits(NamesKo.talent_count(kind, 1))

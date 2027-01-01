@@ -995,8 +995,8 @@ static func move_note(r: Crafting.Recipe) -> String:
 	return MOVE_NOTE.format({"from": item(Element.plain(r.inputs[1].item)), "element": ELEMENTS[Element.of(r.output)], "to": with_key(item(r.inputs[0].item))})
 
 
-## The row under the next step's line, for a talent that is open and not cut in, and for the next name of his silver weapon `weapon` (next_name's, with what the
-## call before the vow costs; 0: nothing). PROVISIONAL words.
+## The row under the next step's line, for a talent that is open and not cut in, and for a name of his silver weapon `weapon` by a vow (with what the
+## call before it costs; 0: nothing). PROVISIONAL words.
 const HINT_TALENT: String = "{kind} 재능을 모루에서 은 {part}에 새깁니다"
 const HINT_NAME: String = "{weapon}의 새 이름 · {how}"
 const HINT_NAME_PRICE: String = HINT_NAME + " · {price}닢"
@@ -1006,8 +1006,8 @@ static func hint_talent(kind: StringName) -> String:
 	return HINT_TALENT.format({"kind": TALENT_KINDS[kind], "part": talent_part(kind)})
 
 
-static func hint_name(id: StringName, weapon: String, price: int, class_id: String) -> String:
-	return (HINT_NAME_PRICE if price > 0 else HINT_NAME).format({"weapon": weapon, "how": SILVER_AT_BENCH if Config.VOWS.has(id) else vow_asks(id, class_id), "price": price})
+static func hint_name(weapon: String, price: int) -> String:
+	return (HINT_NAME_PRICE if price > 0 else HINT_NAME).format({"weapon": weapon, "how": SILVER_AT_BENCH, "price": price})
 
 
 ## The same as the row under the next step's line.
