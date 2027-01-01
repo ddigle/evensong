@@ -36,10 +36,13 @@ func follow(a: Arena, flat: Flat3D, cards: Cards3D = null) -> void:
 	var seen: Dictionary[int, bool] = {}
 	if a != null and MapCam.now.dotted:
 		for z: Arena.Zone in a.zones:
+			if Sent.flies(z):
+				continue
+			var since: int = z.age - (Sent.TICKS if z.kind == Arena.ZoneKind.MIST else 0)
 			var fades: float = lerpf(LAST, 1.0, clampf((z.duration - z.age) / GOES, 0.0, 1.0))
 			var goes: bool = z.kind == Arena.ZoneKind.BLESSING
 			_show(z.id * 2, Kind.BLESSING if goes else Kind.MIST, cards.drawn_by(z.pos) if goes and cards != null else z.pos, z.radius, 0.0,
-				minf((z.age + 1.0) / COMES, fades), seen)
+				minf((since + 1.0) / COMES, fades), seen)
 		for s: Arena.Strike in a.strikes:
 			var soon: float = clampf((s.age + 1.0) / maxi(s.delay, 1), 0.0, 1.0)
 			_show(s.id * 2 + 1, Kind.RAIN if s.kind == Arena.StrikeKind.ARROWS else Kind.ROCKS, s.pos, s.radius, soon, minf((s.age + 1.0) / COMES, 1.0), seen)

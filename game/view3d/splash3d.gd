@@ -63,6 +63,9 @@ func follow(arena: Arena, ground: Ground3D) -> void:
 func _look_for(arena: Arena, ground: Ground3D) -> void:
 	for s: Arena.Splash in arena.splashes:
 		_breaks(s.pos, cell_of(Potions.effect_of(s.item), s.age), ground)
+	for z: Arena.Zone in arena.zones:
+		if z.kind == Arena.ZoneKind.MIST and not Sent.flies(z) and z.age - Sent.TICKS < Config.SPLASH_SHOW_TICKS:
+			_breaks(z.pos, cell_of(Potions.Effect.HEAL, z.age - Sent.TICKS), ground)
 
 
 func _breaks(at: Vector2, cell: int, ground: Ground3D, other_way: bool = false) -> void:

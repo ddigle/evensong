@@ -63,6 +63,8 @@ const STRIDE: float = 16.0
 ## PROVISIONAL (by eye): the forest: the tree's size and how long it stands (s); the roots round a foe: how wide and thick (units), and how much
 ## bigger round a leader.
 const TREE_BIG: float = 1.25
+const SEED: float = 0.7  # the ball of light that flies there, and how high it goes
+const SEED_UP: float = 1.0
 const TREE_STAYS: float = 0.95
 const COIL_WIDE: float = 0.5
 const COIL_THICK: float = 0.1
@@ -228,6 +230,8 @@ func _mend_zones(a: Arena) -> void:
 	var on: Dictionary[int, bool] = {}
 	if a != null and plain() != Look.OLD:
 		for z: Arena.Zone in a.zones:
+			if Sent.flies(z):
+				continue
 			on[z.id] = true
 			if not _mends.has(z.id):
 				_mends[z.id] = mend(z.pos, z.radius * PX)
@@ -303,7 +307,7 @@ func _go(c: ChoiceCasts.Cast, a: Arena) -> void:
 		match c.skill:
 			Skills.JUDGEMENT: _hang(c, _shows[c.id])
 			Skills.SPIRIT_HERD: _run_out(c, _shows[c.id])
-			Skills.NIGHT_FOREST: _sprout(c)
+			Skills.NIGHT_FOREST: _seeded(c)
 			Skills.BULWARK: bulwark_up(c, _shows[c.id])
 			Skills.STAR_RAIN: stars_out(c, _shows[c.id])
 			Skills.EVENING_BELL: bell_down(c, _shows[c.id])
@@ -341,8 +345,12 @@ func _go(c: ChoiceCasts.Cast, a: Arena) -> void:
 		_rocks_stand(c, s)
 	elif c.skill == Skills.ROSE_WINDOW:
 		window_waits(c, s)
-	elif c.skill == Skills.NIGHT_FOREST and a.casts.mirror and s.done > 0 and c.age < c.lands_at(0) + ROOTS_WAIT:
-		_roots_out(c, s, a)
+	elif c.skill == Skills.NIGHT_FOREST:
+		if not s.sown and c.age >= Sent.TICKS and s.done == 0:
+			s.sown = true
+			_sprout(c)
+		if a.casts.mirror and s.done > 0 and c.age < c.lands_at(0) + ROOTS_WAIT:
+			_roots_out(c, s, a)
 	home = null
 	if c.skill == Skills.JUDGEMENT and s.done == 0:
 		var left: float = float(c.lands_at(0) - c.age) / Config.NET_TICK_RATE
@@ -550,16 +558,24 @@ func _pass(c: ChoiceCasts.Cast, s: Show) -> void:
 
 # --- the forest of a night ----------------------------------------------------------------------------------------------------------------
 
-## A seed lands and the ground stirs: a ring as wide as the blow, roots running out in it.
-func _sprout(c: ChoiceCasts.Cast) -> void:
+## A seed flies from his hand, and a ring as wide as the blow comes up round where it will land.
+func _seeded(c: ChoiceCasts.Cast) -> void:
+	_thrown(c, _wood_hue() * 1.4, SEED, SEED_UP, seconds(Sent.TICKS))
 	var at: Vector2 = c.spots[0]
 	var wide: float = c.radius * PX
-	var sec: float = float(c.delay) / Config.NET_TICK_RATE
+	var sec: float = seconds(c.delay)
 	var ring: MeshInstance3D = mark(Mark.CIRCLE, at, wide, _wood_hue())
 	ring.set_instance_shader_parameter(&"points", 5.0)
 	run(ring, &"grow", 0.0, 1.0, sec * 0.8)
 	run(ring, &"there", 1.0, 0.0, 0.6, sec + 0.4)
 	drop(ring, sec + 1.1)
+
+
+## It lands and the ground stirs, roots running out in the ring.
+func _sprout(c: ChoiceCasts.Cast) -> void:
+	var at: Vector2 = c.spots[0]
+	var wide: float = c.radius * PX
+	var sec: float = seconds(maxi(c.lands_at(0) - c.age, 1))
 	dust(over(at, 0.1), 12, Vector3(0.8, 0.1, 0.6))
 	for i: int in 5:
 		var a: float = TAU * i / 5.0 + 0.4
