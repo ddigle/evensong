@@ -126,6 +126,7 @@ func setup(p_view: DecorView, p_ground: Ground3D, cards: Cards3D) -> void:
 	_mat.set_shader_parameter(&"many", true)
 	_mat.set_shader_parameter(&"still_from", float(_dead[DEAD_STILL * DEAD_IN_ROW].position.x))
 	_mat.set_shader_parameter(&"fine_from", float(sheet.get_width()))
+	_mat.set_shader_parameter(&"clumps_to", float(_dead[0].position.x))
 
 
 ## `sheet` with DEAD_FINE's after what is on it, side by side from its upper edge down.
