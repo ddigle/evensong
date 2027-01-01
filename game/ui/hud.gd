@@ -480,7 +480,11 @@ func _on_skill_started(_slot: int, id: StringName) -> void:
 
 ## 2-3: why a key was refused, in place of M9a's red frame (SKILL_REFUSED_MS).
 func _on_skill_refused(_slot: int, _id: StringName, why: String) -> void:
-	_say_refused(NamesKo.skill_refusal(why, player.class_id() if player != null and is_instance_valid(player) else ""))
+	var there: bool = player != null and is_instance_valid(player)
+	if why == Potions.WHY_NOT_POTION and there and not player.inventory.slots.any(func(s: ItemStack) -> bool: return s != null and Potions.is_potion(s.id)):
+		_say_refused(NamesKo.SKILL_NO_POTION)
+		return
+	_say_refused(NamesKo.skill_refusal(why, player.class_id() if there else ""))
 
 
 func _say_refused(text: String, knock: bool = true) -> void:
@@ -2364,7 +2368,7 @@ func skills_key() -> String:
 
 
 ## Playtest 12-11 (night-12): whether skill slot `slot` of `p` is dim: R without the meter for its cost, 2 without the class weapon in hand or
-## with it broken (Skills.refusal's own answers), the herbalist's throw without a potion in hand. A cooldown is its veil, not this.
+## with it broken (Skills.refusal's own answers), the herbalist's throw without a potion in hand or poison on the hotbar. A cooldown is its veil, not this.
 static func skill_dim(p: Player, slot: int) -> bool:
 	if slot == Skills.Slot.SIGNATURE:
 		return not Skills.can_spend_signature(p)
@@ -2372,7 +2376,7 @@ static func skill_dim(p: Player, slot: int) -> bool:
 		var why: String = Skills.refusal(p, slot)
 		return why == Skills.WHY_NO_WEAPON or why == Skills.WHY_BROKEN
 	if Skills.slot_skill(p, slot) == Skills.POTION_THROW:
-		return not Potions.throw_refusal(p.class_id(), p.inventory.selected_stack()).is_empty()
+		return not Potions.throw_refusal(p.class_id(), p.inventory.stack_at(Skills.throw_slot(p))).is_empty()
 	return false
 
 

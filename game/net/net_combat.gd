@@ -464,6 +464,7 @@ class FoeTrack:
 	var hp_drawn: int = -1
 	var flash_drawn: int = 0
 	var state_drawn: int = 0  # the host tick of the state its HP is drawn by
+	var spoiled: int = -1  # the `since` of the attack this player struck too early (_spoil); -1: none
 
 	## Batch state `s` is its newest.
 	func add(s: FoeSnap) -> void:
@@ -690,7 +691,7 @@ var marks_seen: Dictionary[String, Dictionary] = {"stunned": {}, "slowed": {}, "
 var warded_seen: Dictionary[int, bool] = {}
 ## 2-4a: the bursts that end something drawn at t_fresh, or hurt when they show: at t_fresh whoever made them.
 const FRESH_BURSTS: Array[int] = [Arena.BurstKind.SHIELD_BREAK, Arena.BurstKind.FIRE_OUT, Arena.BurstKind.DAZE, Arena.BurstKind.POOL_CLEAN,
-	Arena.BurstKind.BODY_BURST]
+	Arena.BurstKind.BODY_BURST, Arena.BurstKind.GULP]
 ## 2-4a: what the heretics threw and left, by id (their own ids, not the players' shots'): bolts and spits, bottles, burning ground and pools.
 var foe_shots: Dictionary[int, FoeShotTrack] = {}
 var bombs: Dictionary[int, BombTrack] = {}
@@ -769,6 +770,8 @@ class OwnBlow:
 	var reach: float = 0.0
 	var how: HereticSim.Struck = HereticSim.Struck.AFAR
 	var from: Vector2 = Vector2.INF  # HereticSim.hurt_from
+	## The way the shot flew (ZERO: it was none).
+	var flew: Vector2 = Vector2.ZERO
 	## By hand: which way (ZERO: not), and how wide.
 	var dir: Vector2 = Vector2.ZERO
 	var arc_deg: float = 0.0
@@ -791,6 +794,20 @@ class OwnBlow:
 
 	static func of_shot(item: StringName) -> HereticSim.Struck:
 		return HereticSim.Struck.AFAR_SKILL if Skills.ALL.has(item) else HereticSim.Struck.AFAR
+
+	## Shot `t` of his, at `p_at` at host tick `p_tick`.
+	static func by_shot(t: ShotTrack, p_tick: float, p_at: Vector2, p_reach: float) -> OwnBlow:
+		var o: OwnBlow = OwnBlow.new(p_tick, p_at, p_reach, of_shot(t.item))
+		o.flew = t.dir
+		return o
+
+	## Whether it could have hurt a foe with feet at `feet`, its body `wide` and `high` (px).
+	func meets(feet: Vector2, wide: float = 0.0, high: float = 0.0) -> bool:
+		if dir != Vector2.ZERO:
+			return Combat.in_arc(at, dir, feet.move_toward(at + dir * minf(at.distance_to(feet), reach - 1.0), OWN_HAND_PX + wide), reach, arc_deg)
+		var off: Vector2 = at - Combat.body_point(feet)
+		var up: float = off.dot(Combat.lifted(1.0))
+		return Vector2(maxf(absf(off.cross(Combat.lifted(1.0))) - wide, 0.0), up - clampf(up, 0.0, high)).length() <= reach
 
 
 var _own_blows: Array[OwnBlow] = []
@@ -1052,7 +1069,7 @@ func on_shots(s: NetProtocol.ShotEvents) -> bool:
 		elif shots.has(e.id):
 			shots[e.id].ended(e.tick, e.pos, NetProtocol.SHOT_STOPS[e.why])
 			if shots[e.id].owner == local_slot and OWN_STOPS.has(shots[e.id].why):
-				_own_blows.append(OwnBlow.new(e.tick, e.pos, OWN_BLOW_PX, OwnBlow.of_shot(shots[e.id].item)))
+				_own_blows.append(OwnBlow.by_shot(shots[e.id], e.tick, e.pos, OWN_BLOW_PX))
 	return true
 
 
@@ -1587,6 +1604,7 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 				h.hurt_from = o.from if o != null else Vector2.INF
 			foes[id].hp_drawn = h.hp
 			foes[id].flash_drawn = h.flash_ticks
+			_spoil(foes[id], h)
 			arena.heretics.append(h)
 	if not _by_id(arena.heretics):
 		arena.heretics.sort_custom(func(a: HereticSim, b: HereticSim) -> bool: return a.id < b.id)
@@ -1602,7 +1620,7 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 		_draw_shot(tr, t)
 		var p: Vector2 = tr.pos_at(t) if tr.told else Vector2.INF
 		if p != Vector2.INF and tr.owner == local_slot and tr.kind == Combat.Kind.ARROW:  # the piercing arrow and the third in a row fly on: nothing tells which it is
-			_own_blows.append(OwnBlow.new(t, p, OWN_PASS_PX, OwnBlow.of_shot(tr.item)))
+			_own_blows.append(OwnBlow.by_shot(tr, t, p, OWN_PASS_PX))
 	# M6b: the thrown potions and their splashes (this client's own at t_fresh, the others' at t_draw).
 	arena.flasks.clear()
 	arena.splashes.clear()
@@ -1759,13 +1777,7 @@ func _own_blow(feet: Vector2, since: int, state: int, wide: float = 0.0, high: f
 	for o: OwnBlow in _own_blows:
 		if o.tick > state + OWN_BLOW_TICKS or o.tick <= since - OWN_BLOW_TICKS:
 			continue
-		var there: bool = false
-		if o.dir != Vector2.ZERO:
-			there = Combat.in_arc(o.at, o.dir, feet.move_toward(o.at + o.dir * minf(o.at.distance_to(feet), o.reach - 1.0), OWN_HAND_PX + wide), o.reach, o.arc_deg)
-		else:
-			var off: Vector2 = o.at - Combat.body_point(feet)
-			var up: float = off.dot(Combat.lifted(1.0))
-			there = Vector2(maxf(absf(off.cross(Combat.lifted(1.0))) - wide, 0.0), up - clampf(up, 0.0, high)).length() <= o.reach
+		var there: bool = o.meets(feet, wide, high)
 		if there:
 			bit_slip = maxi(bit_slip, o.slip)  # a heavier one of his that came down with it does not hide it
 		if there and (best == null or Config.BLOW_WEIGHTS[o.how][0] > Config.BLOW_WEIGHTS[best.how][0]):
@@ -1773,10 +1785,52 @@ func _own_blow(feet: Vector2, since: int, state: int, wide: float = 0.0, high: f
 	return best
 
 
+## Whether this player has struck root `h` of track `tr` in its mouth before that was full, in the attack it is drawn in: as the host finds it (Gulp.takes), by
+## his own blows that could have met it. Those the host did not count leave him a mouth half open that he may strike; a full one that he may not he sees for as long
+## as the state takes that tells of a blow a tick or two too early.
+func _spoil(tr: FoeTrack, h: HereticSim) -> void:
+	h.spoiled.clear()
+	var at: FoeAttack = tr.attack_at(_t_fresh) if h.rooted() and h.telegraphing() else null
+	if at == null:
+		return
+	for o: OwnBlow in _own_blows if tr.spoiled != at.since else [] as Array[OwnBlow]:
+		var age: int = floori(o.tick) - at.since - int(o.flew == Vector2.ZERO)  # a hand comes down before the host's foes step, a shot flies after
+		if age >= 0 and age < Gulp.full_at(h) and Gulp.before(h, h.pos - o.flew * Config.TILE if o.flew != Vector2.ZERO else o.from) and o.meets(h.pos):
+			tr.spoiled = at.since
+	if tr.spoiled == at.since:
+		h.spoiled[bodies.get(local_slot, 0)] = true
+
+
 ## Where who struck a player with feet at `feet` just now is, as far as this machine can tell (the host does not say): a knife that came down within reach of him, a
 ## charge that ended on him, a bolt that stopped at him (Feel.guess). Of several the nearest; INF where there is none, or they lie on sides that do not agree.
 func struck_from(feet: Vector2) -> Vector2:
-	var found: Array[Vector2] = []
+	var near: Vector2 = Vector2.INF
+	var found: Array[Array] = _strikes(feet)
+	for row: Array in found:
+		var from: Vector2 = row[0]
+		if near == Vector2.INF or from.distance_to(feet) < near.distance_to(feet):
+			near = from
+	for row: Array in found:
+		var from: Vector2 = row[0]
+		if absf((from - feet).angle_to(near - feet)) > STRUCK_AGREE:
+			return Vector2.INF
+	return near
+
+
+## How that came to him (Feel.guess_how): NONE where there is none, or they came in more ways than one.
+func struck_how(feet: Vector2) -> Element.Hit:
+	var how: Element.Hit = Element.Hit.NONE
+	for row: Array in _strikes(feet):
+		var one: Element.Hit = row[1]
+		if how != Element.Hit.NONE and one != how:
+			return Element.Hit.NONE
+		how = one
+	return how
+
+
+## Each of them: where from, and how (Element.Hit).
+func _strikes(feet: Vector2) -> Array[Array]:
+	var found: Array[Array] = []
 	for tr: FoeTrack in foes.values():
 		var at: FoeAttack = tr.attacks.back() if not tr.attacks.is_empty() else null
 		if at == null:
@@ -1784,26 +1838,22 @@ func struck_from(feet: Vector2) -> Vector2:
 		if tr.knife():
 			var struck: int = at.since + tr.as_kind.telegraph()
 			if _just_now(struck) and (at.end == null or at.end.tick >= struck) and at.last.e.pos.distance_to(feet) <= Config.HERETIC_HIT_REACH_PX + STRUCK_SLACK_PX:
-				found.append(at.last.e.pos)
+				found.append([at.last.e.pos, Element.Hit.BLOW])
 		elif tr.as_kind.charges() and at.end != null and _just_now(at.end.tick) \
 				and at.end.e.pos.distance_to(feet) <= tr.as_kind.num("hit_radius_px") + STRUCK_SLACK_PX:
-			found.append(feet + (at.first.e.pos - at.end.e.pos).normalized() * Config.TILE)
+			found.append([feet + (at.first.e.pos - at.end.e.pos).normalized() * Config.TILE, Element.Hit.BLOW])
 	for s: Array in _stopped_at:
 		var when: int = s[0]
 		var where: Vector2 = s[1]
 		var way: Vector2 = s[2]
 		if _just_now(when) and Combat.shot_hits_body(where, feet):
-			found.append(feet - way * Config.TILE)
+			found.append([feet - way * Config.TILE, Element.Hit.SHOT])
 	if boss != null:
-		found.append_array(boss.struck_at(feet, _t_fresh))
-	var near: Vector2 = Vector2.INF
-	for from: Vector2 in found:
-		if near == Vector2.INF or from.distance_to(feet) < near.distance_to(feet):
-			near = from
-	for from: Vector2 in found:
-		if absf((from - feet).angle_to(near - feet)) > STRUCK_AGREE:
-			return Vector2.INF
-	return near
+		var at: Array[Vector2] = boss.struck_at(feet, _t_fresh)
+		var how: Array[Element.Hit] = boss.struck_how(feet, _t_fresh)
+		for i: int in at.size():
+			found.append([at[i], how[i]])
+	return found
 
 
 func stopped_at_player(e: NetProtocol.ShotEvent, way: Vector2) -> void:

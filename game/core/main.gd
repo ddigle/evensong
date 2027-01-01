@@ -1643,7 +1643,7 @@ func hone() -> void:
 func _honed(id: StringName) -> void:
 	print("EVENSONG_VILLAGE honed item=%s day=%d" % [id, world_progress().day])
 	Sfx.ui(&"hammer_hit")
-	Feel.hammered(player, VillageTales.foot(world.data, &"smith"))
+	Feel.hammered(player, VillageTales.foot(world.data, &"smith") - Vector2(0, FixtureView.GRINDSTONE_TOP.x), FixtureView.GRINDSTONE_TOP.y)
 	hud.clear_refusal()
 	hud.note(NamesKo.hammered(id))
 
@@ -2503,6 +2503,19 @@ func _note_breath() -> void:
 		return
 	_breath_noted = true
 	hud.note(NamesKo.GROUND_BREATHES, Config.NOTE_GOAL_MS)
+
+
+## The first time a root swallows its spit by this player's blow (Gulp), once a game: what did that, and how one who shoots from afar comes to it. Nothing else
+## tells of it.
+var _gulp_noted: bool = false
+
+
+func _note_gulp() -> void:
+	var a: Arena = arena_here() if not _gulp_noted and current_map == Config.MAP_DUNGEON2 else null
+	if a == null or not a.bursts.any(func(b: Arena.Burst) -> bool: return b.kind == Arena.BurstKind.GULP and b.owner_id == player.get_instance_id()):
+		return
+	_gulp_noted = true
+	hud.note(NamesKo.ROOT_GULPED, Config.NOTE_GOAL_MS)
 
 
 ## R92: one tick of the oak village's people, on any machine that shows it: where the clock puts them (Villagers), those whose house stands. A
@@ -5597,6 +5610,7 @@ func _guide_tick() -> void:
 	_tell_what_waits()
 	_step_first_field()
 	_note_breath()
+	_note_gulp()
 	_watch_leader()
 	hud.altar_tier = world_progress().altar_tier if world_progress() != null else 0
 	_update_next_step()
@@ -7862,7 +7876,7 @@ func craft_row(i: int) -> void:
 func _put_gleam(r: Crafting.Recipe) -> void:
 	var named: StringName = vow.put_gleam(r.output, player.class_id())
 	print("EVENSONG_VOW gleam %s" % named)
-	Feel.gleamed(player, _station_feet(), Vow.gleam(named))
+	Feel.gleamed(player, _station_feet() - Vector2(0, FixtureView.CIRCLE_TOP.x), Vow.gleam(named))
 
 
 ## And in a session: the host takes the silver, and here it has its gleam at once. It is his own file's, only he sees it and it makes him no stronger, so his
@@ -8090,8 +8104,8 @@ func _strike(h: Hammer) -> void:
 		hud.crafting.in_time = 0
 		return
 	Sfx.ui(&"hammer_hit", SfxScene.HAMMER_STEPS[mini(hud.crafting.in_time, SfxScene.HAMMER_STEPS.size() - 1)])
+	Feel.hammered(player, _station_feet() - Vector2(0, FixtureView.ANVIL_TOP.x), FixtureView.ANVIL_TOP.y, hud.crafting.in_time)
 	hud.crafting.in_time += 1
-	Feel.hammered(player, _station_feet())
 	if _in_session():
 		net.queue_op(craft_request(Crafting.index_of(h.recipe.id), true))
 		_blow_asked = h
@@ -8100,7 +8114,12 @@ func _strike(h: Hammer) -> void:
 		return
 	h.piece.tempered = Config.HAMMER_KEEPS
 	player.inventory.changed.emit()
-	hud.note(NamesKo.hammered(h.piece.id))
+	_say_hammered(h.piece.id)
+
+
+## In place of what it said of the blow before, while that still stands: a set mended one piece after another filled all the notes there is room for.
+func _say_hammered(id: StringName) -> void:
+	hud.recount(&"hammered", NamesKo.hammered(id), true)
 
 
 ## In a session: says of the last blow sent what it gave, once the bag has it (a host that took none says nothing, and so does this).
@@ -8108,7 +8127,7 @@ func _await_blow() -> void:
 	if _blow_asked == null:
 		return
 	if Gear.tempered_uses(player.inventory, _blow_asked.piece.id) >= _blow_uses:
-		hud.note(NamesKo.hammered(_blow_asked.piece.id))
+		_say_hammered(_blow_asked.piece.id)
 		_blow_asked = null
 	elif _ticks_run >= _blow_waits:
 		_blow_asked = null
@@ -8128,12 +8147,12 @@ func _say_move(r: Crafting.Recipe) -> void:
 		hud.note(NamesKo.move_note(move), Config.NOTE_GOAL_MS)
 
 
-## The first silver gear made (Gear.first_silver) at a station that stands at `at`: the anvil rings, a bell after it, and sparks all about. View only.
+## The first silver gear made (Gear.first_silver) at an anvil whose foot is at `at`: it rings, a bell after it, and sparks all about. View only.
 func _first_silver(item: StringName, at: Vector2) -> void:
 	print("EVENSONG_CRAFT first silver item=%s" % item)
 	Sfx.ui(&"hammer_hit")
 	Sfx.later(FIRST_BELL_SEC, &"gear_first")
-	Feel.first_silver(player, at)
+	Feel.first_silver(player, at - Vector2(0, FixtureView.ANVIL_TOP.x), FixtureView.ANVIL_TOP.y)
 	hud.note(NamesKo.first_silver(item))
 
 

@@ -12,14 +12,18 @@ extends SceneTree
 ## --days-mends: he minds his things as a person does (Newcomer._things): mends at the anvil before he goes down what is half worn, comes up with a
 ## broken weapon, wears the iron coat and hat, and picks up the silver an elite drops. Without it he never mends: his first iron weapon breaks on the first or
 ## second day and the wear and the silver in his log mean nothing. --days-hand=<0..1>: how often he sees a blow coming and how much he cares (PlayerBot.minds,
-## cares; 0.5 unless said, 1 is the ordinary hand of fight_bot.gd).
-## What he cannot do: the leader, the second dungeon, silver and enchanting, bringing the hare home, picking the mushroom ring. So the time he spends
+## cares; 0.5 unless said, who gets out of half of what he could; 1 is the ordinary hand of fight_bot.gd, and the novice of docs/design/balance.md is 0).
+## --days-leader: he does fight the leader, with the hands that do so in boss2_bot.gd (BossPlayer): once he has seen the room, holds an iron weapon and is whole
+## he goes in, as often as he is down there and that is so. With him dead the altar goes up by the game's own craft as soon as he is home (Probe.raise): what the bench for
+## it costs him is not in it. Take --days-mends with it, or his first iron weapon breaks on the way.
+## What he cannot do: the leader (but for --days-leader), the second dungeon, silver and enchanting, bringing the hare home, picking the mushroom ring. So the time he spends
 ## down there says nothing of how full a day is, and what of those is not in his log may still be in the game.
 ## At each dawn: what the day cost him in gear and how long he fought (purse_log.gd), and what the time went on and how the night of him who puts out the
 ## lamps ended (night_log.gd), and what there was to see and whether it was in the picture (sight_log.gd). --days-snuffer=off: that one never comes; the rest of the world is the same, to set such a night beside.
 const Day1 = preload("res://tools/day1_bot.gd")
 const Soak = preload("res://tools/soak.gd")
 const PlayerBot = preload("res://tools/player_bot.gd")
+const BossBot = preload("res://tools/boss2_bot.gd")
 const PurseLog = preload("res://tools/purse_log.gd")
 const NightLog = preload("res://tools/night_log.gd")
 const SightLog = preload("res://tools/sight_log.gd")
@@ -27,6 +31,7 @@ const SightLog = preload("res://tools/sight_log.gd")
 var who: String = "line"
 var days: int = 6
 var seed_said: int = 0
+var leads: bool = false
 var raise_on: int = 0
 var raise2_on: int = 0
 var mends: bool = false
@@ -48,6 +53,8 @@ func _initialize() -> void:
 				raise2_on = arg.get_slice("=", 1).to_int()
 			"--days-mends":
 				mends = true
+			"--days-leader":
+				leads = true
 			"--days-nights":
 				nights = arg.get_slice("=", 1)
 			"--days-snuffer":
@@ -109,6 +116,8 @@ class Probe:
 			day.cares = w == "cares"
 			day.follows = w == "row"
 			day.mends = t.get("mends")
+			day.leads = t.get("leads")
+			day.watch = watch
 			day.hand_is = t.get("hand_is")
 			day.nights = t.get("nights")
 			watch.main = m
@@ -122,6 +131,8 @@ class Probe:
 		var on: int = t.get("raise_on" if p.altar_tier == 0 else "raise2_on")
 		if on > 0 and p.altar_tier < Config.ALTAR_TIER_MAX and (p.day > on or p.day == on and watch.main.day_clock.ticks >= RAISE_FROM \
 				and watch.main.current_map == Config.MAP_SURFACE and day.fighter == null):
+			raise(watch.main)
+		if day.leads and p.boss_defeated and p.altar_tier == 0 and watch.main.current_map == Config.MAP_SURFACE and day.fighter == null:
 			raise(watch.main)
 		day.follow()
 		var n: int = t.get("days")
@@ -137,6 +148,8 @@ class Newcomer:
 	var cares: bool = false
 	var follows: bool = false  # the line and the row under it, and nothing else
 	var mends: bool = false
+	var leads: bool = false
+	var watch: Watch
 	var hand_is: float = 0.5
 	var nights: String = ""
 	var _lamps_day: int = -1
@@ -147,10 +160,81 @@ class Newcomer:
 	func _fights() -> bool:
 		var had: PlayerBot = fighter
 		var on: bool = super()
+		if fighter != null and not fighter is BossBot.BossPlayer and _at_leader():
+			_hand_at_him = BossBot.BossPlayer.new(main, main.arenas[main.current_map], main.player, hand, "", ticks)
+			_hand_at_him.name_blows()  # those of the tries before are told
+			fighter = _hand_at_him
+			fighter.react = REACT
+		if leads:
+			_tell_of_leader()
 		if fighter != null and fighter != had:
 			fighter.minds = hand_is
 			fighter.cares = hand_is
 		return on
+
+	# --- the leader (--days-leader)
+
+	const WHOLE: float = 0.9  # of his health, or he does not go in
+	var _tries_at_him: int = 0
+	var _hand_at_him: BossBot.BossPlayer = null
+	var _kept_from_him: String = ""
+	var _in_since: int = -1
+
+	func _foe_near() -> bool:
+		return super() or _at_leader()
+
+	## In his room, he alive.
+	func _at_leader() -> bool:
+		var f: BossFight = main.boss_fight() if leads and main.current_map == Config.MAP_DUNGEON else null
+		return f != null and f.sim != null and f.sim.alive() and f.room != null and main.player.vitals.alive() and f.room.holds(main.player.sim_position)
+
+	func _tell_of_leader() -> void:
+		var f: BossFight = main.boss_fight() if main.current_map == Config.MAP_DUNGEON else null
+		if _hand_at_him != null:
+			_hand_at_him.name_blows()
+		if _in_since < 0 and _at_leader() and f.sim.awake():
+			_in_since = ticks
+			_tries_at_him += 1
+			watch.say("leader", "try %d begins: hp=%d potions=%d weapon=%s coat=%s" % [_tries_at_him, main.player.vitals.hp, main.player.inventory.count_of(&"potion_healing"),
+				main.player.inventory.selected_stack().id if main.player.inventory.selected_stack() != null else &"none", main.player.inventory.armor != null])
+		elif _in_since >= 0 and (f == null or not f.sim.awake()):
+			var by: PackedStringArray = []
+			for what: String in _hand_at_him.blows if _hand_at_him != null else {} as Dictionary[String, Vector2i]:
+				by.append("%s %d/%d" % [what, _hand_at_him.blows[what].x, _hand_at_him.blows[what].y])
+			watch.say("leader", "try %d over: %s after %.0f s, %d%% of him left, blows/hp: %s, the last: %s" % [_tries_at_him, "won" if main.world_progress().boss_defeated else "lost",
+				(ticks - _in_since) / 60.0, _left_of_him, ", ".join(by), _hand_at_him.last_blow if _hand_at_him != null else ""])
+			_in_since = -1
+		if _in_since >= 0:
+			@warning_ignore("integer_division")
+			_left_of_him = f.sim.hp * 100 / f.sim.hp_max
+
+	var _left_of_him: int = 100
+
+	## Into his room, when there is nothing against it.
+	func _to_leader() -> String:
+		var f: BossFight = main.boss_fight() if leads and main.current_map == Config.MAP_DUNGEON and not main.world_progress().boss_defeated else null
+		if f == null or f.sim == null or f.room == null or not f.sim.alive():
+			return ""
+		if _slot(StringName("%s_t1" % Combat.class_weapon(main.player.class_id()))) == 0:
+			return _not_to_him("no iron weapon")
+		if main.player.vitals.hp < Config.PLAYER_HP_MAX * WHOLE:
+			return _not_to_him("not whole")
+		var near: Dictionary[Vector2i, int] = reachable(Soak.SEARCH_MAX)
+		var best: Vector2i = Vector2i(-1, -1)
+		for c: Vector2i in near:
+			if f.room.holds(Arena.spawn_feet(c)) and _saw(c) and (best.x < 0 or near[c] < near[best]):
+				best = c
+		if best.x < 0:
+			return _not_to_him("has not seen his room")
+		_kept_from_him = ""
+		act = "to the leader"
+		return "walkpath:%d,%d,3000" % [best.x, best.y]
+
+	func _not_to_him(why: String) -> String:
+		if why != _kept_from_him:
+			_kept_from_him = why
+			watch.say("leader", "does not go in: %s (hp=%d)" % [why, main.player.vitals.hp])
+		return ""
 
 	func _decide() -> String:
 		_aims = Vector2i(-1, -1)
@@ -689,7 +773,7 @@ class Newcomer:
 	var _looked: Array = []
 	var _same_looks: int = 0
 
-	## Down there: what he has not seen, then round and round; never into the leader's room (this one knows no fight with him).
+	## Down there: what he has not seen, then round and round; into the leader's room with --days-leader alone (_to_leader).
 	func _about() -> String:
 		if main.current_map == Config.MAP_SURFACE:
 			var out: String = super()
@@ -699,6 +783,9 @@ class Newcomer:
 			if _same_looks >= SAME_LOOKS:
 				_say("note", "cannot get on: %s" % out)
 			return out if not out.is_empty() and _same_looks < SAME_LOOKS else _roam()
+		var at_him: String = _to_leader()
+		if not at_him.is_empty():
+			return at_him
 		act = "looks about"
 		var f: BossFight = main.boss_fight()
 		var near: Dictionary[Vector2i, int] = reachable(Soak.SEARCH_MAX)
@@ -798,7 +885,7 @@ class Watch:
 			for l: Line in notes:
 				l.until += by
 			if main.hud._record_until > 0:
-				main.hud._record_until += by
+				main.hud._record_until = maxi(main.hud._record_until + by, 1)  # 0 is for ever: it would stand over the line from then on
 		else:
 			var land: WorldData = main.world.data
 			say("start", "class=%s seed=%d village=%s look=%s clock=%d fast=%s" % [main.player.class_id(), land.world_seed, Village.Kind.keys()[Village.kind_of(land)] if Village.present(land) else "none",

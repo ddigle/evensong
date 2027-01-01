@@ -1975,6 +1975,8 @@ const DENS_QUIET: String = "마지막 굴이 영영 조용해졌습니다 · 이
 const WALL_RINGS: String = "벽 안쪽이 울립니다"
 ## The first breath of the second dungeon's ground in view (Breath; 임시 글).
 const GROUND_BREATHES: String = "땅이 숨을 쉽니다. 정화한 자리는 조용합니다"
+## The first root that swallowed its spit (Gulp; 임시 글).
+const ROOT_GULPED: String = "침이 찬 입을 때리면 제 침을 삼킵니다 · 뱉는 때는 일정합니다"
 ## What an arena has said to those on its map (Arena.told).
 const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetProtocol.Note.AMBUSH_BEATEN: AMBUSH_BEATEN,
 	NetProtocol.Note.TOMB_WARNED: TOMB_WARNED, NetProtocol.Note.TOMB_OPENED: TOMB_OPENED, NetProtocol.Note.TOMB_WON: TOMB_WON,
@@ -2122,6 +2124,8 @@ const SKILL_REFUSALS: Dictionary[String, String] = {
 	Potions.WHY_NOT_POTION: "던질 물약을 손에 드세요", Potions.WHY_HERBALIST: "약초사만", Potions.WHY_GONE: "물약 없음", Potions.WHY_NO_HEAL: "회복 물약 없음",
 	Potions.WHY_NOT_UP: "전투불능", Potions.WHY_STRONGER: "더 센 효과 중", Potions.WHY_NOT_DRINKABLE: "마실 수 없음",
 }
+## PROVISIONAL (docs/design/combat.md): the throw refused with no potion in the bag at all, as it is for a new herbalist until he has been to the merchant.
+const SKILL_NO_POTION: String = "물약 없음 · 상인이 팝니다"
 const RESOURCES: Dictionary[String, String] = {
 	"paladin": "신념", "archer": "집중", "cleric": "신앙", "miner": "지구력", "herbalist": "회복 약초",
 }
@@ -2645,9 +2649,9 @@ const SKILL_INFO: Dictionary[StringName, String] = {
 	&"piercing_arrow": "적을 꿰뚫는 화살을 쏩니다. 맞는 적마다 피해 {damage}.",
 	&"heal": "마우스로 가리킨 동료를 {heal_hp} 치유합니다. 가리킨 동료가 없으면 나를 치유합니다.",
 	&"ground_slam": "둘레의 적을 밀쳐 내고 피해 {damage}. 벽에 부딪힌 적은 더 다칩니다.",
-	&"potion_throw": "손에 든 물약을 던집니다. 회복·기운 물약은 마우스 가까운 동료가 받습니다.",
+	&"potion_throw": "손에 든 물약을, 없으면 핫바의 독 물약을 던집니다. 회복·기운 물약은 마우스 가까운 동료가 받습니다.",
 	&"crushing_blow": "앞을 내려쳐 피해 {damage}, 살아남은 적은 {stun_ticks} 기절합니다.",
-	&"fan_shot": "화살 {arrows}발을 부채꼴로 쏩니다. 한 발에 피해 {damage}.",
+	&"fan_shot": "화살 {arrows}발을 부채꼴로 쏩니다. 한 발에 피해 {damage}, 두 칸 안의 적은 {arrows}발을 다 맞습니다.",
 	&"holy_burst": "마우스 자리에서 성광이 터져 피해 {damage}. 불과 오염 웅덩이가 꺼집니다.",
 	&"heavy_strike": "앞을 세게 내리찍어 피해 {damage}.",
 	&"sweep": "둘레를 넓게 베어 밀어내고 피해 {damage}, 적이 {slow_ticks} 동안 {slow_pct}% 느려집니다. 뛰어드는 개는 넘어집니다.",
@@ -2663,6 +2667,7 @@ const SKILL_ANSWERS: Dictionary[StringName, String] = {
 	&"taunt": "쏘거나 던지는 적도 물러서지 않습니다.",
 	&"piercing_arrow": "적이 두른 보호막은 한 번에 깨지고 피해도 다 들어갑니다.",
 	&"potion_throw": "중독된 적은 적 사제의 치유와 보호막을 받지 못합니다.",
+	&"ground_slam": "칼을 휘두르던 적은 밀려나 헛칩니다.",
 	&"rockfall": "채찍 든 적이 돌진할 때 맞으면 {wall_stun} 기절합니다.",
 }
 ## The same for the choice skills.

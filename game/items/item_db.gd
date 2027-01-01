@@ -134,8 +134,9 @@ class ItemDef:
 
 static var _table: Dictionary[StringName, ItemDef] = {}
 static var _order: Array[StringName] = []
-## Where the trial's items begin in _order (set_trial); -1: there are none.
-static var _trial_from: int = -1
+## Where the trial's items begin in _order (set_trial); 0: there are none. 0 and nothing else: that is what it reads as before this script's own values are
+## set, and the recipes may be built that early (which script is loaded first is not ours to say).
+static var _trial_from: int = 0
 
 
 ## Every item id in table order (tools, material, gatherables).
@@ -380,12 +381,12 @@ static func set_trial(on: bool) -> void:
 		for id: StringName in _order.slice(_trial_from):
 			_table.erase(id)
 		_order.resize(_trial_from)
-		_trial_from = -1
+		_trial_from = 0
 	Crafting.forget()
 
 
 static func trial() -> bool:
-	return _trial_from >= 0
+	return _trial_from > 0
 
 
 ## The better weapons of `bases` (item -> its basic weapon) at tier `tier`: each plays its base's body action and attacks like it (Gear).

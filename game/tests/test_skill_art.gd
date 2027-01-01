@@ -61,6 +61,8 @@ func _check_vfx_files() -> void:
 		check(FileAccess.file_exists(src) and FileAccess.get_md5(path) == FileAccess.get_md5(src),
 			"vfx %s is a byte copy of %s/%s" % [sheet, folder, path.get_file()])
 	for kind: int in Arena.BurstKind.values():
+		if kind == Arena.BurstKind.GULP:
+			continue  # no ring and no strip: the splash of a spit (HereticKindsView)
 		var has: bool = SkillVfx.burst_sheet(kind, 10.0) != &""
 		check(has == (kind != Arena.BurstKind.CAPTURE), "burst kind %d: a strip (the snare's catch has none: its ring)" % kind)
 	check(SkillVfx.burst_sheet(Arena.BurstKind.TAUNT, Skills.num_f(Skills.TAUNT, "radius_px")) == &"taunt"
@@ -223,6 +225,8 @@ func _check_view() -> void:
 	var none: Array[Player] = []
 	var made: Dictionary[int, Arena.Burst] = {}
 	for kind: int in Arena.BurstKind.values():
+		if kind == Arena.BurstKind.GULP:
+			continue  # no ring and no strip: the splash of a spit (HereticKindsView)
 		var r: float = 16.0
 		for s: StringName in SkillVfx.BURSTS.get(kind, []):
 			r = SkillVfx.drawn_radius(s)
@@ -331,6 +335,13 @@ func _check_hud_line() -> void:
 	check(hud._skill_text == "치유" and not hud._skill_text_refused and hud._skill_text_until > Time.get_ticks_msec(), "a skill's name over the row")
 	p.skill_refused.emit(Skills.Slot.SIGNATURE, &"blessing", Skills.WHY_RESOURCE)
 	check(hud._skill_text == "신앙 부족" and hud._skill_text_refused, "a refused key says why")
+	# The throw: with no potion in the bag it says where one comes from, with one that is not in his hand it says to hold it.
+	p.inventory.slots.fill(null)
+	p.skill_refused.emit(Skills.Slot.IDENTITY, Skills.POTION_THROW, Potions.WHY_NOT_POTION)
+	check(hud._skill_text == NamesKo.SKILL_NO_POTION and hud._skill_text_refused, "no potion at all: %s" % hud._skill_text)
+	p.inventory.slots[p.inventory.size() - 1] = ItemStack.new(&"potion_healing", 1, ItemDB.Grade.COMMON)
+	p.skill_refused.emit(Skills.Slot.IDENTITY, Skills.POTION_THROW, Potions.WHY_NOT_POTION)
+	check_eq(hud._skill_text, NamesKo.skill_refusal(Potions.WHY_NOT_POTION, "herbalist"), "one in the bag: to hold it")
 	var top: Vector2i = Hud.skill_text_at(Config.HOTBAR_SLOTS, Vector2i(480, 270))
 	check(top.y + UiText.LINE < Hud.skill_bar_rect(Config.HOTBAR_SLOTS, Vector2i(480, 270)).position.y, "the line sits over the resource bar")
 	var p2: Player = Player.new()

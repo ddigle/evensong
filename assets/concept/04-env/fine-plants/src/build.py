@@ -24,8 +24,8 @@ DRY = ["#29230f", "#443b1d", "#625631", "#81744a", "#a09365", "#bfb488"]
 RED = ["#4a0c12", "#7d1218", "#b01d1f", "#d93a2e", "#f47a5c", "#ffd0b0"]
 ORANGE = ["#6a2106", "#a83c08", "#d9640f", "#f38a1c", "#ffb347", "#ffe08e"]
 WINE = ["#3a0c10", "#611216", "#8c1d1a", "#b03320", "#cf5a34", "#e8936a"]
-SOIL = ["#3d1e11", "#5c321b", "#7d4727", "#965830", "#ad6a3a", "#c47f4b"]    # the tilled ground's own, dry and watered
-WET = ["#28140c", "#3f2314", "#56311c", "#693e24", "#7b4b2d", "#905d3b"]
+SOIL = ["#3a2924", "#4a352b", "#5b4334", "#6c513c", "#836447", "#9d7b57"]    # the tilled ground's own (../../meadow/soil_dots.py), dry and watered
+WET = ["#261914", "#322119", "#3e2a1e", "#4a3223", "#5a3e2c", "#6c4e37"]
 
 
 MOST = 215  # as on the older sheets: nothing alive is as bright as the altar's fire

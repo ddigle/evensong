@@ -324,6 +324,56 @@ func _check_let_go() -> void:
 			for way: Vector2 in [Vector2(1, -1), Vector2(-1, 1), Vector2(0, -1), Vector2(-1, 0)] as Array[Vector2]:
 				_let_go(data, kind, way.normalized(), says)
 		TallSheet._known["foe_%s" % kind] = null
+	_check_star()
+
+
+## The star over who aims (DeepWarn) is seen where he threatens from: on what shines there in the frame he is in, else at his muzzle; and square to the look.
+func _check_star() -> void:
+	const SHINES: Array = [0.0, 0.0, 10.0, 6.0, 70.0, 20.0]  # a small part near the head's right, in every frame
+	var says: Dictionary = foe()
+	says["anims"]["attack"]["muzzle"] = [[90.5, 60.0], [66.5, 70.0], [64.5, 50.0], [80.5, 66.0], [82.5, 54.0]]
+	var shines: Dictionary = _with(says.duplicate(true), "glow")
+	for m: String in shines["anims"]:
+		var bodies: Array = shines["anims"][m]["cells"]["body"]
+		shines["anims"][m]["cells"]["glow"] = bodies.map(func(_cell: Array) -> Array: return SHINES)
+	var data: WorldData = C.open_world(Vector2i(60, 60))
+	var cam: MapCam = MapCam.now
+	for kind: StringName in [HereticSim.CROSSBOW, HereticSim.ROOT, HereticSim.FIREBOMB] as Array[StringName]:
+		for of: Dictionary in [foe(), says, shines] as Array[Dictionary]:
+			TallSheet._known["foe_%s" % kind] = _made(of)
+			for way: Vector2 in [Vector2(1, -1), Vector2(-1, 1)] as Array[Vector2]:
+				var a: Arena = K.kind_arena(data)
+				var view: CombatView = add_node(CombatView.new()) as CombatView
+				var here: Node2D = add_node(Node2D.new()) as Node2D
+				view.setup(a, here)
+				var h: HereticSim = a.spawn_heretic(Vector2(400, 400), kind)
+				h.attack_at = h.pos + way * 60.0
+				a._start_attack(h, way)
+				h.state_ticks = 5
+				view.sync()
+				var v: Heretic = view.heretics[h.id]
+				v.be_tall(true)
+				view.sync()
+				var due: Vector2 = v.tall.muzzle()
+				if of == shines:
+					due = (Vector2(70.0 + 5.0, 20.0 + 3.0) - FOOT) * TallSheet.DOT * Vector2(-1.0 if v.tall.left() else 1.0, 1.0)
+				var there: Array[DeepSign] = DeepWarn.signs(a).filter(func(s: DeepSign) -> bool: return s.shape == DeepSign.Shape.FLASH)
+				if check_eq(there.size(), 1, "a %s has one star" % kind):
+					var at: Transform3D = DeepWarn.flash_lies(cam, there[0], Vector2.ONE)
+					var from: Vector3 = (at.origin - Vector3(h.pos.x, 0.0, h.pos.y) * DeepWarn.PX) / DeepWarn.PX
+					var right: Vector3 = cam.turned(Vector3.RIGHT)
+					var seen: Vector2 = Vector2(from.dot(right), -from.dot(cam.back().cross(right)))
+					if of.hash() != foe().hash():
+						check(seen.distance_to(due) < 1.01, "a %s's star, looking to %d: at %s, not %s" % [kind, v.tall._side, due, seen])
+					else:
+						check(absf(seen.x) < 0.01 and seen.y < 0.0, "one whose sheet does not say has it over his middle (%s)" % seen)
+					check(at.basis.y.normalized().is_equal_approx(cam.back()) and at.basis.x.normalized().is_equal_approx(right), "square to the look")
+				view.clear()
+				view.queue_free()
+				here.queue_free()
+		TallSheet._known["foe_%s" % kind] = null
+	var flat: Transform3D = DeepWarn.flash_lies(MapCam.CAVE, DeepSign.flash(Vector2(16, 48), 32.0, 0.2), Vector2.ONE * 2.0)
+	check(flat.is_equal_approx(Transform3D(Basis(Vector3(2, 0, 0), Vector3(0, 0, 1), Vector3(0, -2, 0)), Vector3(1, 2, 3.16))), "through every other camera upright, as it was")
 
 
 func _let_go(data: WorldData, kind: StringName, way: Vector2, says: bool) -> void:
@@ -495,6 +545,40 @@ func _check_own_ways() -> void:
 	check(_frame(v, &"stun") >= 0, "and has his own way to reel")
 	v.queue_free()
 	TallSheet._known["foe_flagellant"] = null
+	_check_mouth()
+
+
+## A root's mouth: full in the last frame before it spits on just the ticks the rules take it for full (Gulp), and never on the screen of who struck too early.
+func _check_mouth() -> void:
+	var of: Dictionary = said({"idle": [1, 24.0, 0.0], "attack": [8, 0.0, 0.0]})
+	of["anims"]["attack"]["lands"] = 3.0
+	TallSheet._known["foe_root"] = _made(of)
+	var h: HereticSim = _sim(HereticSim.ROOT)
+	var v: Heretic = add_node(Heretic.new()) as Heretic
+	v.show_sim(h)
+	v.be_tall(true)
+	h.state = HereticSim.State.ATTACK
+	var me: Player = add_node(Player.new()) as Player
+	var cam: PlayerCamera = add_node(PlayerCamera.new()) as PlayerCamera
+	cam.target = me
+	for early: bool in [false, true] as Array[bool]:
+		h.spoiled[me.get_instance_id() if early else 1] = true  # 1: a friend's
+		var wrong: Array[int] = []
+		for t: int in h.telegraph():
+			h.state_ticks = t
+			v.show_sim(h)
+			if (_frame(v, &"attack") == 2) != (Gulp.full(h) and not early):
+				wrong.append(t)
+		check(wrong.is_empty(), "its mouth is seen full when it is, struck too early %s: not on ticks %s" % [early, wrong])
+	h.state_ticks = h.telegraph()
+	v.show_sim(h)
+	check_eq(_frame(v, &"attack"), 3, "it spits with its mouth open all the same")
+	h.state_ticks = h.telegraph() + Gulp.SHUTS
+	v.show_sim(h)
+	check_eq(_frame(v, &"attack"), 5, "one that has swallowed shuts it")
+	for n: Node in [v, cam, me] as Array[Node]:
+		n.queue_free()
+	TallSheet._known["foe_root"] = null
 
 
 func _check_folk() -> void:

@@ -546,7 +546,8 @@ func _check_milestone_fits() -> void:
 	stowed_lines.append(NamesKo.stowed(stowed))
 	var lines: PackedStringArray = [NamesKo.entrance2_open(Vector2i(-9, 9)), NamesKo.entrance2_open(Vector2i(9, -9)), NamesKo.ENTRANCE2_HOLDS, NamesKo.VILLAGE_UNDRAWN, NamesKo.BOSS_FELL,
 		NamesKo.SAINT_FELL, NamesKo.boss_reset(false), NamesKo.boss_reset(true), NamesKo.PILLAR_DEBRIS, NamesKo.saint_warded_note(),
-		NamesKo.SAINT_WARDED_HOW, NamesKo.RELIC_USE, NamesKo.AMBUSHED, NamesKo.AMBUSH_BEATEN, NamesKo.GROUND_BREATHES]
+		NamesKo.SAINT_WARDED_HOW, NamesKo.RELIC_USE, NamesKo.AMBUSHED, NamesKo.AMBUSH_BEATEN, NamesKo.GROUND_BREATHES,
+		NamesKo.ROOT_GULPED]
 	lines.append_array(stowed_lines)
 	lines.append_array(NamesKo.RELIC_GOT.values())
 	for by: Array in NamesKo.AMBUSHED_BY.values():
@@ -659,6 +660,7 @@ func _check_prompt_row() -> void:
 		lines.append(NamesKo.skill_refusal(why, ""))
 	for class_id: String in Config.CLASSES:
 		lines.append(NamesKo.skill_refusal(Skills.WHY_RESOURCE, class_id))
+	lines.append(NamesKo.SKILL_NO_POTION)
 	for line: String in lines:
 		var at: Vector2i = Hud.skill_text_left(line, Config.HOTBAR_SLOTS, VIEW)
 		var plate: Rect2i = Hud.note_plate(at, line, true)

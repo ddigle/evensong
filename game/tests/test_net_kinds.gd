@@ -23,6 +23,7 @@ func run() -> Array[String]:
 	_check_charges()
 	_check_pictures_and_sounds()
 	_check_struck_from()
+	_check_mouths()
 	await _check_fire_put_out()
 	await _check_newcomer()
 	await _check_kept_shrine()
@@ -196,22 +197,36 @@ func _check_struck_from() -> void:
 					var truly: Vector2i = Feel.side_of(p.sim_position - dirs[0] * Config.TILE, p.sim_position)  # a hound comes round
 					check(kind == HereticSim.HOUND or truly == side, "setup: from there (%s)" % truly)
 					check_eq(Feel.side_of(w.nc.struck_from(p.sim_position), p.sim_position), truly, "%s: told" % what)
+					check_eq(w.nc.struck_how(p.sim_position), Element.Hit.SHOT if kind == HereticSim.CROSSBOW else Element.Hit.BLOW, "%s: and how it came" % what)
 					for t: int in 30:
 						w.host.heretics.clear()
 						w.step()
 					check_eq(w.nc.struck_from(p.sim_position), Vector2.INF, "%s: half a second later nobody" % what)
+					check_eq(w.nc.struck_how(p.sim_position), Element.Hit.NONE, "%s: nor anyhow" % what)
 	var two: Wire = wire()
 	var q: Player = _player(two.host.data, CombatTest.feet(Vector2i(14, 12)))
 	two.players = [q]
 	for off: float in [-20.0, 20.0]:
 		two.host.spawn_heretic(q.sim_position + Vector2(off, 0), HereticSim.KNIFE)
 	check(_until_struck(two, q) and two.nc.struck_from(q.sim_position) == Vector2.INF, "two knives, either side of him: no side")
+	check_eq(two.nc.struck_how(q.sim_position), Element.Hit.BLOW, "and blows both")
+	two.nc.stopped_at_player(_stop_at(two.nc, q), Vector2.RIGHT)
+	check_eq(two.nc.struck_how(q.sim_position), Element.Hit.NONE, "a bolt with them: one way or the other, not told")
 	var burnt: Wire = wire()
 	var b: Player = _player(burnt.host.data, CombatTest.feet(Vector2i(14, 12)))
 	burnt.players = [b]
 	burnt.host.spawn_heretic(b.sim_position + Vector2(20, 0), HereticSim.KNIFE).stun_ticks = 600
 	burnt.host._lay_fire(b.sim_position, 4)
 	check(_until_struck(burnt, b) and burnt.nc.struck_from(b.sim_position) == Vector2.INF, "fire under him, a dazed knife beside: no side")
+	check_eq(burnt.nc.struck_how(b.sim_position), Element.Hit.NONE, "nor anyhow")
+
+
+## A bolt that stops in the middle of `p` just now.
+func _stop_at(nc: NetCombat, p: Player) -> NetProtocol.ShotEvent:
+	var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
+	e.tick = roundi(nc._t_fresh)
+	e.pos = Combat.body_point(p.sim_position)
+	return e
 
 
 ## Until `p` lost HP and the client has the host's next word after it. `dirs` takes the way `h` struck.
@@ -225,6 +240,73 @@ func _until_struck(w: Wire, p: Player, h: HereticSim = null, dirs: Array[Vector2
 				w.step()
 			return true
 	return false
+
+
+# --- a root's mouth, each on his own screen ---------------------------------------------------------------------------
+
+## Gulp: a guest is told nothing of who spoiled what, yet wherever he sees a root's mouth full he has not struck it too early at the host's, on any tick of its telegraph, by
+## hand or from afar, near the host or not (but for the three ticks till the next state tells how far his blow is handled); of a friend's early blow he sees nothing,
+## and from behind he spoils nothing. One that is swallowed shuts at once on his screen, and bursts then, once.
+func _check_mouths() -> void:
+	const ME: int = 1
+	var gulped: int = 0
+	var spoilt: int = 0
+	for lag_ms: int in [0, 100] as Array[int]:
+		for item: StringName in [&"sword", &"bow"] as Array[StringName]:
+			for whose: String in ["his", "a friend's", "from behind, his"] as Array[String]:
+				var friend: bool = whose == "a friend's"
+				for k: int in [3, 14, 18, 19, 20, 21, 22, 24, 25, 26, 27, 28, 30, 37] as Array[int]:
+					var said: String = "%s %s at tick %d of it, %d ms" % [whose, item, k, lag_ms]
+					var w: Wire = wire([], lag_ms)
+					var h: HereticSim = w.host.spawn_heretic(Vector2(200, 160), HereticSim.ROOT)
+					var far: float = 16.0 if item == &"sword" else 48.0
+					var me: Player = _player(w.host.data, h.pos + Vector2(far, 0), "paladin" if item == &"sword" else "archer")
+					w.players = [me]
+					if whose.begins_with("from behind"):
+						w.players.append(_player(w.host.data, h.pos - Vector2(10, 0), "miner"))  # whom it aims at
+					w.nc.local_slot = ME
+					w.nc.bodies[ME] = -1 if friend else me.get_instance_id()
+					w.host.slots[me.get_instance_id()] = ME + int(friend)
+					while not (h.telegraphing() and h.state_ticks == k):
+						w.step()
+					w.host.player_attack(me, item, Combat.aim_code(Vector2.LEFT), w.players, ME + int(friend))
+					var o: NetCombat.OwnBlow = NetCombat.OwnBlow.by_hand(me.sim_position, Vector2.LEFT, Combat.attack_for(item)) if item == &"sword" and not friend else null
+					var came: int = w.tick + 1
+					var had: Dictionary[int, bool] = {}
+					var wrong: PackedStringArray = []
+					var bursts: Dictionary[int, bool] = {}
+					var since: int = w.tick - k
+					var shut_at: int = -1
+					var seen_shut: int = -1
+					var burst_at: int = -1
+					for t: int in 60:
+						w.step()
+						if o != null and w.tick % (Config.NET_TICK_RATE / Config.NET_STATE_HZ) == 0:  # with the state that says how far his frames are handled
+							w.link.pass_through(w.nc.struck_by_hand.bind(o, came), w.tick * 50 / 3)
+							o = null
+						had[w.tick] = h.spoiled.has(me.get_instance_id())
+						if h.gulped and shut_at < 0:
+							shut_at = w.tick
+						for b: Arena.Burst in w.nc.arena.bursts:
+							if b.kind == Arena.BurstKind.GULP:
+								bursts[b.id] = b.owner_id == me.get_instance_id()
+								burst_at = floori(w.fresh()) if burst_at < 0 else burst_at
+						var s: HereticSim = w.shown(h.id)
+						var then: int = floori(w.fresh())
+						if s == null or then < came:
+							continue
+						if then >= came + Config.NET_TICK_RATE / Config.NET_STATE_HZ and then - since < h.telegraph() and Gulp.full(s) and s.spoiled.has(me.get_instance_id()) != (had[then] and not friend):
+							wrong.append("%d: seen %s" % [then - since, "half open" if s.spoiled.has(me.get_instance_id()) else "full"])
+						if s.state == HereticSim.State.ATTACK and s.state_ticks >= h.telegraph() + Gulp.SHUTS and seen_shut < 0:
+							seen_shut = then
+					check(wrong.is_empty(), "%s: its mouth is seen as the host has it for him (%s)" % [said, ", ".join(wrong)])
+					check_eq(bursts.values(), [not friend] if shut_at >= 0 else [], "%s: it bursts once where it is swallowed, and is his who did it" % said)
+					check(seen_shut - shut_at in [0, 1, 2] if shut_at >= 0 else seen_shut < 0 or seen_shut - since >= h.telegraph() + Gulp.SHUTS, "%s: its mouth shuts as it swallows (%d, seen %d)" % [said, shut_at, seen_shut])
+					check(burst_at < 0 or burst_at - shut_at in [0, 1, 2], "%s: and bursts as it shuts (%d, seen %d)" % [said, shut_at, burst_at])
+					check(shut_at < 0 and not had.values().has(true) or not whose.begins_with("from behind"), "%s: nothing comes of it" % said)
+					gulped += int(shut_at >= 0)
+					spoilt += int(had.values().has(true))
+	check(gulped >= 20 and spoilt >= 20, "both were seen often (%d swallowed, %d too early)" % [gulped, spoilt])
 
 
 # --- every kind as the host has it ------------------------------------------------------------------------------------

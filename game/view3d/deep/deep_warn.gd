@@ -15,10 +15,12 @@ const OWN_STRENGTH: float = 0.62
 const PRAYER_STRENGTH: float = 1.0  ## the gold ring's (Chapel.ring_px)
 const LINK_STRENGTH: float = 0.75
 const NOTCHES: float = 14.0  ## round a boss's circles
-## PROVISIONAL (by eye): a short flash at the head of who begins to threaten, and again just before it lands: how high (px, a boss's), its size (units).
+## PROVISIONAL (by eye): a short flash at the head of who begins to threaten, and again just before it lands: how high (px, a boss's), its size (units). One whose
+## own picture says from where he shoots, spits or throws has it there (_threat).
 const FLASH_UP: float = 17.0
 const FLASH_UP_BOSS: float = 40.0
 const FLASH_SIZE: Vector2 = Vector2(0.16, 0.26)
+const NEARER: float = 0.16  ## IMPL: how much nearer than who threatens it is (units)
 ## PROVISIONAL (measured: desk-check crowd/grain.txt): from how wide a sign on (px, a radius or half a lane) the stones are seen in its tint: the saint's slam and
 ## the leader's swing. In the flask's and the run's they hid how full it is; of those between (a pillar's fall, the bloated one's burst) there is no picture yet.
 const STONES_FROM: float = 34.0
@@ -134,7 +136,7 @@ static func _heretic(out: Array[DeepSign], a: Arena, h: HereticSim) -> void:
 				out.append(_bolt(a, h, dir, fill))
 		HereticSim.FIREBOMB:
 			if h.ring:
-				_flash(out, h.pos, FLASH_UP, fill)
+				_threat(out, a, h, fill)
 				return  # its ring (signs)
 			var at: Vector2 = Arena.bomb_spot(h.pos, h.attack_at)
 			var s: DeepSign = DeepSign.circle(at, h.num("fire_radius_px"), until_it_burns(h.pos.distance_to(at), fill, 0.0))
@@ -146,7 +148,7 @@ static func _heretic(out: Array[DeepSign], a: Arena, h: HereticSim) -> void:
 			pass  # its swelling (signs)
 		_:
 			return
-	_flash(out, h.pos, FLASH_UP, fill)
+	_threat(out, a, h, fill)
 
 
 ## The wind-up and the flask's flight together, of which these shares are over.
@@ -197,6 +199,16 @@ static func _add(out: Array[DeepSign], s: DeepSign) -> void:
 		out.append(s)
 
 
+## The flash of `h`: at the bow, the mouth or the bottle, where that is seen (a height in a picture of whole dots: Stuck3D's `rises`).
+static func _threat(out: Array[DeepSign], a: Arena, h: HereticSim, fill: float) -> void:
+	var from: Vector2 = HereticKindsView.threatens(a, h)
+	var cam: MapCam = MapCam.now
+	if from == Vector2.INF:
+		_flash(out, h.pos, FLASH_UP, fill)
+	else:
+		_flash(out, h.pos + cam.on_map(Vector2(from.x, 0.0)), -from.y / (cos(cam.angle) if cam.dotted else cam.rise), fill)
+
+
 static func _flash(out: Array[DeepSign], at: Vector2, up: float, fill: float) -> void:
 	var f: float = maxf(smoothstep(0.0, 0.10, fill) * (1.0 - smoothstep(0.16, 0.42, fill)), 0.75 * smoothstep(0.80, 0.90, fill))
 	if f > 0.02:
@@ -228,7 +240,15 @@ func _lay(i: int, s: DeepSign) -> void:
 			size = Vector2.ONE * 1.2
 	var at: Transform3D = Transform3D(Basis.from_scale(Vector3(size.x, 1.0, size.y)), Vector3(middle.x, UP, middle.y))
 	if s.shape == DeepSign.Shape.FLASH:
-		at = Transform3D(Basis(Vector3(size.x, 0, 0), Vector3(0, 0, 1), Vector3(0, -size.y, 0)), Vector3(middle.x, s.up * PX, middle.y + 0.16))
+		at = flash_lies(MapCam.now, s, size)
 	multimesh.set_instance_transform(i, at)
 	multimesh.set_instance_custom_data(i, Color(s.shape, s.fill, wide, second))
 	multimesh.set_instance_color(i, Color(s.dir.x, s.dir.y, long, strength))
+
+
+## The sheet of `size` that flash `s` is on, a little nearer than who stands there: upright; square to the look where the picture is of whole dots, or the ground
+## turned under it would show it from its side and its dots narrower than one.
+static func flash_lies(cam: MapCam, s: DeepSign, size: Vector2) -> Transform3D:
+	var right: Vector3 = cam.turned(Vector3.RIGHT) if cam.dotted else Vector3.RIGHT
+	var back: Vector3 = cam.back() if cam.dotted else Vector3.BACK
+	return Transform3D(Basis(right * size.x, back, right.cross(back) * size.y), Vector3(s.at.x, s.up, s.at.y) * PX + back * NEARER)

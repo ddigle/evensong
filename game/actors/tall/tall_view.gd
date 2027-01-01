@@ -138,7 +138,7 @@ func _choose(m: TallSheet.Move, holds: StringName) -> void:
 	_on.clear()
 	for l: StringName in parts:
 		parts[l].visible = false
-		if m.src.has(l) and (l == bodied if TallSheet.is_body(l) else TallSheet.kind_of(l) in [&"", kind]) and not (_dark and TallSheet.shines(l)):
+		if m.src.has(l) and not TallSheet.is_worn(l) and (l == bodied if TallSheet.is_body(l) else TallSheet.kind_of(l) in [&"", kind]) and not (_dark and TallSheet.shines(l)):
 			_on.append(l)
 
 
@@ -159,6 +159,14 @@ static func leaning(side: int) -> Vector2:
 ## Whether he looks to the picture's left.
 func left() -> bool:
 	return TallSheet.looks_left(_side)
+
+
+## The middle of what shines of him in the frame that is seen (px from his feet, in the picture, wherever `put` has shifted him to); INF: nothing does.
+func shining() -> Vector2:
+	for l: StringName in _on:
+		if TallSheet.shines(l) and parts[l].visible:
+			return transform * (parts[l].position - _off + parts[l].region_rect.size / 2.0)
+	return Vector2.INF
 
 
 ## Whether anything of him shines in what he does now.

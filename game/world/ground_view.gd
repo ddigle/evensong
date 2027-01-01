@@ -96,7 +96,6 @@ func run_wild(on: bool) -> void:
 		wild = ShaderMaterial.new()
 		wild.shader = load("res://world/wild_edge.gdshader") as Shader
 		wild.set_shader_parameter(&"land", _land_is)
-		wild.set_shader_parameter(&"meadow", load(TilesetBuilder.MACRO_PATH) as Texture2D)
 	for layer: TileMapLayer in _chunks.values():
 		layer.material = wild
 
@@ -104,6 +103,8 @@ func run_wild(on: bool) -> void:
 ## Writes tile `v` into `land`: what it is, and to those round it that there may be an edge.
 func _tell(v: Vector2i) -> void:
 	var is_now: int = data.terrain_at(v)
+	if is_now == Terrain.SOIL and VillageFloor.paints(data, v):
+		is_now = Terrain.GRASS  # the village's land has it
 	_land[(v.y * data.size.x + v.x) * 2] = 0 if is_now == Terrain.GRASS else 255 if is_now == Terrain.ASH else FIELD
 	if is_now == Terrain.GRASS:
 		return

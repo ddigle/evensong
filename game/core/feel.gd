@@ -56,8 +56,8 @@ const HELD_MS: int = 260
 ## Armour he wears took its part of a blow on the local player (_mail): it sounds over the blow as it did when he put it on (dressed), and MAIL_BITS, two
 ## bits of STAR (whole, then what is left of them) in its colour, fly up off him: on the side he was struck from (over the marks of it), or, struck from none, from
 ## before or from behind, to both. Never below his middle, and under the numbers: what the ground and the next blow say is not theirs to hide. By the piece; in
-## the colour of an element (SPARK_ELEMENT) where one he wears took more off this very blow: the ice off what flies, the earth off a blow by hand (Player.guarded:
-## alone and on the host's machine; a guest's shows the piece's). PROVISIONAL (by eye; nobody has listened): which ways (MAIL_TURNS: radians from straight up, by the side's x), and the colours.
+## the colour of an element (SPARK_ELEMENT) where one he wears took more off this very blow: the ice off what flies, the earth off a blow by hand (_guarded;
+## on a guest's machine as far as it can tell how the blow came). PROVISIONAL (by eye; nobody has listened): which ways (MAIL_TURNS: radians from straight up, by the side's x), and the colours.
 const MAIL: Dictionary[StringName, StringName] = {&"armor_t1": &"mail_iron", &"hat_t1": &"mail_iron", &"armor_rare": &"mail_hide",
 	&"armor_t2": &"mail_silver", &"hat_t2": &"mail_silver"}
 const MAIL_COLOURS: Dictionary[StringName, Color] = {&"mail_iron": Color8(0xb4, 0xb8, 0xc0), &"mail_hide": Color8(0xd0, 0x9a, 0x5c),
@@ -65,6 +65,11 @@ const MAIL_COLOURS: Dictionary[StringName, Color] = {&"mail_iron": Color8(0xb4, 
 const MAIL_BITS: Array[Rect2] = [Rect2(31, 13, 4, 3), Rect2(56, 14, 2, 1)]
 ## PROVISIONAL (nobody has listened): how much lower what he takes off sounds than it did when he put it on (dressed), in semitones.
 const TAKEN_OFF_LOWER: float = -3.0
+## A dash the rare armour makes lighter (Player.light_dash) sounds so much higher (semitones), and leaves half the dust (Debris3D.dashes). PROVISIONAL: nobody has listened.
+const LIGHT_DASH: float = 3.0
+## The silver armour keeps him from flinching in a corruption pool (Gear.steady): its sound and its two bits at the first pulse, then not before he has been
+## out of one for so many physics frames (a pool's pulses are 30 apart). PROVISIONAL.
+const STOOD_FRAMES: int = 90
 const MAIL_TURNS: Dictionary[int, Vector2] = {-1: Vector2(-0.85, -0.4), 0: Vector2(-1.1, 1.1), 1: Vector2(0.4, 0.85)}
 ## What a better weapon is made of is heard over his basic blow by hand (_metal; docs/design/gear.md "쇠로 때린 느낌", ○): by its tier, one sound a swing however many
 ## it met, and silver throws two of MAIL_BITS off the far side of the first of them. Nothing with a broken one, on the third blow (third_shown: that one has its own
@@ -85,14 +90,26 @@ const METAL_SWING_FRAMES: int = 12
 ## PROVISIONAL (by eye, the desktop 12-30): how far over that number a broken run's word starts: over what he has just cut out of the foe beside him too.
 const RUN_UP: int = 28
 const HAMMER_SPARKS: int = 4
-## The first silver gear made (docs/design/gear.md): small sparks thrown from round the station's body, in pairs to both sides, one pair every
-## FIRST_GAP_SEC, and a harder shake. PROVISIONAL (by eye): the half circle over it they start on (FIRST_FROM, about FIRST_UP px over its
-## feet: the body stays bare) and how much farther they fly (FIRST_FLY). FIRST_ORDER: each pair's place, 0 out to the side .. 5 up.
+## Struck in time one after another at an open anvil (CraftingPanel.in_time, which the notes go up by), each throws one pair more than the last to both
+## sides, up to so many (half of the first silver's). PROVISIONAL (by eye).
+const HAMMER_PAIRS: int = 3
+## The first silver gear made (docs/design/gear.md): embers thrown off the anvil's top, in pairs to both sides, one pair every FIRST_GAP_SEC, and a harder
+## shake. FIRST_ORDER: each pair's place, 0 out to the side .. 5 up.
 const FIRST_ORDER: Array[int] = [2, 0, 4, 1, 5, 3]
 const FIRST_GAP_SEC: float = 0.05
-const FIRST_FROM: Vector2 = Vector2(26, 18)
-const FIRST_FLY: Vector2 = Vector2(26, 20)
-const FIRST_UP: int = 8
+## What flies off struck metal (Ember): a streak with the dark rim of STAR's rays, from the edge of the star there outward, then
+## down; each has a smaller one behind it, EMBER_TURN (radians) higher. PROVISIONAL (by eye, on the desktop's picture of 2027-01-01: with no rim, as streaks or
+## as dots, they are lost before the flowers): where they start round it, how far they fly and fall (px), how long they are and last, and the colours they
+## cool through.
+const EMBER_FROM: Vector2 = Vector2(15, 12)
+const EMBER_FLY: Vector2 = Vector2(28, 22)
+const EMBER_FALL: float = 17.0
+const EMBER_LONG: float = 7.0
+const EMBER_MS: int = 360
+const EMBER_SMALL: float = 0.65
+const EMBER_TURN: float = 0.3
+const EMBER_RIM: Color = Color8(0x24, 0x14, 0x16)
+const EMBER_COOLS: Array[Color] = [Color8(0xff, 0xfc, 0xe0), Color8(0xff, 0xe2, 0x80), Color8(0xff, 0xa8, 0x38), Color8(0xe2, 0x5c, 0x1c), Color8(0x96, 0x30, 0x18)]
 const SPARK_HURT: Color = Color(1.0, 0.55, 0.45)
 const CHIP_STONE: Color = Color(0.72, 0.7, 0.66)
 const CHIP_WOOD: Color = Color(0.78, 0.58, 0.38)
@@ -140,6 +157,8 @@ const FOE_HEAD_UP: int = 36
 static var _live: Feel = null
 ## Where who struck a player with feet at that place is, for a guest's machine, which nobody tells (NetCombat.struck_from).
 static var guess: Callable
+## And how it came to him (NetCombat.struck_how).
+static var guess_how: Callable
 ## Whether the wall at a tile was struck by this player just now, for a guest's machine, which sees it fall a round trip later (SessionClient.dug).
 static var digs: Callable
 ## Whether the third blow of the local player's shows now (ThirdHit's burst; CombatView._tell_third).
@@ -158,6 +177,7 @@ var _spawned: int = 0
 var _chip_frame: int = -1
 var _metal_frame: int = -METAL_SWING_FRAMES
 var _metal_turn: int = 0
+var _stood_frame: int = -STOOD_FRAMES
 
 
 func _init() -> void:
@@ -279,34 +299,48 @@ static func gear_broke(p: Player) -> void:
 	PlayerCamera.add_trauma(Config.SHAKE_OWN_HIT)
 
 
-## Player `p` struck the repaired metal at its moment (Hammer): sparks fly at `at` (the anvil's feet, world px), their light with them.
-static func hammered(p: Player, at: Vector2) -> void:
+## Player `p` struck the repaired metal at its moment (Hammer): sparks fly off it, `up` px over the ground at `at` (world px), their light with them. `run`:
+## how many he struck in time right before it.
+static func hammered(p: Player, at: Vector2, up: int, run: int = 0) -> void:
 	if p == null or not is_instance_valid(p) or not shown(p):
 		return
 	for i: int in HAMMER_SPARKS:
-		_live._spark(at - Vector2(0, BURN_UP), SPARK_BURN if i % 2 == 1 else SPARK_FOE, 1.0, at)
+		_live._spark(at - Vector2(0, up), SPARK_BURN if i % 2 == 1 else SPARK_FOE, 1.0, at)
+	for i: int in mini(run, HAMMER_PAIRS):
+		_live._count(&"hammer_pair")
+		if _live.is_inside_tree():
+			_live.get_tree().create_timer(FIRST_GAP_SEC * (i + 1)).timeout.connect(_live._ember_pair.bind(i, at, up))
 	PlayerCamera.add_trauma(Config.SHAKE_CHIP)
 
 
-## The first silver gear of player `p` made at `at` (the station's feet, world px): sparks fly off it to both sides.
-static func first_silver(p: Player, at: Vector2) -> void:
+## The first silver gear of player `p` made `up` px over the ground at `at` (world px): sparks fly off it to both sides.
+static func first_silver(p: Player, at: Vector2, up: int) -> void:
 	if p == null or not is_instance_valid(p) or not shown(p):
 		return
 	for i: int in FIRST_ORDER.size():
 		if i == 0 or not _live.is_inside_tree():
-			_live._first_pair(i, at)
+			_live._ember_pair(i, at, up)
 		else:
-			_live.get_tree().create_timer(FIRST_GAP_SEC * i).timeout.connect(_live._first_pair.bind(i, at))
+			_live.get_tree().create_timer(FIRST_GAP_SEC * i).timeout.connect(_live._ember_pair.bind(i, at, up))
 	PlayerCamera.add_trauma(Config.SHAKE_OWN_KILL)
 
 
-func _first_pair(i: int, at: Vector2) -> void:
-	var up: float = PI / 2.0 * (FIRST_ORDER[i] + 0.5) / FIRST_ORDER.size()
+func _ember_pair(i: int, at: Vector2, up: int) -> void:
+	if not _room():
+		return
 	for side: float in [-1.0, 1.0]:
-		var way: Vector2 = Vector2(side * cos(up), -sin(up))
-		var s: Spark = _spark(at - Vector2(0, FIRST_UP) + way * FIRST_FROM, SPARK_BURN if i % 2 == 1 else SPARK_FOE, BURN_SCALE, at)
-		if s != null:
-			s.fly = way * FIRST_FLY
+		for small: bool in [true, false]:
+			var turn: float = PI / 2.0 * (FIRST_ORDER[i] + 0.5) / FIRST_ORDER.size() + (EMBER_TURN if small else 0.0)
+			var way: Vector2 = Vector2(side * cos(turn), -sin(turn))
+			var e: Ember = Ember.new()
+			e.feet = at
+			e.start = at - Vector2(0, up) + way * EMBER_FROM
+			e.size = EMBER_SMALL if small else 1.0
+			e.fly = way * EMBER_FLY * e.size
+			add_child(e)
+			e._process(0.0)
+	if glow.is_valid():
+		glow.call(at, float(up), SPARK_BURN, BURN_SCALE)
 
 
 ## The spark of a blow with `item`, `stack` in hand, on a `foe`: its element's colour where the element tells.
@@ -337,12 +371,14 @@ static func player_hp(p: Player, before: int, poison: bool, downed: bool) -> voi
 	if pulse:
 		_live._count(&"player_burn")
 		_live._spark(p.sim_position - Vector2(0, BURN_UP), SPARK_BURN, BURN_SCALE, p.sim_position)
+		if me and p.gear_on:
+			_live._stood(p)
 	else:
 		_live._count(&"player_hurt")
 		var from: Vector2 = blow_from(p)
 		_live._struck(p.sim_position, side_of(from, p.sim_position), p.skills_on and p.skills.warded())
 		if me and not downed and p.gear_on:
-			_live._mail(p, side_of(from, p.sim_position))
+			_live._mail(p, side_of(from, p.sim_position), _guarded(p, before - hp))
 	if me and downed:
 		PlayerCamera.add_trauma(Config.SHAKE_DOWNED)
 		Rumble.feel(Rumble.Motor.TAKEN, Config.SHAKE_DOWNED)
@@ -426,11 +462,14 @@ static func shed(p: Player) -> void:
 ## Quality 12-11: whether player `p` lost HP to burning ground's or a corruption pool's own pulse (shown at the feet), not to a blow taken
 ## standing there: the arena says so while its pulse hurts (Arena.pulsing: offline and a host, whose arenas step their ground). A pool's
 ## pulse on the silver armour comes with `poison` (no flinch) and is still one. A session client's arenas are mirrors that never pulse
-## (Arena.ground_frame stays old): there it goes by the feet in a fire or a pool, as before (no pulse times on the wire), never for a poison tick.
+## (Arena.ground_frame stays old): there it goes by the feet in a fire or a pool, as before (no pulse times on the wire), never for a poison tick: that
+## one's own, in silver in a pool, looks like one and is none while no poison is on him.
 static func by_pulse(p: Player, poison: bool) -> bool:
 	if Engine.get_physics_frames() - Arena.ground_frame <= GROUND_FRAMES:
 		return Arena.pulsing
-	return not poison and HereticKindsView.burning_at(p.sim_position)
+	if poison:
+		return p.vitals.poison_ticks <= 0 and p.gear_on and Gear.steady(p.inventory) and HereticKindsView.pool_at(p.sim_position)
+	return HereticKindsView.burning_at(p.sim_position)
 
 
 ## A wall (or, `wood`, a tree) at tile `c` took a swing; a small shake when it was the local player's. One chip a frame (the
@@ -591,8 +630,17 @@ func _struck(feet: Vector2, side: Vector2i, oath: bool) -> void:
 		glow.call(feet, float(BODY_UP), OATH_LIGHT if oath else SPARK_HURT, HURT_SCALE)
 
 
-## What `p` wears took its part of a blow from `side` (MAIL). Nothing that defends, or all of it broken: nothing.
-func _mail(p: Player, side: Vector2i) -> void:
+## The element `p` wears that took more off the blow he just lost `lost` HP to (&"": none). Nobody tells a guest's machine: there by how it came, and where he
+## lost more than his defence alone is (no more, and half of the blow was off without it: Gear.after_armor).
+static func _guarded(p: Player, lost: int) -> StringName:
+	if not p.guarded.is_empty() or not guess_how.is_valid():
+		return p.guarded
+	var how: Element.Hit = guess_how.call(p.sim_position)
+	return Element.guarding(p.inventory, how) if lost > Gear.defence(p.inventory) + Collection.defence_bonus(p.data) else &""
+
+
+## What `p` wears took its part of a blow from `side` (MAIL), `by` an element of it. Nothing that defends, or all of it broken: nothing.
+func _mail(p: Player, side: Vector2i, by: StringName) -> void:
 	var worn: ItemStack = Gear.takes_blows(p.inventory)
 	if worn == null:
 		return
@@ -603,7 +651,24 @@ func _mail(p: Player, side: Vector2i) -> void:
 		return
 	var turns: Vector2 = MAIL_TURNS[side.x]
 	for turn: float in [turns.x, turns.y]:
-		_bit(p.sim_position, BODY_UP, Vector2.UP.rotated(turn), MAIL_COLOURS[ev] if p.guarded.is_empty() else SPARK_ELEMENT[Element.ALL.find(p.guarded)])
+		_bit(p.sim_position, BODY_UP, Vector2.UP.rotated(turn), MAIL_COLOURS[ev] if by.is_empty() else SPARK_ELEMENT[Element.ALL.find(by)])
+
+
+## A pulse hurt `p`: in a corruption pool, in the armour that keeps him from flinching there, it shows that it does (STOOD_FRAMES).
+func _stood(p: Player) -> void:
+	if not Gear.steady(p.inventory) or not HereticKindsView.pool_at(p.sim_position):
+		return
+	var since: int = Engine.get_physics_frames() - _stood_frame
+	_stood_frame = Engine.get_physics_frames()
+	if since < STOOD_FRAMES:
+		return
+	var ev: StringName = MAIL[Element.plain(p.inventory.armor.id)]
+	_count(&"stood")
+	Sfx.play(ev, p.sim_position)
+	if not _room():
+		return
+	for turn: float in [MAIL_TURNS[0].x, MAIL_TURNS[0].y]:
+		_bit(p.sim_position, BODY_UP, Vector2.UP.rotated(turn), MAIL_COLOURS[ev])
 
 
 ## The local player `p` put armour `id` on, or (not `on`) took it off: it sounds as it will when it takes its part of a blow (MAIL), and put on, two bits in
@@ -646,7 +711,7 @@ static func gleam_of(me: Player, id: StringName) -> Color:
 	return Vow.gleam(me.deed_names.goes_by(id, me.class_id()))
 
 
-## A name got its gleam at the station whose foot is at `foot`: what will fly off his foes flies up there.
+## A name got its gleam at the circle whose middle on the ground is `foot`: what will fly off his foes flies up there.
 static func gleamed(host: CanvasItem, foot: Vector2, gleam: Color) -> void:
 	if not shown(host) or not _live._room():
 		return
@@ -820,8 +885,6 @@ class Spark:
 
 	var start: Vector2 = Vector2.ZERO
 	var feet: Vector2 = Vector2.ZERO
-	## How far it flies while it plays (px), fast at first.
-	var fly: Vector2 = Vector2.ZERO
 	var _born: int = Time.get_ticks_msec()
 
 	func _init() -> void:
@@ -838,8 +901,49 @@ class Spark:
 			queue_free()
 		else:
 			frame = f
-			var left: float = 1.0 - float(age) / (Feel.SPARK_FRAMES * Feel.SPARK_FRAME_MS)
-			position = start + (fly * (1.0 - left * left)).round() - (get_parent() as Feel).raised(feet, feet.y - start.y)
+			position = start - (get_parent() as Feel).raised(feet, feet.y - start.y)
+
+
+## One that flies off struck metal (EMBER_FROM).
+class Ember:
+	extends Node2D
+
+	var feet: Vector2 = Vector2.ZERO
+	var start: Vector2 = Vector2.ZERO
+	var fly: Vector2 = Vector2.ZERO
+	var size: float = 1.0
+	var _born: int = Time.get_ticks_msec()
+	var _gone: float = 0.0
+
+	func _init() -> void:
+		use_parent_material = true
+
+	func _process(_delta: float) -> void:
+		_gone = float(Time.get_ticks_msec() - _born) / Feel.EMBER_MS
+		if _gone >= 1.0:
+			queue_free()
+			return
+		var left: float = 1.0 - _gone
+		var at: Vector2 = start + fly * (1.0 - left * left) + Vector2(0.0, Feel.EMBER_FALL * _gone * _gone)
+		position = at.snapped(Vector2.ONE * Feel.as_dots()) - (get_parent() as Feel).raised(feet, feet.y - start.y)
+		queue_redraw()
+
+	## Its head is here. Cells of one dot: along it one after another, the rim under them all.
+	func _draw() -> void:
+		var dot: float = Feel.as_dots()
+		var way: Vector2 = (fly * 2.0 * (1.0 - _gone) + Vector2(0.0, 2.0 * Feel.EMBER_FALL * _gone)).normalized()
+		var long: int = maxi(roundi(Feel.EMBER_LONG * size * (1.0 - 0.7 * _gone) / dot), 2)
+		var wide: int = 2 if size == 1.0 and dot < 1.0 and _gone < 0.65 else 1
+		var thick: Vector2 = Vector2(1, wide) if absf(way.x) >= absf(way.y) else Vector2(wide, 1)
+		for rim: bool in [true, false]:
+			for i: int in long:
+				var cell: Vector2 = (-way * i).round()
+				if rim:
+					draw_rect(Rect2((cell - Vector2(1, 0)) * dot, (thick + Vector2(2, 0)) * dot), Feel.EMBER_RIM)
+					draw_rect(Rect2((cell - Vector2(0, 1)) * dot, (thick + Vector2(0, 2)) * dot), Feel.EMBER_RIM)
+				else:
+					var cool: int = roundi(_gone * (Feel.EMBER_COOLS.size() - 2) + 1.5 * i / long)
+					draw_rect(Rect2(cell * dot, thick * dot), Feel.EMBER_COOLS[mini(cool, Feel.EMBER_COOLS.size() - 1)])
 
 
 ## A blow on a player (STRUCK, OATH).

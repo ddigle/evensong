@@ -128,8 +128,16 @@ func muzzle() -> Vector2:
 	return leaves(sheet.moves[ATTACK]) if sheet.moves.has(ATTACK) else Vector2.INF
 
 
+## Where he who shoots, spits or throws threatens from as he is seen now: what shines there (a root's open mouth, the burning bottle), for the muzzle is where
+## they will be only as he lets go; or the muzzle. INF: he lets nothing go, or his sheet does not say from where.
+func threatens() -> Vector2:
+	var from: Vector2 = muzzle()
+	var lit: Vector2 = shining() if from != Vector2.INF else Vector2.INF
+	return lit if lit != Vector2.INF else from
+
+
 ## His arm is up till the blow lands; an elite's next one begins as it lands. A bloated one has swollen as far as in that frame just before it bursts, of
-## itself or killed: on the tick it does it is gone.
+## itself or killed: on the tick it does it is gone. A root's mouth that was struck too early stays a frame behind and is never full (Gulp).
 func _blow(h: HereticSim, m: TallSheet.Move, row: int) -> int:
 	var lands: int = m.lands[row]
 	if h.kind == HereticSim.BLOATED:
@@ -140,4 +148,5 @@ func _blow(h: HereticSim, m: TallSheet.Move, row: int) -> int:
 	if h.charges() and h.state_ticks >= tel:
 		return lands
 	var over: int = h.attack_len() - tel - (h.blows() - 1) * h.num_i("elite_gap")
-	return TallActs.frame(m, HereticArt.blow_ticks(h, h.state_ticks), tel + maxi(over, 1), tel, row)
+	var at: int = TallActs.frame(m, HereticArt.blow_ticks(h, h.state_ticks), tel + maxi(over, 1), tel, row)
+	return maxi(at - 1, 0) if Gulp.spoiled(h, Feel.local_player()) else at
