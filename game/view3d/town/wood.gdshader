@@ -44,7 +44,7 @@ void vertex() {
 void fragment() {
 	vec3 at_ = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	bool leaf = kind > 1.5 && kind < 2.5;
-	float seen_ = IN_SHADOW_PASS ? 0.0 : window_at(at_, CAMERA_POSITION_WORLD, hero);    // the player behind it shows
+	float seen_ = IN_SHADOW_PASS ? 0.0 : leaf ? window_at(at_, CAMERA_POSITION_WORLD, hero) : trunk_at(at_, CAMERA_POSITION_WORLD, hero);    // the player behind it shows
 	float tone_ = 0.0;
 	if (look_dots > 1.5) {
 		if (gone_k > 0.0 && sunk_to(gone_k, goes_ + (leaf ? 0.16 * (bays(at_, WANDER.y) - 0.5) : 0.0))) discard;
