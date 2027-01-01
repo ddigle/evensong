@@ -76,6 +76,11 @@ const FABLE_FURNITURE: Dictionary[int, Texture2D] = {
 	WorldData.PLACEABLE_CHEST: preload("res://art/fable/stations/storage_chest_f01.png"),
 	WorldData.PLACEABLE_CIRCLE: preload("res://art/fable/stations/magic_circle_f01.png"),
 }
+## The middle of the top of the anvil, of the circle and of the smith's grindstone (VillageTales): so far north of its foot over the ground, and so high (px, as Cards3D's models
+## of them are: art/hd2d/props.bin).
+const ANVIL_TOP: Vector2i = Vector2i(6, 19)
+const CIRCLE_TOP: Vector2i = Vector2i(8, 9)
+const GRINDSTONE_TOP: Vector2i = Vector2i(5, 16)
 ## The chest with its lid thrown back (the same box, pixel for pixel): while this machine's player has its window open (show_chest_open).
 const FABLE_CHEST_OPEN: Texture2D = preload("res://art/fable/stations/storage_chest_open_f01.png")
 const FABLE_POST: Texture2D = preload("res://art/fable/stations/lantern_post_f01.png")

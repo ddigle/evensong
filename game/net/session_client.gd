@@ -1266,6 +1266,7 @@ func _combat_on(map: int, w: GameWorld) -> void:
 	_swings.clear()
 	_dug.clear()
 	Feel.guess = combat.struck_from
+	Feel.guess_how = combat.struck_how
 	Feel.digs = dug
 	_keep_calls()  # format-29
 	combat.local_slot = s.local.slot if s.local != null else -1
@@ -1291,6 +1292,7 @@ func drop_combat() -> void:
 		ash_hp = combat.ash_hp
 	combat = null
 	Feel.guess = Callable()
+	Feel.guess_how = Callable()
 	Feel.digs = Callable()
 
 
