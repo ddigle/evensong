@@ -272,7 +272,8 @@ func _check_away(view: View3D, turned: bool) -> void:
 		var near: ShaderMaterial = g.shown.material_override as ShaderMaterial
 		var atlas: Texture2D = near.get_shader_parameter(&"atlas")
 		var src: Array = t.altar_model(0)
-		check(g.shown.visible and atlas == src[1], "where it would stand it shows itself")
+		var its: Texture2D = src[1]
+		check(g.shown.visible and atlas == its, "where it would stand it shows itself")
 		var hues: PackedColorArray = g.shown.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
 		check(absf(hues[0].r - 0.8) < 0.01, "as light as it is (%s)" % hues[0])
 		check(t.altar_model(1).is_empty(), "each tier has its own")
