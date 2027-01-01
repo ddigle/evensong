@@ -56,6 +56,7 @@ var _bodies: Dictionary[StringName, ArrayMesh] = {}
 ## Its files from the disk, if they were read before it was wanted (DeepAhead).
 var files: Array[Resource] = []
 var _waiting: Array[Vector2i] = []
+var _building: Array[Vector2i] = []  # what `work` is at: the old rock still shows there
 var _behind: Rect2 = Rect2()
 var _to_do: Array[Callable] = []  # what is left of furnish()
 
@@ -154,6 +155,7 @@ func take(p_cave: CaveView) -> bool:
 	if work.step != DeepWork.Step.IDLE:
 		work.finish()
 		_show_new()
+		_building.clear()
 	for c: Vector2i in _crack_was.keys():
 		_crack_gone(c)
 	DeepWarn.tells = true
@@ -347,13 +349,21 @@ func follow() -> void:
 	if work.step != DeepWork.Step.IDLE:
 		if work.follow():
 			_show_new()
+			_building.clear()
 			for c: Vector2i in _crack_was.keys():  # laid on another shape now
 				_crack_gone(c)
 	elif not _waiting.is_empty():
 		work.begin(_waiting)
+		if work.step != DeepWork.Step.IDLE:
+			_building.assign(_waiting)
 		_waiting.clear()
 	if work.step == DeepWork.Step.IDLE or work.step == DeepWork.Step.AIR:  # else the shape is being changed
 		_crack()
+
+
+## Whether what was edited of the rock on tile `c` does not show yet (what somebody built is Walls3D's, and is right at once).
+func still_stands(c: Vector2i) -> bool:
+	return _building.has(c) or _waiting.has(c)
 
 
 ## The floor (px) behind the arch of the stairs, whose rock has its full height whatever lies north of it (and that rock); nothing: rock lies there.

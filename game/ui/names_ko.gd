@@ -1135,7 +1135,7 @@ const HINT_HERBS_TOO: String = "들의 {herb} 셋이면 {key} 스킬을 한 번 
 ## {where}, {side}: up on the surface with the way in off the screen, on which side of him the first dungeon is (Main.Errand.way).
 const IN_THE_DEEP: String = "던전 깊은 곳"
 const DUNGEON_WAY: String = "{way} 던전"
-const DEEP_WAY: String = "{way} 깊은 곳"  # down there, till he has been in the leader's room (Main.Errand.deep)
+const DEEP_WAY: String = "{way} 깊은 곳"  # down there, but in the leader's room and close by it (Main.Errand.deep)
 ## Before it, to who never had one of his class's better weapons.
 const NEXT_WEAPON: String = "{item} 마련하기 · 모루나 상인에게서"
 const NEXT_WEAPON_BOUGHT: String = "{item} 마련하기 · 상인에게서"
