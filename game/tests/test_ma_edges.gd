@@ -46,6 +46,14 @@ func _check_land() -> void:
 	var code: String = (load(SHADER) as Shader).code
 	var said: PackedStringArray = code.get_slice("WANDER = vec2(", 1).get_slice(")", 0).split(",")
 	check(said.size() == 2 and said[0].to_float() + said[1].to_float() < 7.0, "it wanders %s px" % ", ".join(said))
+	# where it is all corrupted there is one colour, and a little less than all of it: by that the floors know where to put the land's own dots
+	var flat: String = FileAccess.get_file_as_string("res://world/ash_flat.gdshaderinc")
+	var share: float = flat.get_slice("ASH_SHARE = ", 1).get_slice(";", 0).to_float()
+	check(share > 0.95 and share < 0.97, "no mark that glows (0.9), and not whole (%s)" % share)
+	check(code.count("ASH_SHARE)") == 2, "by an edge and deep in it")
+	var dots: Texture2D = load(Flat3D.ASH_DOTS) as Texture2D
+	check(Vector2(dots.get_size()) == Vector2(TilesetBuilder.MACRO_TILES * Config.TILE, TilesetBuilder.MACRO_TILES * Config.TILE) * Vector2(4.0, 2.0),
+		"as much of the land as the tiles' painting holds (%s)" % dots.get_size())
 	view.queue_free()
 
 
@@ -86,6 +94,11 @@ func _check_looks() -> void:
 		await await_frames(4)
 		var above: GroundView = main.world.ground
 		check((above.wild != null) == (look == "ma"), "--look=%s" % look)
+		for m: ShaderMaterial in [view._floor_mat, view.town.laid if view.town != null else null] as Array[ShaderMaterial]:
+			if m != null:
+				var fine: bool = m.get_shader_parameter(&"ash_fine")
+				var its: Texture2D = m.get_shader_parameter(&"ash_dots")
+				check(fine == (look == "ma") and (its != null) == fine, "--look=%s: the land's own dots" % look)
 		main.travel(Config.MAP_DUNGEON)
 		await await_frames(4)
 		check(main.current_world().ground != above and (above.wild != null) == (look == "ma"), "--look=%s: it waits above while he is below" % look)

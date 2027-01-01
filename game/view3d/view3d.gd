@@ -1109,6 +1109,8 @@ func _build_floor(oak: bool, below: bool) -> void:
 	_floor_mat.set_shader_parameter(&"veins", 1.0 if world.data.map_id == Config.MAP_DUNGEON2 else 0.0 if below else ASH_VEINS)
 	if below:
 		_floor_mat.set_shader_parameter(&"rock", load(Cave3D.STONE_PNG[world.data.map_id]) as Texture2D)
+	else:
+		flat.lend_ash(_floor_mat)
 	_floor_mat.set_shader_parameter(&"meadow", load(TilesetBuilder.MACRO_PATH) as Texture2D)
 	_floor_mat.set_shader_parameter(&"flat_size", Vector2(Flat3D.SIZE))
 	_signs_mat = ShaderMaterial.new()

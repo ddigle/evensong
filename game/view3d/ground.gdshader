@@ -3,6 +3,7 @@ render_mode specular_disabled, diffuse_lambert_wrap;
 #include "zone.gdshaderinc"
 #include "veins.gdshaderinc"
 #include "signed.gdshaderinc"    // Flat3D.signs, over it and without light
+#include "ash.gdshaderinc"
 // The floor: what the game draws lying on the ground (Flat3D's picture), the meadow where that does not reach. UV is in world px.
 uniform sampler2D flat_view : source_color, filter_linear, repeat_disable;
 uniform sampler2D meadow : source_color, filter_linear, repeat_enable;
@@ -49,6 +50,12 @@ void fragment() {
 	vec2 in_view = step(vec2(0.0), q) * step(q, vec2(1.0));
 	vec4 v = signs_fine ? finer(flat_view, UV - flat_at, ivec4(ivec2(0), textureSize(flat_view, 0))) : textureLod(flat_view, q, 0.0);    // as town/laid.gdshader: a pool's rim, a field's
 	float drawn = in_view.x * in_view.y * in_map.x * in_map.y;
+	float ash = ash_left(v.a);
+	if (ash > 0.0) {
+		vec3 seen = mix(v.rgb * 12.92, 1.055 * pow(v.rgb, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, v.rgb));
+		seen = ash_under(seen, ash, UV);
+		v = vec4(mix(seen / 12.92, pow((seen + 0.055) / 1.055, vec3(2.4)), step(0.04045, seen)), 1.0);
+	}
 	c = mix(c, v.rgb, drawn * step(0.5, v.a));
 	c = leafy(c);
 	float dark = 0.0;
@@ -62,7 +69,7 @@ void fragment() {
 	vec3 lit = zone_dots(cell + 0.5, cell);
 	lit += shine * drawn * (1.0 - smoothstep(0.01, 0.04, abs(v.a - 0.9)));    // glow_mark.gdshader's
 	if (veins > 0.0) {
-		lit += vein_light(cell, TIME) * vein_of(v.rgb) * veins * drawn / max(dot(c, vec3(0.4)), 0.05);
+		lit += vein_light(ash > 0.0 ? floor(UV * 4.0) * 0.25 : cell, TIME) * vein_of(v.rgb) * veins * drawn / max(dot(c, vec3(0.4)), 0.05);
 	}
 	EMISSION = c * lit * (1.0 - s.a) + s.rgb;
 }

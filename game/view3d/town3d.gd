@@ -596,6 +596,8 @@ func lay(ground: Ground3D, flat: Flat3D) -> void:
 		laid.set_shader_parameter(&"rim_lies", Village.layout_of(_data).land.water + Vector2.ONE * VillageLand.RIM_UP)
 	laid.set_shader_parameter(&"flat_view", flat.under.get_texture())
 	flat.lend_signs(laid)
+	flat.lend_ash(laid)
+	laid.set_shader_parameter(&"veins", View3D.ASH_VEINS)
 	if known:
 		return
 	var r: Rect2i = Village.rect(_data)

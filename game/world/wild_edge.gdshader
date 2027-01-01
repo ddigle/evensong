@@ -1,10 +1,10 @@
 shader_type canvas_item;
 // The edge between the meadow and the corrupted land where the picture is of whole dots (GroundView.run_wild). A tile's own edge goes by the grid: single tiles were
 // beads on a string, and the flower in every one of them stood in rows. Here both paintings go right up to it, and it wanders: the place asked for is a few px off, by a
-// noise. What is near no edge, and what touches a field, stays as the tiles have it.
+// noise. What is near no edge, and what touches a field, stays as the tiles have it. The corrupted land itself is one colour here (ash_flat.gdshaderinc).
+#include "ash_flat.gdshaderinc"
 uniform sampler2D land : filter_nearest, repeat_disable;    // a texel a tile: red its terrain (0 meadow, 1 corrupted, between them a field), green: an edge may be near
 uniform sampler2D meadow : source_color, filter_nearest, repeat_enable;
-uniform sampler2D ash : source_color, filter_nearest, repeat_enable;
 // PROVISIONAL, all of these (by eye). How far it wanders (px), by a slow noise and a quick one, and over how many px those change. Together under 7: `green` knows of the
 // tiles right beside alone.
 const vec2 WANDER = vec2(5.0, 1.8);
@@ -70,10 +70,12 @@ void fragment() {
 		float here = bad(at);
 		if (here > 0.5) {
 			float over = min(min(abs(bad(at - vec2(1.0, 0.0))), abs(bad(at - vec2(0.0, 1.0)))), abs(bad(at - vec2(1.0))));
-			COLOR.rgb = textureLod(ash, at / 512.0, 0.0).rgb * mix(UNDER, 1.0, over);
+			COLOR = vec4(ASH_FLAT * mix(UNDER, 1.0, over), ASH_SHARE);
 		} else if (here > -0.5) {
 			float by = max(max(bad(at - vec2(1.0, 0.0)), bad(at + vec2(1.0, 0.0))), max(bad(at - vec2(0.0, 1.0)), bad(at + vec2(0.0, 1.0))));
 			COLOR.rgb = textureLod(meadow, at / 512.0, 0.0).rgb * mix(vec3(1.0), LIP, max(by, 0.0));
 		}
+	} else if (terrain(ivec2(floor(at / 16.0))) > 0.9) {
+		COLOR = vec4(ASH_FLAT, ASH_SHARE);
 	}
 }

@@ -17,6 +17,7 @@ const SIGNS: int = 1 << 14
 const SIZE: Vector2i = Vector2i(1024, 640)
 const UP_PX: int = 70
 const VIEW: Vector2 = Vector2(512.0, 288.0)  # what those are for
+const ASH_DOTS: String = "res://art/fable/ash_dots_f01.png"
 
 var under: SubViewport
 var above: SubViewport
@@ -105,6 +106,12 @@ func follow(center: Vector2, above_center: Vector2) -> void:
 func lend_signs(m: ShaderMaterial) -> void:
 	m.set_shader_parameter(&"signs", signs.get_texture())
 	m.set_shader_parameter(&"signs_fine", MapCam.now.dotted)
+
+
+## To a floor above ground: the corrupted land's own dots, where the flat picture has one colour for it (GroundView.run_wild).
+func lend_ash(m: ShaderMaterial) -> void:
+	m.set_shader_parameter(&"ash_fine", MapCam.now.dotted)
+	m.set_shader_parameter(&"ash_dots", load(ASH_DOTS) as Texture2D if MapCam.now.dotted else null)
 
 
 ## What the shaders with warned.gdshaderinc in them go by, for this frame.
