@@ -3945,6 +3945,7 @@ func _has_turn(h: HereticSim) -> bool:
 func _start_attack(h: HereticSim, d: Vector2) -> void:
 	h.state = HereticSim.State.ATTACK
 	h.state_ticks = 0
+	h.untried = false
 	h.losses = 0
 	h.spoiled.clear()
 	h.gulped = false
@@ -4940,7 +4941,7 @@ func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
 ## `spits`, and it is told where each ended.)
 func _in_belly(b: BossFight.Bolt) -> bool:
 	for h: HereticSim in heretics:
-		if h.kind == HereticSim.BLOATED and h.alive() and Combat.shot_hits_body(b.pos, h.pos) and _gets_at(b.pos, h.pos):
+		if h.kind == HereticSim.BLOATED and h.alive() and not h.untried and Combat.shot_hits_body(b.pos, h.pos) and _gets_at(b.pos, h.pos):
 			_stop_bolt(b, "foe")
 			hit_heretic(h, h.hp, b.meant_for)
 			return true

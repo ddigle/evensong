@@ -515,8 +515,7 @@ func _check_past() -> void:
 				if by.has(h.id) and not struck.has(h.id) and t - by[h.id] > 120:
 					passed[h.id] = true
 		var many: int = Ambush.wave(map, 100).size()
-		var stuck: int = a.ambush.came.filter(func(h: HereticSim) -> bool: return h.rooted() or h.kind == HereticSim.BLOATED and not h.alive() and not struck.has(h.id)).size()  # in the
-			# room, where they came up; and one that a root's spit burst on its way (Config.SPIT_BURSTS_BLOATED)
+		var stuck: int = a.ambush.came.filter(func(h: HereticSim) -> bool: return h.rooted()).size()  # in the room, where they came up
 		check(a.ambush.came.size() == many and struck.size() == many - stuck and passed.is_empty() and turned.is_empty() and slowest <= (15 if map == Config.MAP_DUNGEON else 20) * 60,
 			"map %d, at %s: %d of %d strike, %d went by, %d turned back, the slowest after %d ticks" % [map, row[3], struck.size(), many - stuck, passed.size(), turned.size(), slowest])
 
