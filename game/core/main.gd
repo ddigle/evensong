@@ -2635,6 +2635,8 @@ func step_folk() -> void:
 		if visit != null:
 			visit.today = sky_day()
 			visit.among_others = _in_session()
+			visit.hunts = player.class_id() == Config.HUNTER_CLASS
+			visit.hunter_about = _plays_here(Config.HUNTER_CLASS)
 			if net.role == NetSession.Role.CLIENT:
 				visit.hears_of_lamps(world_progress())
 			visit.lamps_together = LampEvening.awaits(world.data, visit.today) and LampHelp.comes(world.data, visit.today)
@@ -3531,10 +3533,10 @@ func _note_shower(data: WorldData) -> void:
 	print("EVENSONG_STAR left=%d" % left.size())
 
 
-## The first rain of a game that he stands in says what it does for the fields; every change is logged.
+## The first rain of a game that he stands in with something sown says what it does for it; every change is logged.
 func _note_weather() -> void:
 	var w: Weather = weather()
-	if not _rain_said and hud != null and w.kind() == Weather.Kind.RAIN and current_map == Config.MAP_SURFACE and not hud.fighting and CliOptions.current().weather < 0:
+	if not _rain_said and hud != null and w.kind() == Weather.Kind.RAIN and current_map == Config.MAP_SURFACE and not world.fields.crops.is_empty() and not hud.fighting and CliOptions.current().weather < 0:
 		_rain_said = true
 		hud.note(NamesKo.RAIN_FIRST)
 	if w.kind() == _weather_logged:
@@ -6024,7 +6026,8 @@ func _step_first_field() -> void:
 	if now == FirstField.At.RIPE:
 		hud.note_while(func() -> String: return NamesKo.FIELD_RIPE if FirstField.at(world_progress()) == FirstField.At.RIPE else "")
 	elif now == FirstField.At.OVER and garden.z == 0 and world_collection().progress_of(&"crops_reaped") > 0:
-		hud.note_while(func() -> String: return NamesKo.FIELD_DONE)
+		var table: bool = _made(Crafting.ALCHEMY, player.inventory, _next_met, [])
+		hud.note_while(func() -> String: return NamesKo.FIELD_DONE if table else NamesKo.FIELD_DONE_TABLE)
 		_field_praise = PRAISE_LOOKS
 
 
@@ -6070,10 +6073,15 @@ func _whence() -> Whence:
 
 ## Whether another player of this game is the miner, whoever sees him.
 func _digger_about() -> bool:
+	return _plays_here(Mining.MINER_CLASS)
+
+
+## Whether another player of this game is of class `class_id`.
+func _plays_here(class_id: String) -> bool:
 	if not _in_session():
 		return false
 	for slot: int in net.slots():
-		if net.members[slot] != net.local and net.members[slot].class_id == Mining.MINER_CLASS:
+		if net.members[slot] != net.local and net.members[slot].class_id == class_id:
 			return true
 	return false
 

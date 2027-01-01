@@ -50,6 +50,8 @@ func run() -> Array[String]:
 	_check_no_profit()
 	_check_hand_over()
 	_check_visit()
+	_check_named()
+	_check_same_elite()
 	_check_save()
 	_check_life_cells()
 	_check_life_save()
@@ -1342,6 +1344,49 @@ func _check_hand_over() -> void:
 	full.remove(0, 1)
 	check(VillagerTalk.hand_over(&"farmer", r, full, p).is_empty() and Shop.money_in(full) == 20, "the emptied slot takes the silver")
 	check(NamesKo.knows_refusal(VillagerTalk.WHY_FULL) and NamesKo.knows_refusal(VillagerTalk.WHY_SHORT), "the refusals have words")
+
+
+## Who was named under the next step's line stays so while the others come out of their doors after him, till he has asked or is in again.
+func _check_named() -> void:
+	var p: WorldProgress = _progress(1)
+	var v: VillagerTalk.Visit = VillagerTalk.Visit.new(5)
+	var late: StringName = VillagerTalk.late(5, p.day, p.day_tier, null)
+	var ids: Array[StringName] = VillagerTalk.IDS.filter(func(id: StringName) -> bool: return id != late and v.open_request(id, p) != null)
+	check(ids.size() >= 2, "setup: %s ask today" % [ids])
+	var last: StringName = ids[-1]
+	var out: Array[StringName] = [last]
+	var outside: Callable = func(id: StringName) -> bool: return out.has(id)
+	check_eq(v.calls(p, outside, false), last, "the first who is out is named")
+	out.append(ids[0])
+	check_eq(v.calls(p, outside, false), last, "still, with another one out")
+	out.erase(last)
+	check_eq(v.calls(p, outside, false), ids[0], "in again: whoever is out")
+	out.append(last)
+	v._told[ids[0]] = p.day
+	check_eq(v.calls(p, outside, false), last, "he has asked: the next one")
+
+
+## Two ask for a crystal on one day, while the elite of the day is to be found: the second does not tell the way to it over again.
+func _check_same_elite() -> void:
+	var p: WorldProgress = _progress(1)
+	var inv: Inventory = Inventory.new()
+	var wants: Callable = func(id: StringName, day: int) -> bool: return Element.CRYSTALS.has(VillagerTalk.request(id, 5, day, 1).item)
+	while not (wants.call(&"smith", p.day) and wants.call(&"innkeeper", p.day)) and p.day < 400:
+		p.day += 1
+	var v: VillagerTalk.Visit = VillagerTalk.Visit.new(5)
+	v.mark = DayMark.Spot.new()
+	v.mark.kind = HereticSim.KNIFE
+	var heard: Array[String] = []
+	for id: StringName in [&"innkeeper", &"smith"] as Array[StringName]:
+		heard.append(v.talk(id, p, inv, DayClock.Phase.DAY).text)
+		check_eq(v.asks(id, v.open_request(id, p)), heard[-1], "%s: the same words again" % id)
+	check(heard[0].contains("층계에서") and not heard[1].contains("층계에서") and heard[1].contains("그자"), "day %d: %s" % [p.day, heard])
+	check_eq(v.asks(&"innkeeper", v.open_request(&"innkeeper", p)), heard[0], "who told it first tells it as before")
+	var mark: DayMark.Spot = v.mark
+	v.mark = null
+	check(not v.asks(&"smith", v.open_request(&"smith", p)).contains("그자"), "nobody is to be found: no word of him")
+	for id: StringName in NamesKo.VILLAGER_MARKS_TOO:
+		_finished(NamesKo.villager_ask(id, &"crystal_fire", 1, 18, mark, true), "%s, the second" % id)
 
 
 func _check_visit() -> void:
