@@ -209,6 +209,7 @@ var under_plain: FootShade3D  # under what grows and lies in the open, in the pi
 var _under_old: bool = true  # one of those is another now
 var _behind: ShaderMaterial = null  # too: a heretic's, where he is hidden
 static var _marks: Shader = null
+static var _clear: Shader = null
 var data: WorldData  # of the map
 ## IMPL: before_boss: how far from a boss's feet (px) its picture hides anybody's, half a figure's width (px), how far over the boss's own picture (units),
 ## and the part of the way to it that is left between two of them (or none would be before the other).
@@ -282,6 +283,7 @@ var _upward: Vector3
 var _ahead: Vector3
 var _turn: int = 0
 var _sheet_mat: ShaderMaterial
+var _sheer_mat: ShaderMaterial  ## the same for who is seen through, where the picture is of whole dots
 var _mats: Dictionary[String, ShaderMaterial] = {}
 ## What turns on a solid: its own solid (props) and where its hub is on the other (px of the model, x, up, to the front), and how fast without wind and in
 ## a full one (radians a second, PROVISIONAL, by eye: the mill's sails turn at 0.5 to 1.8).
@@ -329,11 +331,15 @@ func setup(entities: Node2D, p_ground: Ground3D, p_solids: Solids3D) -> void:
 	if cave == null and deep == null:
 		embers = Embers3D.new()
 		add_child(embers)
-		_sheet_mat.shader = _marking()
+		_sheet_mat.shader = marking()
 		_behind = ShaderMaterial.new()
 		_behind.shader = View3D.shader("res://view3d/card_behind.gdshader")
 		_behind.set_shader_parameter(&"sheet", sheet.get_texture())
 		_behind.render_priority = 1
+	_sheer_mat = _sheet_mat.duplicate() as ShaderMaterial
+	var inside: ShaderMaterial = _sheet_mat.duplicate() as ShaderMaterial
+	inside.shader = clear()
+	_sheer_mat.next_pass = inside
 	for n: Node in entities.get_children():
 		_came(n)
 	entities.child_entered_tree.connect(_came)
@@ -998,9 +1004,14 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		var there: float = _thin(n)
 		var comes: float = 0.0
 		if n is BossView:  # the boss before a player it hides (BossFightView.someone_behind)
-			there = minf(there, _thin((n as BossView).rig))
-			if there < 1.0:
+			var rig_there: float = _thin((n as BossView).rig)
+			if there < 1.0 or rig_there < 1.0:
 				_sheer.append(c)
+			if not MapCam.now.dotted:
+				there = minf(there, rig_there)
+			elif rig_there != c.veil:
+				c.veil = rig_there
+				_see_through(c, 0.0)
 		elif n is Heretic:
 			_veil(c, him, delta)
 			if MapCam.now.dotted:  # who comes (CombatView._fade_in) gathers from his feet up, as he goes to ash from his head down: thinned out he was a net
@@ -1115,12 +1126,23 @@ func _shade(c: Card, at: Vector2, much: float, delta: float) -> void:
 
 ## card.gdshader that marks its px in the stencil, for card_behind.gdshader: the cards of the sheet alone (the folk's, and what else is drawn there). To mark
 ## the leaves that hide him instead cost a sixth more of a frame in a new village (measured).
-static func _marking() -> Shader:
+static func marking() -> Shader:
 	if _marks == null:
-		_marks = Shader.new()
-		_marks.code = View3D.shader("res://view3d/card.gdshader").code.replace("shader_type spatial;", "shader_type spatial;\nstencil_mode write, compare_always, 1;").replace(
-			"#include \"", "#include \"res://view3d/")
+		_marks = _card_with("shader_type spatial;\n", "shader_type spatial;\nstencil_mode write, compare_always, 1;\n")
 	return _marks
+
+
+## card.gdshader for the inside of who is seen through (_veil, or the boss): half clear, over what is behind him, in the same light.
+static func clear() -> Shader:
+	if _clear == null:
+		_clear = _card_with("render_mode ", "#define WITHIN\nrender_mode depth_draw_never, ")
+	return _clear
+
+
+static func _card_with(was: String, now: String) -> Shader:
+	var out: Shader = Shader.new()
+	out.code = View3D.shader("res://view3d/card.gdshader").code.replace(was, now).replace("#include \"", "#include \"res://view3d/")
+	return out
 
 
 ## The bar of a foe right before the player goes under that foe's feet: over his head it lies on the player's face, for the player is the taller of the two.
@@ -1286,7 +1308,13 @@ func _veil(c: Card, him: TallView, delta: float) -> void:
 	var whole: float = maxf((c.node as Heretic).bar_y() - c.box.position.y, 0.0) * c.fine
 	if whole != c.whole or was != c.veil:
 		c.whole = whole
-		c.mesh.set_instance_shader_parameter(&"veil", Vector2(c.veil, whole))
+		_see_through(c, whole)
+
+
+## Draws card `c` as see-through as it is now, below row `from` of its cell.
+func _see_through(c: Card, from: float) -> void:
+	c.mesh.set_instance_shader_parameter(&"veil", Vector2(c.veil, from))
+	c.mesh.material_override = _sheer_mat if c.veil < 1.0 and MapCam.now.dotted else _sheet_mat
 
 
 ## How much of `him`, the player's figure, foe `c` hides (0 .. 1); none, if a wall is between them.

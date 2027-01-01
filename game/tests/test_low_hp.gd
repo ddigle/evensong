@@ -15,11 +15,16 @@ func run() -> Array[String]:
 		check(absf(LowHp.strength(hp, LowHp.FRESH_MS - 1) - rest) < 0.01, "%d HP: with no jump between" % hp)
 	check(LowHp.strength(1, 0) > LowHp.strength(LowHp.AT, 0), "the less, the stronger")
 	for view: Vector2i in [Vector2i(480, 270), Vector2i(640, 270)]:
-		var img: Image = LowHp.picture(view, LowHp.depth)
-		var clear: Rect2i = Rect2i(Vector2i.ZERO, view).grow(-2 * LowHp.depth)
-		check(img.get_size() == view and img.get_region(clear).is_invisible(), "%s: the middle is clear" % view)
-		for at: Vector2i in [Vector2i(view.x / 2, 0), Vector2i(view.x / 2, view.y - 1), Vector2i(0, view.y / 2), Vector2i(view.x - 1, view.y / 2), Vector2i.ZERO, view - Vector2i.ONE]:
-			check(img.get_pixelv(at).a > 0.9, "%s: red at %s" % [view, at])
+		for even: bool in [false, true]:
+			var img: Image = LowHp.picture(view, LowHp.depth, even)
+			var clear: Rect2i = Rect2i(Vector2i.ZERO, view).grow(-2 * LowHp.depth)
+			check(img.get_size() == view and img.get_region(clear).is_invisible(), "%s: the middle is clear" % view)
+			for at: Vector2i in [Vector2i(view.x / 2, 0), Vector2i(view.x / 2, view.y - 1), Vector2i(0, view.y / 2), Vector2i(view.x - 1, view.y / 2), Vector2i.ZERO, view - Vector2i.ONE]:
+				check(img.get_pixelv(at).a > 0.9, "%s: red at %s" % [view, at])
+	var fades: Image = LowHp.picture(Vector2i(640, 360), LowHp.depth, true)
+	for x: int in LowHp.depth * 2 + 2:
+		for y: int in [180, 181]:
+			check(fades.get_pixel(x, y).a >= fades.get_pixel(x + 1, y).a and fades.get_pixel(x, y).a == fades.get_pixel(639 - x, y).a, "no net where the picture is of whole dots: less and less from the edge in")
 	var hud: Hud = Hud.new()
 	add_node(hud)
 	var p: Player = Player.new()

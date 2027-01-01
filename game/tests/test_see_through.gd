@@ -102,11 +102,16 @@ func _check_seen() -> void:
 	check_eq(foes[0].whole, (h.bar_y() - foes[0].box.position.y) * foes[0].fine, "but the marks over his head are whole")
 	check_eq(foes[0].mesh.get_instance_shader_parameter(&"veil"), Vector2(foes[0].veil, foes[0].whole), "and so it is drawn")
 	check_eq(foes[0].there, 1.0, "his outline and his shadow are not thinned")
+	var drawn: ShaderMaterial = foes[0].mesh.material_override as ShaderMaterial
+	var inside: ShaderMaterial = drawn.next_pass as ShaderMaterial
+	check(drawn.shader == cards._sheet_mat.shader and inside.shader == Cards3D.clear() and inside.next_pass == cards._sheet_mat.next_pass, "what is within is drawn half clear, not as a net")
+	check(Cards3D.clear().code.contains("#define WITHIN\n") and Cards3D.clear().code.contains("depth_draw_never"), "by the same shader, which hides nothing behind it")
+	check_eq(inside.get_shader_parameter(&"sheet"), cards.sheet.get_texture(), "of the same picture")
 	check(foes[0].whole > 0.0 and h.bar.get_parent() == h and h.bar.modulate.a == 1.0 and h.modulate.a == 1.0, "and his bar")
 	_stand(cards, foes, [Vector2(0, 20), far, far])
 	check_eq(foes[0].veil, Cards3D.VEIL, "a little farther before him, still over half of him: he stays so")
 	_stand(cards, foes, [Vector2(0, 30), far, far])
-	check(foes[0].veil == 1.0 and his.fore == 0.0, "farther: whole again")
+	check(foes[0].veil == 1.0 and his.fore == 0.0 and foes[0].mesh.material_override == cards._sheet_mat, "farther: whole again")
 	check_eq(foes[0].mesh.get_instance_shader_parameter(&"veil"), Vector2(1.0, foes[0].whole), "and drawn so")
 	_stand(cards, foes, [Vector2(0, 20), far, far])
 	check_eq(foes[0].veil, 1.0, "and there he is whole who comes from there")
