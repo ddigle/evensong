@@ -266,7 +266,7 @@ static func below(fight: BossFight, at: Vector2) -> bool:
 	if fight == null or Burst3D.draws():
 		return false
 	for f: BossFight.Flash in fight.flashes:
-		if f.what == &"rise" and f.pos == at and SaintArt.fx_frame(SaintArt.RISE, f.age) < ROOT_UP_FRAME:
+		if f.what == &"rise" and f.pos.distance_to(at) < 2.0 and SaintArt.fx_frame(SaintArt.RISE, f.age) < ROOT_UP_FRAME:
 			return true
 	return false
 
@@ -275,7 +275,7 @@ static func below(fight: BossFight, at: Vector2) -> bool:
 static func risen(fight: BossFight, at: Vector2) -> float:
 	if fight != null and Burst3D.draws():
 		for f: BossFight.Flash in fight.flashes:
-			if f.what == &"rise" and f.pos == at:
+			if f.what == &"rise" and f.pos.distance_to(at) < 2.0:
 				return 1.0 - pow(1.0 - clampf(float(f.age) / UP_TICKS, 0.0, 1.0), 2.0)
 	return 1.0
 
