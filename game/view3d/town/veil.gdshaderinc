@@ -69,8 +69,10 @@ float awning_gone(vec3 w) {
 	vec2 off = abs(FEET.xz - FIELD.xy) - FIELD.zw;
 	return 1.0 - smoothstep(0.0, 0.6, max(off.x, off.y));
 }
-// What stands on a building's roof, a chimney or the chapel's bell: middle (x, z), where it is seen to leave the roof, its top; 0 = it has none.
-const vec4 TALL_[10] = vec4[10](vec4(2.41, -6.07, 3.95, 5.50), vec4(-22.92, -0.48, 3.40, 4.53), vec4(12.44, -2.36, 3.20, 4.19), vec4(0.0), vec4(18.53, -3.19, 3.50, 4.38), vec4(22.33, -3.27, 2.80, 3.70), vec4(0.0), vec4(14.54, -14.35, 4.95, 5.76), vec4(17.37, -14.12, 4.30, 5.46), vec4(0.0));
+// What stands on a building's roof, a chimney or the chapel's bell: middle (x, z), the roof's height there, its top; 0 = it has none. RUNS_: how steeply that roof rises with z,
+// for a chimney goes down to the roof itself: cut level, the slope uphill of it went with it and left a square hole.
+const vec4 TALL_[10] = vec4[10](vec4(2.41, -6.07, 4.05, 5.50), vec4(-22.92, -0.48, 3.29, 4.53), vec4(12.44, -2.36, 3.47, 4.19), vec4(0.0), vec4(18.53, -3.19, 3.57, 4.38), vec4(22.33, -3.27, 3.08, 3.70), vec4(0.0), vec4(14.54, -14.35, 4.94, 5.76), vec4(17.37, -14.12, 4.61, 5.46), vec4(0.0));
+const float RUNS_[10] = float[10](0.0, 0.86, -1.03, 0.0, 1.02, -0.35, 0.0, 1.15, -0.97, 0.0);
 const vec4 STANDS = vec4(0.30, 0.48, 0.40, 0.38);    // half as thick as a shaft; as its cap, and from so far below its top; what of it is reckoned for the picture
 const vec2 HIM = vec2(0.40, 0.90);    // PROVISIONAL (by eye): half as wide and as high as the player and a little: what stands there is before him
 // Where the picture is of whole dots: how far it is gone, with `rise` more above it (its smoke). All of it or none: the window left its upper end in the air, and where the roof
@@ -93,8 +95,9 @@ const vec2 GOES = vec2(0.3, 0.7);    // PROVISIONAL (by eye): between these of v
 // and a house that gives way a grey gauze. So the window has a clean edge, a house goes from its ridge down, and the stall's cloth is drawn aside.
 float house_out(vec3 w, vec3 eye) {
 	int i = int(veil_b / 4.0) - 1;
-	bool tall_ = i >= 0 && w.y > TALL_[i].z && w.y < TALL_[i].w + 0.1 && all(lessThan(abs(w.xz - TALL_[i].xy), vec2(i == 0 || w.y > TALL_[i].w - STANDS.z ? STANDS.y : STANDS.x)));
-	float out_ = tall_ ? (w.y - mix(TALL_[i].w + 0.2, TALL_[i].z, tall_goes(veil_b, 0.0))) * 64.0 * length(LOOK_FROM.xz) : (house_near(w, eye, veil_b) - 0.5) * WINDOW_EDGE * WINDOW_.x * 64.0;
+	float roof_ = i < 0 ? 0.0 : TALL_[i].z + RUNS_[i] * (w.z - TALL_[i].y);
+	bool tall_ = i >= 0 && TALL_[i].w > 0.0 && w.y > roof_ + 0.03 && w.y < TALL_[i].w + 0.1 && all(lessThan(abs(w.xz - TALL_[i].xy), vec2(i == 0 || w.y > TALL_[i].w - STANDS.z ? STANDS.y : STANDS.x)));
+	float out_ = tall_ ? (w.y - mix(TALL_[i].w + 0.2, roof_, tall_goes(veil_b, 0.0))) * 64.0 * length(LOOK_FROM.xz) : (house_near(w, eye, veil_b) - 0.5) * WINDOW_EDGE * WINDOW_.x * 64.0;
 	if (veil_k > GOES.x && i >= 0) { out_ = max(out_, (w.y - mix(WT[i] + 1.0, WG[i] - 0.1, smoothstep(GOES.x, GOES.y, veil_k))) * 64.0 * length(LOOK_FROM.xz)); }
 	float cloth = awning_gone(w);
 	if (cloth > 0.0) { out_ = max(out_, (cloth * 2.1 * STALL.z - (w.x - STALL.x + STALL.z)) * 64.0); }
