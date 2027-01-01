@@ -736,7 +736,7 @@ func _check_root() -> void:
 	check(a.dig_roots(miner, Mining.PICKAXE, t) == 0 and cult.hp == cult.max_hp(), "a heretic is not dug out")
 
 
-## Gulp: a full mouth struck from before it swallows its spit; not too early, not from behind, not by who struck too early, nor in a session yet.
+## Gulp: a full mouth struck from before it swallows its spit; not too early, not from behind, not by who struck too early; a friend beside him has a chance of his own.
 func _check_gulp() -> void:
 	var d: WorldData = C.open_world(Vector2i(40, 20))
 	for elite: bool in [false, true] as Array[bool]:
@@ -771,7 +771,7 @@ func _check_gulp() -> void:
 			var blows: Array = row[1]
 			check_eq(took, 3 * blows.size() + (h.num_i("damage") if gulped else 0), "%s: what it takes" % said)
 			check_eq(a.bursts.any(func(b: Arena.Burst) -> bool: return b.kind == Arena.BurstKind.GULP), gulped, "%s: it bursts in its mouth" % said)
-			check_eq(Gulp.spoiled(h), blows[0][0] < Gulp.FULL_FROM and blows[0][1] == 0.0, "%s: whether it opens only half way" % said)
+			check_eq(Gulp.spoiled(h, p), blows[0][0] < Gulp.FULL_FROM and blows[0][1] == 0.0, "%s: whether it opens only half way" % said)
 			K.ticks(a, ps, h.telegraph())
 			check_eq(a.stat("spits"), 0 if gulped else 3 if elite else 1, "%s: what leaves it" % said)
 			if gulped:
@@ -802,9 +802,9 @@ func _check_gulp() -> void:
 			if t % every == 0:
 				a.hit_heretic(h, 3, p.get_instance_id())
 		check(a.stat("attacks") > 10 and a.stat("gulps") * 2 < a.stat("attacks"), "a blow every %d ticks: %d of %d spits swallowed" % [every, a.stat("gulps"), a.stat("attacks")])
-	# an arrow by the way it flies, wherever the archer is by then; what another foe does in a player's name, and a host's arena: nothing
+	# an arrow by the way it flies, wherever the archer is by then; what another foe does in a player's name: nothing. In a session's arena as alone
 	for row: Array in [["an arrow into it", -1.0, false, true], ["an arrow into its back", 1.0, false, false], ["a burst beside it", 0.0, false, false],
-			["an arrow into it, in a session", -1.0, true, false]]:
+			["an arrow into it, in a session", -1.0, true, true]]:
 		var a: Arena = K.kind_arena(d)
 		a.logging = row[2]
 		var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(12, 10)), HereticSim.ROOT)
@@ -829,6 +829,19 @@ func _check_gulp() -> void:
 		else:
 			a.hit_heretic(h, 3, p.get_instance_id())
 		check_eq(a.stat("gulps"), 1 if row[3] else 0, "%s: swallowed" % row[0])
+	# who struck too early has spoiled it for himself alone
+	var two: Arena = K.kind_arena(d)
+	var root: HereticSim = two.spawn_heretic(C.feet(Vector2i(12, 10)), HereticSim.ROOT)
+	var both: Array[Player] = [player(d, "paladin", root.pos + Vector2(20, 0)), player(d, "miner", root.pos + Vector2(20, 4))]
+	two.striking = HereticSim.Struck.BY_HAND
+	K.ticks(two, both, 5)
+	two.hit_heretic(root, 3, both[0].get_instance_id())
+	K.ticks(two, both, Gulp.full_at(root) - root.state_ticks)
+	check(Gulp.spoiled(root, both[0]) and not Gulp.spoiled(root, both[1]) and not Gulp.spoiled(root, null), "half open for him, full for his friend")
+	two.hit_heretic(root, 3, both[0].get_instance_id())
+	check_eq(two.stat("gulps"), 0, "his second blow does nothing")
+	two.hit_heretic(root, 3, both[1].get_instance_id())
+	check_eq(two.stat("gulps"), 1, "his friend's first does")
 
 
 func _check_elites() -> void:

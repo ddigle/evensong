@@ -2505,13 +2505,14 @@ func _note_breath() -> void:
 	hud.note(NamesKo.GROUND_BREATHES, Config.NOTE_GOAL_MS)
 
 
-## The first time a root swallows its spit here (Gulp), once a game: what did that, and how one who shoots from afar comes to it. Nothing else tells of it.
+## The first time a root swallows its spit by this player's blow (Gulp), once a game: what did that, and how one who shoots from afar comes to it. Nothing else
+## tells of it.
 var _gulp_noted: bool = false
 
 
 func _note_gulp() -> void:
 	var a: Arena = arena_here() if not _gulp_noted and current_map == Config.MAP_DUNGEON2 else null
-	if a == null or a.stat("gulps") == 0:
+	if a == null or not a.bursts.any(func(b: Arena.Burst) -> bool: return b.kind == Arena.BurstKind.GULP and b.owner_id == player.get_instance_id()):
 		return
 	_gulp_noted = true
 	hud.note(NamesKo.ROOT_GULPED, Config.NOTE_GOAL_MS)
