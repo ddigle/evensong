@@ -244,8 +244,12 @@ func _check_row(main: Main) -> void:
 	main._relic_stands = true
 	var price: int = Main.call_price(FEW)
 	check(price == 40 and Main.call_price(&"short_night") == 80 and Main.call_price(TOMB) == 0 and Main.call_price(Config.DAY_NAMES[5]) == 0, "what each costs (%d)" % price)
-	check_eq(main._after_silver(true), "", "not the money for it: nothing")
-	bag.add(ItemDB.MONEY, price)
+	bag.add(ItemDB.MONEY, 14)
+	check_eq(main._after_silver(true), "은 검의 새 이름 · 성물 제작대 · 14/40닢", "not the money for it: what to save for")
+	main.talents.felled[HereticSim.ROOT] = 1
+	check_eq(main._after_silver(true), NamesKo.talent_count(HereticSim.ROOT, 1), "but the elites he began with come before that")
+	main.talents.felled.clear()
+	bag.add(ItemDB.MONEY, price - 14)
 	check_eq(main._after_silver(true), "은 검의 새 이름 · 성물 제작대의 다짐 · 40닢", "the money: the name, and what it costs")
 	main._relic_stands = false
 	main.talents.felled[HereticSim.ROOT] = 1
@@ -273,7 +277,8 @@ func _check_row(main: Main) -> void:
 	for class_id: String in Config.CLASSES:
 		var weapon: String = NamesKo.item(Vow.silver(class_id))
 		for id: StringName in Config.VOWS:
-			_fits(NamesKo.hint_name(weapon, Main.call_price(id)))
+			_fits(NamesKo.hint_name(weapon, Main.call_price(id), 0))
+			_fits(NamesKo.hint_name(weapon, Main.call_price(id), maxi(Main.call_price(id) - 1, 0)))
 	for kind: StringName in Talents.KINDS:
 		_fits(NamesKo.hint_talent(kind))
 		_fits(NamesKo.talent_count(kind, 1))

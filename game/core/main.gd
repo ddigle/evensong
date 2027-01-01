@@ -5838,16 +5838,20 @@ func _aside(silver: bool) -> String:
 
 ## The rest of that row, for who had the whole suit of silver (docs/design/gear-late.md): up here what can be done now, a talent that is open and not cut in yet
 ## before a name, which is told of till he has got one by a vow (who has knows the way), and not while that boss stands called; the elites of a kind on the way to its talents (none felled yet: not a word) down where they are, and up here when nothing else is left. The
-## name's price is said with it: a vow that breaks has cost that.
+## name's price is said with it: a vow that breaks has cost that. Short of it, the name is what he saves for, after everything else.
 func _after_silver(up: bool) -> String:
+	var name_row: String = ""
 	if up:
 		var kind: StringName = talent_to_cut(player.inventory, talents)
 		if not kind.is_empty():
 			return NamesKo.hint_talent(kind)
 		var next: StringName = _next_silver() if _relic_stands and not vow.names.any(func(id: StringName) -> bool: return Config.VOWS.has(id)) else &""
 		var price: int = call_price(next)
-		if Config.VOWS.has(next) and Shop.money_in(player.inventory) >= price and (price == 0 or world_progress().call_refusal(Vow.boss_of(next), player.class_id()).is_empty()):
-			return NamesKo.hint_name(NamesKo.item(Vow.silver(player.class_id())), price)
+		if Config.VOWS.has(next) and (price == 0 or world_progress().call_refusal(Vow.boss_of(next), player.class_id()).is_empty()):
+			var money: int = Shop.money_in(player.inventory)
+			name_row = NamesKo.hint_name(NamesKo.item(Vow.silver(player.class_id())), price, money)
+			if money >= price:
+				return name_row
 	elif player.data.map_id != Config.MAP_DUNGEON2:
 		return ""
 	var most: StringName = &""
@@ -5857,7 +5861,7 @@ func _after_silver(up: bool) -> String:
 		if Talents.known(kind) and n < Config.TALENT_ELITES and n > felled:
 			most = kind
 			felled = n
-	return NamesKo.talent_count(most, felled) if felled > 0 else ""
+	return NamesKo.talent_count(most, felled) if felled > 0 else name_row
 
 
 ## The first kind whose talents are open to `t`'s character while the silver piece in bag `inv` they go into has none, and what one takes is there (&"": none).
