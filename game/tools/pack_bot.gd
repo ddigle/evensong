@@ -59,6 +59,7 @@ func map() -> int:
 
 func set_up(a: Arena, p: Player, world_seed: int) -> String:
 	a.third.on = third
+	a.mixed_on = false  # the second dungeon's own, whatever day the world begins on
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = hash([world_seed, where])  # the same ground and pack for every class and hand, with and without
 	_shut = _wall_in(a) if where.contains("x") else Rect2i()

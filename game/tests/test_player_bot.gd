@@ -45,6 +45,7 @@ func run() -> Array[String]:
 	_check_back()
 	_check_fire()
 	_check_hand()
+	_check_all()
 	for cam: MapCam in [MapCam.OLD, MapCam.LAND, MapCam.CAVE, MapCam.MA] as Array[MapCam]:
 		_check_screen(cam)
 	return failures
@@ -167,6 +168,14 @@ func _check_fire() -> void:
 	p.free()
 
 
+## No bot is broken by what another was given (those that build on fight_bot.gd are in no other test).
+func _check_all() -> void:
+	for file: String in DirAccess.get_files_at("res://tools"):
+		if file.ends_with("_bot.gd"):
+			var bot: GDScript = load("res://tools/" + file)
+			check(bot != null and bot.can_instantiate(), "%s can be run" % file)
+
+
 ## The mouse of a hand that is late and shakes: so many ticks behind, and so far off on the whole; one that is neither is where he means it.
 func _check_hand() -> void:
 	var p: Player = Player.new()
@@ -175,12 +184,26 @@ func _check_hand() -> void:
 	PlayerBot.dress(p, "basic", {})
 	var bot: PlayerBot = PlayerBot.new(null, K.kind_arena(p.data), p, "ordinary", "basic", 1)
 	check_eq(bot._by_hand(Vector2(400, 320)), Vector2(400, 320), "where he means it")
-	bot.late = 5
+	bot.lag = 5
 	var behind: Array[float] = []
 	for t: int in 12:
 		behind.append(bot._by_hand(Vector2(400 + t, 320)).x)
 	check_eq(behind.slice(5), [400.0, 401.0, 402.0, 403.0, 404.0, 405.0, 406.0] as Array[float], "five ticks behind")
-	bot.late = 0
+	bot._mice.clear()
+	var me: Vector2 = p.sim_position
+	bot._foe = bot._a.spawn_heretic(me + Vector2(100, 0), &"knife")
+	for t: int in 6:  # it walks; what he means lies nearer than it, and is as much less behind
+		bot._foe.pos = me + Vector2(100, 2 * t)
+		bot._by_hand(bot._aim())
+	var was: Vector2 = Combat.body_centre(me + Vector2(100, 0))
+	check(bot._mice[0].is_equal_approx(was), "five ticks ago it stood there")
+	check(bot._by_hand(me).is_equal_approx(me), "on himself it is never late")
+	bot._mice.resize(5)
+	bot._mice.fill(was)
+	var half: Vector2 = bot._by_hand(me.lerp(bot._aim(), 0.5))
+	check(half.distance_to(me.lerp(was, 0.5)) < 0.01, "halfway to it: halfway to where it was (%s)" % half)
+	bot._foe = null
+	bot.lag = 0
 	bot.shake = 4.0
 	bot._mice.clear()
 	var sum: float = 0.0

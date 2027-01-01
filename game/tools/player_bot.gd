@@ -202,8 +202,8 @@ var _potions_at_first: int = 0
 var _dash_plan: Dictionary[int, bool] = {}
 ## By foe: the attack it was seen to begin last (its bolt in the air is that one still).
 var _aimed: Dictionary[int, int] = {}
-## A hand that is no machine's (--late, --shake of fight_bot.gd): its mouse is so many ticks behind, and so many degrees off (one standard deviation).
-var late: int = 0
+## A hand that is no machine's (--lag, --shake of fight_bot.gd): its mouse is so many ticks behind his foe, and so many degrees off (one standard deviation).
+var lag: int = 0
 var shake: float = 0.0
 const SHAKE_KEEPS: float = 0.9  # of how far it is off, a tick later
 var _mice: Array[Vector2] = []
@@ -428,15 +428,18 @@ func _act() -> void:
 	_p.tick_controls(dir, _by_hand(mouse), true, click, click, TICK, dash, false, false, skill)
 
 
-## Where his mouse is when he means it to be at `mouse`: `late` ticks behind, and `shake` degrees off.
+## Where his mouse is when he means it to be at `mouse`: as far behind as his foe has come in `lag` ticks (nearer to himself, so much less), and `shake`
+## degrees off.
 func _by_hand(mouse: Vector2) -> Vector2:
-	if late <= 0 and shake <= 0.0:
+	if lag <= 0 and shake <= 0.0:
 		return mouse
-	_mice.append(mouse)
-	if _mice.size() > late + 1:
+	var me: Vector2 = _p.sim_position
+	_mice.append(_aim() if _has_foe() else mouse)
+	if _mice.size() > lag + 1:
 		_mice.pop_front()
 	_shaken = _shaken * SHAKE_KEEPS + _nerves.randfn(0.0, shake * sqrt(1.0 - SHAKE_KEEPS * SHAKE_KEEPS))
-	return _p.sim_position + (_mice[0] - _p.sim_position).rotated(deg_to_rad(_shaken))
+	var at: Vector2 = mouse + (_mice[0] - _mice[-1]) * mouse.distance_to(me) / maxf(_mice[-1].distance_to(me), 1.0)
+	return me + (at - me).rotated(deg_to_rad(_shaken))
 
 
 ## Whether he will dash out of `t` if he has to: not every time, and he knows before he begins a swing that needs it.
@@ -992,7 +995,7 @@ static func _circle(key: int, left: int, cost: float, at: Vector2, radius: float
 ## A bolt let go in `left` ticks from ground point `from`: it is drawn higher and hits the drawn figure (Combat.shot_hits_body), so the feet it
 ## hurts lie round a line that much lower, farther to the sides of a bolt that flies across the picture than of one that flies up or down it
 ## (up: Combat.lifted, whichever way of the map that is).
-func _shot(key: int, left: int, cost: float, from: Vector2, dir: Vector2, length: float, speed: float) -> Threat:
+func _shot(key: int, left: int, cost: float, from: Vector2, dir: Vector2, length: float, speed: float, drags: bool = true) -> Threat:
 	var t: Threat = Threat.new()
 	t.key = key
 	t.shape = Threat.Shape.LINE
@@ -1012,7 +1015,7 @@ func _shot(key: int, left: int, cost: float, from: Vector2, dir: Vector2, length
 			into = maxf(into, (to.dot(way) * signf(along) - box[way]) / absf(along))
 	t.left = left + floori(minf(into, to.length()) / (speed * TICK))
 	var aside: float = (_p.sim_position - from).dot(dir.orthogonal())
-	if Talents.wears(_p, Talents.SPITS) and absf(aside) < Config.TALENT_DRAG_PX:  # slower from where it is so near him (Talents.drags)
+	if drags and Talents.wears(_p, Talents.SPITS) and absf(aside) < Config.TALENT_DRAG_PX:  # slower from where it is so near him (Talents.drags; not a boss's)
 		var near: float = maxf((_p.sim_position - from).dot(dir) - sqrt(Config.TALENT_DRAG_PX ** 2 - aside ** 2), 0.0)
 		t.left = left + floori((minf(into, to.length()) + maxf(minf(into, to.length()) - near, 0.0) * (100.0 / Config.TALENT_DRAG_PCT - 1.0)) / (speed * TICK))
 	return t
