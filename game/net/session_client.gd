@@ -1239,7 +1239,9 @@ func draw_others(now: float = Interpolation.RemoteClock.now_ticks()) -> void:
 			# M3b: drawn only on this client's map; elsewhere followed (positions) but hidden.
 			m.player.visible = smp.map == s.local.map_id
 			m.player.state_held = smp.held
-			m.player.shown_casts = smp.action >= 0 and combat != null and combat.casts(slot, t - smp.action_tick, t + CAST_AHEAD_TICKS)
+			var cast: int = combat.cast_at(slot, t - smp.action_tick, t + CAST_AHEAD_TICKS) if smp.action >= 0 and combat != null else -1
+			m.player.shown_casts = cast >= 0
+			m.player.shown_land = smp.action_tick + cast - floori(t) if cast >= 0 else -1
 			m.player.look_told(smp)
 			m.player.show_state(smp.pos, smp.facing, smp.walking, false, smp.action, smp.action_tick, smp.vitals, smp.channel)
 			if m.player.carrying_altar != smp.carrying:

@@ -165,6 +165,7 @@ var _his_weapon: StringName = &""  # a friend's of his class, as it was last in 
 var _held_before: StringName = &""  # and before that, at rest: the key that drinks brings the bottle there for as long as he drinks (seen_id)
 ## Whether its action is a skill's (NetCombat.casts; view only: what it holds is not what is heard), and whether the swing met something when it began.
 var shown_casts: bool = false
+var shown_land: int = -1  # and then on about which of its ticks that lands
 var _shown_bites: bool = true
 ## Which of his weapon's blows he is seen in.
 var strokes: Strokes = Strokes.new()
@@ -536,17 +537,22 @@ func empty_handed() -> bool:
 	return action_anim == RigData.Anim.THROW or sips()
 
 
-## The tick on which a figure with a timing of its own (TallActs) is to be seen to strike; -1: he strikes nothing. A friend's skill is not told: where what is in his
-## hand does not play this action, it is one of his class's that does, and they differ by a frame at most.
+## The tick on which a figure with a timing of its own (TallActs) is to be seen to strike; -1: he strikes nothing. Which skill a friend does is not told, but what it
+## does is, ahead of the picture (SessionClient.draw_others): then it is the one of his class's that lands nearest to that. Till then, if what is in his hand does not play
+## this action, it may be the one that lands last, so that his arm never goes back up.
 func _seen_to_land() -> int:
 	if sips():
 		return -1
 	var in_hand: ItemDB.ItemDef = ItemDB.get_def(heard_item())
-	if held_from_state and (in_hand == null or in_hand.action != action_anim):
-		for slot: int in SkillState.SLOT_COUNT:
-			var id: StringName = Skills.kit_skill(class_id(), slot)
-			if not id.is_empty() and Skills.anim(id) == action_anim:
-				return Skills.impact_tick(id)
+	if held_from_state and (shown_casts or in_hand == null or in_hand.action != action_anim):
+		var lands: int = -1
+		for id: StringName in Skills.of_class(class_id()):
+			if Skills.anim(id) == action_anim:
+				var at: int = Skills.impact_tick(id)
+				if lands < 0 or (absi(at - shown_land) < absi(lands - shown_land) if shown_casts else at > lands):
+					lands = at
+		if lands >= 0:
+			return lands
 	return landing_tick()
 
 
