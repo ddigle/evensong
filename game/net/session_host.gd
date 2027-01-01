@@ -2372,6 +2372,8 @@ func _setup_combat() -> void:
 			_setup_boss(a, w)  # M12c: before its view (CombatView draws the fight it finds); 2-4c: the saint's too
 		a.mixed_on = true
 		a.mixed_as = s.options.test_mixed
+		a.pairs_on = true
+		a.pair_as = s.options.test_pair
 		if map == Config.MAP_SURFACE:
 			a.road_on = true
 			a.herd = Creatures.new()
