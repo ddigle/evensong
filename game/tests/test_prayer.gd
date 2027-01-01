@@ -1188,7 +1188,7 @@ func _check_zeal_skills() -> void:
 	var east: int = Combat.aim_code(Vector2.RIGHT)
 	# [class, skill, resource, damage at 0%, damage at 20%] for the nine damaging skills (base numbers: Config.SKILLS).
 	var rows: Array[Array] = [
-		["archer", Skills.PIERCING_ARROW, 0, 13, 16], ["miner", Skills.GROUND_SLAM, 0, 6, 7],
+		["archer", Skills.PIERCING_ARROW, 0, 13, 16], ["miner", Skills.GROUND_SLAM, 0, 8, 10],
 		["paladin", Skills.CRUSHING_BLOW, 0, 20, 24], ["archer", Skills.FAN_SHOT, 0, 8, 10],
 		["cleric", Skills.HOLY_BURST, 0, 14, 17], ["miner", Skills.HEAVY_STRIKE, 0, 22, 26],
 		["herbalist", Skills.SWEEP, 0, 18, 22], ["archer", Skills.ARROW_RAIN, 30, 10, 12], ["miner", Skills.ROCKFALL, 40, 24, 29],
