@@ -176,8 +176,9 @@ func lantern() -> Vector2:
 
 
 ## Where the weapon of its class in its hand is (px from its feet, in the picture): the end of it if `by_end`, else the middle of what the smith gave it
-## (TallSheet.spot), and of what shines that (lantern). In a step that hides it (a herbalist's sickle) it is where the next one that does not has it. INF: none of
-## them shows any of it. The first blade a class has is drawn with the arm that holds it, and has no picture of its own: it lies where a better one would.
+## (TallSheet.spot), and of what shines that (lantern). In a step that hides it (a herbalist's sickle) it is where the next one that does not has it. Where
+## none of them shows any of it (a staff, drawn with its body) it is where the sheet says its end is (muzzle), or is as he stands; INF: it does not say.
+## The first blade a class has is drawn with the arm that holds it, and has no picture of its own: it lies where a better one would.
 func weapon(by_end: bool) -> Vector2:
 	if lantern() != Vector2.INF:
 		return lantern()
@@ -193,7 +194,10 @@ func weapon(by_end: bool) -> Vector2:
 				var to: Vector2 = sheet.spot(src, _shows.at[l][i], by_end)
 				if to != Vector2.INF:
 					return transform.basis_xform(_shows.at[l][i] - sheet.foot.floor() + _off + to)
-	return Vector2.INF
+	if not TallSheet.KINDS.has(who.wields):
+		return Vector2.INF
+	var end: Vector2 = leaves(_shows)
+	return end if end != Vector2.INF else leaves(sheet.moves[TallSheet.IDLE])
 
 
 ## Where what it has to its mouth is, `lift` (0 .. 1) of the way there from its chest (px from its feet, in the picture); INF: that is not to be shown: it is seen

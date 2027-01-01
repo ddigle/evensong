@@ -397,7 +397,7 @@ static func _aside(s: Arena.Shot, players: Array[Player]) -> Vector2:
 static func thrown_aside(p: Player, origin: Vector2) -> Vector2:
 	if p == null or p.character.tall == null:
 		return Vector2.ZERO
-	var from: Vector2 = p.character.tall.muzzle()
+	var from: Vector2 = p.character.tall.muzzle() if p.character.tall.seen_move() == TallActs.THROW else Vector2.INF  # of another movement it is his weapon's end
 	if from == Vector2.INF:
 		var way: int = p.character.side if p.character.side >= 0 else WayShown.OF_FACING[p.character.direction]
 		from = HANDS[way] * TallSheet.DOT
