@@ -100,6 +100,13 @@ func _check_veil() -> void:
 			return
 	var code: String = FileAccess.get_file_as_string(SHADERS + "veil.gdshaderinc")
 	check(code.count("i < 10") == 2 and not code.contains("i < 9"), "and all of them are gone through")
+	for f: String in ["house", "shed", "chapel", "chapel_stand"]:
+		var at: String = FileAccess.get_file_as_string(SHADERS + f + ".gdshader")
+		check(at.contains("float sawn = house_left(VERTEX, INV_VIEW_MATRIX, FRAGCOORD.xy);") and at.contains("if (sawn == 0.0) { discard; }") and at.count("*= sawn") == 2 and not at.contains("house_near("), "%s: cut by house_left, darker where it is cut" % f)
+	var low: PackedFloat64Array = _numbers("veil.gdshaderinc", "WG")
+	var top: PackedFloat64Array = _numbers("veil.gdshaderinc", "WT")
+	for i: int in 10:
+		check(top[i] > low[i] + 1.0, "house %d goes from its ridge down to its floor" % i)
 	_near([x[9], z[9]], [TOWER.x + 1.5 - l.land.middle.x - 0.5, TOWER.y + 1.0 - l.land.middle.y - 0.5], "the bell tower's place")
 	for i: int in 9:
 		var c: Vector2i = Vector2i((Vector2(x[i], z[i]) + l.land.middle + Vector2(0.5, 0.5)).floor())
