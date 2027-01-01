@@ -212,6 +212,7 @@ func _check_fine() -> void:
 		check(not (view.shots[s.id].get_node(^"Sprite") as Sprite2D).visible, "drawn once (kind %d)" % s.kind)
 	check(view.kinds_view != null and not (view.kinds_view.bolts[b.id].get_node(^"Sprite") as Sprite2D).visible, "the crossbow's too")
 	_a.bolts.clear()
+	_check_charmed(view)
 	_shoot(Vector2.RIGHT)
 	check(_s.flying.is_empty() and _s.arrows.any(func(s: Stuck3D.Arrow) -> bool: return s.cell != Stuck3D.NONE), "over, it stands in the wall")
 	_s.arrows.clear()
@@ -226,6 +227,37 @@ func _check_fine() -> void:
 	check(_a.shots.size() == 1 and _s.flying.is_empty() and _s.material_override == null and _s._air.multimesh.visible_instance_count == 0, "through any other camera it draws none that flies")
 	check((view.shots[_a.shots[0].id].get_node(^"Sprite") as Sprite2D).visible, "but the card there was")
 	view.clear()
+
+
+## What a weapon with an element on it lets go: an arrow has a wisp behind it then, the light its own tail, and which element it is the shader is told, in the
+## colours of its sparks. What was in the air is over.
+func _check_charmed(view: CombatView) -> void:
+	_a.shots.clear()
+	for row: Array in [[&"bow_t1", 0, Stuck3D.Trail.NONE], [&"bow_t1_fire", 1, Stuck3D.Trail.WISP], [&"bow_t2_earth", 3, Stuck3D.Trail.WISP], [&"holy_light_t1", 0, Stuck3D.Trail.LIGHT],
+			[&"holy_light_t1_ice", 2, Stuck3D.Trail.LIGHT]] as Array[Array]:
+		var id: StringName = row[0]
+		_a.player_attack(_p, id, Combat.aim_code(Vector2.RIGHT))
+		_a.step(_none)
+		_s.follow(_a, null, FRAME, view)
+		if not check(_s.flying.size() == 1, "%s: it flies (%d)" % [id, _s.flying.size()]):
+			return
+		var one: Stuck3D.Arrow = _s.flying[0]
+		check_eq([one.trail, roundi(one.look.a)], [row[2], row[2] + Stuck3D.CHARMED * row[1]], "%s: what is behind it" % id)
+		check(one.trail == Stuck3D.Trail.NONE or one.flown > 0.0 and is_equal_approx(one.angle, Ground3D.lies_at(Vector2.RIGHT)), "%s: along its way" % id)
+		_a.shots[0].pierce = true
+		_s.follow(_a, null, FRAME, view)
+		check_eq(roundi(_s.flying[0].look.a) / Stuck3D.CHARMED, 0, "%s: a piercing one has its own fire alone" % id)
+		_a.shots.clear()
+	view.sync([_p] as Array[Player])
+	var code: String = (load("res://view3d/fine_tail.gdshaderinc") as ShaderInclude).code
+	var its: PackedStringArray = []
+	for c: Color in Feel.SPARK_ELEMENT:
+		its.append("vec3(%.3f, %.3f, %.3f)" % [c.r, c.g, c.b])
+	var at: PackedInt32Array = [code.find("CHARMS[9]")]
+	for c: String in its:
+		at.append(code.find(c, at[-1]))
+		check(at[-1] > at[-2], "the sparks' colours, in the elements' order (%s)" % c)
+	check(Stuck3D.Trail.WISP < Stuck3D.CHARMED, "both fit in the one number")
 
 
 ## The piercing arrow, the holy light, the bottles and what falls out of the sky: each by its own cells of the fine sheet, over the place the rules have it at,

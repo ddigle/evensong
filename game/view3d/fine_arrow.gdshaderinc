@@ -97,7 +97,7 @@ void fragment() {
 	}
 #endif
 #if defined(FLIES) && !defined(BURNS)
-	bool line = c.a > 0.1 && own.w > 4.5 && c.g < 0.06;    // the dark one round what a root spat: it runs into its slime, with none between them
+	bool line = c.a > 0.1 && int(own.w + 0.5) == 5 && c.g < 0.06;    // the dark one round what a root spat: it runs into its slime, with none between them
 	if (own.w > 0.5 && (c.a < 0.1 || line)) {
 		vec4 t = tail(int(own.w + 0.5), vec2(d) + 0.5, own.z, own.y);
 		c = line && t.a < 0.1 ? c : t;

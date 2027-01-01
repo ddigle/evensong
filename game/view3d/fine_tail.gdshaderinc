@@ -1,11 +1,19 @@
 // What one in the air leaves behind it (Stuck3D.Trail), by rule and dot for dot, with no picture of its own: a piercing arrow's flame and sparks, the holy
-// light's gold, the streaks over what falls out of the sky, the root's slime. `d`: dots from its middle; `way`: which way it goes in the picture (radians); `flown`: how far it
+// light's gold, the streaks over what falls out of the sky, the root's slime, and the wisp of an arrow whose bow has an element on it. `d`: dots from its middle; `way`: which way it goes in the picture (radians); `flown`: how far it
 // has come (dots). What it lets go of on its way stays where it was let go. Numbers PROVISIONAL (by eye).
 const vec3 FLAME[5] = { vec3(1.000, 0.945, 0.769), vec3(0.984, 0.839, 0.369), vec3(0.973, 0.631, 0.008), vec3(0.894, 0.412, 0.110), vec3(0.659, 0.259, 0.047) };
 const vec3 GOLD[5] = { vec3(1.000, 0.973, 0.894), vec3(0.984, 0.882, 0.475), vec3(0.965, 0.741, 0.075), vec3(0.800, 0.525, 0.188), vec3(0.569, 0.259, 0.027) };
 const vec3 DUST[4] = { vec3(0.659, 0.643, 0.659), vec3(0.541, 0.525, 0.549), vec3(0.431, 0.416, 0.447), vec3(0.369, 0.357, 0.392) };
 
 const vec3 SLIME[5] = { vec3(0.886, 0.910, 0.502), vec3(0.690, 0.769, 0.282), vec3(0.471, 0.573, 0.196), vec3(0.290, 0.384, 0.149), vec3(0.118, 0.165, 0.078) };
+
+// What is on the weapon that let it go, by Element.ALL (fire, ice, earth): the palest, its colour (Feel.SPARK_ELEMENT), the dark of it. The fire's dark is no
+// red: that is the foes'.
+const vec3 CHARMS[9] = {
+	vec3(1.000, 0.840, 0.550), vec3(1.000, 0.500, 0.180), vec3(0.830, 0.380, 0.100),
+	vec3(0.900, 0.980, 1.000), vec3(0.500, 0.820, 1.000), vec3(0.220, 0.470, 0.780),
+	vec3(0.920, 0.970, 0.660), vec3(0.720, 0.860, 0.360), vec3(0.420, 0.550, 0.180) };
+const float CHARMED_FROM = 0.42;    // of the holy light's tail: nearer to it, it is its own gold
 
 float by_chance(float n) {
 	return fract(sin(n * 12.9898) * 43758.5453);
@@ -16,7 +24,8 @@ vec4 lit(vec3 c) {
 	return vec4(pow((c + 0.055) / 1.055, vec3(2.4)) * 0.72, 1.0);
 }
 
-vec4 burning(bool flame, float u, float v, float flown) {
+// `charm`: which of CHARMS has the far part of it (-1: none).
+vec4 burning(bool flame, int charm, float u, float v, float flown) {
 	float start = flame ? 16.0 : 4.0;
 	float far = min(flame ? 62.0 + 5.0 * sin(flown * 0.11) : 46.0 + 3.0 * sin(flown * 0.11), flown);    // no farther back than where it comes from
 	float b = -u - start;
@@ -28,6 +37,9 @@ vec4 burning(bool flame, float u, float v, float flown) {
 		if (off <= half_wide) {
 			float q = off / max(half_wide, 0.1) * 0.62 + k * 0.86;
 			int tone = off > half_wide - 1.2 ? 4 : q < 0.24 ? 0 : q < 0.5 ? 1 : q < 0.92 ? 2 : 3;
+			if (charm >= 0 && k > CHARMED_FROM) {
+				return lit(CHARMS[charm * 3 + (tone > 2 ? 2 : 1)]);
+			}
 			return lit(flame ? FLAME[tone] : GOLD[tone]);
 		}
 	}
@@ -43,7 +55,34 @@ vec4 burning(bool flame, float u, float v, float flown) {
 			return lit(FLAME[along + across < size * 0.5 ? 1 : 2]);
 		}
 		if (!flame && min(along + across * 3.0, across + along * 3.0) <= size) {
-			return lit(GOLD[along + across < 1.2 ? 0 : 1]);
+			return lit(charm >= 0 ? CHARMS[charm * 3 + (along + across < 1.2 ? 0 : 1)] : GOLD[along + across < 1.2 ? 0 : 1]);
+		}
+	}
+	return vec4(0.0);
+}
+
+// An arrow's whose bow has `charm` on it: short and thin behind its feathers, far less than the piercing one's fire, and what comes off it: sparks, stars of ice, grains.
+vec4 wisp(int charm, float u, float v, float flown) {
+	float b = -u - 30.0;
+	float far = min(26.0 + 3.0 * sin(flown * 0.11), flown - 30.0);
+	float k = b / max(far, 1.0);
+	if (k >= 0.0 && k < 1.0 && far > 1.0) {
+		float half_wide = 2.3 * (1.0 - pow(k, 1.5)) + 0.35;
+		float off = abs(v - 1.6 * k * sin(b * 0.16 - flown * 0.12));
+		if (off <= half_wide) {
+			return lit(CHARMS[charm * 3 + (k < 0.22 && off < half_wide * 0.6 ? 0 : k < 0.66 ? 1 : 2)]);
+		}
+	}
+	float n = floor((flown + u) / 17.0);
+	float at = (n + 0.25 + 0.5 * by_chance(n)) * 17.0;
+	float age = (flown - at - 31.0) / 46.0;
+	if (at > 0.0 && age > 0.05 && age < 1.0) {
+		float along = abs(flown + u - at);
+		float across = abs(v - (by_chance(n + 7.3) - 0.5) * 16.0 * (0.3 + age));
+		float size = 4.8 * (1.0 - age) + 0.6;
+		bool on = charm == 0 ? along + across <= size : charm == 1 ? min(along + across * 3.0, across + along * 3.0) <= size * 1.35 : max(along, across) <= size * 0.55;
+		if (on) {
+			return lit(CHARMS[charm * 3 + (along + across < size * 0.4 ? 0 : 1)]);
 		}
 	}
 	return vec4(0.0);
@@ -89,12 +128,18 @@ vec4 slime(float u, float v, float flown, vec2 d, vec2 to) {
 	return edge <= 1.0 ? lit(SLIME[4]) : vec4(0.0);
 }
 
-vec4 tail(int trail, vec2 d, float way, float flown) {
+// `what`: Stuck3D.Trail, and CHARMED times one more than the element's place in Element.ALL.
+vec4 tail(int what, vec2 d, float way, float flown) {
+	int trail = what % 8;
+	int charm = what / 8 - 1;
 	vec2 to = vec2(cos(way), sin(way));
 	float u = dot(d, to);
 	float v = dot(d, vec2(-to.y, to.x));
 	if (trail == 1 || trail == 2) {
-		return burning(trail == 1, u, v, flown);
+		return burning(trail == 1, charm, u, v, flown);
+	}
+	if (trail == 6) {
+		return wisp(charm, u, v, flown);
 	}
 	if (trail == 5) {
 		return slime(u, v, flown, d, to);
