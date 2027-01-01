@@ -92,6 +92,11 @@ func answers(peer_id: int) -> bool:
 	return false
 
 
+## ENet pings a connection it has heard nothing of for half a second, and its ping is acknowledged: a living peer is never silent for long.
+func word_came() -> bool:
+	return _peer == null or _peer.host == null or _peer.host.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_PACKETS) > 0
+
+
 func pop_stats() -> Stats:
 	var s: Stats = Stats.new()
 	if _peer == null or _peer.host == null:

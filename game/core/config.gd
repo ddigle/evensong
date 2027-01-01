@@ -2949,6 +2949,9 @@ const NET_REFUSE_GRACE_SEC: float = 2.0
 ## map is no dead one), and how often (ms) it is asked.
 const NET_GHOST_SEC: float = 4.0
 const NET_GHOST_ASK_MS: int = 250
+## PROVISIONAL (01-01): after how long without a word from the host's machine a guest reads that he waits for it (SessionClient.waits). A host who goes down
+## for the first time stands still for 2.2 s: nothing is said of that.
+const NET_WAIT_TICKS: int = 3 * NET_TICK_RATE
 ## IMPL: class of the local player when --class is not given.
 const DEFAULT_CLASS: String = "paladin"
 ## IMPL: seconds per frame. Walk = the stage-3 walk GIFs (120 ms); idle (4 breathing frames) slower.

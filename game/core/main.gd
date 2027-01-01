@@ -798,6 +798,7 @@ func _physics_process(delta: float) -> void:
 	_check_crafting()  # M6b: in a session too
 	_show_prompt()  # 2-1a: in a session too (as this machine's world has it; the host decides)
 	_guide_tick()  # playtest: guide (view only), in a session too
+	hud.host_wait.show_wait(net.role == NetSession.Role.CLIENT and net.client != null and net.client.waits())
 	_update_head_names()  # R84
 	_update_trick_names()
 	player.third_on = _in_session() or arenas.has(current_map) and arenas[current_map].third.on
