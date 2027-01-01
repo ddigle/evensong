@@ -216,7 +216,7 @@ static func build(s: NetSession, reason: String) -> Dictionary:
 		"gates": gates, "refusals": {}, "batches": 0, "keyframes": 0, "quiet_violations": 0, "max_players": 0,
 		"snapshots_sent": 0, "snapshot_bytes_sent": 0, "streams": [],
 		# Client side (defaults on the host).
-		"prediction": {}, "refused": "", "stale_batches": 0, "interp_samples": 0, "interp_starved": 0, "clock_resyncs": 0,
+		"prediction": {}, "refused": "", "stale_batches": 0, "interp_samples": 0, "interp_starved": 0, "clock_resyncs": 0, "silent_peak": 0, "waits_told": 0,
 		"join_ms": -1.0, "world_build_ms": -1.0, "snapshot_bytes": 0, "snapshot_raw": 0, "snapshot_chunks": 0,
 		"host_generator_hash": "", "generator_match": false,
 		# 2-4a: the hour, the looks, the small shrines, the heretic kinds and the heretics' events that were there (the host) or came (a client).
@@ -260,6 +260,8 @@ static func build(s: NetSession, reason: String) -> Dictionary:
 		out["interp_samples"] = c.interp_samples
 		out["interp_starved"] = c.interp_starved
 		out["clock_resyncs"] = c.clock.resyncs
+		out["silent_peak"] = c.silent_peak
+		out["waits_told"] = c.waits_told
 		out["join_ms"] = c.join_ms
 		out["world_build_ms"] = c.world_build_ms
 		out["snapshot_bytes"] = c.snapshot_bytes

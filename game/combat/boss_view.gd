@@ -284,7 +284,7 @@ func _show_tall() -> void:
 	tall.modulate = body.modulate
 	tall.show_sim(_sim, _side, rig.position)
 	var lit: Vector2 = tall.shining()
-	fire_at = BossFightView.upright(lit if lit != Vector2.INF else Vector2(0.0, -middle_up()))
+	fire_at = CombatView.upright(lit if lit != Vector2.INF else Vector2(0.0, -middle_up()))
 
 
 ## How high over its feet (px) it ends as it is seen now, and where a blow's spark is on it.

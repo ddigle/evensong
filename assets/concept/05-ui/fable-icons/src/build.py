@@ -39,7 +39,7 @@ ICONS = {
     "stone_a": "hand", "stone_b": "hand", "stone_c": "hand", "stone_mossy": "world", "stone_veined": "world",
     "stone_mould": "hand",
     "ore_copper": "hand", "ore_iron": "hand", "ore_silver": "d0",
-    "torch": "piece", "holy_light": "hand",  # the cleric's staff: staffs.py, its tiers too
+    "torch": "hand", "holy_light": "hand",  # the cleric's staff: staffs.py, its tiers too
     "potion_healing": "a24", "potion_buff": "hand", "potion_poison": "hand",
     "alchemy_table": "a32",
     "seed_healing": "a27", "seed_buff": "a28", "seed_poison": "a29",
