@@ -5831,7 +5831,57 @@ func _aside(silver: bool) -> String:
 			_aside_said = NamesKo.next_place(CIRCLE_ROW, Village.present(player.data) and not Village.has_open_ground(kind), Village.has_green(kind))
 		elif not _circle_stands and not _standing.has(Crafting.WORKBENCH):
 			_aside_said = ""  # the circle is made there
+	if _aside_said.is_empty() and silver_wanted(inv, player.class_id()).is_empty():
+		_aside_said = _after_silver(player.data.map_id == Config.MAP_SURFACE)
 	return _aside_said
+
+
+## The rest of that row, for who had the whole suit of silver (docs/design/gear-late.md): up here what can be done now, a talent that is open and not cut in yet
+## before a name, which is told of till he has got one by a vow (who has knows the way), and not while that boss stands called; the elites of a kind on the way to its talents (none felled yet: not a word) down where they are, and up here when nothing else is left. The
+## name's price is said with it: a vow that breaks has cost that. Short of it, the name is what he saves for, after everything else.
+func _after_silver(up: bool) -> String:
+	var name_row: String = ""
+	if up:
+		var kind: StringName = talent_to_cut(player.inventory, talents)
+		if not kind.is_empty():
+			return NamesKo.hint_talent(kind)
+		var next: StringName = _next_silver() if _relic_stands and not vow.names.any(func(id: StringName) -> bool: return Config.VOWS.has(id)) else &""
+		var price: int = call_price(next)
+		if Config.VOWS.has(next) and (price == 0 or world_progress().call_refusal(Vow.boss_of(next), player.class_id()).is_empty()):
+			var money: int = Shop.money_in(player.inventory)
+			name_row = NamesKo.hint_name(NamesKo.item(Vow.silver(player.class_id())), price, money)
+			if money >= price:
+				return name_row
+	elif player.data.map_id != Config.MAP_DUNGEON2:
+		return ""
+	var most: StringName = &""
+	var felled: int = 0
+	for kind: StringName in Talents.KINDS:
+		var n: int = talents.felled.get(kind, 0)
+		if Talents.known(kind) and n < Config.TALENT_ELITES and n > felled:
+			most = kind
+			felled = n
+	return NamesKo.talent_count(most, felled) if felled > 0 else name_row
+
+
+## The first kind whose talents are open to `t`'s character while the silver piece in bag `inv` they go into has none, and what one takes is there (&"": none).
+static func talent_to_cut(inv: Inventory, t: Talents) -> StringName:
+	if inv.count_of(&"ingot_silver") + inv.count_of(&"ore_silver") < Config.TALENT_INGOTS or Element.spare(inv, Config.TALENT_CRYSTALS).is_empty():
+		return &""
+	for rune: int in range(1, Talents.LAST + 1, 2):
+		if t.open(rune) and Gear.all_of(inv).any(func(s: ItemStack) -> bool: return s != null and Talents.fits(s.id, rune) and not s.broken() and s.rune == Talents.NONE):
+			return Talents.kind_of(rune)
+	return &""
+
+
+## What it costs to have the boss of vow `id` called back (0: nothing is paid for it).
+static func call_price(id: StringName) -> int:
+	for row: Array in Config.CALL_RECIPES:
+		if row[1] == Vow.boss_of(id):
+			for ing: Array in row[3]:
+				if ing[0] == &"money":
+					return ing[1]
+	return 0
 
 
 ## What the village has for him today, in the words of that row ("": nothing, or foes are about).
@@ -6231,13 +6281,11 @@ static func element_way(inv: Inventory, class_id: String, stores: Dictionary[Str
 			return ""
 		if inv.count_of(CIRCLE_ROW) > 0:
 			return CIRCLE_ROW
-		var how: String = NamesKo.HOW_BENCH
 		for ing: Crafting.Ingredient in Crafting.recipe(CIRCLE_ROW).inputs:
 			var had: int = count_with(stores, CIRCLE_ROW, inv, ing)
 			if had < ing.count:
-				how = NamesKo.HOW_MORE.format({"of": NamesKo.ingredient(ing), "have": had, "need": ing.count})
-				break
-		return NamesKo.HINT_CIRCLE.format({"how": how})
+				return NamesKo.HINT_CIRCLE.format({"short": NamesKo.HOW_MORE.format({"of": NamesKo.ingredient(ing), "have": had, "need": ing.count})})
+		return NamesKo.HINT_CIRCLE_ALL
 	var of: StringName = &""
 	var have: int = 0
 	for element: StringName in [Element.EARTH, Element.FIRE, Element.ICE] as Array[StringName]:
@@ -6658,21 +6706,27 @@ func _pictured(at: Vector2) -> bool:
 	return View3D.pictured(at) if View3D.live != null else absf(way.x) <= ON_SCREEN.x and way.y >= -ON_SCREEN.y and way.y <= ON_SCREEN.z
 
 
-## The player has stood in the leader's room (this sitting): he finds it himself from then on. Till then, the side it lay on last. That its corner is on his
+## The player has stood in the leader's room and is still by it: he needs no telling. Till then, the side it lay on last. That its corner is on his
 ## screen is not enough: from 13 tiles off he sees one more dark room, and nobody in it.
 var _leader_seen: bool = false
+## PROVISIONAL: so many tiles off the room the line says its side again. Who ran from him, or comes back down after a fall, has lost it.
+const SIDE_AGAIN: int = 12
 var _leader_side: int = -1
 ## PROVISIONAL: a side once told stays till the room lies this far (radians) past its edge, or a winding way would change the word at every bend.
 const SIDE_KEPT: float = 0.15
 
 
-## On which side of the player the leader's room lies ("": he has been in it, or there is none). Neither how far nor which room: he is to look for it.
+## On which side of the player the leader's room lies ("": he is in it or has just been, or there is none). Neither how far nor which room: he is to look for it.
 func _way_to_leader() -> String:
 	var f: BossFight = boss_fight()
-	if _leader_seen or f == null or f.room == null or not f.room.has_room():
+	if f == null or f.room == null or not f.room.has_room():
 		return ""
 	if f.room.holds(player.sim_position):
 		_leader_seen = true
+	elif _leader_seen and not f.room.floor_px().grow(SIDE_AGAIN * Config.TILE).has_point(player.sim_position):
+		_leader_seen = false
+		_leader_side = -1
+	if _leader_seen:
 		return ""
 	_leader_side = _side_of(f.room.home_tile, _leader_side)
 	return NamesKo.side(_leader_side)

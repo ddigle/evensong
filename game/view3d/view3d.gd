@@ -586,6 +586,7 @@ func _start() -> void:
 	for kind: int in Burst3D.OF:
 		for i: int in Burst3D.OF[kind].size():
 			bursts.append(Burst3D.new(kind, i))
+			bursts[-1].debris = debris
 			add_child(bursts[-1])
 	casts = Casts3D.new()
 	add_child(casts)
@@ -1610,6 +1611,10 @@ func _follow(delta: float) -> void:
 			drips.follow(flat)
 		if crumbs != null:
 			crumbs.follow(fight.roof if fight != null else null, flat)
+	if debris.follow(delve):  # in the frame in which the wall is gone
+		for b: Burst3D in bursts:
+			if b.kind == Burst3D.WALL:
+				b.follow(fight, ground)
 	if decor != null:
 		decor.hold(rite.held)
 		decor.follow(middle, shows)
@@ -1921,7 +1926,7 @@ func _candles() -> void:
 		world.rare_view.give_way(world.data, world.revision)
 		for s: Sprite2D in world.rare_view.standing:
 			if s.visible:
-				feet.append(ground.at(s.position))
+				feet.append(ground.at(Cards3D.foot_on(Aim.cell_of(s.position - Vector2(0.0, 1.0)))))  # where its stone stands
 				wicks.append(FineFinds.top(FineFinds.cell_of(s)))
 	flames.candles = feet
 	flames.wicks = wicks

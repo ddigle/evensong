@@ -343,5 +343,8 @@ func _check_candles(view: View3D, turned: bool) -> void:
 		var s: Sprite2D = w.rare_view.standing[i]
 		var over: Vector2 = Vector2(view.flames.looks[lit[i]].b, view.flames.looks[lit[i]].a)
 		check_eq(over, FineFinds.top(FineFinds.cell_of(s)) * MapCam.DOTS_PX + Vector2(0.0, 20.0), "whole dots over its foot")
-		var at: Vector3 = view.ground.at(s.position) + MapCam.now.turned(Vector3.RIGHT) * over.x / 64.0 + Vector3(0.0, over.y / 64.0 / cos(MapCam.now.angle), 0.0)
-		check(view.flames.burning[lit[i]].origin.distance_to(at) < 1e-4, "and there it burns (%s)" % view.flames.burning[lit[i]].origin)
+		var stone: Array[Cards3D.Card] = view.cards._plain.filter(func(c: Cards3D.Card) -> bool: return c.node == s)
+		if not check_eq(stone.size(), 1, "the stone's card"):
+			continue
+		var at: Vector3 = view.ground.at(view.cards._stands(stone[0])) + MapCam.now.turned(Vector3.RIGHT) * over.x / 64.0 + Vector3(0.0, over.y / 64.0 / cos(MapCam.now.angle), 0.0)
+		check(view.flames.burning[lit[i]].origin.distance_to(at) < 1e-4, "and there it burns, on the stone where that is drawn (%s)" % view.flames.burning[lit[i]].origin)
