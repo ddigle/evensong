@@ -1859,7 +1859,10 @@ func _sounds() -> void:
 			Sfx.play(&"channel", sim_position)  # 2-3: the paladin's purification starts
 		if vitals.life == _snd_life or downed:
 			# Poison staggers nobody and shields from nothing; a blow a hat held against (Gear.firm_against) shields all the same.
-			Feel.player_hp(self, _snd_hp, vitals.hurt_ticks <= _snd_hurt and vitals.invuln_ticks <= _snd_invuln, downed)
+			var poison: bool = vitals.hurt_ticks <= _snd_hurt and vitals.invuln_ticks <= _snd_invuln
+			if vitals.hp < _snd_hp and not poison:
+				character.shoved = Feel.sent(self)
+			Feel.player_hp(self, _snd_hp, poison, downed)
 			_show_held(not downed and vitals.hp < _snd_hp and vitals.hurt_ticks <= _snd_hurt and vitals.invuln_ticks > _snd_invuln)
 		if (vitals.dashing() or Thief.sliding(self)) and not _snd_dash:
 			Sfx.play(&"dash", sim_position)
