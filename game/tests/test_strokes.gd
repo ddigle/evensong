@@ -57,6 +57,7 @@ func _check_turns() -> void:
 		var each: int = row[2]
 		var p: Player = _man(class_id, item)
 		var all: Array = Config.WEAPON_STROKES.get(Gear.base(item), [&""])
+		check(ThirdHit.does(item) and Strokes.ROUND % 3 == 0 and Strokes.ROUND % all.size() == 0, "%s: its turns and the three begin anew together" % item)
 		var seen: Array[StringName] = _sees(p, each * 7)
 		check_eq(seen.size(), 7, "%s: as fast as ever" % item)
 		for i: int in seen.size():
@@ -78,8 +79,18 @@ func _check_broken() -> void:
 	_rest(p)
 	check_eq(_sees(p, 30), [&"cut"] as Array[StringName], "round to the first")
 	_rest(p)
-	p.strokes._landed_at -= Config.THIRD_GAP_TICKS + 60
-	check_eq(_sees(p, 30), [&"cut"] as Array[StringName], "too long after it: from the first again")
+	p.strokes = Strokes.new()
+	for row: Array in [[0, &"side"], [1, &"cut"]]:  # a tick in time, a tick late, by his own ticks since the last came down
+		_sees(p, 30)
+		_rest(p)
+		var late: int = row[0]
+		for t: int in Config.THIRD_GAP_TICKS - 1 + late - (p.own_clock - p.strokes._landed_at):
+			p.tick_controls(Vector2i.ZERO, p.sim_position + EAST, true, false, false, Config.NET_TICK, false, false, false, -1)
+		check_eq(_sees(p, 1), [row[1]] as Array[StringName], "begun %d ticks after the last came down" % (Config.THIRD_GAP_TICKS + late))
+		p.strokes = Strokes.new()
+		_rest(p)
+		p.strokes = Strokes.new()
+	_sees(p, 30)
 	_rest(p)
 	p.inventory.slots[1] = ItemStack.new(&"sickle", 1, 0)
 	p.inventory.select(1)

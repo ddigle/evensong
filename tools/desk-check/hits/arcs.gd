@@ -46,8 +46,9 @@ func _go() -> void:
 
 func _blow_of(p: Player, spot: Vector2, at: int, name: String) -> int:
 	if _blow == &"use_item":
-		var third: ThirdHit = _main.arenas[_main.current_map].third
-		third._runs[p.get_instance_id()] = Vector2i(2, third.clock)
+		for i: int in 2:  # the next is the third
+			p.strokes.begins(Combat.class_weapon(p.class_id()), p.own_clock)
+			p.strokes.lands(Combat.class_weapon(p.class_id()), p.own_clock)
 	var lands: int = await _strike(p, spot, false, at, name)
 	if at >= 0:
 		var on: Array[Arena.Burst] = _main.arenas[_main.current_map].bursts
