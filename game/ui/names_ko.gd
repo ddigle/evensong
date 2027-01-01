@@ -995,6 +995,21 @@ static func move_note(r: Crafting.Recipe) -> String:
 	return MOVE_NOTE.format({"from": item(Element.plain(r.inputs[1].item)), "element": ELEMENTS[Element.of(r.output)], "to": with_key(item(r.inputs[0].item))})
 
 
+## The row under the next step's line, for a talent that is open and not cut in, and for the next name of his silver weapon `weapon` (next_name's, with what the
+## call before the vow costs; 0: nothing). PROVISIONAL words.
+const HINT_TALENT: String = "{kind} 재능을 모루에서 은 {part}에 새깁니다"
+const HINT_NAME: String = "{weapon}의 새 이름 · {how}"
+const HINT_NAME_PRICE: String = HINT_NAME + " · {price}닢"
+
+
+static func hint_talent(kind: StringName) -> String:
+	return HINT_TALENT.format({"kind": TALENT_KINDS[kind], "part": talent_part(kind)})
+
+
+static func hint_name(id: StringName, weapon: String, price: int, class_id: String) -> String:
+	return (HINT_NAME_PRICE if price > 0 else HINT_NAME).format({"weapon": weapon, "how": SILVER_AT_BENCH if Config.VOWS.has(id) else vow_asks(id, class_id), "price": price})
+
+
 ## The same as the row under the next step's line.
 static func hint_move(r: Crafting.Recipe) -> String:
 	return HINT_MOVE.format({"element": ELEMENTS[Element.of(r.output)], "to": with_key(item(r.inputs[0].item))})
@@ -1885,9 +1900,13 @@ static func talent_goes(rune: int) -> String:
 
 ## The `n`th elite of `kind` fell.
 static func talent_count(kind: StringName, n: int) -> String:
+	return (TALENT_COUNT if n < Config.TALENT_ELITES else TALENT_OPEN).format({"kind": TALENT_KINDS[kind], "n": n, "need": Config.TALENT_ELITES, "part": talent_part(kind)})
+
+
+## The part of the silver gear a kind's talents go into.
+static func talent_part(kind: StringName) -> String:
 	var part: int = Talents.PART_OF[Talents.KINDS.find(kind)]
-	return (TALENT_COUNT if n < Config.TALENT_ELITES else TALENT_OPEN).format({"kind": TALENT_KINDS[kind], "n": n, "need": Config.TALENT_ELITES,
-		"part": "무기" if part < 0 else PARTS[Gear.PARTS[part]]})
+	return "무기" if part < 0 else PARTS[Gear.PARTS[part]]
 
 
 ## A relic came into the bag: what it is for (Hud._watch_relics), and why a click with one in hand does nothing.
