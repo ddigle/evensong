@@ -7,9 +7,10 @@ extends RefCounted
 
 ## How many in a hundred of those who come up are of each kind on a pair's days, the two first. Each pair shares one kind with the next in this ring and none with
 ## the one after that: so the days go round it in steps of two, one way or the other.
-## PROVISIONAL: a day is to cost about as much as one without a pair (HP lost in ten minutes alone, who heeds half the warnings, iron, tools/hour_bot.gd's walk, five
-## classes, six worlds: MEASURED). For each he fells one loses 4.9 HP to flagellants, 3.2 to crossbows, 2 to knives, 1 to firebombs, none to priests: with 35 and 35
-## and the rest as on any day, the two pairs with neither a flagellant nor both of the next two cost 24% less, so a quarter are flagellants on those.
+## PROVISIONAL: a day is to cost about as much as one without a pair (HP lost in ten minutes alone, who heeds half the warnings, iron, hour_bot.gd's walk, five
+## classes in six worlds: 182 without, 190, 188, 181, 190 and 178 in the order below, each within 5 or 6% of chance). For each he fells one loses 4.9 HP to
+## flagellants, 3.2 to crossbows, 2 to knives, 1 to firebombs, none to priests: with 35 and 35 and the rest as on any day, knife_firebomb and crossbow_priest cost
+## 24% less, so a quarter are flagellants on those.
 const PAIRS: Dictionary[StringName, Dictionary] = {
 	&"priest_flagellant": {HereticSim.PRIEST: 35, HereticSim.FLAGELLANT: 35, HereticSim.KNIFE: 17, HereticSim.CROSSBOW: 9, HereticSim.FIREBOMB: 4},
 	&"firebomb_flagellant": {HereticSim.FIREBOMB: 35, HereticSim.FLAGELLANT: 35, HereticSim.KNIFE: 17, HereticSim.CROSSBOW: 9, HereticSim.PRIEST: 4},
