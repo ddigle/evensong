@@ -223,20 +223,27 @@ func _check_pools(h: KindsTest) -> void:
 	h.seen_now(r, c)
 	check(t < 1200 and c.dungeon2.data.pools.is_empty(), "it dries up there too")
 	# A root's spit that ends in a bloated one (Config.SPIT_BURSTS_BLOATED): on a guest's machine it ends there too, it does not fly on through it.
-	var root: HereticSim = a.spawn_heretic(m.player.sim_position + Vector2(0, -110), HereticSim.ROOT)
-	var belly: HereticSim = a.spawn_heretic(m.player.sim_position + Vector2(0, -50), HereticSim.BLOATED)
+	var way: Vector2 = Vector2.ZERO  # from the guest to where a root has an open line to him
+	for turn: int in 16:
+		var to: Vector2 = Vector2.DOWN.rotated(turn * TAU / 16)
+		if range(10, 111, 10).all(func(px: int) -> bool: return Movement.can_stand(a.data, m.player.sim_position + to * px)):
+			way = to
+			break
+	check(way != Vector2.ZERO, "setup: an open line to the guest")
+	var root: HereticSim = a.spawn_heretic(m.player.sim_position + way * 110.0, HereticSim.ROOT)
+	var belly: HereticSim = a.spawn_heretic(m.player.sim_position + way * 80.0, HereticSim.BLOATED)  # near the root: in the line to either of them
 	a.stun_heretic(belly, 100000)
 	var flew: int = 0
 	var past: float = -INF
 	t = h.tick_until(r, func() -> bool:
 		for b: BossFight.Bolt in h.seen_now(r, c).spits:
 			flew += 1
-			past = maxf(past, b.pos.y - belly.pos.y)
+			past = maxf(past, (belly.pos - b.pos).dot(way))
 		return not belly.alive(), 400)
 	for i: int in 30:
 		h._tick(r, 1)
 		for b: BossFight.Bolt in h.seen_now(r, c).spits:
-			past = maxf(past, b.pos.y - belly.pos.y)
+			past = maxf(past, (belly.pos - b.pos).dot(way))
 	check(t < 400 and flew > 0, "setup: it spat, and the guest saw it fly (%d ticks)" % t)
 	check(past < 12.0, "the guest's ends in the bloated one (%.1f px past it)" % past)
 	a.heretics.erase(root)
