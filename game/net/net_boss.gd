@@ -147,6 +147,8 @@ const RISE_SLOT: int = 8
 const RISE_SLOTS: int = 4
 const STRIKE_SLOT: int = 12
 const RISES_KEPT: int = 16
+## PROVISIONAL (strikes_soon): what comes down so much sooner or later than that counts too.
+const SOON_SLACK_TICKS: float = 8.0
 ## What says how far each of the blows struck_at tells of gets (Config.BOSS, BOSS2).
 const STRUCK_REACH: Dictionary[int, String] = {BossSim.Attack.CLEAVE: "reach_px", BossSim.Attack.SLAM: "radius_px", BossSim.Attack.CROSS: "length_px"}
 ## The newest body taken and its host tick.
@@ -205,6 +207,25 @@ func struck_at(feet: Vector2, t_fresh: float) -> Array[Vector2]:
 				and a.pos.distance_to(feet) <= BossSim.attack_num(a.attack, reach) + NetCombat.STRUCK_SLACK_PX:
 			out.append(a.pos)
 	return out
+
+
+## Whether a blow it was told of, or a circle on the ground, comes down on a player with feet at `feet` by `on` ticks after `t_fresh`, or just has: what he does now is
+## likely cut short at the host's.
+func strikes_soon(feet: Vector2, t_fresh: float, on: int) -> bool:
+	var from: float = t_fresh - SOON_SLACK_TICKS
+	var to: float = t_fresh + on + SOON_SLACK_TICKS
+	for a: AttackTrack in attacks:
+		var reach: String = STRUCK_REACH.get(a.attack, "")
+		var lands: int = a.tick + BossSim.strike_tick(a.attack)
+		if not reach.is_empty() and lands >= from and lands <= to and (a.stop < 0 or a.stop > lands) \
+				and a.pos.distance_to(feet) <= BossSim.attack_num(a.attack, reach) + NetCombat.STRUCK_SLACK_PX:
+			return true
+	for id: int in circles:
+		var c: CircleTrack = circles[id]
+		var lands: int = c.tick + c.telegraph
+		if lands >= from and lands <= to and (c.stop < 0 or c.stop >= lands) and c.pos.distance_to(feet) <= c.radius + NetCombat.STRUCK_SLACK_PX:
+			return true
+	return false
 
 
 ## The boss block of a batch at host tick `tick` (one older than the newest is skipped by NetCombat already).
