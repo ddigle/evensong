@@ -47,6 +47,11 @@ func set_heights(hm: PackedFloat32Array, w: int, h: int, step: float, village: V
 		top = maxf(top, v * PX)
 
 
+## The ground's heights (px) as a picture for a shader, from `origin` to the other corner of `size`; null: it is flat.
+func heights() -> Image:
+	return Image.create_from_data(_w, _h, false, Image.FORMAT_RF, _hm.to_byte_array()) if _w > 0 else null
+
+
 ## Height (units) at world px `p`: of the ground, or of the ice or the planks over it.
 func height(p: Vector2) -> float:
 	for r: Rect2 in decks:

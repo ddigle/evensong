@@ -10,6 +10,10 @@ class Place:
 	var rest: int = 0  ## ticks before it can be sprung again
 	var shut: bool = false  ## quiet for who is in it (FirstVisit)
 
+## The ring an ambush won leaves on the middle of its room (Config.AMBUSH_MORE): none, open to whoever steps on it, or stepped on and waiting for the elites to have rested.
+## APART is only told: somebody stepped on it while another stood outside the room. (NetProtocol.Note.AMBUSH_MORE tells it: told_of.)
+enum Ring { NONE, OPEN, PROMISED, APART }
+
 ## The day a world first beat one of each dungeon, as 1 + the day by so many as there are orders: a number by its name among the villagers' favours (WorldProgress.tales, as
 ## LampHelp's; no villager's name has a colon). Nobody is told of it.
 const KEYS: Dictionary[int, StringName] = {Config.MAP_DUNGEON: &"ambush:1", Config.MAP_DUNGEON2: &"ambush:2"}
@@ -27,6 +31,15 @@ var shut_out: int = 0
 ## The order it comes in (0: Config.AMBUSH's, i: AMBUSH_OTHERS' i-th), and the one a bot or a test has it come in whatever the day (-1: the day's).
 var order: int = 0
 var always: int = -1
+## The ring, how long it stays open, how many waves were called on it since the room was sprung, and who stands on it since before it was there (by node instance id:
+## he has to step off first); whether it was said that somebody is outside.
+var ring: int = Ring.NONE
+var ring_left: int = 0
+var more: int = 0
+## The day one was last called on a ring: once a day in a dungeon (Config.AMBUSH_MORE; -1: none yet, or a world that keeps no days). Not saved, like the rooms' rest.
+var called_day: int = -1
+var _stood: Dictionary[int, bool] = {}
+var _said_apart: bool = false
 ## Times one was sprung, and times one was over: nobody more to come, whoever came fallen (both told: Arena.told).
 var sprung: int = 0
 var beaten: int = 0
@@ -105,6 +118,11 @@ func step(a: Arena, players: Array[Player]) -> void:
 		if shut_out < Config.AMBUSH_SHUT_OUT:
 			learnt(WorldProgress.of(a.data), a.map_id)
 		a.told.emit(NetProtocol.Note.AMBUSH_BEATEN, middle, 0)
+		if shut_out < Config.AMBUSH_SHUT_OUT:
+			_leave_ring(a, players)
+	_step_ring(a, players)
+	if under_way():
+		return
 	if a.boss != null and a.boss.sim != null and a.boss.sim.awake():
 		return
 	for p: Place in places:
@@ -129,9 +147,16 @@ func _spring(a: Arena, players: Array[Player], p: Place, who: Player) -> void:
 	if _ways_in(a, players, p.floor, Aim.feet_cell(who.sim_position), 1).is_empty():
 		p.rest = Config.NET_TICK_RATE  # walled in: looked at again in a second
 		return
-	order = always if always >= 0 else order_on(WorldProgress.of(a.data), a.data.world_seed, a.map_id)
+	more = 0
+	_begin(a, players, p, who, always if always >= 0 else order_on(WorldProgress.of(a.data), a.data.world_seed, a.map_id))
+
+
+## The wave of order `turn` is on its way to `who` in room `p`.
+func _begin(a: Arena, players: Array[Player], p: Place, who: Player, turn: int) -> void:
+	_tell_ring(a, p.floor, Ring.NONE)
+	order = turn
 	if wave(a.map_id, 100, order).front() == HereticSim.ROOT and _root_ground(a, players, p.floor) == Walls.NO_CELL:
-		order = 0  # purified: no ground for it to begin on
+		order = 0 if more == 0 else posmod(turn + 1, orders(a.map_id))  # purified: no ground for it to begin on
 	waiting = wave(a.map_id, a.people_pct(), order)
 	next_in = Config.AMBUSH_WARN_TICKS
 	middle = Aim.feet_cell(who.sim_position)
@@ -145,6 +170,89 @@ func _spring(a: Arena, players: Array[Player], p: Place, who: Player) -> void:
 	if a.first_visit != null:
 		a.first_visit.begun(FirstVisit.AMBUSH)
 	a.told.emit(NetProtocol.Note.AMBUSHED, middle, order)
+
+
+## A wave is beaten: what one called on the ring leaves there, and the ring again, if it may be called once more.
+func _leave_ring(a: Arena, players: Array[Player]) -> void:
+	var silver: Array = Config.AMBUSH_MORE.get(a.map_id, [])
+	var at: Rect2i = _room()
+	if more > 0 and more <= silver.size():
+		var n: int = silver[more - 1]
+		a.drop_on(at.get_center(), &"ore_silver", n)
+		a.count("ambush_more_won")
+	if more >= silver.size() or more == 0 and called_day >= 0 and called_day == _day(a):
+		return
+	ring_left = Config.AMBUSH_MORE_TICKS
+	_said_apart = false
+	_stood.clear()
+	for who: Player in players:
+		if _on_middle(at, Aim.feet_cell(who.sim_position)):
+			_stood[who.get_instance_id()] = true
+	_tell_ring(a, at, Ring.OPEN)
+
+
+## The ring goes by itself, or is stepped on. One promised waits for the elites only: with somebody outside by then, or nobody left standing, nothing comes of it.
+func _step_ring(a: Arena, players: Array[Player]) -> void:
+	if ring == Ring.NONE:
+		return
+	var at: Rect2i = _room()
+	var standing: Array[Player] = players.filter(func(p: Player) -> bool: return p.vitals.alive())
+	var together: bool = not standing.is_empty() and standing.all(func(p: Player) -> bool: return at.has_point(Aim.feet_cell(p.sim_position)))
+	if ring == Ring.OPEN:
+		ring_left -= 1
+		var who: Player = null
+		for p: Player in standing:
+			if not _on_middle(at, Aim.feet_cell(p.sim_position)):
+				_stood.erase(p.get_instance_id())
+			elif not _stood.has(p.get_instance_id()):
+				who = p
+		if who != null and together:
+			_tell_ring(a, at, Ring.PROMISED)
+		elif ring_left <= 0:
+			_tell_ring(a, at, Ring.NONE)
+			return
+		elif who != null and not _said_apart:
+			_said_apart = true
+			a.told.emit(NetProtocol.Note.AMBUSH_MORE, at.get_center(), told_of(Ring.APART, more))
+	if ring != Ring.PROMISED or a.elite_rest > Config.AMBUSH_WARN_TICKS:
+		return
+	var place: Place = null
+	for p: Place in places:
+		place = p if p.floor == at else place
+	if not together or place == null or a.boss != null and a.boss.sim != null and a.boss.sim.awake() \
+			or _ways_in(a, players, at, Aim.feet_cell(standing[0].sim_position), 1).is_empty():
+		_tell_ring(a, at, Ring.NONE)
+		return
+	more += 1
+	called_day = _day(a)
+	a.count("ambush_more")
+	_begin(a, players, place, standing[0], posmod(order + 1, orders(a.map_id)))
+
+
+static func _day(a: Arena) -> int:
+	var p: WorldProgress = WorldProgress.of(a.data)
+	return p.day if p != null else -1
+
+
+func _tell_ring(a: Arena, at: Rect2i, now: int) -> void:
+	if ring != now:
+		ring = now
+		a.told.emit(NetProtocol.Note.AMBUSH_MORE, at.get_center(), told_of(now, more))
+
+
+## The number of NetProtocol.Note.AMBUSH_MORE: the ring, and how many waves were called on it before.
+static func told_of(now: int, called: int) -> int:
+	return now + Ring.size() * called
+
+
+static func ring_of(n: int) -> int:
+	return posmod(n, Ring.size())
+
+
+## The silver ore that lies there when the wave it calls is beaten.
+static func silver_of(map: int, n: int) -> int:
+	var silver: Array = Config.AMBUSH_MORE.get(map, [])
+	return silver[mini(n / Ring.size(), silver.size() - 1)] if not silver.is_empty() else 0
 
 
 ## The next of the wave; with no way in now (the players went out to meet it, or shut a door) it waits a gap more. The AMBUSH_SHUT_OUT-th time
@@ -322,3 +430,4 @@ func emptied() -> void:
 	waiting.clear()
 	came.clear()
 	on = false
+	ring = Ring.NONE

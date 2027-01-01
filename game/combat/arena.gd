@@ -5016,6 +5016,16 @@ static func iron_on(serial: int) -> bool:
 	return absi(hash(Vector2i(serial, Config.ELITE_IRON_ONE_IN))) % Config.ELITE_IRON_ONE_IN == 0
 
 
+## `n` of `item` on tile `c`, or as near to it as one may lie (MAX_DROPS: not at all).
+func drop_on(c: Vector2i, item: StringName, n: int) -> void:
+	if data.drops.size() + drops_due.size() >= Config.MAX_DROPS:
+		count("drops_lost")
+		return
+	var free: Vector2i = WorldItems.bag_cell(data, spawn_feet(c))
+	drops_due.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(), item, n, ItemDB.normalize_grade(item),
+		(c if free == Walls.NO_CELL else free) * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2))))
+
+
 ## 2-3 (● §9 R70 "정예는 … 보상이 더 크다"): an elite killed leaves Config.HERETIC_ELITE_DROPS on its tile (the bag's tile rule, a creature's
 ## spread; at Config.MAX_DROPS on the map the rest is lost), put down with the next step's edits (audit #19: fitted to the cap again then,
 ## _fit_drops_due). An ordinary heretic drops nothing.

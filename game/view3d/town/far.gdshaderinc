@@ -15,6 +15,18 @@ float grove_shade(float z) {
 	return 1.0 - north * (1.0 - smoothstep(GROVE - 1.0, GROVE + 1.0, z));
 }
 
+// PROVISIONAL (by eye, three ways side by side): so high (units) a crown is from where it is gone last to where it is gone first.
+const float CROWN_HIGH = 2.6;
+// Where the picture is of whole dots a tree goes from its top down, a clump of leaves at a time: at any moment what is left is a lower tree. A net of holes over all of
+// it (far_open) was left standing as a grey-green gauze wherever somebody stopped half way. How much of the tree is gone before what is `up` over its crown's middle is,
+// the crown `tall` from end to end; and whether that is gone when `k` of the tree is.
+float from_top(float up, float tall) {
+	return 0.5 - up / tall;
+}
+bool sunk_to(float k, float goes) {
+	return k >= 1.0 || k > clamp(goes, 0.04, 0.96);
+}
+
 bool far_open(float k, vec2 px) {
 	return k > 0.02 && k > fract(52.9829 * fract(dot(floor(px), vec2(0.06711056, 0.00583715)))) * 0.98;
 }

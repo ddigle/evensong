@@ -92,7 +92,8 @@ void vertex() {
 void fragment() {
 	DEPTH = FRAGCOORD.z;
 	if (PROJECTION_MATRIX[3][3] < 0.5 && VERTEX.z > foot_z + stand_by) { DEPTH = FRAGCOORD.z * VERTEX.z / (foot_z + stand_by + (VERTEX.z - foot_z - stand_by) * 0.04); }
-	if (house_open(VERTEX, INV_VIEW_MATRIX, FRAGCOORD.xy)) { discard; }
+	float sawn = house_left(VERTEX, INV_VIEW_MATRIX, FRAGCOORD.xy);
+	if (sawn == 0.0) { discard; }
 	vec2 size = vec2(textureSize(atlas, 0));
 	vec2 px = UV * size;
 	vec2 seam = floor(px + 0.5);
@@ -122,6 +123,8 @@ void fragment() {
 	ALPHA = UV2.y >= 4.0 && burn < 0.5 ? 0.0 : c.a;    // no flame on a cold candle
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	{ float y_ = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y; EMISSION += ALBEDO * (sky_a + y_ * (sky_b + y_ * (sky_c + y_ * sky_d))); }
+	ALBEDO *= sawn;
+	EMISSION *= sawn;
 }
 void light() {
 	float d = dot(NORMAL, LIGHT);

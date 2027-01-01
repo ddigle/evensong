@@ -80,6 +80,8 @@ var fire_lights: Dictionary[int, Node2D] = {}
 var splashes: Dictionary[Node2D, int] = {}
 ## The bursts of Arena.BurstKind.GULP whose splash has begun, by id.
 var gulps: Dictionary[int, bool] = {}
+## Where a spit was last seen to end in a bloated one's belly (Config.SPIT_BURSTS_BLOATED; INF: nowhere yet): Main says once what that was.
+var belly_at: Vector2 = Vector2.INF
 var _drawn_any: bool = false
 var _fell: bool = false
 ## perf [4]: what the burning ground, the pools and the warnings' circles showed at the last redraw (_ground_key).
@@ -252,11 +254,14 @@ static func prayer(a: Arena) -> float:
 
 ## The ring drawn here round the priest at prayer (px; 0: none, or DeepWarn draws it).
 func prayer_ring() -> float:
-	if DeepWarn.tells:
-		return 0.0
-	if arena.snuffer != null and arena.snuffer.stood > 0:
-		return arena.snuffer.ring_px()
-	return arena.chapel.ring_px() if arena.chapel != null else arena.procession.ring_px() if arena.procession != null else 0.0
+	return 0.0 if DeepWarn.tells else ring_at_prayer(arena)
+
+
+## The ring round whoever is at_prayer (px; 0: nobody).
+static func ring_at_prayer(a: Arena) -> float:
+	if a.snuffer != null and a.snuffer.stood > 0:
+		return a.snuffer.ring_px()
+	return a.chapel.ring_px() if a.chapel != null else a.procession.ring_px() if a.procession != null else 0.0
 
 
 ## perf [4]: everything _draw_ground and _draw_ground_lit read of the fires, pools and circles (the heretics' other warnings redraw every sync while
@@ -358,6 +363,8 @@ func _sync_spits() -> void:
 		var ended: BossFight.Bolt = spits[id].get_meta(&"spit")
 		if not seen.has(id) and ended.done and not unseen:
 			_splash("SpitHit_%d" % id, ended.pos)
+			if in_belly(ended):
+				belly_at = ended.pos
 	_drop_missing(spits, seen)
 	_sync_gulps(unseen)
 	for s: Node2D in splashes.keys():
@@ -368,6 +375,12 @@ func _sync_spits() -> void:
 		else:
 			splashes.erase(s)
 			_free(s)
+
+
+## Whether spit `b` ended in a bloated one. A guest is told that it came to its end (NetProtocol.foe_bolt_end_of), which it never does in one otherwise.
+func in_belly(b: BossFight.Bolt) -> bool:
+	return b.stopped_by == "foe" or b.stopped_by == "spent" and arena.heretics.any(func(h: HereticSim) -> bool:
+		return h.kind == HereticSim.BLOATED and Combat.shot_hits_box(b.pos, h.pos, 2.0 * Config.BODY_HIT_RADIUS_PX, Config.BODY_HIT_HEIGHT_PX))  # wider: he walked on meanwhile
 
 
 func _splash(node_name: String, at: Vector2) -> void:
@@ -592,7 +605,7 @@ func _draw_ground() -> void:
 	if arena.roof != null:
 		LooseRoofView.draw_falls(ground, arena.roof, not DeepWarn.tells)
 	if DeepWarn.tells:
-		return  # R112: a wide dungeon's picture draws the warnings below itself
+		return  # R112: a wide dungeon's picture draws the warnings below itself, and so does a new map's (DeepWarn)
 	var prayer: float = prayer_ring()
 	if prayer > 0.0:
 		var by: Vector2 = at_prayer(arena).pos

@@ -194,7 +194,7 @@ func _check_as_ever() -> void:
 	var a: Arena = K.kind_arena(C.open_world(Vector2i(30, 20)))
 	var nobody: Callable = func() -> Vector2: return C.feet(HERE) + Vector2(60, 0)
 	for row: Array in [[&"sword", "paladin", Vector2i.ZERO, true, "he stands"], [&"bow", "archer", Vector2i.RIGHT, true, "a bow"], [&"holy_light", "cleric", Vector2i.RIGHT, true, "a staff"],
-			[Forest.AXE, "miner", Vector2i.RIGHT, true, "an axe"], [&"sword", "paladin", Vector2i.RIGHT, false, "a sword, and he walks"]] as Array[Array]:
+			[Forest.AXE, "miner", Vector2i.ZERO, true, "an axe, he stands"], [Forest.AXE, "miner", Vector2i.RIGHT, false, "an axe and no tree (RightTool.idle)"], [&"sword", "paladin", Vector2i.RIGHT, false, "a sword, and he walks"]] as Array[Array]:
 		var item: StringName = row[0]
 		var class_id: String = row[1]
 		var dir: Vector2i = row[2]
