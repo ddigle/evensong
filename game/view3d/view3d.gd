@@ -653,6 +653,8 @@ func _start() -> void:
 	_ease_begin()
 	_set_low()
 	Opening.at("3D: camera, lens, village finished")
+	add_child(Ready3D.new())  # last: the light picture, where it was picked, has thrown away what was ready by now
+	Opening.at("3D: what a fight will draw")
 
 
 ## Lets go of what was kept of a map that is not there any more (another world was loaded), or of everything.
