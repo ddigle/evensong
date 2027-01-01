@@ -165,7 +165,31 @@ func _check_dropped() -> void:
 	check_eq(out.get_region(Rect2i(0, 0, 9, 8)).get_used_rect(), Rect2i(1, 1, 6, 6), "an outline of two dots is one")
 	check(out.get_pixel(1, 1) == Color.BLACK and out.get_pixel(2, 2) == Color.WHITE, "and nothing else")
 	check_eq(out.get_region(Rect2i(9, 0, 3, 8)).get_used_rect(), Rect2i(1, 0, 2, 8), "a line alone stays")
+	for id: StringName in ItemDB.ids():
+		if FineDrops.big(id) and ItemIcons.texture_for(id) != null:
+			var whole: Image = FineDrops.twice(LightGen.to_rgba8(ItemIcons.texture_for(id).get_image()))
+			check_eq(_pieces(FineDrops.thinned(whole)), _pieces(whole), "%s: nothing of it comes apart" % id)
 	MapCam.use(MapCam.OLD)
+
+
+## How many pieces `im` is in (dots that touch, by a corner too, are one).
+func _pieces(im: Image) -> int:
+	var left: Dictionary[Vector2i, bool] = {}
+	for i: int in im.get_width() * im.get_height():
+		var p: Vector2i = Vector2i(i % im.get_width(), i / im.get_width())
+		if im.get_pixelv(p).a8 > 0:
+			left[p] = true
+	var pieces: int = 0
+	while not left.is_empty():
+		pieces += 1
+		var at: Array[Vector2i] = [left.keys()[0]]
+		left.erase(at[0])
+		while not at.is_empty():
+			var p: Vector2i = at.pop_back()
+			for by: Vector2i in FineDrops.ROUND:
+				if left.erase(p + by):
+					at.append(p + by)
+	return pieces
 
 
 ## The plant `s` shows is on the sheet: whole within its cell, on its foot.

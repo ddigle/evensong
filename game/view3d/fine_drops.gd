@@ -11,10 +11,13 @@ const TIMES: int = 3
 const IN_ARMS: Array[ItemDB.Kind] = [ItemDB.Kind.TOOL, ItemDB.Kind.ARMOR, ItemDB.Kind.BUILD, ItemDB.Kind.PLACEABLE, ItemDB.Kind.RELIC, ItemDB.Kind.GATHERABLE]
 const IN_ARMS_TOO: Array[StringName] = [&"log", &"planks", &"stone_block", &"hide_fine", &"hide_worn"]
 const IN_PALM: Array[StringName] = [&"torch"]
-## A dot of the outline is no brighter than this (its red, green and blue, 0..255, together).
 ## PROVISIONAL (by eye): how much nearer (units, in depth alone) what fits a palm is drawn, so that it is seen on a large thing dropped in the same place.
 const PALM_NEARER: float = 0.2
+## A dot of the outline is no brighter than this (its red, green and blue, 0..255, together).
 const DARK: int = 210
+## The dots beside one, and the eight round it, in order.
+const SIDES: Array[Vector2i] = [Vector2i.UP, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.DOWN]
+const ROUND: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, -1), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(-1, -1)]
 ## Colours nearer than this (of 255, all channels together) are one line's.
 const ALIKE: int = 24
 ## How it lies, from its place, the bottom middle of its tile (px): a dot of it a dot of the picture. PROVISIONAL (by eye): it is smaller than the icon is there, a
@@ -87,27 +90,36 @@ static func _kept(key: Array, icon: Texture2D, size: Vector2i, how: Callable) ->
 	return _made[key]
 
 
-## `im` without the outermost of its dark dots: an outline two dots wide is one. Not where nothing would be left beside them (a bow's string).
+## `im` without the outermost of its dark dots: an outline two dots wide is one. Not where nothing would be left beside them (a bow's string), nor where something
+## would come apart (its limb, a stalk, the dot that joins a pommel to its hilt).
 static func thinned(im: Image) -> Image:
-	var all: Rect2i = Rect2i(Vector2i.ZERO, im.get_size())
-	var gone: Dictionary[Vector2i, bool] = {}
-	for y: int in all.size.y:
-		for x: int in all.size.x:
-			var c: Color = im.get_pixel(x, y)
-			if c.a8 == 0 or c.r8 + c.g8 + c.b8 >= DARK:
-				continue
-			for by: Vector2i in [Vector2i.UP, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.DOWN] as Array[Vector2i]:
-				var p: Vector2i = Vector2i(x, y) + by
-				if not all.has_point(p) or im.get_pixelv(p).a8 == 0:
-					gone[Vector2i(x, y)] = true
 	var out: Image = im.duplicate() as Image
-	for at: Vector2i in gone:
-		for i: int in 9:
-			var p: Vector2i = at + Vector2i(i % 3 - 1, i / 3 - 1)
-			if all.has_point(p) and im.get_pixelv(p).a8 > 0 and not gone.has(p):
-				out.set_pixelv(at, Color(0, 0, 0, 0))
-				break
+	for y: int in im.get_height():
+		for x: int in im.get_width():
+			var p: Vector2i = Vector2i(x, y)
+			if _outermost(im, p) and _spare(im, p) and SIDES.any(func(by: Vector2i) -> bool: return not _there(im, p + by) and _there(im, p - by) and _there(im, p - by * 2)) \
+					and ROUND.any(func(by: Vector2i) -> bool: return _there(im, p + by) and not _outermost(im, p + by)):
+				out.set_pixelv(p, Color(0, 0, 0, 0))
 	return out
+
+
+static func _outermost(im: Image, p: Vector2i) -> bool:
+	if not _there(im, p):
+		return false
+	var c: Color = im.get_pixelv(p)
+	return c.r8 + c.g8 + c.b8 < DARK and SIDES.any(func(by: Vector2i) -> bool: return not _there(im, p + by))
+
+
+## Whether what lies round `p` hangs together without it: going round it, what is there begins once.
+static func _spare(im: Image, p: Vector2i) -> bool:
+	var begins: int = 0
+	for i: int in ROUND.size():
+		begins += int(_there(im, p + ROUND[i]) and not _there(im, p + ROUND[i - 1]))
+	return begins <= 1
+
+
+static func _there(im: Image, p: Vector2i) -> bool:
+	return Rect2i(Vector2i.ZERO, im.get_size()).has_point(p) and im.get_pixelv(p).a8 > 0
 
 
 ## `im` twice as large, without its steps (Scale2x).
