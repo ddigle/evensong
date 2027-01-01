@@ -521,10 +521,9 @@ func _cuts(b: Arena.Burst) -> bool:
 func _show_burst_ground(b: Arena.Burst, n: Node2D, sprite: Sprite2D, sheet: StringName) -> void:
 	var row: Array = SkillVfx.GROUND[sheet]
 	var strip: StringName = row[0]
-	var far: float = row[1]
 	var scale: float = SkillVfx.scale_for(sheet, b.radius)
-	var lands: Vector2 = (Combat.aim_vector(b.aim) * far * scale).round()
-	var on: Vector2 = n.position + lands
+	var on: Vector2 = SkillVfx.lands(b)
+	var lands: Vector2 = on - n.position
 	if not n.get_meta(BLADE, false):  # the blade goes round the striker
 		n.position = on
 		sprite.position -= MapCam.now.in_picture(lands).round()
@@ -538,6 +537,7 @@ func _burst_ground(b: Arena.Burst, at: Vector2) -> Node2D:
 	if n == null:
 		n = _sprite_node("BurstGround_%d" % b.id, _ground_layer())
 		burst_grounds[b.id] = n
+	(n.get_node(^"Sprite") as Sprite2D).visible = not OurRings3D.has_blow(b.kind)
 	n.position = at
 	return n
 

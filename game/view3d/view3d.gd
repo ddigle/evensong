@@ -212,6 +212,7 @@ var crumbs: Crumbs3D  # null on the surface
 var weather: Weather3D  # null in a dungeon
 var star: Star3D  # null in a dungeon
 var ward: Ward3D
+var snare: Snare3D
 var shower: Array[Star3D] = []  # on the night many fall (StarShower)
 var road: Road3D  # as well
 var feast: Feast3D  # likewise
@@ -580,6 +581,9 @@ func _start() -> void:
 	takes = Takes3D.new()
 	add_child(takes)
 	takes.setup(ground, func() -> float: return _hour)
+	snare = Snare3D.new()
+	add_child(snare)
+	snare.setup(ground)
 	ward = Ward3D.new()
 	add_child(ward)
 	ward.setup(ground)
@@ -864,6 +868,7 @@ func _stop(for_good: bool = false) -> void:
 	weather = null
 	star = null
 	ward = null
+	snare = null
 	shower.clear()
 	feast = null
 	wild = null
@@ -1675,6 +1680,8 @@ func _follow(delta: float) -> void:
 		_follow_shower(middle, view_px)
 	if ward != null:
 		ward.follow(HereticKindsView.shown_arena())
+	if snare != null:
+		snare.follow(fight.herd if fight != null else null, delta * Config.NET_TICK_RATE, cards)
 	if road != null:
 		road.follow(main.road_wanted + main.lamps_out)
 		for foot_px: Vector2 in main.lamp_evening.waves:

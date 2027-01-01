@@ -204,6 +204,15 @@ static func look(tex: Texture2D, fine: bool = false) -> Material:
 	return _finer[tex]
 
 
+## Where burst `b`'s ground part is: as far along its aim as its blow lands (GROUND).
+static func lands(b: Arena.Burst) -> Vector2:
+	var sheet: StringName = burst_sheet(b.kind, b.radius)
+	if not GROUND.has(sheet):
+		return b.pos
+	var far: float = GROUND[sheet][1]
+	return b.pos.round() + (Combat.aim_vector(b.aim) * far * scale_for(sheet, b.radius)).round()
+
+
 static func burst_lift(kind: int) -> int:
 	return LIFT_PX.get(kind, 0)
 
