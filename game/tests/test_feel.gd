@@ -984,6 +984,7 @@ func _check_mail(p: Player, hit: Callable) -> void:
 	bag.armor = null
 	bag.put_on(Gear.PART_HAT, null)
 	_check_dressed(p, sfx)
+	_check_light_dash(p, sfx)
 	sfx.get_parent().remove_child(sfx)
 	sfx.free()
 
@@ -1189,6 +1190,35 @@ func _check_metal() -> void:
 	for n: Node in [p, cam, sfx]:
 		n.get_parent().remove_child(n)
 		n.free()
+
+
+## A dash the armour makes lighter sounds higher: his own stamina says so, whatever else he wears.
+func _check_light_dash(p: Player, sfx: Sfx) -> void:
+	var bag: Inventory = p.inventory
+	p.gear_on = true
+	p.vitals.reset()
+	sfx.clock_ms = 10000
+	for row: Array in [[&"", false], [&"armor_t2", false], [&"armor_rare", true], [&"armor_rare_ice", true]] as Array[Array]:
+		var top: StringName = row[0]
+		bag.armor = _whole(top)
+		p.vitals.dash_ticks = 0
+		p._sync_view()
+		sfx.clock_ms += 1000  # else two of them sound in one ms, and which is which is not told
+		p.vitals.dash_ticks = Config.DASH_TICKS
+		check_eq(p.light_dash(), row[1], "%s: lighter" % [row[0]])
+		p._sync_view()
+		var turns: Array[float] = []
+		for v: Sfx.Voice in sfx._voices:
+			if v.ev == &"dash" and v.from_ms == sfx._last.get(&"dash", -1):
+				turns.append(12.0 * log(v.world.pitch_scale) / log(2.0))
+		check(turns.size() == 1 and absf(turns[0] - (Feel.LIGHT_DASH if row[1] else 0.0)) < 1.2, "%s: how high its dash sounds (%s)" % [row[0], turns])
+	bag.armor.durability = 0
+	check(not p.light_dash(), "a broken one: as any other")
+	p.vitals.dash_ticks = 0
+	check(not p.light_dash(), "and not while he walks")
+	sfx.clock_ms = -1
+	bag.armor = null
+	p._sync_view()
 
 
 func _mail_heard(sfx: Sfx) -> Array[StringName]:

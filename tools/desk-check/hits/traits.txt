@@ -1,0 +1,2 @@
+script|traits.gd|--class=paladin --test-no-spawns --test-no-creatures --map=new --time=day --tag=day
+script|traits.gd|--class=paladin --test-no-spawns --test-no-creatures --map=new --time=night --tag=night

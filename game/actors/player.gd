@@ -1584,6 +1584,11 @@ func waiting_skill() -> int:
 	return _buffer_skill_key if _buffer_skill_key != BUFFER_KEY_1 else int(Skills.Slot.IDENTITY)
 
 
+## Whether the dash he is in is one his armour makes lighter (Gear.dash_cost; as far as this machine knows what he wears).
+func light_dash() -> bool:
+	return gear_on and vitals.dashing() and dash_cost() < Config.DASH_STAMINA
+
+
 ## What a dash takes of this player now: by the armour worn (Gear.dash_cost), never sent (the host and a client's prediction each read their bag).
 func dash_cost() -> int:
 	return Gear.dash_cost(inventory.armor) if gear_on else Config.DASH_STAMINA
@@ -1889,7 +1894,7 @@ func _sounds() -> void:
 			Feel.player_hp(self, _snd_hp, poison, downed)
 			_show_held(not downed and vitals.hp < _snd_hp and vitals.hurt_ticks <= _snd_hurt and vitals.invuln_ticks > _snd_invuln)
 		if (vitals.dashing() or Thief.sliding(self)) and not _snd_dash:
-			Sfx.play(&"dash", sim_position)
+			Sfx.play(&"dash", sim_position, Feel.LIGHT_DASH if light_dash() else 0.0)
 		if skills.sheds != _snd_sheds:
 			Sfx.play(&"shield_break", sim_position)
 		elif (skills.husk > 0) != (_snd_husk > 0):
