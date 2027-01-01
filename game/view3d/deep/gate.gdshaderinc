@@ -23,6 +23,6 @@ float gate_by(vec3 at, vec3 eye) {
 	}
 	return by;
 }
-// The same for the arch, its passage's day and its light: from the south he is never seen through them.
-bool arch_open(vec3 at, vec3 eye) { return look_turn.y != 0.0 && gate_by(at, eye) > 0.5; }
+// The same for its passage's day and its light: from the south he is never seen through them. They give way as soon as the darkest stone before them does.
+bool arch_open(vec3 at, vec3 eye) { return look_turn.y != 0.0 && gate_by(at, eye) > RIM_FROM.x; }
 #endif

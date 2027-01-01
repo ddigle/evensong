@@ -114,6 +114,7 @@ static func _pull(at: PackedVector3Array, spot: Vector2, eye: Transform3D, lens:
 
 ## The hole about somebody behind a thing (things.gdshader) is cut in what hides him, and not in a torch's post.
 func _check_thin() -> void:
+	DeepPieces.load_all()
 	for key: StringName in [&"torch0", &"torch1", &"brazier", &"pots1"] as Array[StringName]:
 		var lot: DeepLot = DeepLot.new(Vector2i.ZERO)
 		lot.put(key, Vector3.ZERO)

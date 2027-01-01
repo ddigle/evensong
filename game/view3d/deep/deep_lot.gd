@@ -9,7 +9,7 @@ const ROCK: int = 1
 const FLOOR: int = 2
 const THINGS: int = 4
 const ALL: int = 7
-## On a post so thin nobody is hidden by it: no hole is cut in it (things.gdshader), which left a string of crumbs.
+## On a post so thin nobody is hidden by it: where the picture is of whole dots no hole is cut in it (things.gdshader), which left a string of crumbs.
 const THIN: Array[StringName] = [&"torch0", &"torch1"]
 const WHOLE: Vector2 = Vector2(100, 0)  ## so much more in UV2, that it is known by
 

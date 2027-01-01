@@ -1,6 +1,6 @@
 #include "res://view3d/window.gdshaderinc"
 // The hole in a wide dungeon's rock and things about somebody behind them. Where the picture is of whole dots it opens along what is painted there, as a village's wall does, and
-// its edge is a dark cut: by a net of dots it was a grey mesh. It is no larger than he is: a pillar beside him keeps its shape, and its head tells that it stands.
+// its round edge is a dark cut: by a net of dots it was a grey mesh. It is no larger than he is: a pillar beside him keeps its shape, and its head tells that it stands.
 const vec2 HOLE = vec2(0.55, 1.05);    // PROVISIONAL (by eye): how far it is open and where it ends (squares of the hole's own measure)
 const float HOLE_TONE = 1.3;         // as solid.gdshaderinc's RIM_TONE: hardly any stone is white
 float hole_tone(vec3 c) {
