@@ -53,6 +53,7 @@ func run() -> Array[String]:
 	_check_prayer(rings, flat)
 	_check_light(rings, flat)
 	_check_blows(rings, a, flat)
+	_check_saint(rings, a, flat, ground)
 	_check_snare(rings, a, flat, ground)
 	MapCam.use(MapCam.OLD)
 	flat.free()
@@ -89,8 +90,64 @@ func _check_blows(rings: OurRings3D, a: Arena, flat: Flat3D) -> void:
 		check(source.contains("kind == %d" % OurRings3D.BLOWS[kind]), "burst %d: the shader has a picture for it" % kind)
 	check(source.contains("kind == %d" % OurRings3D.Kind.SNARE), "and for what a snare can take")
 	for kind: int in SkillVfx.BURSTS:
-		if kind != Arena.BurstKind.BODY_BURST:  # a foe's own
-			check_eq(OurRings3D.BLOWS.has(kind), SkillVfx.GROUND.has(SkillVfx.BURSTS[kind][0]), "burst %d: none of ours is left with the flat game's" % kind)
+		check_eq(OurRings3D.BLOWS.has(kind), SkillVfx.GROUND.has(SkillVfx.BURSTS[kind][0]), "burst %d: none is left with the flat game's" % kind)
+
+
+## What the corrupted saint's blows leave: his slam's and his clots' circles as wide as they hurt, a beam's strip from where it starts to where it ends, each as
+## long as it is seen, and over the pool that lies there.
+func _check_saint(rings: OurRings3D, a: Arena, flat: Flat3D, ground: Ground3D) -> void:
+	a.boss = BossFight.new()
+	var due: Dictionary[StringName, int] = {&"slam": OurRings3D.Kind.SAINT_SLAM, &"land": OurRings3D.Kind.SAINT_LANDS, &"rise": -1}
+	for what: StringName in due:
+		var f: BossFight.Flash = BossFight.Flash.new()
+		f.id = a.boss.flashes.size() + 1
+		f.what = what
+		f.pos = Vector2(200, 100 + 60 * f.id)
+		f.radius = 48.0 if what == &"slam" else 22.0
+		f.age = 6
+		a.boss.flashes.append(f)
+	var beams: Array[BossFight.Beam] = []
+	for i: int in 3:
+		var b: BossFight.Beam = BossFight.Beam.new()
+		b.id = i + 1
+		b.from = Vector2(320, 320)
+		b.dir = Vector2.from_angle(TAU / 8.0 * i)
+		b.length = 128.0 - 30.0 * i
+		b.half_width = 8.0
+		b.show = 18
+		b.shown = 9
+		b.struck = i < 2
+		beams.append(b)
+	a.boss.beams = beams
+	rings.follow(a, flat)
+	check_eq(rings._rings.size(), 4, "his slam, his clot and the two beams that struck; no root, no warning")
+	for f: BossFight.Flash in a.boss.flashes.slice(0, 2):
+		var m: MeshInstance3D = rings._rings[OurRings3D.FLASH | f.id]
+		check_eq(m.get_instance_shader_parameter(&"kind"), due[f.what], "%s: its own picture" % f.what)
+		check(_own(m).y == f.radius and absf(_own(m).z - 6.5 / OurRings3D.FLASH_TICKS) < 1e-3, "%s: as wide as it hurts, as old as it is (%s)" % [f.what, _own(m)])
+		check(m.sorting_offset > Pools3D.FIRST, "%s: a pool does not hide it" % f.what)
+	for b: BossFight.Beam in beams.slice(0, 2):
+		var m: MeshInstance3D = rings._rings[OurRings3D.BEAM | b.id]
+		check(_own(m).y == b.length and _own(m).w == b.half_width and absf(_own(m).z - 9.5 / 18.0) < 1e-3, "a beam: as long and wide as it hurts (%s)" % _own(m))
+		var parts: Array = m.mesh.surface_get_arrays(0)
+		var at: PackedVector3Array = parts[Mesh.ARRAY_VERTEX]
+		var uv: PackedVector2Array = parts[Mesh.ARRAY_TEX_UV]
+		var size: Rect2 = Rect2(uv[0], Vector2.ZERO)
+		var off: float = 0.0
+		for i: int in at.size():
+			size = size.expand(uv[i])
+			off = maxf(off, (m.position + at[i] - Vector3(0.0, OurRings3D.UP, 0.0)).distance_to(ground.at(b.from + b.dir * uv[i].x + b.dir.rotated(PI / 2.0) * uv[i].y)))
+		check_eq(size, Rect2(0.0, -b.half_width - OurRings3D.OVER_PX, b.length, (b.half_width + OurRings3D.OVER_PX) * 2.0), "and its strip")
+		check(off < 1e-4, "which lies along it on the ground (%.4f off)" % off)
+	a.boss.flashes[0].age = OurRings3D.FLASH_TICKS
+	a.boss.beams.clear()
+	rings.follow(a, flat)
+	check_eq(rings._rings.keys(), [OurRings3D.FLASH | 2], "each goes when it is over")
+	a.boss = null
+	rings.follow(a, flat)
+	var source: String = FileAccess.get_file_as_string("res://view3d/our_blow.gdshader")
+	for kind: int in range(OurRings3D.Kind.SLAM, OurRings3D.Kind.size()):
+		check(source.contains("kind == %d" % kind), "%s: the shader has a picture for it" % OurRings3D.Kind.find_key(kind))
 
 
 ## An animal a snare can take has its ring, as wide as it is, which blinks; one that is held has a rope to the hand that threw it, and the flat game draws neither.

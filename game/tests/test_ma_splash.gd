@@ -84,7 +84,7 @@ func _check_sack(a: Arena, view: CombatView, ground: Ground3D, look: MapCam) -> 
 		var flat: Sprite2D = view.bursts[b.id].get_node(^"Sprite") as Sprite2D
 		check(flat.visible == (not look.dotted or b.kind != Arena.BurstKind.BODY_BURST), "the old strip, but not where it is drawn anew (%d)" % b.kind)
 		if b.kind == Arena.BurstKind.BODY_BURST:
-			check(view.burst_grounds.has(b.id) and view.burst_grounds[b.id].visible, "the ring on the ground is there in every look")
+			check(view.burst_grounds.has(b.id) and (view.burst_grounds[b.id].get_node(^"Sprite") as Sprite2D).visible != look.dotted, "and its ring on the ground (OurRings3D)")
 	var sack: Burst3D = add_node(Burst3D.new(Arena.BurstKind.BODY_BURST)) as Burst3D
 	var stands: float = Burst3D.OF[sack.kind][0][2]
 	sack.follow(a, ground)
@@ -119,6 +119,19 @@ func _check_sack(a: Arena, view: CombatView, ground: Ground3D, look: MapCam) -> 
 	check_eq(ups, [0.0, 1.0, 1.0] as Array[float] if look.dotted else [1.0, 1.0, 1.0] as Array[float], "here it comes up out of the ground, and is up before that is over")
 	a.boss.flashes[0].age = 4
 	check((SaintView.risen(a.boss, a.boss.flashes[0].pos) > 0.3) and SaintView.risen(a.boss, Vector2(1, 1)) == 1.0, "quickly; another stands as it stood")
+	var heaps: Burst3D = add_node(Burst3D.new(Arena.BurstKind.SLAM)) as Burst3D
+	slam.pos = C.feet(Vector2i(20, 15))
+	slam.radius = 48.0
+	var far: Array[float] = []
+	for age: int in [0, 4, Config.SKILL_BURST_TICKS - 1, Config.SKILL_BURST_TICKS]:
+		slam.age = age
+		heaps.follow(a, ground)
+		check(heaps.cells.is_empty() == (not look.dotted or age == Config.SKILL_BURST_TICKS), "the saint's slam heaps the ground up, %d ticks after it" % age)
+		if not heaps.broken.is_empty():
+			far.append((heaps.broken[0].origin - ground.at(slam.pos)).slide(Vector3.UP).length() * Config.TILE)
+	check(not look.dotted or far[0] > 15.0 and far[0] < far[1] and far[1] < far[2] and far[2] < slam.radius, "out to its circle and no farther (%s)" % [far])
+	heaps.get_parent().remove_child(heaps)
+	heaps.free()
 	a.boss = null
 	dug.get_parent().remove_child(dug)
 	dug.free()
