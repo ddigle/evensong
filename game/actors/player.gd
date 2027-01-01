@@ -1687,9 +1687,15 @@ func show_head_name(name_text: String, near: bool, ink: Color = UiText.INK) -> v
 var felled_by: StringName = &""
 ## PROVISIONAL (docs/design/combat.md): what took the most in so many ticks before he fell is what put him down, not the last scratch.
 const FELLED_TICKS: int = 3 * 60
+## PROVISIONAL (docs/design/combat.md): who has not dashed in so many ticks before he fell is told that a dash goes through it (missed_the_dash).
+const DASH_KNOWN_TICKS: int = 10 * 60
+## And what no dash helps against: the ground, which one walks out of.
+const NO_DASH_HELPS: Array[StringName] = [&"", &"fire_hits", &"pool_hits"]
 var _blows: Array[Blow] = []  # of the last FELLED_TICKS, the oldest first
 var _dealt: int = 0  # by the last take_hit that landed
 var _clock: int = 0
+var _up_at: int = 0  # the last tick he was on his feet
+var _dashed_at: int = -DASH_KNOWN_TICKS
 
 
 class Blow:
@@ -1729,6 +1735,15 @@ func struck_by(what: StringName, ev: int) -> void:
 func begin_tick() -> void:
 	tick_from = sim_position
 	_clock += 1
+	if vitals.alive():
+		_up_at = _clock
+	if vitals.dashing():
+		_dashed_at = _clock
+
+
+## Whether what put him down was a blow that he could have dashed through, and he had not dashed at all for a while.
+func missed_the_dash() -> bool:
+	return not felled_by in NO_DASH_HELPS and _up_at - _dashed_at >= DASH_KNOWN_TICKS
 
 
 ## One simulation tick with an 8-way input (-1/0/1 per axis) and nothing else (the M1 frame: no
