@@ -208,6 +208,7 @@ func _check_next_step() -> void:
 	_check_tier1_steps()
 	_check_tier2_steps()
 	_check_silver_row()
+	_check_element_row()
 	_check_stored_steps()
 	# playtest2 start-2: the line names the stones that count (Config.STONES; the mossy and mouldy ones do not).
 	for line: String in [NamesKo.NEXT_STONES, NamesKo.NEXT_STONES_OPEN]:  # R83: every stone counts (Config.STONES)
@@ -594,7 +595,7 @@ func _check_silver_row() -> void:
 	var none: Dictionary[StringName, Array] = {}
 	var row: Callable = func(inv: Inventory, class_id: String, map: int) -> String:
 		var e: Main.Errand = Main.Errand.new()
-		e.silver = Main.weapon_wanted(inv, class_id, 2)
+		e.silver = Main.silver_wanted(inv, class_id)
 		Main.tier2_step(inv, progress, map, Vector2i.ZERO, false, false, [] as Array[StringName], false, false, none, false, true, e)
 		return e.tells
 	for class_id: String in Config.CLASSES:
@@ -608,16 +609,133 @@ func _check_silver_row() -> void:
 		inv.add(&"ingot_silver", 1)
 		check_eq([row.call(inv, class_id, Config.MAP_SURFACE), row.call(inv, class_id, Config.MAP_DUNGEON2)], ["", NamesKo.HINT_SILVER.format({"have": need - 1, "need": need})], "%s: a bar counts as its ore" % class_id)
 		inv.add(&"ore_silver", 1)
+		var short: String = "은이 모였습니다 · %s에는 널빤지 0/1" % NamesKo.item(silver)
+		check(Crafting.refusal(Crafting.recipe(silver), class_id, inv) == Crafting.WHY_MISSING, "setup: no planks yet")
+		check_eq([row.call(inv, class_id, Config.MAP_SURFACE), row.call(inv, class_id, Config.MAP_DUNGEON2)], [short, short], "%s: silver enough, and no plank: not sent to the anvil for nothing" % class_id)
+		check(UiText.width(short) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2, "'%s' stays in the middle half" % short)
+		inv.add(&"planks", 1)
 		var says: Array[String] = [row.call(inv, class_id, Config.MAP_SURFACE), row.call(inv, class_id, Config.MAP_DUNGEON2)]
 		check(says[0].contains(" · 모루에서 " + NamesKo.item(silver)) and says[1].contains(" · 지상의 모루에서 " + NamesKo.item(silver)), "%s: enough: to the anvil (%s)" % [class_id, says])
 		for text: String in says:
 			check(UiText.width(text) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2, "'%s' stays in the middle half (%d px)" % [text, UiText.width(text)])
-		check(Crafting.refusal(Crafting.recipe(silver), class_id, inv) == Crafting.WHY_MISSING, "setup: no planks yet")
-		inv.add(&"planks", 1)
 		check_eq(Crafting.refusal(Crafting.recipe(silver), class_id, inv), "", "%s: and there it is made of that" % class_id)
 		inv.add(silver, 1)
-		check_eq([row.call(inv, class_id, Config.MAP_SURFACE), row.call(inv, class_id, Config.MAP_DUNGEON2)], ["", ""], "%s: he had one: no more of it" % class_id)
-	check(NamesKo.HINT_SILVER_ALL.format({"where": "", "weapon": NamesKo.with_key(NamesKo.item(&"bow_t2"))}).ends_with("은 활로"), "the particle after ㄹ")
+		for piece: StringName in [&"armor_t2", &"hat_t2"] as Array[StringName]:  # he had one: what silver guards him with, one after the other
+			_without(inv, [&"ore_silver", &"ingot_silver"])
+			var bars: int = Crafting.recipe(piece).inputs[0].count
+			inv.add(&"ore_silver", bars - 1)
+			check_eq([row.call(inv, class_id, Config.MAP_SURFACE), row.call(inv, class_id, Config.MAP_DUNGEON2)],
+				["", NamesKo.HINT_SILVER_TOO.format({"item": NamesKo.item(piece), "have": bars - 1, "need": bars})], "%s: %s next, not enough yet" % [class_id, piece])
+			inv.add(&"ore_silver", 1)
+			var enough: String = row.call(inv, class_id, Config.MAP_SURFACE)
+			check(enough.ends_with(" · 모루에서 " + NamesKo.item(piece) + NamesKo.with_key(NamesKo.item(piece)).trim_prefix(NamesKo.item(piece))), "%s: enough for it (%s)" % [class_id, enough])
+			check(Crafting.refusal(Crafting.recipe(piece), class_id, inv) in ["", Crafting.WHY_MISSING], "setup: his to make")
+			inv.add(piece, 1)
+		check_eq([row.call(inv, class_id, Config.MAP_SURFACE), row.call(inv, class_id, Config.MAP_DUNGEON2)], ["", ""], "%s: he had all three: no more of it" % class_id)
+	var rare: Inventory = Inventory.new()
+	rare.add(&"bow_t2", 1)
+	rare.add(&"armor_rare", 1)
+	check_eq(Main.silver_wanted(rare, "archer"), &"hat_t2", "the rare coat is as good: the hat alone")
+	check(NamesKo.HINT_SILVER_ALL.format({"where": "", "item": NamesKo.with_key(NamesKo.item(&"bow_t2"))}).ends_with("은 활로"), "the particle after ㄹ")
+
+
+## What the row says of the elements: only to who has a crystal and a plain weapon of his own that takes one; the circle first, and no crystal asked for where
+## his older weapon has an element to give.
+func _check_element_row() -> void:
+	var none: Dictionary[StringName, Array] = {}
+	var shop: Shop = Shop.new()
+	var stones: Crafting.Ingredient = Crafting.recipe(Main.CIRCLE_ROW).inputs[0]
+	for class_id: String in Config.CLASSES:
+		var own: StringName = Combat.class_weapon(class_id)
+		var iron: StringName = StringName("%s_t1" % own)
+		var silver: StringName = StringName("%s_t2" % own)
+		var inv: Inventory = Inventory.new()
+		var said: Callable = func(circle: bool, up: bool) -> String: return Main.element_way(inv, class_id, none, circle, up, shop)
+		inv.add(&"crystal_ice", 1)
+		check_eq([said.call(true, true), said.call(false, true)], ["", ""], "%s: no better weapon yet: nothing" % class_id)
+		inv.add(iron, 1)
+		check_eq([said.call(false, true), said.call(false, false)], [NamesKo.HINT_CIRCLE.format({"short": NamesKo.HOW_MORE.format({"of": NamesKo.ingredient(stones), "have": 0, "need": stones.count})}), ""], "%s: no circle: that first, and up here alone" % class_id)
+		inv.add(stones.item, stones.count)
+		check_eq(said.call(false, true), NamesKo.HINT_CIRCLE_ALL, "%s: all of it: at the workbench" % class_id)
+		inv.add(&"magic_circle", 1)
+		check_eq(said.call(false, true), Main.CIRCLE_ROW, "%s: in the bag: put down" % class_id)
+		_without(inv, [&"magic_circle"])
+		var one: String = NamesKo.HINT_ELEMENT.format({"crystal": "얼음 결정", "weapon": NamesKo.item(iron), "have": 1, "need": 2})
+		check_eq([said.call(true, true), said.call(true, false)], [one, one], "%s: one of two" % class_id)
+		inv.add(&"money", Shop.price_of(&"crystal_ice"))
+		var bought: String = NamesKo.HINT_ELEMENT_ONE.format({"crystal": "얼음 결정", "weapon": NamesKo.item(iron)})
+		check_eq([said.call(true, true), said.call(true, false)], [bought, one], "%s: the money for the other: the merchant, up here" % class_id)
+		shop.stock[&"crystal_ice"] = 0
+		check_eq(said.call(true, true), one, "%s: he has none left" % class_id)
+		shop.stock[&"crystal_ice"] = 1
+		inv.add(&"crystal_earth", 1)
+		check(str(said.call(true, false)).begins_with("땅 결정 1/2"), "%s: as many of each: earth, for the bosses" % class_id)
+		inv.add(&"crystal_ice", 2)
+		check_eq([said.call(true, true), said.call(true, false)], ["얼음 결정 2/2 · 마법진에서 %s에 입힙니다" % NamesKo.item(iron), "얼음 결정 2/2 · 지상의 마법진에서 %s에" % NamesKo.item(iron)], "%s: enough of one" % class_id)
+		check_eq(Crafting.refusal(Crafting.recipe(Element.variant(iron, Element.ICE)), class_id, inv), "", "%s: and it is made of that" % class_id)
+		for text: String in [bought, one, said.call(true, false), said.call(true, true), NamesKo.HINT_CIRCLE_ALL, NamesKo.HINT_CIRCLE.format({"short": NamesKo.HOW_MORE.format({"of": NamesKo.ingredient(stones), "have": 0, "need": stones.count})}), NamesKo.HINT_SILVER_TOO.format({"item": NamesKo.item(&"armor_t2"), "have": 3, "need": 4})] as Array[String]:
+			check(UiText.width(text) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2, "'%s' stays in the middle half (%d px)" % [text, UiText.width(text)])
+		_without(inv, [iron])
+		inv.add(Element.variant(iron, Element.ICE), 1)
+		check_eq(said.call(true, true), "", "%s: it has one: no more of it" % class_id)
+		inv.add(silver, 1)
+		var move: String = said.call(true, true)
+		check(move.contains("얼음 원소") and move.contains(NamesKo.with_key(NamesKo.item(silver))) and str(said.call(true, false)).is_empty(), "%s: the silver one is plain: over from the iron one, for nothing (%s)" % [class_id, move])
+		check(UiText.width(move) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2, "'%s' stays in the middle half (%d px)" % [move, UiText.width(move)])
+		_without(inv, [Element.variant(iron, Element.ICE), &"crystal_ice", &"crystal_earth"])
+		check_eq(said.call(true, true), "", "%s: no crystal at all" % class_id)
+
+
+## Where the row says that: under the leader's line after the potions, the armour and the village; and alone, once the line has nothing left.
+func _check_aside(main: Main, line: Callable) -> void:
+	var bag: Inventory = main.player.inventory
+	var had: Array[ItemStack] = _copied(bag)
+	var calls: StringName = main._village_calls
+	main._village_calls = &""
+	_without(bag, [&"crystal_fire", &"crystal_ice", &"crystal_earth", &"potion_healing"])
+	var own: StringName = Combat.class_weapon(main.player.class_id())
+	for i: int in bag.size():
+		if bag.stack_at(i) != null and Gear.base(bag.stack_at(i).id) == own:
+			bag.slots[i] = null
+	bag.add(StringName("%s_t1" % own), 1)
+	bag.add(&"crystal_earth", 2)
+	var stands: bool = main._circle_stands
+	var fresh: Callable = func() -> Array:
+		main._aside_looked = -Main.ERRAND_LOOK_TICKS
+		main._circle_stands = true
+		main._gone_at = main._ticks_run
+		return line.call()
+	check(str(fresh.call()[1]).begins_with("물약은 셋쯤"), "the potions first")
+	bag.add(&"potion_healing", Main.LEADER_POTIONS)
+	var says: String = NamesKo.HINT_ELEMENT_ALL.format({"crystal": "땅 결정", "have": 2, "need": 2, "weapon": NamesKo.item(StringName("%s_t1" % own))})
+	check_eq(fresh.call()[1], says, "the potions had: what his crystals are for")
+	main._village_calls = &"farmer"
+	check_eq(fresh.call()[1], Main.asks_row(&"farmer"), "who asks for something comes before it")
+	main._village_calls = calls
+	# The line over for good: the row stands alone, and a circle put down since is seen though the line looks no more.
+	main._next_done = true
+	_without(bag, [&"crystal_earth"])
+	bag.add(&"crystal_earth", 1)
+	var ground: WorldData = main.world.data
+	var on: Rect2i = Rect2i(Vector2i(2, 2), Config.MAGIC_CIRCLE_FOOTPRINT)
+	var were: Array[int] = []
+	for x: int in on.size.x:
+		were.append(ground.get_value(WorldData.Layer.PLACEABLE, on.position + Vector2i(x, 0)))
+	ground.put_placeable(on, WorldData.PLACEABLE_CIRCLE)
+	main._circle_stands = false
+	main._gone_at = -Main.STATIONS_LOOK_TICKS
+	main._aside_looked = -Main.ERRAND_LOOK_TICKS
+	main._village_calls = &""
+	main._update_next_step()
+	check(main.hud.next_step.size() == 2 and main.hud.next_step[1].contains("땅 결정") and main.hud.next_hint.is_empty(), "alone, where the line was (%s)" % [main.hud.next_step])
+	for x: int in on.size.x:
+		ground.set_value(WorldData.Layer.PLACEABLE, on.position + Vector2i(x, 0), were[x])
+	main._next_done = false
+	main._gone_at = -Main.STATIONS_LOOK_TICKS
+	main._village_calls = calls
+	main._circle_stands = stands
+	main._aside_looked = -Main.ERRAND_LOOK_TICKS
+	bag.slots = had
 
 
 func _check_tier2_steps() -> void:
@@ -848,9 +966,13 @@ func _check_leader_met(main: Main) -> void:
 	check(not room.holds(p.sim_position) and main.hud.next_step[1] == NamesKo.next_leader("", "서쪽"), "before its door: still told")
 	p.sim_position = Arena.spawn_feet(room.doors[0])
 	main._update_next_step()
-	p.sim_position = home + Vector2(30, 0) * Config.TILE
-	main._update_next_step()
-	check_eq(main.hud.next_step[1], NamesKo.next_leader(), "once in its door: he knows the way")
+	var wall: float = room.floor_px().end.x  # the room's own east side
+	for row: Array in [[Main.SIDE_AGAIN - 1, ""], [Main.SIDE_AGAIN + 1, "서쪽"], [Main.SIDE_AGAIN - 1, "서쪽"]]:
+		var off: int = row[0]
+		var side: String = row[1]
+		p.sim_position = Vector2(wall + off * Config.TILE, home.y)
+		main._update_next_step()
+		check_eq(main.hud.next_step[1], NamesKo.next_leader("", side), "been in its door, %d tiles off it: not told close by, told again farther off" % off)
 	main._leader_met = false
 	var until: int = main._leader_until
 	p.sim_position = room.floor_px().get_center()
@@ -868,7 +990,7 @@ func _check_leader_met(main: Main) -> void:
 	p.sim_position = stood
 	main._ticks_run += Main.LEADER_FALL_TICKS + 1
 	main._update_next_step()
-	check_eq(main.hud.next_step, PackedStringArray(["", NamesKo.next_leader()]), "away from it: counted again")
+	check_eq(main.hud.next_step, PackedStringArray(["", NamesKo.next_leader("", main._way_to_leader())]), "away from it: counted again")
 	main._ticks_run -= Main.LEADER_FALL_TICKS + 1
 	main._watch_leader()
 	p.vitals.life = Vitals.Life.DOWN
@@ -1245,14 +1367,15 @@ func _check_sent_down(main: Main) -> void:
 	var leader: String = NamesKo.next_leader(main._way_down())
 	check_eq([line.call()[0], main._sent_down], [leader, true], "his weapon had: the leader")
 	_check_both_told(main, line)
+	_check_aside(main, line)
 	check(main.travel(Config.MAP_DUNGEON), "setup: down")
-	main._leader_seen = true  # the side is _check_leader_met's
-	leader = NamesKo.next_leader()
-	check_eq([line.call()[0], line.call(NetSession.Role.CLIENT)[0]], [leader, leader], "down there")
+	leader = NamesKo.next_leader("", main._way_to_leader())
+	var guests: String = NamesKo.next_leader()  # no fight here in this session made of a role alone: no side
+	check_eq([line.call()[0], line.call(NetSession.Role.CLIENT)[0]], [leader, guests], "down there")
 	main._sent_down = false
-	check_eq(line.call(NetSession.Role.CLIENT)[0], leader, "a guest who was not sent: the merchant as he left him")
+	check_eq(line.call(NetSession.Role.CLIENT)[0], guests, "a guest who was not sent: the merchant as he left him")
 	shop.stock[&"ore_iron"] = 3
-	check_eq([line.call(NetSession.Role.CLIENT)[0], line.call()[0]], [leader, leader], "the iron comes back while they are there: him still")
+	check_eq([line.call(NetSession.Role.CLIENT)[0], line.call()[0]], [guests, leader], "the iron comes back while they are there: him still")
 	progress.boss_defeated = true
 	check_eq(line.call()[0], anvil, "he is dead: the anvil")
 	progress.boss_defeated = false

@@ -1,0 +1,3 @@
+script|film.gd|--class=miner --map=new --look=ma --seed=2 --time=9000 --weather=clear --test-no-spawns --test-no-creatures
+script|film.gd|--class=miner --map=new --look=ma --seed=2 --test-no-spawns --test-no-creatures --start-map=dungeon2 --test-altar-tier=1 --tag=below
+script|film.gd|--class=miner --map=new --look=ma --seed=2 --time=9000 --weather=clear --test-altar-tier=2 --test-no-spawns --test-no-creatures --tag=after

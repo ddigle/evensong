@@ -5732,7 +5732,7 @@ func _update_next_step() -> void:
 		errand = _errand()
 		var gone: Array[StringName] = _stations_gone()
 		if progress != null and progress.altar_tier >= NEXT_STEP_LAST_TIER:
-			errand.silver = weapon_wanted(inv, player.class_id(), 2)
+			errand.silver = &"" if _held_to_iron() else silver_wanted(inv, player.class_id())
 			step = tier2_step(inv, progress, map, _entrance2_way(), _relic_lies(inv, progress, Config.SAINT_RELIC),
 				_relic_stored(inv, progress, Config.SAINT_RELIC), _not_standing(gone), player.class_id() == Mining.MINER_CLASS,
 				Village.present(player.data) and not Village.has_open_ground(Village.kind_of(player.data)), _station_chests,
@@ -5760,7 +5760,8 @@ func _update_next_step() -> void:
 	_herbs_had = errand.herbs_had if errand != null else _herbs_had
 	var ash: String = _ash_row() if map == Config.MAP_SURFACE else ""
 	if _next_done or step.size() != 2:
-		hud.show_next_step(ash if not ash.is_empty() else _village_says() if map == Config.MAP_SURFACE else "")  # no step left to stand over it: that row is the line
+		var alone: String = ash if not ash.is_empty() else _village_says() if map == Config.MAP_SURFACE else ""
+		hud.show_next_step(alone if not alone.is_empty() else _aside(true))  # no step left to stand over it: that row is the line
 	elif not ash.is_empty():
 		hud.show_next_step(step[1], step[0], ash)
 	else:
@@ -5802,13 +5803,88 @@ var _tower_calls: StringName = &""
 ## way in the advice comes first again: what he goes down with is settled there.
 func _row_under(e: Errand) -> String:
 	var says: String = _errand_hint(e)
-	if not e.up or not e.advises() or e.way.is_empty() and not says.is_empty():
-		return says
-	var village: String = _village_says()
-	if village.is_empty():
-		return says
-	e.in_turn = ""
-	return village
+	if e.up and e.advises() and (not e.way.is_empty() or says.is_empty()):
+		var village: String = _village_says()
+		if not village.is_empty():
+			e.in_turn = ""
+			return village
+	return _aside(false) if says.is_empty() and e.aside else says
+
+
+## What that row says when it has nothing else to (Errand.aside), or stands alone: with `silver`, what is left to make of that (under the saint's line it
+## was told already: tier2_step), then the element his weapon has not got. His own bag's alone in a session: no friend's crystals out of a chest.
+var _aside_said: String = ""
+var _aside_looked: int = -ERRAND_LOOK_TICKS
+
+
+func _aside(silver: bool) -> String:
+	if absi(_ticks_run - _aside_looked) < ERRAND_LOOK_TICKS:
+		return _aside_said
+	_aside_looked = _ticks_run
+	_stations_gone()  # the line is over and looks no more: what stands, and the chests by it
+	var inv: Inventory = player.inventory
+	_aside_said = ""
+	if silver and WorldProgress.of(player.data) != null and WorldProgress.of(player.data).altar_tier >= Config.ENTRANCE2_TIER and not _held_to_iron():
+		_aside_said = silver_way(inv, silver_wanted(inv, player.class_id()), _station_chests, player.data.map_id)
+	if _aside_said.is_empty():
+		var stores: Dictionary[StringName, Array] = {}
+		_aside_said = element_way(inv, player.class_id(), stores if _in_session() else _station_chests, _circle_stands, player.data.map_id == Config.MAP_SURFACE, world_shop())
+		if _aside_said == CIRCLE_ROW:
+			var kind: int = Village.kind_of(player.data)
+			_aside_said = NamesKo.next_place(CIRCLE_ROW, Village.present(player.data) and not Village.has_open_ground(kind), Village.has_green(kind))
+		elif not _circle_stands and not _standing.has(Crafting.WORKBENCH):
+			_aside_said = ""  # the circle is made there
+	if _aside_said.is_empty() and silver_wanted(inv, player.class_id()).is_empty():
+		_aside_said = _after_silver(player.data.map_id == Config.MAP_SURFACE)
+	return _aside_said
+
+
+## The rest of that row, for who had the whole suit of silver (docs/design/gear-late.md): up here what can be done now, a talent that is open and not cut in yet
+## before a name, which is told of till he has got one by a vow (who has knows the way), and not while that boss stands called; the elites of a kind on the way to its talents (none felled yet: not a word) down where they are, and up here when nothing else is left. The
+## name's price is said with it: a vow that breaks has cost that. Short of it, the name is what he saves for, after everything else.
+func _after_silver(up: bool) -> String:
+	var name_row: String = ""
+	if up:
+		var kind: StringName = talent_to_cut(player.inventory, talents)
+		if not kind.is_empty():
+			return NamesKo.hint_talent(kind)
+		var next: StringName = _next_silver() if _relic_stands and not vow.names.any(func(id: StringName) -> bool: return Config.VOWS.has(id)) else &""
+		var price: int = call_price(next)
+		if Config.VOWS.has(next) and (price == 0 or world_progress().call_refusal(Vow.boss_of(next), player.class_id()).is_empty()):
+			var money: int = Shop.money_in(player.inventory)
+			name_row = NamesKo.hint_name(NamesKo.item(Vow.silver(player.class_id())), price, money)
+			if money >= price:
+				return name_row
+	elif player.data.map_id != Config.MAP_DUNGEON2:
+		return ""
+	var most: StringName = &""
+	var felled: int = 0
+	for kind: StringName in Talents.KINDS:
+		var n: int = talents.felled.get(kind, 0)
+		if Talents.known(kind) and n < Config.TALENT_ELITES and n > felled:
+			most = kind
+			felled = n
+	return NamesKo.talent_count(most, felled) if felled > 0 else name_row
+
+
+## The first kind whose talents are open to `t`'s character while the silver piece in bag `inv` they go into has none, and what one takes is there (&"": none).
+static func talent_to_cut(inv: Inventory, t: Talents) -> StringName:
+	if inv.count_of(&"ingot_silver") + inv.count_of(&"ore_silver") < Config.TALENT_INGOTS or Element.spare(inv, Config.TALENT_CRYSTALS).is_empty():
+		return &""
+	for rune: int in range(1, Talents.LAST + 1, 2):
+		if t.open(rune) and Gear.all_of(inv).any(func(s: ItemStack) -> bool: return s != null and Talents.fits(s.id, rune) and not s.broken() and s.rune == Talents.NONE):
+			return Talents.kind_of(rune)
+	return &""
+
+
+## What it costs to have the boss of vow `id` called back (0: nothing is paid for it).
+static func call_price(id: StringName) -> int:
+	for row: Array in Config.CALL_RECIPES:
+		if row[1] == Vow.boss_of(id):
+			for ing: Array in row[3]:
+				if ing[0] == &"money":
+					return ing[1]
+	return 0
 
 
 ## What the village has for him today, in the words of that row ("": nothing, or foes are about).
@@ -6057,10 +6133,12 @@ static func tier2_step(inv: Inventory, progress: WorldProgress, map: int, way: V
 		Tier2.ENTER:
 			if errand != null:
 				errand.tells = silver_way(inv, errand.silver, stores, map)
+				errand.aside = true
 			return PackedStringArray(["", NamesKo.next_enter2(way)])
 		Tier2.SAINT:
 			if errand != null:
 				errand.tells = silver_way(inv, errand.silver, stores, map)
+				errand.aside = true
 			return PackedStringArray(["", NamesKo.NEXT_SAINT])
 		Tier2.RAISE:
 			if gone.has(Crafting.RELIC):  # taken up again, or never made in this world
@@ -6131,6 +6209,7 @@ static func leader_step(inv: Inventory, there: bool, errand: Errand) -> String:
 	if errand != null:
 		errand.ask(&"potion_healing" if potions < LEADER_POTIONS and errand.up else &"", true)
 		errand.ready = errand.up and errand.wants.is_empty()
+		errand.aside = not there
 		var short: bool = inv.count_of(Config.HERBALIST_MATERIAL_ITEM) < errand.herbs
 		errand.herbs_had = errand.herbs_had or errand.herbs > 0 and not short
 		if errand.up and not there and short and not errand.herbs_had:
@@ -6149,18 +6228,82 @@ static func weapon_wanted(inv: Inventory, class_id: String, tier: int = 1) -> St
 	return StringName("%s_t%d" % [own, tier])
 
 
-## What is told of silver to who never had the silver weapon `weapon` ("": he had, or up here not ore enough yet): down in its dungeon what its walls are good
-## for and how far he is with it; once he has enough, where to. An ore counts as its bar.
-static func silver_way(inv: Inventory, weapon: StringName, stores: Dictionary[StringName, Array], map: int) -> String:
-	var r: Crafting.Recipe = Crafting.recipe(weapon) if not weapon.is_empty() else null
+## The next piece of silver that bag `inv` of class `class_id` never had any of: the weapon, then what guards the most (&"": it had them all, or as good).
+static func silver_wanted(inv: Inventory, class_id: String) -> StringName:
+	var weapon: StringName = weapon_wanted(inv, class_id, 2)
+	if not weapon.is_empty():
+		return weapon
+	for piece: StringName in [&"armor_t2", &"hat_t2"] as Array[StringName]:
+		if not inv.seen.keys().any(func(id: StringName) -> bool: return Gear.tier(id) >= 2 and Gear.part_of(id) == Gear.part_of(piece)):
+			return piece
+	return &""
+
+
+## Whether the vow he holds here is broken by silver (Config.VOWS' "iron", a day's too): then he is told of none.
+func _held_to_iron() -> bool:
+	return not vow.taken.is_empty() and vow.world == _vow_world() and Vow.number(vow.taken, "iron", player.class_id()) > 0
+
+
+## What is told of silver to who never had the piece `item` of it ("": he had, or up here not ore enough yet): down in its dungeon what its walls are good
+## for and how far he is with it; once he has enough, where to, or what it takes besides. An ore counts as its bar.
+static func silver_way(inv: Inventory, item: StringName, stores: Dictionary[StringName, Array], map: int) -> String:
+	var r: Crafting.Recipe = Crafting.recipe(item) if not item.is_empty() else null
 	if r == null:
 		return ""
 	var bars: Crafting.Ingredient = r.inputs[0]
-	var have: int = count_with(stores, weapon, inv, bars) + count_with(stores, bars.item, inv, Crafting.recipe(bars.item).inputs[0])
+	var have: int = count_with(stores, item, inv, bars) + count_with(stores, bars.item, inv, Crafting.recipe(bars.item).inputs[0])
 	var down: bool = map == Config.MAP_DUNGEON2
 	if have >= bars.count:
-		return NamesKo.HINT_SILVER_ALL.format({"where": NamesKo.UP_ANVIL if down else NamesKo.station(Crafting.ANVIL), "weapon": NamesKo.with_key(NamesKo.item(weapon))})
-	return NamesKo.HINT_SILVER.format({"have": have, "need": bars.count}) if down else ""
+		for more: Crafting.Ingredient in r.inputs.slice(1):  # a weapon's plank: who comes up out of a dungeon may have none
+			var had: int = count_with(stores, item, inv, more)
+			if had < more.count:
+				return NamesKo.HINT_SILVER_SHORT.format({"item": NamesKo.item(item), "more": NamesKo.HOW_MORE.format({"of": NamesKo.ingredient(more), "have": had, "need": more.count})})
+		return NamesKo.HINT_SILVER_ALL.format({"where": NamesKo.station(Crafting.ANVIL) if map == Config.MAP_SURFACE else NamesKo.UP_ANVIL, "item": NamesKo.with_key(NamesKo.item(item))})
+	return (NamesKo.HINT_SILVER_TOO if Gear.is_armor(item) else NamesKo.HINT_SILVER).format({"item": NamesKo.item(item), "have": have, "need": bars.count}) if down else ""
+
+
+## What is told of the elements to who has a crystal and whose best weapon of his own class, iron or silver, has none on it ("": nothing to tell, or
+## nothing of it can be done from here; docs/design/gear.md, ○). `circle`: one stands in this world; without one that is made first, and with one in the
+## bag it is put down (CIRCLE_ROW: the caller says where). An element on his older weapon goes over without a crystal (Crafting.move_to), so none is
+## ever asked for it, and who puts one on his iron weapon has not spent them for nothing. Down in a dungeon he is told how many he has of them, for
+## its walls and its elites give them. The element is the one he has the most of up to what it takes; of as many, earth, which is the one for the bosses
+## the line sends him to.
+static func element_way(inv: Inventory, class_id: String, stores: Dictionary[StringName, Array], circle: bool, up: bool, shop: Shop) -> String:
+	var best: ItemStack = null
+	for s: ItemStack in Gear.all_of(inv):
+		if s != null and Gear.base(s.id) == Combat.class_weapon(class_id) and Gear.tier(s.id) >= 1:
+			if best == null or Gear.tier(s.id) > Gear.tier(best.id) or Gear.tier(s.id) == Gear.tier(best.id) and not Element.of(s.id).is_empty():
+				best = s
+	if best == null or best.broken() or not Element.of(best.id).is_empty():
+		return ""
+	var move: Crafting.Recipe = Crafting.move_to(best.id, inv)
+	if move != null and circle:
+		return NamesKo.hint_move(move) if up else ""
+	if not circle:
+		if not up or not Element.CRYSTALS.any(func(id: StringName) -> bool: return inv.count_of(id) > 0):
+			return ""
+		if inv.count_of(CIRCLE_ROW) > 0:
+			return CIRCLE_ROW
+		for ing: Crafting.Ingredient in Crafting.recipe(CIRCLE_ROW).inputs:
+			var had: int = count_with(stores, CIRCLE_ROW, inv, ing)
+			if had < ing.count:
+				return NamesKo.HINT_CIRCLE.format({"short": NamesKo.HOW_MORE.format({"of": NamesKo.ingredient(ing), "have": had, "need": ing.count})})
+		return NamesKo.HINT_CIRCLE_ALL
+	var of: StringName = &""
+	var have: int = 0
+	for element: StringName in [Element.EARTH, Element.FIRE, Element.ICE] as Array[StringName]:
+		var n: int = mini(count_with(stores, Element.variant(best.id, element), inv, Crafting.Ingredient.new(Element.crystal(element), 1)), Config.ELEMENT_CRYSTALS)
+		if n > have:
+			of = Element.crystal(element)
+			have = n
+	if have == 0:
+		return ""
+	var says: String = NamesKo.HINT_ELEMENT
+	if have == Config.ELEMENT_CRYSTALS:
+		says = NamesKo.HINT_ELEMENT_ALL if up else NamesKo.HINT_ELEMENT_UP
+	elif up and have == Config.ELEMENT_CRYSTALS - 1 and shop != null and shop.left_of(of) > 0 and Shop.money_in(inv) >= Shop.price_of(of):
+		says = NamesKo.HINT_ELEMENT_ONE
+	return says.format({"crystal": NamesKo.item(of), "weapon": NamesKo.item(best.id), "have": have, "need": Config.ELEMENT_CRYSTALS})
 
 
 ## PROVISIONAL (docs/design/balance.md, the leader against each first gear: three help more than the weapon or the armour): the healing potions to
@@ -6352,7 +6495,8 @@ class Errand:
 	var herbs: int = 0
 	var herbs_had: bool = false  # once he had them all: neither line nor row speaks of them again (docs/design/life-first.md, ○)
 	var tells: String = ""
-	var silver: StringName = &""  # the silver weapon of his own he never had (weapon_wanted)
+	var silver: StringName = &""  # the piece of silver he never had of yet (silver_wanted)
+	var aside: bool = false  # under this line the row may speak of what it does not ask for, if it has nothing else to say (Main._aside)
 	## While the merchant's potions are out, or once he has them (`ready`): how he who has no armour comes by it (coat_way; "": he has some, or nothing
 	## towards it).
 	var coat: String = ""
@@ -6565,21 +6709,27 @@ func _pictured(at: Vector2) -> bool:
 	return View3D.pictured(at) if View3D.live != null else absf(way.x) <= ON_SCREEN.x and way.y >= -ON_SCREEN.y and way.y <= ON_SCREEN.z
 
 
-## The player has stood in the leader's room (this sitting): he finds it himself from then on. Till then, the side it lay on last. That its corner is on his
+## The player has stood in the leader's room and is still by it: he needs no telling. Till then, the side it lay on last. That its corner is on his
 ## screen is not enough: from 13 tiles off he sees one more dark room, and nobody in it.
 var _leader_seen: bool = false
+## PROVISIONAL: so many tiles off the room the line says its side again. Who ran from him, or comes back down after a fall, has lost it.
+const SIDE_AGAIN: int = 12
 var _leader_side: int = -1
 ## PROVISIONAL: a side once told stays till the room lies this far (radians) past its edge, or a winding way would change the word at every bend.
 const SIDE_KEPT: float = 0.15
 
 
-## On which side of the player the leader's room lies ("": he has been in it, or there is none). Neither how far nor which room: he is to look for it.
+## On which side of the player the leader's room lies ("": he is in it or has just been, or there is none). Neither how far nor which room: he is to look for it.
 func _way_to_leader() -> String:
 	var f: BossFight = boss_fight()
-	if _leader_seen or f == null or f.room == null or not f.room.has_room():
+	if f == null or f.room == null or not f.room.has_room():
 		return ""
 	if f.room.holds(player.sim_position):
 		_leader_seen = true
+	elif _leader_seen and not f.room.floor_px().grow(SIDE_AGAIN * Config.TILE).has_point(player.sim_position):
+		_leader_seen = false
+		_leader_side = -1
+	if _leader_seen:
 		return ""
 	_leader_side = _side_of(f.room.home_tile, _leader_side)
 	return NamesKo.side(_leader_side)
@@ -6661,6 +6811,7 @@ var _station_chests: Dictionary[StringName, Array] = {}  # chests_by_station, as
 var _surface_known: bool = false
 var _gone_at: int = -STATIONS_LOOK_TICKS
 var _relic_stands: bool = false  # a relic bench stands on the surface, as last seen up there
+var _circle_stands: bool = false  # and a magic circle there, or on a map he sees now
 var _stored_is: bool = false  # _relic_stored's last look before the boss is down
 var _stored_what: StringName = &""
 var _stored_at: int = -STATIONS_LOOK_TICKS
@@ -6704,6 +6855,7 @@ func _stations_gone() -> Array[StringName]:
 	for value: int in Crafting.STATION_OF:
 		if maps.any(func(d: WorldData) -> bool: return d.layers[WorldData.Layer.PLACEABLE].has(value)):
 			_standing.append(Crafting.STATION_OF[value])
+	_circle_stands = _standing.has(Crafting.CIRCLE) or not above and _circle_stands
 	if above:
 		_relic_stands = _standing.has(Crafting.RELIC)
 		_station_chests = chests_by_station(maps)  # in a session's dungeon: those seen up there

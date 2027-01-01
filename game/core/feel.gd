@@ -23,6 +23,8 @@ const SPARK: Texture2D = preload("res://art/vfx/hit_spark.png")
 const STAR: Texture2D = preload("res://art/vfx/hit_star.png")
 ## The same where the picture is of whole dots (MapCam.dotted), which are half a px of what is written over it: drawn so much finer, and as large and no less bright.
 const STAR_FINE: Texture2D = preload("res://art/vfx/hit_star_fine.png")
+## The small one there, in place of SPARK (a filled disc that turns into a wheel): its px are dots.
+const STAR_SMALL: Texture2D = preload("res://art/vfx/hit_star_small.png")
 const FINE: int = 2
 ## The sheet: 3 x 2 cells of 26 x 27, frames left to right then down, 71 ms each (the fifth is blank), the burst's middle
 ## at (13, 14) of a cell.
@@ -472,6 +474,17 @@ static func by_pulse(p: Player, poison: bool) -> bool:
 	return HereticKindsView.burning_at(p.sim_position)
 
 
+## The foot (px) of the side of the rock at tile `c` that is seen where the ground is turned: the south one (Debris3D.depth_of: `deep` tiles down), or the east one;
+## INF: rock lies before both. A chip flies off it, FACE_UP px up (PROVISIONAL, by eye: the middle of a face).
+const FACE_UP: float = 10.0
+
+
+static func face_of(data: WorldData, c: Vector2i, deep: float) -> Vector2:
+	if not Walls.is_wall(data, c + Vector2i(0, 1)):
+		return (Vector2(c) + Vector2(0.5, deep)) * Config.TILE
+	return Vector2.INF if Walls.is_wall(data, c + Vector2i(1, 0)) else (Vector2(c) + Vector2(1.0, deep - 0.5)) * Config.TILE
+
+
 ## A wall (or, `wood`, a tree) at tile `c` took a swing; a small shake when it was the local player's. One chip a frame (the
 ## miner's swing hits a whole patch of walls at once: the first one shows it). Playtest p2-start-1: the hurt spark's half size
 ## beside the tile's middle (a swinger south of it has his head there), away from `host` when it is the swinger (a tree's), else either side.
@@ -481,7 +494,13 @@ static func chip(host: CanvasItem, c: Vector2i, wood: bool) -> void:
 	_live._chip_frame = Engine.get_process_frames()
 	var at: Vector2 = Vector2(c * Config.TILE) + Vector2(Config.TILE, Config.TILE) / 2.0
 	_live._count(&"chip")
-	_live._spark(at + Vector2(_live._side_away(host as Player, at), 0.0), CHIP_WOOD if wood else CHIP_STONE, HURT_SCALE)
+	var face: Vector2 = Vector2.INF
+	if MapCam.now.dotted and not wood and host is GameWorld:
+		face = face_of((host as GameWorld).data, c, Debris3D.depth_of((host as GameWorld).data, true))
+	if face != Vector2.INF:
+		_live._spark(face - Vector2(0.0, FACE_UP), CHIP_STONE, HURT_SCALE, face)
+	else:
+		_live._spark(at + Vector2(_live._side_away(host as Player, at), 0.0), CHIP_WOOD if wood else CHIP_STONE, HURT_SCALE)
 	var me: Player = local_player()
 	if me == null:
 		return
@@ -580,9 +599,10 @@ func _spark(at: Vector2, tint: Color, size: float = 1.0, feet: Vector2 = Vector2
 	s.start = (at + (_scatter() * size).round()).round()
 	s.position = s.start - raised(s.feet, s.feet.y - s.start.y)
 	s.modulate = tint
-	s.texture = star() if size >= 1.0 else SPARK
-	var fine: int = finer() if size >= 1.0 else 1    # the small one's px are dots as they are
-	s.scale = Vector2(size, size) * (as_dots() if fine > 1 else 1.0)
+	var small: bool = size < 1.0
+	s.texture = (STAR_SMALL if MapCam.now.dotted else SPARK) if small else star()
+	var fine: int = 1 if small else finer()
+	s.scale = Vector2.ONE * (as_dots() if MapCam.now.dotted else 1.0) * (1.0 if small and MapCam.now.dotted else size)
 	s.offset = -SPARK_ORIGIN * fine
 	add_child(s)
 	if glow.is_valid():
