@@ -465,6 +465,18 @@ func _check_own_ways() -> void:
 		v.show_sim(h)
 		swells.append(_frame(v, &"attack"))
 	check(swells[0] == 0 and swells[-1] == 1 and not swells.has(-1) and not swells.has(2), "a bloated one, killed, swells to its widest (%s)" % [swells])
+	h.swelled = 0.6
+	h.burst_in = h.num_i("death_swell")
+	v.show_sim(h)
+	check(_frame(v, &"attack") == 1, "killed half swollen it does not shrink first (%d)" % _frame(v, &"attack"))
+	for far: float in [0.0, 1.0]:  # as wide from tick to tick: what tells that it will burst is that it trembles
+		h.swelled = far
+		var stood: Dictionary[float, bool] = {}
+		for left: int in range(h.num_i("death_swell"), h.num_i("death_swell") - 8, -1):
+			h.burst_in = left
+			v.show_sim(h)
+			stood[v.tall.body().position.x] = true
+		check_eq(stood.size(), 2 if far > 0.0 else 1, "killed %.0f%% swollen: shaken to both sides" % (far * 100.0) if far > 0.0 else "killed as it stood: not shaken yet")
 	v.queue_free()
 	TallSheet._known["foe_bloated"] = null
 	var of: Dictionary = said({"idle": [1, 24.0, 0.0], "attack": [3, 0.0, 0.0], "charge": [4, 5.0, 0.0], "stun": [2, 10.0, 0.0]})
@@ -549,13 +561,14 @@ func _check_folk() -> void:
 	var m: MerchantView = add_node(MerchantView.new()) as MerchantView
 	var was: float = m.prompt.position.y
 	m.be_tall(true)
-	check(not m.rig.visible and m.prompt.position.y == -HIGH * TallSheet.DOT - MerchantView.PROMPT_GAP - MerchantView.PROMPT_SIZE.y, "the merchant's coin is over his own head")
+	check(not m.rig.visible and m.prompt.position == Vector2(-17.0, -32.0) * TallSheet.DOT - Vector2(0.0, HIGH * TallSheet.DOT + MerchantView.FINE_GAP), "the merchant's bubble is over his own head")
+	check(m.prompt.texture.resource_path == MerchantView.FINE and m.prompt.scale == Vector2.ONE * TallSheet.DOT and m.prompt.material == null, "in his own dots, and in the light he stands in")
 	for dir: int in [RigData.Dir.EAST, RigData.Dir.WEST] as Array[int]:
 		m.facing = dir
 		m._process(0.01)
 		check((m.tall.scale.x < 0.0) == (dir == RigData.Dir.WEST), "he looks at who stands there")
 	m.be_tall(false)
-	check(m.rig.visible and m.prompt.position.y == was, "and the small one again")
+	check(m.rig.visible and m.prompt.position.y == was and m.prompt.texture == MerchantView.prompt_texture() and m.prompt.scale == Vector2.ONE and m.prompt.material != null, "and the small one again")
 	m.queue_free()
 	TallSheet._known["farmer"] = null
 	TallSheet._known["merchant"] = null

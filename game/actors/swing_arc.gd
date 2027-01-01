@@ -13,25 +13,25 @@ extends Node2D
 const STEP_TICKS: int = 3
 const STEPS: Array[Vector3] = [Vector3(0.0, 1.0, 1.0), Vector3(0.4, 1.0, 0.7), Vector3(0.74, 1.0, 0.4)]
 ## By weapon: how far from his feet its end comes (px, §8), how thick the band is at the most (dots).
-const REACH: Dictionary[StringName, float] = {&"sword": 20.0, &"sickle": 16.0, &"pickaxe": 16.0}
-const THICK: Dictionary[StringName, float] = {&"sword": 20.0, &"sickle": 17.0, &"pickaxe": 14.0}
+const REACH: Dictionary[StringName, float] = {&"sword": 20.0, &"sickle": 16.0, &"pickaxe": 16.0, Skills.CRUSHING_BLOW: 22.0, Skills.HEAVY_STRIKE: 18.0}
+const THICK: Dictionary[StringName, float] = {&"sword": 20.0, &"sickle": 17.0, &"pickaxe": 14.0, Skills.CRUSHING_BLOW: 26.0, Skills.HEAVY_STRIKE: 20.0}
 ## What his picture shows of a weapon's blow: SIDE and THRUST by the movement's own name (Config.WEAPON_STROKES), and what goes by the weapon's: a pickaxe FALLs,
 ## any other CUTs.
 const CUT: StringName = &"cut"
 const SIDE: StringName = &"side"
 const THRUST: StringName = &"thrust"
 const FALL: StringName = &"fall"
-## Measured on the pictures of 2027-01-01 (the second of that day: three ways of striking, ●), by weapon and blow, and by the way he looks in the picture
+## Measured on the pictures of 2027-01-01 (the third of that day: every cut ends at his own left, ●), by weapon and blow, and by the way he looks in the picture
 ## (Aim.Sector): where the tool's end is as the blow lands, dots to the right of his feet and up. For other pictures measure them again, and the bands end there.
 const TIPS: Dictionary[StringName, Dictionary] = {
 	&"sword": {
-		CUT: [Vector2(60, -1), Vector2(56, 2), Vector2(44, -9), Vector2(-56, -5), Vector2(-56, -2), Vector2(-56, 4), Vector2(-38, 5), Vector2(28, -1)],
+		CUT: [Vector2(60, -1), Vector2(56, 2), Vector2(44, -9), Vector2(52, 3), Vector2(-56, -2), Vector2(-56, 4), Vector2(-38, 5), Vector2(-48, -2)],
 		SIDE: [Vector2(-46, -1), Vector2(-62, 7), Vector2(-68, 46), Vector2(-64, 86), Vector2(-36, 110), Vector2(58, 75), Vector2(72, 42), Vector2(62, 11)],
 		THRUST: [Vector2(82, 48), Vector2(68, 4), Vector2(-2, -24), Vector2(-66, 6), Vector2(-78, 53), Vector2(-66, 84), Vector2(14, 96), Vector2(60, 102)],
 	},
 	&"sickle": {
-		CUT: [Vector2(32, 12), Vector2(28, 10), Vector2(30, 8), Vector2(-48, 12), Vector2(-44, 9), Vector2(-34, 10), Vector2(-20, 8), Vector2(30, 5)],
-		SIDE: [Vector2(-48, 24), Vector2(-56, 22), Vector2(-60, 56), Vector2(-58, 54), Vector2(-54, 73), Vector2(36, 87), Vector2(44, 55), Vector2(46, 8)],
+		CUT: [Vector2(28, 8), Vector2(30, 7), Vector2(34, 8), Vector2(26, 3), Vector2(-44, 6), Vector2(-20, 11), Vector2(-22, 7), Vector2(-26, 10)],
+		SIDE: [Vector2(-48, 38), Vector2(-58, 39), Vector2(-60, 61), Vector2(-50, 66), Vector2(-42, 83), Vector2(52, 63), Vector2(48, 47), Vector2(38, 15)],
 	},
 	&"pickaxe": {
 		FALL: [Vector2(56, 8), Vector2(50, 2), Vector2(-2, -18), Vector2(-40, -1), Vector2(-54, 11), Vector2(-46, 15), Vector2(-2, 72), Vector2(50, 15)],
@@ -67,9 +67,18 @@ const FOLDS: float = 0.34
 const TONES: Array[Color] = [Color8(0xee, 0xf0, 0xee), Color8(0xb4, 0xbb, 0xc2)]
 const SILVER: Array[Color] = [Color8(0xff, 0xff, 0xff), Color8(0xcc, 0xd8, 0xe4)]
 const SILVER_TIER: int = 2
+## With an element on the weapon, how much of its colour (Feel.SPARK_ELEMENT) is in the half that goes, by Element.ALL. The newer half stays as it is. PROVISIONAL
+## (by eye and by measure, over the day's grass, the night's, stone and a foe's warning): of fire no more, or it nears that scarlet and the crushing blow's gold; of ice no less, or
+## it is the pale tail it has without.
+const TINTS: Array[float] = [0.5, 0.85, 0.5]
+## The crushing blow's, its strip's own (SkillVfx, crush): it is a sword's cut that reaches farther, and the strip went level round him the other way.
+## And how much of its newer half, from its edge in, is the brightest of them.
+const GOLD: Array[Color] = [Color8(0xfc, 0xd8, 0x76), Color8(0xde, 0xa0, 0x3e), Color8(0xff, 0xfa, 0xe2)]
+const EDGE: float = 0.35
 const PARTS: int = 24
-## The skills whose own picture is the blade on its way (SkillVfx.BLADES).
-const OWN: Array[StringName] = [&"crushing_blow", &"heavy_strike", &"sweep"]
+## The skills that leave a band of their own the way the weapon goes whose blow they are done with (● R134), in place of their strip's blade, which goes level
+## round him. What else a miner does with a pickaxe's blow leaves the heavy strike's. A sweep's strip goes as his picture does, and stays.
+const LENT: Dictionary[StringName, StringName] = {Skills.CRUSHING_BLOW: &"sword", Skills.HEAVY_STRIKE: &"pickaxe"}
 
 ## What is shown (tests read it): the weapon (&"": nothing), which of its blows, the way, the step.
 var weapon: StringName = &""
@@ -77,6 +86,7 @@ var blow: StringName = &""
 var side: int = 0
 var step: int = -1
 var _bright: bool = false
+var _element: StringName = &""
 
 
 func _init() -> void:
@@ -87,8 +97,11 @@ func _init() -> void:
 
 ## `p`, whose blow it is, is shown as he is now (Player._sync_view).
 func follow(p: Player) -> void:
-	var with: StringName = swung(p)
-	var c: Character = p.character
+	show_of(p.character, swung(p), Gear.tier(Element.plain(p.heard_item())) >= SILVER_TIER, Element.of(p.heard_item()))
+
+
+## Figure `c` is shown as it is now, in a blow of `with` (left_by; &"": of nothing), `silver` or not, with `element` on it (&"": none).
+func show_of(c: Character, with: StringName, silver: bool = false, element: StringName = &"") -> void:
 	var age: int = c.tick - c.land
 	var now: int = age / STEP_TICKS if not with.is_empty() and age >= 0 else STEPS.size()
 	if now >= STEPS.size():
@@ -100,14 +113,14 @@ func follow(p: Player) -> void:
 		return
 	var does: StringName = blow_of(c, with)
 	var way: int = c.side if c.side >= 0 else WayShown.OF_FACING[c.direction]
-	var silver: bool = Gear.tier(Element.plain(p.heard_item())) >= SILVER_TIER
-	if visible and with == weapon and does == blow and way == side and now == step and silver == _bright:
+	if visible and with == weapon and does == blow and way == side and now == step and silver == _bright and element == _element:
 		return
 	weapon = with
 	blow = does
 	side = way
 	step = now
 	_bright = silver
+	_element = element
 	show_behind_parent = way > Aim.Sector.WEST
 	visible = true
 	queue_redraw()
@@ -115,37 +128,63 @@ func follow(p: Player) -> void:
 
 ## The weapon that `p` swings, whoever he is (● of 2027-01-01: how one strikes is his weapon's, not his class's), by his pictures of that or, if he
 ## has none of any blow, as he leans into it. With another tool's in its place there is none (&""), as for nothing swung, for what shows itself and for a small body.
+## For a skill that is done as a weapon's blow, what it leaves (LENT): which a friend does is not told, but his class has one such.
 static func swung(p: Player) -> StringName:
-	var c: Character = p.character
-	if c.tall == null or c.action < 0 or c.land < 0 or p.action_anim != c.action or p.shown_casts or p.action_skill in OWN:
+	if p.action_anim != p.character.action:
 		return &""
-	var item: StringName = Gear.base(Element.plain(p.heard_item()))
+	return left_by(p.character, Gear.base(Element.plain(p.heard_item())), p.class_id() if not p.action_skill.is_empty() or p.shown_casts else "")
+
+
+## What figure `c` leaves in the blow it shows: of weapon `item`, or of a skill of class `casts` ("": it is no skill).
+static func left_by(c: Character, item: StringName, casts: String = "") -> StringName:
+	if c.tall == null or c.action < 0 or c.land < 0:
+		return &""
+	if not casts.is_empty():
+		var his: StringName = Skills.kit_skill(casts, Skills.Slot.WEAPON)
+		return his if LENT.has(his) and Skills.anim(his) == c.action and blow_of(c, his) in [CUT, FALL] else &""
 	return item if TIPS.has(item) and TIPS[item].has(blow_of(c, item)) else &""
 
 
 ## Which blow of `with` the pictures of `c`, a tall one, show; of what stands in for it, that movement's name.
 static func blow_of(c: Character, with: StringName) -> StringName:
 	var seen: StringName = c.tall.seen_move()
-	return (FALL if with == &"pickaxe" else CUT) if seen in [with, TallSheet.IDLE] else seen
+	var of: StringName = LENT.get(with, with)
+	return (FALL if of == &"pickaxe" else CUT) if seen in [of, TallSheet.IDLE] else seen
 
 
 func _draw() -> void:
 	if weapon.is_empty():
 		return
-	var tones: Array[Color] = SILVER if _bright else TONES
-	for tone: int in tones.size():
-		var at: PackedVector2Array = band(weapon, blow, side, step, tone)
+	var tones: Array[Color] = tones_of(weapon, _bright, _element)
+	for hue: int in tones.size():
+		var at: PackedVector2Array = band(weapon, blow, side, step, hue % 2)
 		if at.is_empty():
 			continue
+		if hue > 1:
+			for i: int in range(0, at.size(), 2):
+				at[i + 1] = at[i].lerp(at[i + 1], EDGE)
 		var all: PackedInt32Array = []
 		for i: int in range(0, at.size() - 2, 2):
 			all.append_array([i, i + 1, i + 2, i + 1, i + 3, i + 2])
 		var hues: PackedColorArray = []
 		hues.resize(at.size())
-		hues.fill(tones[tone])
+		hues.fill(tones[hue])
 		for i: int in at.size():
 			at[i] *= TallSheet.DOT
 		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), all, at, hues)
+
+
+## The tones of what `with` leaves, of silver or not and with `element` on it (&"": none). A skill's (LENT) are its own, whatever the weapon.
+static func tones_of(with: StringName, silver: bool, element: StringName) -> Array[Color]:
+	if with == Skills.CRUSHING_BLOW:
+		return GOLD
+	if LENT.has(with):
+		return SILVER
+	var tones: Array[Color] = SILVER if silver else TONES
+	var of: int = Element.ALL.find(element)
+	if of < 0:
+		return tones
+	return [tones[0], tones[1].lerp(Feel.SPARK_ELEMENT[of], TINTS[of])]
 
 
 ## The part of the band in tone `tone` (0: its newer half) at step `n`: its outer and its inner edge by turns, in dots from his feet as the picture has them.
@@ -230,7 +269,7 @@ static func _edge(with: StringName, way: int, t: float, left: float, thick: floa
 
 
 static func tip_of(with: StringName, does: StringName, way: int) -> Vector2:
-	var all: Array = TIPS[with][does]
+	var all: Array = TIPS[LENT.get(with, with)][does]
 	return all[way]
 
 

@@ -520,6 +520,7 @@ func _check_shown() -> void:
 	b.tick = 100
 	nc.bursts[1] = b
 	check(nc.casts(2, 90.0, 110.0) and not nc.casts(1, 90.0, 110.0) and not nc.casts(2, 101.0, 130.0), "a slam of slot 2 at tick 100")
+	check_eq([nc.cast_at(2, 90.0, 110.0), nc.cast_at(1, 90.0, 110.0)], [100, -1], "and when it was")
 	for kind: int in [Arena.ZoneKind.BLESSING, Arena.ZoneKind.MIST]:
 		var z: NetCombat.ZoneTrack = NetCombat.ZoneTrack.new()
 		z.kind = kind

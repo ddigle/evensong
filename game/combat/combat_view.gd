@@ -16,6 +16,7 @@ extends Node
 
 ## PROVISIONAL (by eye): in how many px of its way a shot comes from the bow of a tall figure onto its line (_aside).
 const SHOT_EASE_PX: float = 40.0
+const CUTS: StringName = &"cuts"  # and whether he who strikes it shows it himself (_cuts)
 const CALLER: StringName = &"caller"  # of a burst's node: the TallFigure (its instance id) that does it itself (_calls)
 ## PROVISIONAL (measured on the five classes' pictures of 2027-01-01, which differ by a few dots): where a tall figure's hand is as it lets a bottle or a torch
 ## go, by the way he looks (Aim.Sector): dots to the picture's right and down from his feet. A sheet that tells it itself (TallSheet, muzzle) comes first.
@@ -455,6 +456,7 @@ func _sync_bursts() -> void:
 			n.add_child(sp)
 			entities.add_child(n)
 			bursts[b.id] = n
+			n.set_meta(CUTS, _cuts(b))
 			Glints3D.burst(entities, b.pos, b.kind, b.radius, b.blow)
 			if View3D.live != null and View3D.live.debris != null and Feel.shown(entities):
 				View3D.live.debris.land(b)
@@ -465,7 +467,7 @@ func _sync_bursts() -> void:
 			SkillVfx.show(sprite, sheet, SkillVfx.once_frame(sheet, b.age, Config.SKILL_BURST_TICKS), SkillVfx.burst_lift(b.kind),
 				MapCam.now.in_picture(Combat.aim_vector(b.aim)).angle() if is_arc(b.kind) else 0.0, SkillVfx.scale_for(sheet, b.radius), b.arc_deg)
 			sprite.material = SkillVfx.look(sprite.texture, SkillVfx.is_fine(sheet))
-			sprite.visible = not _calls(b, n) and not Burst3D.has(b.kind)
+			sprite.visible = not _calls(b, n) and not Burst3D.has(b.kind) and not (n.get_meta(CUTS) and SkillVfx.is_blade(sheet, sprite.frame))
 			n.set_meta(BLADE, SkillVfx.is_blade(sheet, sprite.frame))
 			if SkillVfx.GROUND.has(sheet):
 				_show_burst_ground(b, n, sprite, sheet)
@@ -494,6 +496,12 @@ func _calls(b: Arena.Burst, n: Node2D) -> bool:
 	by.character.tall.calls(float(b.age) / Config.SKILL_BURST_TICKS)
 	n.set_meta(CALLER, by.character.tall.get_instance_id())
 	return true
+
+
+## Whether burst `b` is a skill's whose blade leaves its own band, the way his picture goes who strikes it (SwingArc.LENT): the strip's goes level round him.
+func _cuts(b: Arena.Burst) -> bool:
+	var by: Player = instance_from_id(b.owner_id) as Player if b.kind in [Arena.BurstKind.CRUSH, Arena.BurstKind.HEAVY] and b.owner_id != 0 else null
+	return by != null and SwingArc.LENT.has(SwingArc.swung(by))
 
 
 ## 2-3: what of burst `b`, drawn with strip `sheet`, is on the ground where its blow lands, under everybody; the burst's node `n` moves there too (it

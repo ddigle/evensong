@@ -148,9 +148,35 @@ func _check_maker() -> void:
 		var at: Rect2 = (wide._screens[TitleMenu.Screen.NEW_CHARACTER].get_child(0) as Control).get_global_rect()
 		first = at if not first.has_area() else first
 		check(at == first and at.size.x <= Config.VIEW_SIZE.x, "%s: the window stays where it was (%s, %s)" % [id, at, first])
+		_check_left(wide._peek, id, at)
 	wide.get_parent().remove_child(wide)
 	wide.free()
 	TallSheet._known = kept
+
+
+## What the weapon leaves in the air is a fight's (SwingArc): from the tick it lands, of the blows and the skills that leave it there, and gone when he walks again. All of it is inside the window,
+## each of the weapon's blows.
+func _check_left(peek: ClassPeek, id: String, window: Rect2) -> void:
+	const LEAVES: Dictionary[String, Array] = {"paladin": [&"sword", &"", &"crushing_blow", &""], "miner": [&"pickaxe", &"heavy_strike", &"heavy_strike", &"heavy_strike"],
+		"herbalist": [&"sickle", &"", &"", &""]}
+	peek.set_process(false)
+	for i: int in 4:
+		peek.play(peek._what(i))
+		var seen: Array[StringName] = []
+		for tick: float in [peek._land - 1.0, peek._land] as Array[float]:
+			peek._tick = tick
+			peek._show()
+			seen.append(peek.arc.weapon if peek.arc.visible else &"")
+		check_eq(seen, [&"", LEAVES.get(id, [&"", &"", &"", &""])[i]], "%s's %s: what it leaves before it lands, and then" % [id, peek._what(i)])
+		for blow: StringName in (SwingArc.TIPS[seen[1]].keys() if SwingArc.TIPS.has(seen[1]) else [peek.arc.blow] if not seen[1].is_empty() else []):
+			var at: Rect2 = Rect2(peek.figure.global_position, Vector2.ZERO)
+			for n: int in SwingArc.STEPS.size() * 2:
+				for v: Vector2 in SwingArc.band(seen[1], blow, peek.arc.side, n / 2, n % 2):
+					at = at.expand(peek.figure.global_position + v * TallSheet.DOT * peek.figure.scale)
+			check(window.encloses(at), "%s's %s, %s: inside the window (%s, %s)" % [id, seen[1], blow, at, window])
+		peek.hush()
+		check(not peek.arc.visible, "%s's %s: nothing of it is left" % [id, peek._what(i)])
+	peek.set_process(true)
 
 
 func _check_saved() -> void:

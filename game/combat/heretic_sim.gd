@@ -43,6 +43,9 @@ const ANIM_NAMES: PackedStringArray = ["walk", "idle", "attack", "hurt", "death"
 const FRAME_COUNTS: PackedInt32Array = [6, 4, 8, 6, 7]
 const FIRST_COLUMN: PackedInt32Array = [0, 0, 1, 0, 0]
 ## IMPL: walk and idle frame times in ticks (the player's Config.WALK_FRAME_TIME / IDLE_FRAME_TIME).
+## From how far swollen on a circle is drawn as about to land (`hot` in deep/warn.gdshaderinc). A bloated one killed past it waits just before it: were it white
+## for all of `death_swell`, whoever dodged on the white would be up again before the burst.
+const ABOUT_TO: float = 0.84
 const WALK_FRAME_TICKS: int = 7
 const IDLE_FRAME_TICKS: int = 12
 
@@ -198,6 +201,8 @@ var charge_px: float = 0.0
 var charge_passed: Dictionary[int, bool] = {}
 ## R75 (not saved, gone when its map empties): the ticks before a killed bloated one's body bursts (0: it will not).
 var burst_in: int = 0
+## (Display.) How far (0..1) it had swollen of itself when it was killed: its body swells on from there, it does not shrink first.
+var swelled: float = 0.0
 ## Who killed it (a player's node instance id; 0: nobody, it burst by itself): the burst of its body is theirs.
 var killer: int = 0
 ## R75 (display, not saved): its last attack was a charge that ran to its end (not one a stun or an emptied map cut off): the hound's bite
@@ -356,8 +361,21 @@ func swell() -> float:
 	if kind != BLOATED:
 		return 0.0
 	if burst_in > 0:
-		return 1.0 - float(burst_in) / maxi(num_i("death_swell"), 1)
-	return clampf(float(state_ticks) / maxi(telegraph(), 1), 0.0, 1.0) if telegraphing() else 0.0
+		var t: float = 1.0 - float(burst_in) / maxi(num_i("death_swell"), 1)
+		return t if t >= ABOUT_TO else lerpf(minf(swelled, ABOUT_TO), ABOUT_TO, t / ABOUT_TO)
+	return swell_after(state_ticks) if telegraphing() else 0.0
+
+
+## Killed: dead from this tick on.
+func fall() -> void:
+	swelled = swell_after(state_ticks) if kind == BLOATED and state == State.ATTACK else 0.0
+	state = State.DEAD
+	state_ticks = 0
+
+
+## How far a bloated one has swollen `ticks` after it began to.
+func swell_after(ticks: int) -> float:
+	return clampf(float(ticks) / maxi(telegraph(), 1), 0.0, 1.0)
 
 
 ## 2-3: the crossbow aiming (its aim line shows), the firebomb winding up (its landing ring), the flagellant crouching, the priest casting.

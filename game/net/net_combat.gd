@@ -1060,6 +1060,8 @@ func on_shots(s: NetProtocol.ShotEvents) -> bool:
 const OWN_SHOWS: Dictionary[StringName, Arena.BurstKind] = {Skills.TAUNT: Arena.BurstKind.TAUNT, Skills.GROUND_SLAM: Arena.BurstKind.SLAM, Skills.HEAL: Arena.BurstKind.HEAL,
 	Skills.CRUSHING_BLOW: Arena.BurstKind.CRUSH, Skills.HEAVY_STRIKE: Arena.BurstKind.HEAVY, Skills.SWEEP: Arena.BurstKind.SWEEP,
 	Skills.HOLY_BURST: Arena.BurstKind.HOLY, Skills.GUARDIAN_OATH: Arena.BurstKind.OATH}
+## Of these, what strikes by hand (meets).
+const HAND_SKILLS: Array[StringName] = [Skills.GROUND_SLAM, Skills.CRUSHING_BLOW, Skills.HEAVY_STRIKE, Skills.SWEEP]
 
 
 ## Skill `id` of `p`, this player as predicted here, has come down with his frame `seq`.
@@ -1720,6 +1722,30 @@ func _draw_shot(tr: ShotTrack, t: float) -> void:
 	arena.shots.append(s)
 
 
+## How this player `p`, whose blow comes down now, strikes the boss where he sees it (HereticSim.Struck; by hand: BY_HAND, HAND_SKILL), or -1: for his own pose alone
+## (Feel.foreseen). Of the boss only, which is large and goes slowly: what runs or backs off was often no longer there at the host's (docs/design/combat.md, 화살 쳐 내기). Nor as it is about to
+## strike him: that cuts his blow short before the host, `trip` ticks there and back from host tick `t_fresh`, has it come down.
+func meets(p: Player, t_fresh: float, trip: int) -> int:
+	if boss == null or arena.boss == null or boss.strikes_soon(p.sim_position, t_fresh, trip):
+		return -1
+	var item: StringName = p.action_item
+	var how: HereticSim.Struck = HereticSim.Struck.BY_HAND
+	var reach: float = 0.0
+	var arc_deg: float = 360.0
+	if item in HAND_SKILLS:
+		how = HereticSim.Struck.HAND_SKILL
+		reach = Skills.num_f(item, "radius_px" if item == Skills.GROUND_SLAM else "reach_px")
+		arc_deg = 360.0 if item == Skills.GROUND_SLAM else Skills.num_f(item, "arc_deg")
+	else:
+		var a: Combat.Attack = Combat.attack_of(p, item)
+		if a == null or a.kind != Combat.Kind.MELEE or Combat.is_mining_swing(data, item, p.action_cell) or Farming.is_harvest_swing(data, item, p.action_cell):
+			return -1
+		reach = a.reach
+		arc_deg = a.arc_deg
+	var dir: Vector2 = Combat.aim_vector(p.action_aim)
+	return how if arena.boss.in_arc(p.sim_position, dir, reach, arc_deg) else -1
+
+
 ## This player's blow by hand `o` came down at host tick `tick` (SessionClient: his own frames, by the last of them that the host has handled).
 func struck_by_hand(o: OwnBlow, tick: int) -> void:
 	o.tick = tick
@@ -1876,24 +1902,33 @@ static func sample_creature(tr: CreatureTrack, t_draw: float, positions: Diction
 	return c
 
 
-## Whether the player of `slot` cast a skill that is heard where it lands (Sfx.HEARD_WHERE_THEY_LAND) between host ticks `from` and `to`. The
-## heals of a blessing or a mist that stands are none (BurstTrack.pulse).
+## The host tick, of those from `from` to `to`, on which the player of `slot` first cast a skill that is heard where it lands (Sfx.HEARD_WHERE_THEY_LAND); -1: he did not.
+## The heals of a blessing or a mist that stands are none (BurstTrack.pulse).
 const CAST_BURSTS: Array[int] = [Arena.BurstKind.TAUNT, Arena.BurstKind.SLAM, Arena.BurstKind.HEAL, Arena.BurstKind.OATH, Arena.BurstKind.HOLY,
 	Arena.BurstKind.CRUSH, Arena.BurstKind.HEAVY, Arena.BurstKind.SWEEP]
-func casts(slot: int, from: float, to: float) -> bool:
+func cast_at(slot: int, from: float, to: float) -> int:
+	var all: Array[int] = []
 	for z: ZoneTrack in zones.values():
-		if z.owner == slot and z.kind == Arena.ZoneKind.BLESSING and z.tick >= from and z.tick <= to:
-			return true
+		if z.owner == slot and z.kind == Arena.ZoneKind.BLESSING:
+			all.append(z.tick)
 	for st: StrikeTrack in strikes.values():
-		if st.owner == slot and st.tick >= from and st.tick <= to:
-			return true
+		if st.owner == slot:
+			all.append(st.tick)
 	for ct: CastTrack in casts_on.values():
-		if ct.owner == slot and ct.tick >= from and ct.tick <= to:
-			return true
+		if ct.owner == slot:
+			all.append(ct.tick)
 	for b: BurstTrack in bursts.values():
-		if b.owner == slot and b.tick >= from and b.tick <= to and CAST_BURSTS.has(b.kind) and not b.pulse and b.after == 0:
-			return true
-	return false
+		if b.owner == slot and CAST_BURSTS.has(b.kind) and not b.pulse and b.after == 0:
+			all.append(b.tick)
+	var first: int = -1
+	for at: int in all:
+		if at >= from and at <= to and (first < 0 or at < first):
+			first = at
+	return first
+
+
+func casts(slot: int, from: float, to: float) -> bool:
+	return cast_at(slot, from, to) >= 0
 
 
 ## Something that flew in broke at `at` (the host's word, body height) on the nearest of the casts that stop shots: for the picture.
@@ -2072,6 +2107,7 @@ static func sample_foe(tr: FoeTrack, t_draw: float, t_fresh: float, world: Arena
 	if reuse and tr.sim != null:
 		h = tr.sim
 		h.burst_in = 0
+		h.swelled = 0.0
 		h.attack_at = Vector2.ZERO
 		h.extra_left = 0
 		h.lunged = false
@@ -2119,6 +2155,9 @@ static func sample_foe(tr: FoeTrack, t_draw: float, t_fresh: float, world: Arena
 	h.heal_ticks = 1 if n.e.healed else 0
 	if a.e.bursting:
 		h.burst_in = maxi(h.num_i("death_swell") - h.state_ticks, 0)  # a killed bloated one, its body at t_fresh
+		var last: FoeAttack = tr.attacks.back() if not tr.attacks.is_empty() else null
+		if last != null and last.end != null and last.end.e.state == HereticSim.State.DEAD:  # killed as it swelled
+			h.swelled = h.swell_after(last.end.since - last.since)
 	if not tr.knife():
 		_fresh_attack(tr, h, a.tick, t_fresh, world)
 		if tr.slip != null:

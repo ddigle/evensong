@@ -53,7 +53,7 @@ const HELD_RIM_PX: float = 7.0
 const HELD_FLY_PX: float = 9.0
 const HELD_SPREAD: float = 0.8
 const HELD_MS: int = 260
-## Armour he wears took its part of a blow on the local player (_mail): it sounds over the blow as it did when he put it on (equip's files), and MAIL_BITS, two
+## Armour he wears took its part of a blow on the local player (_mail): it sounds over the blow as it did when he put it on (dressed), and MAIL_BITS, two
 ## bits of STAR (whole, then what is left of them) in its colour, fly up off him: on the side he was struck from (over the marks of it), or, struck from none, from
 ## before or from behind, to both. Never below his middle, and under the numbers: what the ground and the next blow say is not theirs to hide. By the piece; in
 ## the colour of an element (SPARK_ELEMENT) where one he wears took more off this very blow: the ice off what flies, the earth off a blow by hand (Player.guarded:
@@ -63,6 +63,8 @@ const MAIL: Dictionary[StringName, StringName] = {&"armor_t1": &"mail_iron", &"h
 const MAIL_COLOURS: Dictionary[StringName, Color] = {&"mail_iron": Color8(0xb4, 0xb8, 0xc0), &"mail_hide": Color8(0xd0, 0x9a, 0x5c),
 	&"mail_silver": Color8(0xe4, 0xf2, 0xff)}
 const MAIL_BITS: Array[Rect2] = [Rect2(31, 13, 4, 3), Rect2(56, 14, 2, 1)]
+## PROVISIONAL (nobody has listened): how much lower what he takes off sounds than it did when he put it on (dressed), in semitones.
+const TAKEN_OFF_LOWER: float = -3.0
 const MAIL_TURNS: Dictionary[int, Vector2] = {-1: Vector2(-0.85, -0.4), 0: Vector2(-1.1, 1.1), 1: Vector2(0.4, 0.85)}
 ## What a better weapon is made of is heard over his basic blow by hand (_metal; docs/design/gear.md "쇠로 때린 느낌", ○): by its tier, one sound a swing however many
 ## it met, and silver throws two of MAIL_BITS off the far side of the first of them. Nothing with a broken one, on the third blow (third_shown: that one has its own
@@ -254,10 +256,19 @@ static func own_blow(me: Player, by: int, how: HereticSim.Struck) -> int:
 	return how if me != null and by == me.get_instance_id() else -1
 
 
-## His pose holds as what he struck shudders; a guest sees what it did a round trip later, and his does only while his swing is fresh.
+## His pose holds as what he struck shudders; a guest sees what it did a round trip later, and his does only while his swing is fresh and has not held (foreseen).
 static func _hold(me: Player, ticks: int) -> void:
-	if not guess.is_valid() or me.landed_within(Config.OWN_HIT_TICKS):
+	if not guess.is_valid() or me.landed_within(Config.OWN_HIT_TICKS) and not me.pose_held():
 		me.hold_pose(ticks)
+
+
+## A guest's blow by hand `how` comes down on the boss as he sees it (NetCombat.meets): his pose holds at once, for the word of it comes the states' delay and a round
+## trip later, his hand on its way back by then. What he struck, its number and its sound wait for that word.
+static func foreseen(me: Player, how: int) -> void:
+	if is_instance_valid(_live):
+		_live._count(&"own_foreseen")
+		var holds: int = Config.BLOW_WEIGHTS[how][3]
+		me.hold_pose(holds)
 
 
 ## Player `p`'s gear broke (Hud._watch_wear): a spark at its body and a short shake, for itself only.
@@ -593,6 +604,19 @@ func _mail(p: Player, side: Vector2i) -> void:
 	var turns: Vector2 = MAIL_TURNS[side.x]
 	for turn: float in [turns.x, turns.y]:
 		_bit(p.sim_position, BODY_UP, Vector2.UP.rotated(turn), MAIL_COLOURS[ev] if p.guarded.is_empty() else SPARK_ELEMENT[Element.ALL.find(p.guarded)])
+
+
+## The local player `p` put armour `id` on, or (not `on`) took it off: it sounds as it will when it takes its part of a blow (MAIL), and put on, two bits in
+## its colour fly up off him. A broken one, which takes none, only rustles.
+static func dressed(p: Player, id: StringName, on: bool) -> void:
+	var piece: ItemStack = p.inventory.piece(Gear.part_of(id)) if on and p != null else null
+	var ev: StringName = MAIL.get(Element.plain(id), &"equip") if piece == null or not piece.broken() else &"equip"
+	Sfx.ui(ev, 0.0 if on else TAKEN_OFF_LOWER)
+	if piece == null or not MAIL_COLOURS.has(ev) or not shown(p) or not _live._room():
+		return
+	_live._count(&"dressed")
+	for turn: float in [MAIL_TURNS[0].x, MAIL_TURNS[0].y]:
+		_live._bit(p.sim_position, BODY_UP, Vector2.UP.rotated(turn), MAIL_COLOURS[ev])
 
 
 ## The sound of the weapon `id` in stack `stack` on a basic blow by hand (&"": it has none).

@@ -3,7 +3,7 @@ extends RefCounted
 ## Test-only bad link on a client (--net-lag=<ms> round trip, --net-loss=<percent>). ENet has no
 ## lag or loss switch (spike notes/net.md), so the client holds its unreliable traffic back itself:
 ## outgoing input packets and incoming state batches each wait lag/2 and are dropped with the given
-## chance. Reliable control messages pass unchanged (they never get lost, only late, on a real link).
+## chance. Reliable control messages pass unchanged (they never get lost, only late, on a real link), but those that say the host's time (the keyframes) wait too.
 ## Seeded, so a run drops the same packets every time. Off (pass-through) when both are 0.
 ## M10-fix: the reliable messages that go through delay() (the prayer's) are late like on a real lossy link: with the loss chance
 ## the first send is lost and ENet sends it again after its retransmission timeout (about a round trip plus RESEND_MARGIN_MS,

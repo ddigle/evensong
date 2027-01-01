@@ -132,7 +132,7 @@ func _render_node(c: Character) -> Image:
 ## The same frame built from the sheets and the rules: body cell with its feet on FEET (64 cell: the
 ## cell's (32, 48); 32 cell: (16, 32)), the signature layer at walk frame 0's place + re-pivot + the
 ## frame's torso anchor unless the action holds it (miner pickaxe, archer
-## bow), back gear (the cleric's lamp staff too) behind the body except facing north, the others in front; west = east mirrored.
+## bow), back gear (the cleric's staff too) behind the body except facing north, the others in front; west = east mirrored.
 func _expected(class_id: String, dir: int, anim: int, f: int) -> Image:
 	var canvas: Image = Image.create_empty(CANVAS.x, CANVAS.y, false, Image.FORMAT_RGBA8)
 	var row: int = 1 if dir == RigData.Dir.WEST else dir
@@ -221,7 +221,7 @@ func _check_node_render() -> void:
 
 ## ● R27: the miner's pickaxe action and the archer's bow action hide the back signature (it is the
 ## tool in hand); every other class keeps its signature as a layer in every action (the paladin's
-## shield while the sword swings, the herbalist's pouch while farming, the lamp staff during magic).
+## shield while the sword swings, the herbalist's pouch while farming, the staff during magic).
 func _check_hide_rules() -> void:
 	var hidden: Array[String] = []
 	for class_id: String in Config.CLASSES:

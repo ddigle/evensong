@@ -9,7 +9,7 @@ extends Node2D
 ## Which way he looks (PROVISIONAL, README "M8 상인이 보는 쪽"): Main sets `facing` every physics tick from this machine's own
 ## player (facing_for: toward it by the larger axis while its feet tile is within the open shop's reach of his tile, else south).
 ## Only a picture: nothing in the simulation, the world data or on the wire, so each machine shows him looking at its own player.
-## Over his head a small prompt (an ivory bubble with a coin, unshaded; a PLACEHOLDER drawn in code) shows while the
+## Over his head a small prompt (an ivory bubble with a coin, unshaded; a PLACEHOLDER drawn in code; over his tall figure FINE) shows while the
 ## local player stands next to him (show_prompt, Main): centred, its bottom row PROMPT_GAP px above the first opaque row of the
 ## cell shown (head_top: measured once from the sheet for every facing and frame and kept, so set_frame and set_facing never
 ## read a texture). tests/test_merchant.gd checks the rules.
@@ -37,6 +37,10 @@ const PROMPT_COLORS: Dictionary[String, Color] = {
 	"k": Color8(0x1a, 0x17, 0x14), "b": Color8(0xef, 0xe3, 0xc6), "h": Color8(0xd2, 0xcb, 0xb8), "g": Color8(0xf4, 0xc9, 0x5d),
 }
 const PROMPT_GAP: int = 2
+## The same over his tall figure, in its dots (TallSheet.DOT): the bubble of who speaks (SpeechBubble), a purse and a coin of this game's in it
+## (fable-marks/src/trade.py). In the light he stands in: one that shines by itself was white there at night. PROVISIONAL (by eye): px over his head.
+const FINE: String = "res://art/fable/marks/trade_fine_f01.png"
+const FINE_GAP: int = 1
 
 static var _prompt: ImageTexture
 ## The first opaque row of every cell (index sheet row * FRAMES + frame), read once from the sheet (M8 review: an exported build's
@@ -110,6 +114,9 @@ func be_tall(on: bool) -> void:
 		tall.queue_free()
 		tall = null
 	rig.visible = not on
+	prompt.texture = (load(FINE) as Texture2D) if on else prompt_texture()
+	prompt.scale = Vector2.ONE * (TallSheet.DOT if on else 1.0)
+	prompt.material = null if on else FixtureView.unshaded_material()
 	_show()
 
 
@@ -137,9 +144,11 @@ func _show() -> void:
 		return
 	body.frame = RigData.sheet_row(facing) * FRAMES + frame
 	rig.scale = Vector2(-1.0 if RigData.is_mirrored(facing) else 1.0, 1.0)
-	prompt.position = Vector2(prompt_at(facing, frame) - RigData.FRAME_ORIGIN)
 	if tall != null:
-		prompt.position.y = float(-ceili(tall.sheet.top * TallSheet.DOT) - PROMPT_GAP - PROMPT_SIZE.y)
+		var size: Vector2 = prompt.texture.get_size() * TallSheet.DOT
+		prompt.position = Vector2(-size.x / 2.0, -ceili(tall.sheet.top * TallSheet.DOT) - FINE_GAP - size.y)
+	else:
+		prompt.position = Vector2(prompt_at(facing, frame) - RigData.FRAME_ORIGIN)
 
 
 ## The prompt on or off (Main: the local player next to him, the shop not open).

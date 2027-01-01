@@ -153,6 +153,19 @@ func _check_whose() -> void:
 			p._hold = 0
 			Feel._hold(p, 4)
 			check_eq(p._hold, row[1] if guest else 4, "his pose, %d ticks after his swing came down (a guest: %s)" % [p._land_age, guest])
+	# a guest's that held as his blade came down does not again as the word of it comes, and the next one may
+	Feel.guess = func(_feet: Vector2) -> Vector2: return Vector2.INF
+	p.action_item = &"sword_t1"
+	p.action_anim = RigData.Anim.SWORD
+	p.action_tick = p.landing_tick()
+	p.hold_pose(4)
+	p._hold = 0
+	p.action_tick += Config.OWN_HIT_TICKS
+	Feel._hold(p, 4)
+	check(p.pose_held() and p._hold == 0, "a guest's pose holds once for a blow")
+	p._let_go()
+	Feel._hold(p, 4)
+	check(p.pose_held() and p._hold == 4, "and once for the next")
 	Feel.guess = Callable()
 	p.free()
 	check(Feel.jitter(Config.HITSTOP_TICKS + 1).length() == 2.0 and Feel.jitter(Config.HITSTOP_TICKS).length() == 1.0 and Feel.jitter(0) == Vector2.ZERO, "wide, then narrow, then still")
@@ -970,8 +983,45 @@ func _check_mail(p: Player, hit: Callable) -> void:
 	p.gear_on = true
 	bag.armor = null
 	bag.put_on(Gear.PART_HAT, null)
+	_check_dressed(p, sfx)
 	sfx.get_parent().remove_child(sfx)
 	sfx.free()
+
+
+## Feel.dressed, as the HUD tells it: what he puts on or takes off is heard as what it is made of, and only what is put on throws its two bits.
+func _check_dressed(p: Player, sfx: Sfx) -> void:
+	var bag: Inventory = p.inventory
+	var hud: Hud = add_node(Hud.new()) as Hud
+	hud.player = p
+	hud.bind(bag)
+	bag.add(&"log", 1)
+	hud._sounds()
+	var seen: Callable = func(id: StringName, stack: ItemStack) -> Array[StringName]:
+		for n: Node in _bits():
+			_feel.remove_child(n)
+			n.free()
+		_feel._frame = -1
+		sfx.played.clear()
+		sfx._last.clear()
+		bag.put_on(Gear.part_of(id), stack)
+		hud._sounds()
+		return sfx.played.keys()
+	for row: Array in [[&"armor_t1", &"mail_iron"], [&"armor_rare", &"mail_hide"], [&"armor_t2_ice", &"mail_silver"], [&"hat_t1", &"mail_iron"], [&"hat_t2", &"mail_silver"]] as Array[Array]:
+		var id: StringName = row[0]
+		check_eq(seen.call(id, _whole(id)), [row[1]] as Array[StringName], "%s put on, over what was there or nothing" % id)
+		check(_bits().size() == 2 and _bits().all(func(n: Node) -> bool: return (n as Feel.Shard).modulate == Feel.MAIL_COLOURS[row[1]]), "%s: two bits in its colour" % id)
+		check_eq(seen.call(id, bag.piece(Gear.part_of(id))), [] as Array[StringName], "%s: heard once" % id)
+		check(_bits().is_empty(), "%s: seen once" % id)
+	check_eq(seen.call(&"hat_t2", null), [&"mail_silver"] as Array[StringName], "taken off: heard as what it was")
+	check(_bits().is_empty(), "and nothing flies")
+	var broken: ItemStack = _whole(&"hat_t2")
+	broken.durability = 0
+	check_eq(seen.call(&"hat_t2", broken), [&"equip"] as Array[StringName], "a broken one only rustles")
+	check(_bits().is_empty(), "and throws nothing")
+	bag.armor = null
+	bag.put_on(Gear.PART_HAT, null)
+	hud.get_parent().remove_child(hud)
+	hud.free()
 
 
 ## Feel.METAL: what a better weapon is made of is heard over his own basic blow by hand alone, once a swing, and silver's two bits fly off the far side.

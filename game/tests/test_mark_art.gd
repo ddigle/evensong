@@ -8,9 +8,10 @@ const C := preload("res://tests/test_combat.gd")
 
 ## Sheet -> [its folder in assets/concept, its size].
 const FILES: Dictionary[String, Array] = {
+	"marks/trade_fine": ["05-ui/fable-marks", Vector2i(34, 32)],
 	"marks/marks": ["05-ui/fable-marks", Vector2i(72, 9)], "marks/prayer": ["05-ui/fable-marks", Vector2i(44, 11)],
 	"marks/prompt": ["05-ui/fable-marks", Vector2i(216, 27)], "marks/spark": ["05-ui/fable-marks", Vector2i(18, 9)],
-	"marks/altar_mark": ["05-ui/fable-marks", Vector2i(13, 12)],
+	"marks/altar_mark": ["05-ui/fable-marks", Vector2i(13, 12)], "marks/altar_mark_fine": ["05-ui/fable-marks", Vector2i(92, 45)],
 	"shots/coal": ["03-pixel/fable-shots", Vector2i(24 * 8, 44)],
 	"shots/arrow": ["03-pixel/fable-shots", Vector2i(17 * 32, 17)], "shots/pierce": ["03-pixel/fable-shots", Vector2i(47 * 32, 47 * 3)],
 	"shots/bolt": ["03-pixel/fable-shots", Vector2i(39 * 32, 39 * 4)], "shots/flask": ["03-pixel/fable-shots", Vector2i(16 * 8, 16 * 3)],
@@ -72,6 +73,12 @@ func _check_marks() -> void:
 	check_eq(int(low) + altar.texture.get_height(), EffectMarks.FABLE_BOTTOM, "the carried altar just over the head")
 	altar.raise(true)
 	check_eq(low - altar.position.y, float(EffectMarks.FABLE_SIZE + EffectMarks.GAP), "over the marks while the player shows some")
+	for tall: bool in [true, false] as Array[bool]:
+		altar.raise(false, tall, 5 if tall else 0)
+		var on: Rect2 = Rect2(altar.position, altar.get_rect().size * altar.scale)
+		check(altar.fire.visible == tall and (altar.material == null) == tall and altar.fire.material == FixtureView.unshaded_material(), "its flames shine, its stone is in his light")
+		check_eq(on.end.y, EffectMarks.FABLE_BOTTOM - (5.0 if tall else 0.0), "the same over a tall figure's (%s)" % tall)
+		check(absf(on.get_center().x) <= 0.5 and absf(on.size.x - 12.25) < 1.0 and absf(on.size.y - 11.6) < 0.5, "as large, in his own dots: %s" % on)
 	for n: Node in [marks, altar]:
 		n.free()
 

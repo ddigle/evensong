@@ -903,10 +903,11 @@ func on_state(payload: PackedByteArray) -> void:
 	s.link.pass_through(_apply_states.bind(payload), Time.get_ticks_msec())
 
 
+## Reliable, and as late as the rest: one that came sooner would set the clock ahead (RemoteClock), and every friend's picture would skip ticks and go back.
 func on_keyframe(payload: PackedByteArray) -> void:
 	if not s.active:
 		return
-	_apply_states(payload)
+	s.link.delay(_apply_states.bind(payload), Time.get_ticks_msec())
 
 
 func _apply_states(payload: PackedByteArray) -> void:
@@ -1016,6 +1017,9 @@ const DUG_TICKS: int = 60
 func _note_swing(me: Player, frame: NetProtocol.InputFrame) -> void:
 	if frame == null or me.action_anim < 0 or me.action_tick != Player.impact_tick_of(me.action_item, me.action_anim):
 		return
+	var meets: int = combat.meets(me, clock.host_tick_at(Interpolation.RemoteClock.now_ticks()), prediction.pending.size()) if combat != null else -1
+	if meets >= 0:
+		Feel.foreseen(me, meets)
 	if Skills.is_skill(me.action_item):
 		if me.action_item == Skills.GROUND_SLAM and Collection.boon(me):
 			for c: Vector2i in Mining.quaked(me.data, me.sim_position, Config.COLLECTION_QUAKE_PX):
@@ -1239,7 +1243,9 @@ func draw_others(now: float = Interpolation.RemoteClock.now_ticks()) -> void:
 			# M3b: drawn only on this client's map; elsewhere followed (positions) but hidden.
 			m.player.visible = smp.map == s.local.map_id
 			m.player.state_held = smp.held
-			m.player.shown_casts = smp.action >= 0 and combat != null and combat.casts(slot, t - smp.action_tick, t + CAST_AHEAD_TICKS)
+			var cast: int = combat.cast_at(slot, t - smp.action_tick, t + CAST_AHEAD_TICKS) if smp.action >= 0 and combat != null else -1
+			m.player.shown_casts = cast >= 0
+			m.player.shown_land = smp.action_tick + cast - floori(t) if cast >= 0 else -1
 			m.player.look_told(smp)
 			m.player.show_state(smp.pos, smp.facing, smp.walking, false, smp.action, smp.action_tick, smp.vitals, smp.channel)
 			if m.player.carrying_altar != smp.carrying:
@@ -1335,10 +1341,11 @@ func on_enemies(payload: PackedByteArray) -> void:
 	s.link.pass_through(_apply_enemies.bind(payload, false), Time.get_ticks_msec())
 
 
+## As late as the rest too (on_keyframe).
 func on_enemy_keyframe(payload: PackedByteArray) -> void:
 	if not s.active:
 		return
-	_apply_enemies(payload, true)
+	s.link.delay(_apply_enemies.bind(payload, true), Time.get_ticks_msec())
 
 
 func _apply_enemies(payload: PackedByteArray, keyframe: bool) -> void:
@@ -1445,7 +1452,7 @@ func on_wild(payload: PackedByteArray) -> void:
 func on_wild_keyframe(payload: PackedByteArray) -> void:
 	if not s.active:
 		return
-	_apply_wild(payload, true)
+	s.link.delay(_apply_wild.bind(payload, true), Time.get_ticks_msec())
 
 
 func _apply_wild(payload: PackedByteArray, keyframe: bool) -> void:
