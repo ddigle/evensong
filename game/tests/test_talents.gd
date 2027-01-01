@@ -152,10 +152,35 @@ func _check_count() -> void:
 	var want: Dictionary[StringName, int] = {&"hound": 1, &"bloated": 1, &"root": 1}
 	check_eq(p.talents.felled, want, "elites of the second dungeon's kinds, each once")
 	check_eq(friend.talents.felled, want, "for whoever fought them, not the last blow's alone")
+	_check_burst_counts()
 	var t: Talents = Talents.new()
 	for n: int in range(1, Config.TALENT_ELITES + 1):
 		t.count(HereticSim.HOUND)
 		check_eq([t.open(Talents.FANGS), t.open(Talents.LEADER), t.open(Talents.WIDE)], [n == 3, n == 3, false], "%d hounds" % n)
+
+
+## A bloated elite that bursts by itself is no kill and leaves nothing, but who struck it has it counted, once; who only stood by has not, nor is an ordinary one.
+func _check_burst_counts() -> void:
+	for elite: bool in [true, false]:
+		var d: WorldData = C.open_world(Vector2i(30, 20))
+		var a: Arena = K.kind_arena(d)
+		var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(14, 10)), HereticSim.BLOATED, elite)
+		var p: Player = _player(d, h.pos + Vector2(20, 0), "miner")
+		var by: Player = _player(d, h.pos + Vector2(60, 0))
+		a.hit_heretic(h, 1, p.get_instance_id())
+		var ps: Array[Player] = [p, by]
+		for i: int in 200:
+			K.ticks(a, ps, 1)
+			if not h.alive():
+				break
+		K.ticks(a, ps, 60)
+		check(not h.alive() and h.killer == 0 and a.stat("killed") == 0 and a.stat("bodies_burst") == 1, "setup: it burst by itself (elite %s)" % elite)
+		var want: Dictionary[StringName, int] = {}
+		if elite:
+			want[HereticSim.BLOATED] = 1
+		check_eq(p.talents.felled, want, "burst by itself, elite %s: for who struck it" % elite)
+		check(by.talents.felled.is_empty(), "and not for who stood by")
+		check(d.drops.is_empty(), "nothing falls of it")
 
 
 ## A sword blow of `p` with `rune` cut in, to the right.
