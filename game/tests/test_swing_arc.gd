@@ -90,6 +90,8 @@ func _check_goes(with: StringName, does: StringName, way: int, middle: Array[Vec
 	match does:
 		SwingArc.FALL:
 			check(middle[2].y > middle[0].y + 8.0, what + "it comes down (%s)" % [middle])
+			if way != Aim.Sector.NORTH:  # from behind most of its way is folded up, and what is seen of it is a leaf
+				_check_no_wedge(with, way, what)
 			if absf(ahead.x) > 0.1:
 				check(middle[2].x * ahead.x > middle[0].x * ahead.x and middle[2].x * ahead.x > 30.0, what + "before him (%s)" % [middle])
 		SwingArc.CUT:
@@ -116,6 +118,20 @@ func _check_goes(with: StringName, does: StringName, way: int, middle: Array[Vec
 		SwingArc.THRUST:
 			check(middle.all(func(m: Vector2) -> bool: return (m + Vector2(0.0, SwingArc.CHEST)).dot(Vector2(ahead.x, ahead.y * MapCam.MA.sine)) > 10.0), what + "before him (%s)" % [middle])
 			check((middle[2] - middle[0]).dot(Vector2(ahead.x, ahead.y * MapCam.MA.sine)) > 0.0, what + "and goes out from him (%s)" % [middle])
+
+
+## What falls is a crescent: its new band is long for how thick it is, and its outer edge bends out from the line between its ends.
+func _check_no_wedge(with: StringName, way: int, what: String) -> void:
+	var all: PackedVector2Array = SwingArc.band(with, SwingArc.FALL, way, 0, 1) + SwingArc.band(with, SwingArc.FALL, way, 0, 0)
+	var long: float = 0.0
+	var wide: float = 0.0
+	var bends: float = 0.0
+	for i: int in range(0, all.size() - 2, 2):
+		long += all[i].distance_to(all[i + 2])
+		wide = maxf(wide, all[i].distance_to(all[i + 1]))
+		bends = maxf(bends, absf((all[i] - all[0]).cross((all[-2] - all[0]).normalized())))
+	check(long > wide * 6.0, what + "a crescent, no wedge (%.0f long, %.0f wide)" % [long, wide])
+	check(bends > 8.0, what + "bent (%.0f dots)" % bends)
 
 
 ## Whether a band that comes `far` from his chest in the picture comes as far as its tool's end belongs: seen a little longer than it is where it leans to the eye.
