@@ -3,7 +3,7 @@ extends Node3D
 ## View only: what the selected piece, station or carried altar would look like where it would go (BuildGhost, AltarGhost), standing there as it will, half see-through:
 ## in its own colours where it may go, deep red where not. What lies flat (outlines, refused tiles, a floor piece, the light's edge) the flat ghosts draw on the ground.
 ## Through a camera of whole dots (MapCam.dotted) it is clear rather than full of holes (ghost_seen.gdshader), what lies flat is laid here too, dot by dot, and the
-## outline is AimMark3D's (`place`); only the altar's light and its home are left to the flat ghost.
+## outline is AimMark3D's (`place`) and the edge of the altar's light OurRings3D's: nothing is left to the flat ghost.
 
 ## A little over and before what stands there already (another wall, the same station): two faces in one place flicker.
 const LIFT: Vector3 = Vector3(0.0, 0.02, 0.02)
@@ -18,6 +18,7 @@ const FIRST: float = -200.0  ## IMPL: what lies flat is the ground's: under the 
 var ground: Ground3D
 var build: BuildGhost
 var altar: AltarGhost
+var town: Town3D  # whose altar is another (null: none)
 var shown: MeshInstance3D
 ## The target's brackets (TargetMarker) on the top of the wall or shut door they are for: it stands over the ground they are drawn on.
 var brackets: MeshInstance3D
@@ -26,6 +27,7 @@ var _brackets: Dictionary[TargetMarker.Look, PlaneMesh] = {}
 var _mats: Dictionary[Texture2D, ShaderMaterial] = {}
 var _near: Dictionary[Texture2D, ShaderMaterial] = {}  # through a camera of whole dots, what is drawn before each (ghost_near.gdshader)
 var _walls: Dictionary[bool, ArrayMesh] = {}
+var _altars: Dictionary[int, Array] = {}  # by tier, the village's own (Town3D.altar_model), its colours as light as another solid's
 var laid: Array[MeshInstance3D] = []  # a tile each: the floor piece, or what is in a station's way
 var deep: bool = false
 var threat: bool = false
@@ -139,7 +141,12 @@ func follow(tier: int, solid: bool = true) -> void:
 	shown.visible = false
 	if altar.is_visible_in_tree() and altar.rect.has_area():
 		var rows: Dictionary = Village.layout(Village.Kind.OAK).altars
-		if solid and rows.has(str(tier)):
+		var own: Array = _own_altar(tier)
+		if not own.is_empty():
+			var mesh: ArrayMesh = own[0]
+			var tex: Texture2D = own[1]
+			_show(mesh, "", ground.at(AltarMove.centre_px(altar.rect)), altar.allowed, tex)
+		elif solid and rows.has(str(tier)):
 			var row: Dictionary = rows[str(tier)]
 			_show(Solids3D.mesh(StringName(str(row["base"]))), "solids", ground.at((Vector2(altar.rect.position) + Vector2(altar.rect.size) * Vector2(0.5, 1.0)) * Config.TILE), altar.allowed)
 	elif build.is_visible_in_tree():
@@ -155,6 +162,32 @@ func follow(tier: int, solid: bool = true) -> void:
 			var high: float = Walls3D.stands(ground, Walls3D.foot_to_be(data, build.cell)).y if data != null else ground.bed(at)
 			_show(_walls[door], "", ground.at(at) * Vector3(1, 0, 1) + Vector3(0, high, 0), build.allowed)
 	_lay()
+
+
+## The village's own altar of tier `tier`, where it is drawn elsewhere too (Town3D.altar_off).
+func _own_altar(tier: int) -> Array:
+	if town == null or not MapCam.now.dotted:
+		return []
+	if not _altars.has(tier):
+		var of: Array = town.altar_model(tier)
+		if not of.is_empty():
+			var mesh: ArrayMesh = of[0]
+			of[0] = _lighter(mesh)
+		_altars[tier] = of
+	return _altars[tier]
+
+
+static func _lighter(m: ArrayMesh) -> ArrayMesh:
+	var out: ArrayMesh = ArrayMesh.new()
+	for i: int in m.get_surface_count():
+		var parts: Array = m.surface_get_arrays(i)
+		var hues: PackedColorArray = parts[Mesh.ARRAY_COLOR]
+		for k: int in hues.size():
+			hues[k] = Color(hues[k].r * 2.0, hues[k].g * 2.0, hues[k].b * 2.0)
+		parts[Mesh.ARRAY_COLOR] = hues
+		parts[Mesh.ARRAY_TEX_UV2] = null
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, parts)
+	return out
 
 
 func _lay() -> void:
@@ -205,9 +238,9 @@ func _show_prop(tex: Texture2D, origin: Vector2i) -> void:
 	_show(Solids3D.mesh(key, "props"), "props", ground.at(Vector2(origin) + px), build.allowed)
 
 
-## Solid `m` of `file` ("": the walls' sheet) at `at`.
-func _show(m: ArrayMesh, file: String, at: Vector3, allowed: bool) -> void:
-	var tex: Texture2D = Walls3D.sheet() if file.is_empty() else Solids3D.sheet(file)
+## Solid `m` of `file` ("": the walls' sheet) at `at`; `picture`: its own.
+func _show(m: ArrayMesh, file: String, at: Vector3, allowed: bool, picture: Texture2D = null) -> void:
+	var tex: Texture2D = picture if picture != null else Walls3D.sheet() if file.is_empty() else Solids3D.sheet(file)
 	if not _mats.has(tex):
 		_mats[tex] = ShaderMaterial.new()
 		_mats[tex].shader = View3D.shader("res://view3d/ghost_seen.gdshader" if MapCam.now.dotted else "res://view3d/ghost.gdshader")

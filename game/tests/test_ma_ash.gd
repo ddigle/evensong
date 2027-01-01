@@ -76,6 +76,7 @@ func _check_land(turned: bool) -> void:
 	await _check_shrine(main, view, turned)
 	await _check_candles(view, turned)
 	_check_lamps(view, turned)
+	_check_away(view, turned)
 	main.remove_child(view)
 	view.free()
 	_end(main)
@@ -232,6 +233,85 @@ func _check_lamps(view: View3D, turned: bool) -> void:
 	view._mark_lamps()
 	view.flames.follow(view.cards)
 	check(_lamp_cells(view).is_empty() and view.flames.lamps.is_empty(), "and with the prayer they go")
+
+
+## The altar carried elsewhere: in whole dots the village's own model goes with it, its lamps too, and is what shows where it would stand; in every other look
+## it is the game's own. (A stand-in: the village's pictures are in no public build.)
+func _check_away(view: View3D, turned: bool) -> void:
+	var w: GameWorld = view.world
+	var home: Rect2i = w.data.altar_rect
+	var t: Town3D = Town3D.new()
+	var mine: Town3D.Piece = _stand_in(true)
+	var other: Town3D.Piece = _stand_in(false)
+	t.pieces.assign([mine, other])
+	t._data = w.data
+	t._ground = view.ground
+	t.position = Town3D.middle_of(w.data)
+	t.look(true)
+	var lamp: Vector3 = t.lamp_at(0)
+	check(t.altar_here and t.altar_off == Vector3.ZERO and mine.node.visible and other.node.visible, "in its place")
+	for e: EditLog.WorldEdit in AltarMove.pickup_edits(w.data):
+		w.apply_edit(e)
+	t.look(true)
+	check(not t.altar_here and not mine.node.visible and other.node.visible, "in his arms it is nowhere")
+	var there: Rect2i = Rect2i(home.position + Vector2i(7, 9), home.size)
+	for e: EditLog.WorldEdit in AltarMove.place_edits(there):
+		w.apply_edit(e)
+	t.mind_altar()
+	check_eq(t.altar_here, turned, "set down elsewhere, it is known at once")
+	var at: Vector3 = view.ground.rest(AltarMove.centre_px(there)) if turned else t.position
+	check((t.position + mine.node.position).is_equal_approx(at + mine.place) and other.node.position == other.place, "it stands there, and nothing else went along (%s)" % mine.node.position)
+	check((t.lamp_at(0) - lamp).is_equal_approx(at - t.position), "its lamps too")
+	var g: Ghost3D = view.ghost
+	var was: Town3D = g.town
+	g.town = t
+	g._altars.clear()
+	g.altar.show_at(Rect2i(there.position + Vector2i(0, 4), there.size), true)
+	g.follow(0)
+	if turned:
+		var near: ShaderMaterial = g.shown.material_override as ShaderMaterial
+		var atlas: Texture2D = near.get_shader_parameter(&"atlas")
+		var src: Array = t.altar_model(0)
+		var its: Texture2D = src[1]
+		check(g.shown.visible and atlas == its, "where it would stand it shows itself")
+		var hues: PackedColorArray = g.shown.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+		check(absf(hues[0].r - 0.8) < 0.01, "as light as it is (%s)" % hues[0])
+		check(t.altar_model(1).is_empty(), "each tier has its own")
+	else:
+		check(g.shown.mesh == null or g.shown.mesh.get_faces().size() != 36, "where it would stand it is the game's own")
+	g.altar.show_at(Rect2i(), false)
+	g.town = was
+	g._altars.clear()
+	g.follow(0)
+	for e: EditLog.WorldEdit in AltarMove.pickup_edits(w.data) + AltarMove.place_edits(home):
+		w.apply_edit(e)
+	t.look(true)
+	check(t.altar_here and mine.node.position == mine.place, "and back")
+	t.free()  # and its pieces with it
+
+
+static func _stand_in(altar: bool) -> Town3D.Piece:
+	var p: Town3D.Piece = Town3D.Piece.new()
+	var m: MeshInstance3D = MeshInstance3D.new()
+	var box: Array = BoxMesh.new().get_mesh_arrays()
+	var at: PackedVector3Array = box[Mesh.ARRAY_VERTEX]
+	var hues: PackedColorArray = []
+	hues.resize(at.size())
+	hues.fill(Color(0.4, 0.4, 0.4))
+	box[Mesh.ARRAY_COLOR] = hues
+	var mesh: ArrayMesh = ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, box)
+	m.mesh = mesh
+	var look: ShaderMaterial = ShaderMaterial.new()
+	look.shader = load("res://view3d/town/altar.gdshader")
+	look.set_shader_parameter(&"atlas", ImageTexture.create_from_image(Image.create_empty(4, 4, false, Image.FORMAT_RGBA8)))
+	m.material_override = look
+	m.position = Vector3(0.5, 0.0, 0.25)
+	p.node = m
+	p.place = m.position
+	p.levels = 1 if altar else 7
+	p.altar = altar
+	return p
 
 
 ## The first cell of each lamp's picture that is drawn.

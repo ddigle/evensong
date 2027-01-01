@@ -20,7 +20,7 @@ var radius: float = Config.safe_radius_px()
 var home: Rect2i = Rect2i():
 	set = set_home
 
-## The 3D view draws its footprint's outline and its home's, through a camera of whole dots (AimMark3D): only the light's edge is drawn here.
+## The 3D view draws its footprint's outline and its home's, through a camera of whole dots (AimMark3D), and the light's edge (OurRings3D): nothing is drawn here.
 var outlined: bool = false:
 	set(v):
 		outlined = v
@@ -54,13 +54,15 @@ func show_at(p_rect: Rect2i, p_allowed: bool) -> void:
 
 
 func _draw() -> void:
-	if home.has_area() and home != rect and not outlined:
+	if outlined:
+		return
+	if home.has_area() and home != rect:
 		for h: Vector2i in outline_pixels(home):
 			draw_rect(Rect2(Vector2(h), Vector2.ONE), GOLD)
 	if not rect.has_area():
 		return
 	var c: Color = GOLD if allowed else RED
-	for p: Vector2i in outline_pixels(rect) if not outlined else [] as Array[Vector2i]:
+	for p: Vector2i in outline_pixels(rect):
 		draw_rect(Rect2(Vector2(p), Vector2.ONE), c)
 	for p2: Vector2i in light_dots(rect, radius):
 		draw_rect(Rect2(Vector2(p2), Vector2.ONE), c)
