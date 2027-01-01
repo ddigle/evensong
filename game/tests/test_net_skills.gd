@@ -505,8 +505,8 @@ func _check_blows_codec() -> void:
 		check(NetProtocol.decode_shots(whole).ok and not NetProtocol.decode_shots(spoiled).ok, "%s: refused" % row[3])
 
 
-## docs/design/combat.md "기본 공격의 셋째 타" in a session: a client's third blow pushes the foe on the host, and every machine sees its light as a blow's,
-## no skill of the paladin's; what a skill threw against a wall is none either.
+## docs/design/combat.md "기본 공격의 셋째 타" in a session: a client's third blow pushes the foe on the host, though the first met nobody, and he counts as the host does; every
+## machine sees its light as a blow's, no skill of the paladin's; what a skill threw against a wall is none either.
 func _check_third() -> void:
 	var r: Rig = _rig(CLERIC)
 	await await_frames(1)
@@ -518,13 +518,22 @@ func _check_third() -> void:
 	h.stun_ticks = 600
 	var hp: int = h.hp
 	var t: int = 0
+	var told: Array[Array] = [[], []]  # which of the three each of his blows was, as it came down: on the host, on his own machine
+	var both: Array[Player] = [hm(r, c).player, c.s.local.player]
+	var was: Array[int] = [0, 0]
 	while arena.stat("third_hits") == 0 and t < 400:
 		h.hp = hp
-		c.action = swing_at(h.pos)
+		h.pos = f + Vector2(60 if told[0].is_empty() else 0, 0)
+		c.action = swing_at(f)
 		_tick(r)
 		t += 1
+		for i: int in 2:
+			if both[i].action_anim >= 0 and was[i] < both[i].landing_tick() and both[i].action_tick >= both[i].landing_tick():
+				told[i].append(both[i].strokes.of_three())
+			was[i] = both[i].action_tick if both[i].action_anim >= 0 else 0
 	c.action = null
 	check_eq(arena.stat("third_hits"), 1, "the client's third blow counted on the host (%d ticks)" % t)
+	check_eq(told, [[0, 1, 2], [0, 1, 2]], "the first in the air is one of them, on both machines")
 	_tick(r, 2)
 	draw_all(r)
 	var blows: Array[NetProtocol.ShotEvent] = skill_events_of(c, NetProtocol.ShotEvent.Kind.BURST)

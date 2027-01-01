@@ -25,6 +25,8 @@ func run() -> Array[String]:
 	_check_weapon()
 	_check_bodies()
 	_check_down()
+	_check_back()
+	_check_own_weapon()
 	_check_flare()
 	_check_wanted()
 	var kind: int = Village.new_kind
@@ -645,6 +647,76 @@ func _check_down() -> void:
 	_end(c)
 
 
+## A blow whose sheet says how it comes back: it ends in the pose it struck in, the next begins from there, and only who stands there after it comes back, once.
+func _check_back() -> void:
+	var of: Dictionary = said({"idle": [2, 24.0, 0.0], "run": [2, 0.0, 160.0], "sword": [8, 0.0, 0.0]})
+	of["anims"]["sword"]["lands"] = 2.0
+	TallSheet._known[WHO] = TallSheet.made(picture(of), of, "test")
+	check_eq([0, 11, 12, 18, 24, 30, 36, 42, 47].map(func(t: int) -> int: return TallActs.frame(TallSheet._known[WHO].moves[&"sword"], t, 48, 12)), [0, 1, 2, 3, 4, 5, 6, 7, 7], "one that does not say: all within the blow")
+	of["anims"]["sword"]["back"] = 2.0
+	var s: TallSheet = TallSheet.made(picture(of), of, "test")
+	var m: TallSheet.Move = s.moves[&"sword"]
+	check_eq([0, 11, 12, 18, 24, 30, 36, 42, 47].map(func(t: int) -> int: return TallActs.frame(m, t, 48, 12)), [0, 1, 2, 3, 4, 5, 5, 5, 5], "one that does keeps the last before them, and what comes before is as it was")
+	for wrong: float in [-1.0, 6.0]:
+		var bad: Dictionary = of.duplicate(true)
+		bad["anims"]["sword"]["back"] = wrong
+		check(TallSheet.made(picture(bad), bad, "test") == null, "%d frames to come back in, of a blow that lands in the third of eight: it is none" % wrong)
+	TallSheet._known[WHO] = s
+	var c: Character = add_node(Character.new()) as Character
+	c.class_id = WHO
+	c.set_process(false)
+	c.side = Aim.Sector.EAST
+	c.be_tall(true)
+	var f: TallFigure = c.tall
+	f.set_process(false)
+	var tick: float = 1.0 / Config.NET_TICK_RATE
+	var blow: Callable = func(from: int, to: int) -> Array[int]:  # its frames from tick `from` of it up to `to`
+		var out: Array[int] = []
+		for t: int in range(from, to):
+			c.show_action(RigData.Anim.SWORD, t / Config.ACTION_FRAME_TICKS, null, t, 12)
+			f._process(tick)
+			out.append(f._shown)
+		return out
+	var after: Callable = func(ticks: int) -> Array[int]:  # which of them each tick after it shows (-1: he stands)
+		var out: Array[int] = []
+		for t: int in ticks:
+			f._process(tick)
+			out.append(f._shown if f.seen_move() == &"sword" else -1)
+		return out
+	var two: Array[int] = blow.call(0, 48) + blow.call(0, 48)
+	check(two[47] == 5 and two[48] == 0 and not 6 in two and not 7 in two, "two in a row: from the end of the one into the start of the other")
+	c.end_action()
+	check_eq(after.call(14), [6, 6, 6, 6, 6, 6, 7, 7, 7, 7, 7, 7, -1, -1], "he stands there then: back, once")
+	blow.call(0, 48)
+	c.end_action()
+	after.call(3)
+	f.went(Vector2.ZERO, tick, Vector2.RIGHT, false)
+	for i: int in 4:
+		f.went(Vector2(i * 2.0, 0.0), tick, Vector2.RIGHT, false)
+	f.show_now()
+	check_eq(f.seen_move(), TallSheet.RUN, "who goes at once goes")
+	for i: int in 12:
+		f.went(Vector2(6.0, 0.0), tick, Vector2.RIGHT, false)
+	f.show_now()
+	check_eq(f.seen_move(), TallSheet.IDLE, "and where he stops he does not come back from it any more")
+	blow.call(0, 48)
+	c.end_action()
+	after.call(2)
+	check_eq(blow.call(0, 2), [0, 0] as Array[int], "a blow as he comes back: from its start")
+	c.end_action()
+	check_eq(after.call(2), [-1, -1], "broken off before it came down there is nothing to come back from")
+	blow.call(0, 30)
+	c.show_action(RigData.Anim.HURT, 0)
+	f._process(tick)
+	c.end_action()
+	check_eq(after.call(2), [-1, -1], "nor is there for who was struck after it")
+	blow.call(0, 48)
+	c.end_action()
+	f.went(Vector2(6.0, 0.0), tick, Vector2.RIGHT, true)
+	check_eq(after.call(1), [-1], "nor for who dashes off")
+	_end(c)
+
+
 ## How many times as wide as standing the dark is under one made of `of` whose way down has no picture, `ticks` after it went.
 func _wide_down(of: Dictionary, ticks: float) -> float:
 	var made: Dictionary = of.duplicate(true)
@@ -719,6 +791,68 @@ func _check_wanted() -> void:
 
 
 ## The layers that are seen, from the back to the front.
+## On his knee, as he gets up, in a rite and with holy water it is the weapon he has that is seen, whatever is in his hand; in a tool's work and a blow nothing changes.
+func _check_own_weapon() -> void:
+	var of: Dictionary = bodied()
+	var more: Dictionary = said({"idle": [2, 24.0, 0.0], "down": [6, 20.0, 0.0], "magic": [8, 0.0, 0.0]})
+	for move: String in ["down", "magic"]:
+		var cells: Array = more["anims"][move]["cells"]["body"]
+		of["anims"][move] = more["anims"][move]
+		of["anims"][move]["cells"] = {"body:armed": cells, "front:iron": cells.map(func(_c: Array) -> Array: return [1.0, 0.0, 12.0, 40.0, 90.0, 30.0])}
+	of["anims"]["sword"]["cells"]["front:iron"] = range(10).map(func(_i: int) -> Array: return [1.0, 0.0, 12.0, 40.0, 90.0, 30.0])
+	of["anims"]["down"]["enter"] = 4.0
+	var img: Image = Image.create_empty(PIC.x, 90 * PIC.y, false, Image.FORMAT_RGBA8)
+	var s: TallSheet = TallSheet.made(ImageTexture.create_from_image(img), of, "test")
+	if not check(s != null, "one that kneels armed is taken"):
+		return
+	var known: Dictionary[String, TallSheet] = TallSheet._known.duplicate()
+	TallSheet._known[OTHER] = s
+	var p: Player = Player.new()
+	p.setup(Combats.open_world(), OTHER, Vector2(240, 160))
+	add_node(p)
+	p.character.be_tall(true)
+	p.character.tall.set_process(false)
+	p.inventory.clear()
+	p.inventory.slots[0] = ItemStack.new(&"torch", 3, 0)
+	p.inventory.slots[1] = ItemStack.new(&"sword_t1", 1, 0)
+	p.inventory.select(0)
+	var iron: Array[String] = ["body:armed", "front:iron"]
+	var plain: Array[String] = ["body:armed"]
+	check_eq(_shown_now(p), ["back:torch", "body", "front:torch", "glow:torch"], "he stands with his torch")
+	p.channel_tick = 20
+	check_eq(_shown_now(p), iron, "he purifies with it in his hand, and raises his iron sword")
+	p.channel_tick = 0
+	p.start_action(Config.HOLY_WATER_ANIM, &"holy_water")
+	check_eq(_shown_now(p), iron, "and with holy water")
+	p.action_anim = RigData.Anim.SWORD
+	p.action_item = &"sickle"
+	check_eq(_shown_now(p), plain, "a sickle's work has no weapon of his in it")
+	p.action_anim = -1
+	p.action_item = &""
+	p.vitals.life = Vitals.Life.DOWN
+	check_eq(_shown_now(p), iron, "on his knee he has it")
+	p.inventory.slots[1].durability = 0
+	check_eq(_shown_now(p), plain, "broken, the first one")
+	p.inventory.slots[1].durability = 9
+	p.character.tall._since = 99.0  # all the way down
+	p.vitals.life = Vitals.Life.ALIVE
+	check_eq([_shown_now(p), p.character.tall.seen_move()], [iron, TallActs.DOWN], "and as he gets up")
+	p.held_from_state = true
+	for hand: StringName in [&"sword_t1", &"torch"] as Array[StringName]:
+		p.state_held = hand
+		p.show_state(p.sim_position, RigData.Dir.SOUTH, false)
+	p.vitals.life = Vitals.Life.DOWN
+	check_eq(_shown_now(p), iron, "a friend, the one he had last")
+	TallSheet._known = known
+	_end(p)
+
+
+func _shown_now(p: Player) -> Array:
+	p._sync_view()
+	p.character.tall.show_now()
+	return _seen(p.character)
+
+
 static func _seen(c: Character) -> Array:
 	return c.tall.parts.keys().filter(func(l: StringName) -> bool: return c.tall.parts[l].visible).map(func(l: StringName) -> String: return String(l))
 

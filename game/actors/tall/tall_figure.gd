@@ -24,6 +24,8 @@ const CALL_OVER: float = 6.0
 ## chest: its arms hang, and farther out it would be in the air), and has it at its mouth.
 const HOLDS: Vector2 = Vector2(0.09, 0.5)
 const BITES: Vector2 = Vector2(0.18, 0.68)
+## PROVISIONAL (by eye): how long each of the frames is seen that bring it back from a blow to how it stands (ticks; TallSheet.Move.back): as long as in the blow.
+const BACK_TICKS: int = Config.ACTION_FRAME_TICKS
 ## IMPL: more ticks than anything it does takes.
 const LONG_AGO: float = 1e6
 
@@ -32,10 +34,12 @@ var _clock: float = 0.0
 var _does: int = -1  # Character.action, and for how long it has been seen to (ticks): who was never seen up lies there
 var _since: float = LONG_AGO
 var _up: float = LONG_AGO  # for how long it has been getting up from its knee (ticks)
+var _struck: StringName = &""  # the blow it has come down with and is not back from
 var _leaps: float = -1.0  # for how long it has been in a dash (ticks); less than 0: it is in none
 var _was: Vector2 = Vector2.INF
 var _kneels: float = 0.0  # how far down on its knee (0 .. 1)
-var _shows: TallSheet.Move = null  # the movement it was last drawn in, and which of its frames
+var _in: StringName = TallSheet.IDLE  # the movement it was last drawn in, and which of its frames
+var _shows: TallSheet.Move = null
 var _shown: int = 0
 var cry: Sprite2D = Sprite2D.new()  # calls(), and where that is (px from its feet, in the picture)
 var _cry_at: Vector2 = Vector2.ZERO
@@ -62,6 +66,7 @@ func wear() -> void:
 	if now == null or now == sheet:
 		return
 	take(now)
+	_struck = &""
 	show_now()
 
 
@@ -88,6 +93,8 @@ func seen_move() -> StringName:
 		return TallSheet.IDLE if drinks and who.eats else TallActs.of(sheet, who.action, drinks, who.stroke)  # a bottle is drawn in the one, and no bread in any
 	if _rises():
 		return TallActs.DOWN
+	if _comes_back():
+		return _struck
 	return TallActs.DASH if _leaps >= 0.0 and sheet.moves.has(TallActs.DASH) else sheet.shows(gait.move)
 
 
@@ -97,7 +104,15 @@ func _rises() -> bool:
 	return m != null and m.enter > 0 and _up < m.enter_ticks and who.action < 0 and _leaps < 0.0 and gait.move == TallSheet.IDLE
 
 
+## Whether it is on its way back from a blow to how it stands: that is over, and he has not gone or done anything since. So blows that follow each other each begin where the
+## one before ended, on every machine alike: whether one more comes is not known there, of a friend, till it does.
+func _comes_back() -> bool:
+	return not _struck.is_empty() and who.action < 0 and _since < sheet.moves[_struck].back * BACK_TICKS and _leaps < 0.0 and gait.move == TallSheet.IDLE
+
+
 func _frame(m: TallSheet.Move) -> int:
+	if _comes_back():
+		return m.frames - m.back + clampi(floori(_since / BACK_TICKS), 0, m.back - 1)
 	if m == sheet.moves.get(TallActs.DOWN):
 		return TallActs.down(m, _since) if who.action >= 0 else TallActs.up(m, _up)
 	if m == sheet.moves.get(TallActs.DASH):
@@ -142,11 +157,15 @@ func show_now() -> void:
 	if who.action != _does:
 		var knee: TallSheet.Move = sheet.moves.get(TallActs.DOWN)
 		_up = maxf(knee.enter_ticks - _since, 0.0) if knee != null and _does == RigData.Anim.DEATH else LONG_AGO  # helped up at once: from as far as he had come
+		_struck = _in if _does >= 0 and _shows != null and _shows.back > 0 and _row < _shows.lands.size() and _shown >= _shows.lands[_row] else &""
 		_does = who.action
 		_since = 0.0
 	if not _rises():  # and once he has gone he does not begin again
 		_up = LONG_AGO
-	var m: TallSheet.Move = sheet.moves[seen_move()]
+	if not _comes_back():
+		_struck = &""
+	_in = seen_move()
+	var m: TallSheet.Move = sheet.moves[_in]
 	var own: int = WayShown.OF_FACING[who.direction]
 	var side: int = who.side if who.side >= 0 and m.rows != 3 else own
 	_row = sheet.row_in(m, side)  # _frame's
@@ -166,7 +185,7 @@ func show_now() -> void:
 		to = leaning(side)
 	_shows = m
 	_shown = _frame(m)
-	put(m, _shown, side, who.wields, to, falls, -who.rig.position.y / DOT)
+	put(m, _shown, side, TallActs.with_own(who, _in, m), to, falls, -who.rig.position.y / DOT)
 	if cry.visible:
 		_place_cry()  # it may look the other way now
 
