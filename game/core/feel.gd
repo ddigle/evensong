@@ -100,8 +100,9 @@ const HAMMER_PAIRS: int = 3
 const FIRST_ORDER: Array[int] = [2, 0, 4, 1, 5, 3]
 const FIRST_GAP_SEC: float = 0.05
 ## However many sparks a blow on metal throws, they light the ground as one (Glints3D.flash): how much, a foe's own spark 1. One each, all at one spot, made
-## the night round the anvil nearly white for a frame or two. Struck in time it is no brighter. PROVISIONAL.
-const HAMMER_LIGHT: float = 1.0
+## the night round the anvil nearly white for a frame or two. Struck in time it is no brighter. PROVISIONAL (measured on the desktop: at 1 the night's
+## picture went from 72 to 77 where the four had made it 114, too little to be seen on the ground).
+const HAMMER_LIGHT: float = 2.0
 ## What flies off struck metal (Ember): a streak with the dark rim of STAR's rays, from the edge of the star there outward, then
 ## down; each has a smaller one behind it, EMBER_TURN (radians) higher. PROVISIONAL (by eye, on the desktop's picture of 2027-01-01: with no rim, as streaks or
 ## as dots, they are lost before the flowers): where they start round it, how far they fly and fall (px), how long they are and last, and the colours they
