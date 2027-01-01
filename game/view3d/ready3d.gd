@@ -94,7 +94,6 @@ static func read_ahead(tree: SceneTree) -> void:
 		_read(path)
 	Cards3D.clear().get_rid()
 	Cards3D.through().get_rid()
-	Cards3D.not_roofs().get_rid()
 
 
 ## The engine begins to work on a shader once somebody has its id.
@@ -129,7 +128,6 @@ func make() -> void:
 			add_child(_one(_read(path), on))
 	add_child(_one(Cards3D.clear(), On.CARD))
 	add_child(_one(Cards3D.through(), On.CARD))
-	add_child(_one(Cards3D.not_roofs(), On.CARD))
 	add_child(Flats.picture())
 
 

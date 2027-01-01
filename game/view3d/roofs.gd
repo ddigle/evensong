@@ -14,7 +14,7 @@ const HIGH: Array[Vector2] = [Vector2(0.0, 4.9), Vector2(0.0, 3.75), Vector2(0.0
 const TOWER: int = 9
 ## veil.gdshaderinc's GOES: a building that would only lie along the picture's lower edge is gone by then, and nobody is behind it.
 const GOES: Vector2 = Vector2(0.3, 0.7)
-## How much nearer (units, in depth alone) is drawn what shows through a roof: more than any building is deep along the camera's way.
+## How much nearer (units, in depth alone) a warning on the ground is drawn then: more than any building is deep along the camera's way.
 const PAST: float = 12.0
 ## From so much of `behind` on he is taken to be.
 const HIDES: float = 0.02

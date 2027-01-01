@@ -213,11 +213,9 @@ var shades: FootShade3D
 var under_plain: FootShade3D  # under what grows and lies in the open, in the picture's own dots
 var _under_old: bool = true  # one of those is another now
 var _behind: ShaderMaterial = null  # too: a heretic's, where he is hidden
-var _beside: ShaderMaterial = null  # the same of one who shows through a roof: where anything else hides him
 static var _marks: Shader = null
 static var _clear: Shader = null
 static var _through: Shader = null
-static var _not_roofs: Shader = null
 var data: WorldData  # of the map
 ## IMPL: before_boss: how far from a boss's feet (px) its picture hides anybody's, half a figure's width (px), how far over the boss's own picture (units),
 ## and the part of the way to it that is left between two of them (or none would be before the other).
@@ -239,6 +237,7 @@ const VEIL: float = 0.7
 const ROOF_NEAR: float = 7.0 * Config.TILE
 const FOE_EDGE: Color = Color(0.85, 0.10, 0.06)    # card_behind.gdshader's: a foe's by night
 const ROOF_KEEPS: float = 1.15    # so much farther for who does already, or one on the brink blinked
+const HIDES_FROM: float = 0.9    # units nearer than he is: what is before him by less, grass and flowers, is no roof
 ## Whoever is see-through in this frame and was in the last one: a boss, or a foe (_veil).
 var _sheer: Array[Card] = []
 var _sheer_was: Array[Card] = []
@@ -353,8 +352,6 @@ func setup(entities: Node2D, p_ground: Ground3D, p_solids: Solids3D) -> void:
 		_behind.shader = View3D.shader("res://view3d/card_behind.gdshader")
 		_behind.set_shader_parameter(&"sheet", sheet.get_texture())
 		_behind.render_priority = 1
-		_beside = _behind.duplicate() as ShaderMaterial
-		_beside.shader = not_roofs()
 	_sheer_mat = _sheet_mat.duplicate() as ShaderMaterial
 	var inside: ShaderMaterial = _sheet_mat.duplicate() as ShaderMaterial
 	inside.shader = clear()
@@ -1188,24 +1185,17 @@ static func clear() -> Shader:
 	return _clear
 
 
-## The same that draws of who is behind a roof what it hides of him (Roofs): only where a building is seen, which leaves a 2 (town/house.gdshader and the like). What grass or
-## a tree hides of him stays hidden.
+## The same that draws of who is behind a roof what it hides of him (Roofs), and nothing of who is seen anyway: only where something stands before him by more than HIDES_FROM, for
+## the grass at his feet hides them still. (A mark of their own from the buildings, in the stencil, cost up to a tenth more of a frame in the village.)
 static func through() -> Shader:
 	if _through == null:
-		_through = _card_with("shader_type spatial;\nrender_mode ", "shader_type spatial;\nstencil_mode read, compare_equal, 2;\n#define THROUGH %.1f\nrender_mode depth_draw_never, " % Roofs.PAST)
+		_through = _card_with("shader_type spatial;\nrender_mode ", "shader_type spatial;\nstencil_mode read, compare_not_equal, 1;\n#define THROUGH %.2f\nrender_mode depth_draw_never, depth_test_inverted, " % HIDES_FROM)
 	return _through
 
 
-## card_behind.gdshader for who shows through a roof already: not where a building is seen.
-static func not_roofs() -> Shader:
-	if _not_roofs == null:
-		_not_roofs = _card_with("compare_not_equal, 1;", "compare_equal, 0;", "card_behind")
-	return _not_roofs
-
-
-static func _card_with(was: String, now: String, of: String = "card") -> Shader:
+static func _card_with(was: String, now: String) -> Shader:
 	var out: Shader = Shader.new()
-	out.code = View3D.shader("res://view3d/%s.gdshader" % of).code.replace(was, now).replace("#include \"", "#include \"res://view3d/")
+	out.code = View3D.shader("res://view3d/card.gdshader").code.replace(was, now).replace("#include \"", "#include \"res://view3d/")
 	return out
 
 
@@ -1352,7 +1342,7 @@ func _brand(c: Card, h: Heretic, at: Vector2, there: float) -> void:
 	var much: float = Embers3D.on(h)
 	var where: Vector2 = (Embers3D.place(h) - c.box.position) * c.fine
 	var brand: Vector3 = Vector3(where.x, where.y, much)
-	var shape: ShaderMaterial = _beside if c.roofed else _behind
+	var shape: ShaderMaterial = null if c.roofed else _behind    # he shows through the roof himself
 	if c.mesh.material_overlay != shape:
 		c.mesh.material_overlay = shape
 	if brand != c.brand:

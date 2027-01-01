@@ -64,16 +64,16 @@ static func _kind(m: ArrayMesh) -> int:
 func _check_made() -> void:
 	var ready: Ready3D = Ready3D.new()
 	add_node(ready)
-	var many: int = 4
+	var many: int = 3
 	for path: String in Ready3D.ON:
 		many += Ready3D.ON[path].size()
-	check_eq(ready.get_child_count(), many, "one of each, who is seen through, who shows through a roof, a foe beside it, and the picture of the flat ones")
+	check_eq(ready.get_child_count(), many, "one of each, who is seen through, who shows through a roof, and the picture of the flat ones")
 	check(not ready.visible, "nobody sees them")
 	for n: Node in ready.get_children():
 		var one: GeometryInstance3D = n as GeometryInstance3D
 		if one != null:
 			var m: ShaderMaterial = one.material_override
-			check(m.shader != null and (m.shader == Cards3D.clear() or m.shader == Cards3D.through() or m.shader == Cards3D.not_roofs() or m.shader == View3D.shader(m.shader.resource_path)), "%s is the one that stays" % m.shader.resource_path)
+			check(m.shader != null and (m.shader == Cards3D.clear() or m.shader == Cards3D.through() or m.shader == View3D.shader(m.shader.resource_path)), "%s is the one that stays" % m.shader.resource_path)
 	var was: Node = ready.get_child(0)
 	ready._process(0.1)
 	check(not was.is_queued_for_deletion(), "they are made once")
