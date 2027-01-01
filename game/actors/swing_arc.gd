@@ -67,6 +67,10 @@ const FOLDS: float = 0.34
 const TONES: Array[Color] = [Color8(0xee, 0xf0, 0xee), Color8(0xb4, 0xbb, 0xc2)]
 const SILVER: Array[Color] = [Color8(0xff, 0xff, 0xff), Color8(0xcc, 0xd8, 0xe4)]
 const SILVER_TIER: int = 2
+## With an element on the weapon, how much of its colour (Feel.SPARK_ELEMENT) is in the half that goes, by Element.ALL. The newer half stays as it is. PROVISIONAL
+## (by eye and by measure, over the day's grass, the night's, stone and a foe's warning): of fire no more, or it nears that scarlet and the crushing blow's gold; of ice no less, or
+## it is the pale tail it has without.
+const TINTS: Array[float] = [0.5, 0.85, 0.5]
 ## The crushing blow's, its strip's own (SkillVfx, crush): it is a sword's cut that reaches farther, and the strip went level round him the other way.
 ## And how much of its newer half, from its edge in, is the brightest of them.
 const GOLD: Array[Color] = [Color8(0xfc, 0xd8, 0x76), Color8(0xde, 0xa0, 0x3e), Color8(0xff, 0xfa, 0xe2)]
@@ -82,6 +86,7 @@ var blow: StringName = &""
 var side: int = 0
 var step: int = -1
 var _bright: bool = false
+var _element: StringName = &""
 
 
 func _init() -> void:
@@ -92,11 +97,11 @@ func _init() -> void:
 
 ## `p`, whose blow it is, is shown as he is now (Player._sync_view).
 func follow(p: Player) -> void:
-	show_of(p.character, swung(p), Gear.tier(Element.plain(p.heard_item())) >= SILVER_TIER)
+	show_of(p.character, swung(p), Gear.tier(Element.plain(p.heard_item())) >= SILVER_TIER, Element.of(p.heard_item()))
 
 
-## Figure `c` is shown as it is now, in a blow of `with` (left_by; &"": of nothing), `silver` or not.
-func show_of(c: Character, with: StringName, silver: bool = false) -> void:
+## Figure `c` is shown as it is now, in a blow of `with` (left_by; &"": of nothing), `silver` or not, with `element` on it (&"": none).
+func show_of(c: Character, with: StringName, silver: bool = false, element: StringName = &"") -> void:
 	var age: int = c.tick - c.land
 	var now: int = age / STEP_TICKS if not with.is_empty() and age >= 0 else STEPS.size()
 	if now >= STEPS.size():
@@ -108,13 +113,14 @@ func show_of(c: Character, with: StringName, silver: bool = false) -> void:
 		return
 	var does: StringName = blow_of(c, with)
 	var way: int = c.side if c.side >= 0 else WayShown.OF_FACING[c.direction]
-	if visible and with == weapon and does == blow and way == side and now == step and silver == _bright:
+	if visible and with == weapon and does == blow and way == side and now == step and silver == _bright and element == _element:
 		return
 	weapon = with
 	blow = does
 	side = way
 	step = now
 	_bright = silver
+	_element = element
 	show_behind_parent = way > Aim.Sector.WEST
 	visible = true
 	queue_redraw()
@@ -149,7 +155,7 @@ static func blow_of(c: Character, with: StringName) -> StringName:
 func _draw() -> void:
 	if weapon.is_empty():
 		return
-	var tones: Array[Color] = GOLD if weapon == Skills.CRUSHING_BLOW else SILVER if _bright or weapon == Skills.HEAVY_STRIKE else TONES
+	var tones: Array[Color] = tones_of(weapon, _bright, _element)
 	for hue: int in tones.size():
 		var at: PackedVector2Array = band(weapon, blow, side, step, hue % 2)
 		if at.is_empty():
@@ -166,6 +172,19 @@ func _draw() -> void:
 		for i: int in at.size():
 			at[i] *= TallSheet.DOT
 		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), all, at, hues)
+
+
+## The tones of what `with` leaves, of silver or not and with `element` on it (&"": none). A skill's (LENT) are its own, whatever the weapon.
+static func tones_of(with: StringName, silver: bool, element: StringName) -> Array[Color]:
+	if with == Skills.CRUSHING_BLOW:
+		return GOLD
+	if LENT.has(with):
+		return SILVER
+	var tones: Array[Color] = SILVER if silver else TONES
+	var of: int = Element.ALL.find(element)
+	if of < 0:
+		return tones
+	return [tones[0], tones[1].lerp(Feel.SPARK_ELEMENT[of], TINTS[of])]
 
 
 ## The part of the band in tone `tone` (0: its newer half) at step `n`: its outer and its inner edge by turns, in dots from his feet as the picture has them.

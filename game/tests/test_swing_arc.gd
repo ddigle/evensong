@@ -64,7 +64,24 @@ func _check_shape() -> void:
 				_check_goes(with, does, way, middle, far, what)
 	var pale: Array[Color] = SwingArc.TONES + SwingArc.SILVER
 	check(pale.all(func(c: Color) -> bool: return c.a == 1.0 and c.s < 0.15), "whole dots, and no colour of anything else's (TalentLight)")
+	for with: StringName in ANIMS:
+		for silver: bool in [false, true]:
+			var plain: Array[Color] = SwingArc.tones_of(with, silver, &"")
+			check_eq(plain, SwingArc.SILVER if silver else SwingArc.TONES, "%s: with no element none of this" % with)
+			for element: StringName in Element.ALL:
+				var tones: Array[Color] = SwingArc.tones_of(with, silver, element)
+				var what: String = "%s, silver %s, %s: " % [with, silver, element]
+				check(tones.size() == 2 and tones[0] == plain[0], what + "its newer half as ever")
+				check(tones[1].a == 1.0 and tones[1].s > 0.25, what + "its going half in colour (%.2f)" % tones[1].s)
+				for sign: Color in [BossFightView.SCARLET, SwingArc.GOLD[1], plain[1]] as Array[Color]:
+					check(_apart(tones[1], sign) > 0.2, what + "and not that of a foe's warning, of the crushing blow or of none (%.2f)" % _apart(tones[1], sign))
+	for skill: StringName in SwingArc.LENT:
+		check_eq(SwingArc.tones_of(skill, false, Element.FIRE), SwingArc.tones_of(skill, true, &""), "%s: its own, whatever the weapon" % skill)
 	check(SwingArc.SILVER[0].v > SwingArc.TONES[0].v and SwingArc.SILVER[1].v > SwingArc.TONES[1].v, "silver is brighter")
+
+
+static func _apart(a: Color, b: Color) -> float:
+	return Vector3(a.r - b.r, a.g - b.g, a.b - b.b).length()
 
 
 ## Which way it goes: `middle`, of each step in the picture.
@@ -173,6 +190,10 @@ func _check_when() -> void:
 			p.action_tick = land
 			p._sync_view()
 			check(p.swing_arc.visible and p.swing_arc._bright == (id == tier), "%s: silver's own tones" % id)
+		_begin(p, StringName(String(with) + "_t1_ice"))
+		p.action_tick = land
+		p._sync_view()
+		check_eq([p.swing_arc.visible, p.swing_arc.weapon, p.swing_arc._element], [true, with, Element.ICE], "%s: with the ice that is on it" % with)
 		p.character.be_tall(false)
 		_begin(p, with)
 		check_eq(_seen(p), [] as Array[int], "%s: the small body has its own" % with)
@@ -267,6 +288,11 @@ func _check_friend() -> void:
 	var land: int = Player.impact_tick_of(&"sickle", p.action_anim)
 	var seen: Array[int] = _seen(p)
 	check(seen.size() == SwingArc.STEP_TICKS * SwingArc.STEPS.size() and seen[0] == land, "a friend's blow: seen too (%s)" % [seen])
+	check_eq(p.swing_arc._element, &"", "with nothing on it")
+	_begin(p, &"sickle")
+	p.action_item = &""
+	p._shown_item = &"sickle_t2_fire"
+	check(not _seen(p).is_empty() and p.swing_arc._element == Element.FIRE and p.swing_arc._bright, "a friend's with fire on it: what it is is told already")
 	_begin(p, &"sickle")
 	p.action_item = &""
 	p.shown_casts = true
