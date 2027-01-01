@@ -18,7 +18,7 @@ extends RefCounted
 ##                  with his weapon, whatever he holds). "glow:iron", or "glow" that is always there: the dots
 ##                  that shine by themselves, by night too (a lantern's panes, a torch's flame); as dark as they are by day
 ##                  "top:iron", "hat:silver" and the like are what he has on, over "body"; "top:iron@torch" over "body:torch". The iron is not that in his hand.
-##                  None of it is shown yet
+##                  A body that has none of its own for it is seen without (TallView._choose)
 ##   rows           8: it has pictures of its own to the left too, in all of anims, and nothing of it is mirrored; without it, it has five of them, or three
 ##   anims          by name; "idle" there must be, "walk" and "run" each stands in for the other, and idle for both. What it does goes by TallActs.SHOWN, and
 ##                  by "dash", "drink", "hurt", and "down", or "death" where that is not; of what it has not, it stands. Of each:
@@ -138,6 +138,11 @@ static func kind_of(l: StringName) -> StringName:
 ## Whether layer `l` is all of him, of which one alone is seen (Move.body).
 static func is_body(l: StringName) -> bool:
 	return String(l).get_slice(":", 0) == String(BODY)
+
+
+## The layer that is `worn` ("top:iron") over the body `bodied`.
+static func over(worn: StringName, bodied: StringName) -> StringName:
+	return worn if bodied == BODY else StringName("%s@%s" % [worn, String(bodied).get_slice(":", 1)])
 
 
 ## Whether layer `l` is what he has on.

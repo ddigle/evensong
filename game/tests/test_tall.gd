@@ -511,10 +511,12 @@ static func bare(of: Dictionary) -> TallSheet:
 	return TallSheet.made(ImageTexture.create_from_image(Image.create_empty(PIC.x, 30 * PIC.y, false, Image.FORMAT_RGBA8)), of, "test")
 
 
-## What he has on is not what he holds, though both are of iron: a sheet with it is seen as the one without, whatever is in his hand.
+## What he has on is not what he holds, though both are of iron: a sheet with it is seen as the one without, whatever is in his hand, till he wears it. And then
+## it is over the body that holds that.
 func _check_worn() -> void:
 	var seen: Array[Array] = []
-	for worn: Array in [[], ["top:iron", "top:silver", "top:hide", "hat:iron", "hat:silver", "top:iron@armed", "top:iron@torch", "hat:iron@torch"]]:
+	var v: TallView = null
+	for worn: Array in [[], ["top:hide", "top:iron", "top:iron@armed", "hat:iron", "hat:iron@armed", "hat:iron@watering_can"]]:
 		var of: Dictionary = bodied()
 		of["layers"] += worn
 		var all: Array = of["anims"]["sword"]["cells"]["body:armed"]
@@ -524,7 +526,9 @@ func _check_worn() -> void:
 		var s: TallSheet = bare(of)
 		if not check(s != null, "one with %s is taken" % [worn]):
 			return
-		var v: TallView = add_node(TallView.new()) as TallView
+		if v != null:
+			_end(v)
+		v = add_node(TallView.new()) as TallView
 		v.take(s)
 		var rows: Array = []
 		for m: StringName in s.moves:
@@ -532,8 +536,17 @@ func _check_worn() -> void:
 				v._choose(s.moves[m], hand)
 				rows.append([m, hand, s.moves[m].shows(hand), s.always(hand), v._on.duplicate()])
 		seen.append(rows)
-		_end(v)
 	check(seen[0].size() == 21 and seen[0] == seen[1], "what is seen with things to wear in the sheet: %s, without them %s" % [seen[1], seen[0]])
+	var idle: TallSheet.Move = v.sheet.moves[TallSheet.IDLE]
+	for row: Array in [[1 << 4, &"none", [&"body", &"top:iron"]], [1 << 4 | 1, &"none", [&"body", &"top:iron", &"hat:iron"]], [1 << 4 | 1, &"iron", [&"body:armed", &"front:iron", &"top:iron@armed", &"hat:iron@armed"]],
+			[1 << 4 | 1 << 3 | 1, &"none", [&"body", &"top:iron"]], [2 << 4, &"none", [&"body", &"top:hide"]], [3 << 4 | 2, &"none", [&"body"]], [1 << 4 | 1, &"watering_can", [&"body:watering_can", &"hat:iron@watering_can"]]]:
+		var look: int = row[0]
+		var hand: StringName = row[1]
+		var due: Array = row[2]
+		v._wears = look
+		v.put(idle, 0, Aim.Sector.SOUTH, hand, Vector2.ZERO)
+		check_eq(Array(v._on, TYPE_NIL, &"", null), due, "what is drawn of who wears %d with %s in his hand" % [look, hand])
+	_end(v)
 
 
 ## A tool that is no weapon of his class, by its tier; where a movement has none of that one, the basic one.

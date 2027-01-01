@@ -62,6 +62,8 @@ var eats: bool = false
 var wields: StringName = TallSheet.BASIC
 ## And which kind of its class's weapon it has, whatever that is (TallActs.with_own).
 var arms: StringName = TallSheet.BASIC
+## And what it is seen to wear (Gear.look_of). The small body shows none of it.
+var wears: int = 0
 var signature: RigData.Signature
 ## 2-2: BodyColors preset indices (set_colors).
 var hair_color: int = 0

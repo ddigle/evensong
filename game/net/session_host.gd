@@ -2011,8 +2011,7 @@ func _send_inventories() -> void:
 
 
 ## format-29: everyone is told a member's worn look when it is not what they were last told (the worn message). Looked at every tick, so
-## whatever changes what is worn (a request, a death, a piece that breaks) is seen here and not in each of those places. Gear.look_of is 0
-## for every inventory of this build: nothing is ever sent.
+## whatever changes what is worn (a request, a death, a piece that breaks) is seen here and not in each of those places.
 func _send_worn() -> void:
 	for slot: int in s.slots():
 		var m: NetMember = s.members[slot]

@@ -50,6 +50,23 @@ static func held(class_id: String, item: StringName) -> StringName:
 	return TallSheet.KINDS[clampi(Gear.tier(plain), 0, TallSheet.KINDS.size() - 1)]
 
 
+## By Gear.look_of's numbers: the layers of a sheet that show it.
+const HATS: Array[StringName] = [&"", &"hat:iron", &"hat:silver"]
+const TOPS: Array[StringName] = [&"", &"top:iron", &"top:hide", &"top:silver"]
+
+
+## What is drawn over the body of who is seen to wear `look` (Gear.look_of). Of a number there is no picture for, another build's, nothing.
+static func worn(look: int) -> Array[StringName]:
+	var hat: int = look & 7 if look & Gear.LOOK_HIDES_HAT == 0 else 0
+	var top: int = look >> Gear.LOOK_TOP_AT & 7
+	var out: Array[StringName] = []
+	if top > 0 and top < TOPS.size():
+		out.append(TOPS[top])
+	if hat > 0 and hat < HATS.size():
+		out.append(HATS[hat])
+	return out
+
+
 ## What he does with the weapon of his class whatever he has in his hand, which is not seen then: on his knee he leans on it, and he raises it in a rite (and with
 ## holy water). A sheet has but one body in those, with the basic one drawn in.
 const WITH_OWN: Array[StringName] = [DOWN, &"magic"]

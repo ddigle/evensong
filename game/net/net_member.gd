@@ -20,7 +20,7 @@ var class_id: String = ""
 ## 2-4a: its body's colours (NetProtocol.look_code; 0 = the drawn ones), as NetSession.add_member put them on its Player.
 var look: int = 0
 ## format-29: what the others see of what it wears (Gear.look_of), as everyone was last told: the host's own reckoning (SessionHost._send_worn),
-## on a client the player info's and the worn message's. Nothing draws it yet.
+## on a client the player info's and the worn message's. Player.told_worn draws it.
 var worn_look: int = 0
 ## M3b: the map this player is on (Config.MAP_SURFACE, MAP_DUNGEON).
 var map_id: int = Config.MAP_SURFACE
