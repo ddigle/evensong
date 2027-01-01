@@ -50,12 +50,10 @@ void fragment() {
 	float lies = max(under_trees(p.xz) * grove_shade(p.z), (1.0 - away) * step(p.z, LAND.y));    // the wood behind the village lies in its shade
 #ifdef ON_FOLK
 	vec3 own = k;
-#ifndef TRY_HALF
 	vec4 feet = texture(pools, (p.xz - LOOK_FROM.xz * NEARER - box.xy) / box.zw);    // the sun is low: over feet in a pool of it the field had the shade beside it on the face
 	float f_ = max(f, mix(feet.r, 0.5, VEILED * overcast)), high_ = max(high, mix(feet.b, 0.5, VEILED * overcast));
 	own = mix(vec3(1.0), mix(shade, shade * sand_dark, bare), max(smoothstep(0.46, 0.08, f_) * low, smoothstep(0.46, 0.08, high_) * crown * (1.0 - low)) * dry);
-	own = mix(k, own, min(folk_spared * 2.0, 1.0));    // not by night
-#endif
+	own = mix(k, own, min(folk_spared * 2.0, 1.0));    // less and less in the evening, as the rest of it
 	k = mix(vec3(1.0), k, lies);
 	own = mix(vec3(1.0), own, lies);
 	ALBEDO = mix(mix(own, vec3(1.0), folk_spared) / k, vec3(1.0), warning_at(p));
