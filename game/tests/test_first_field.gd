@@ -1,0 +1,128 @@
+extends "res://tests/base_test.gd"
+## The farmer's three seeds (FirstField, Main._step_first_field): given with his thanks, sown by hand, ripe while one is below, cut with his sickle.
+
+const PM := preload("res://tests/test_prayer_main.gd")
+const FarmingTest := preload("res://tests/test_farming.gd")
+const At := FirstField.At
+
+
+func run() -> Array[String]:
+	_check_steps()
+	var kind: Village.Kind = Village.new_kind
+	Village.new_kind = Village.Kind.RIVER
+	await _check_played("paladin")
+	await _check_played("herbalist")
+	Village.new_kind = kind
+	return failures
+
+
+## The number alone: nothing keeps its row up for good.
+func _check_steps() -> void:
+	var p: WorldProgress = WorldProgress.new()
+	var to: Callable = func(was: At, garden: Vector3i, seeds: int, may_tell: bool = true, nights: int = 0) -> At:
+		p.tales[FirstField.KEY] = was + nights * FirstField.NIGHT
+		return FirstField.step(p, garden, seeds, may_tell)
+	check_eq(to.call(At.GIVEN, Vector3i(9, 1, 0), 2), At.GIVEN, "two to sow yet")
+	check_eq(to.call(At.GIVEN, Vector3i(7, 3, 0), 5), At.GROWS, "three sown, whatever else he carries")
+	check_eq(to.call(At.GIVEN, Vector3i(9, 1, 0), 0), At.GROWS, "the rest sold: what is sown counts")
+	check_eq(to.call(At.GIVEN, Vector3i(10, 0, 0), 0), At.OVER, "all sold or thrown away: over")
+	check_eq(to.call(At.GIVEN, Vector3i(10, 0, 0), 3, true, FirstField.SOWS_NIGHTS), At.OVER, "never sown: over after some nights")
+	check_eq(to.call(At.GROWS, Vector3i(7, 1, 2), 0), At.GROWS, "one grows yet")
+	check_eq(to.call(At.GROWS, Vector3i(7, 0, 3), 0, false), At.GROWS, "ripe by night, or in the middle of something: not told yet")
+	check_eq(to.call(At.GROWS, Vector3i(7, 0, 3), 0), At.RIPE, "told when he may be")
+	check_eq(to.call(At.GROWS, Vector3i(4, 3, 3), 0), At.RIPE, "three are enough, though he has sown more")
+	check_eq(to.call(At.GROWS, Vector3i(7, 0, 0), 0), At.OVER, "withered, or cut by night: over")
+	check_eq(to.call(At.RIPE, Vector3i(9, 0, 1), 3), At.RIPE, "one to cut yet")
+	check_eq(to.call(At.RIPE, Vector3i(8, 2, 0), 3), At.OVER, "all cut, sown anew or not")
+	check_eq(to.call(At.RIPE, Vector3i(7, 0, 3), 3, true, FirstField.MOST_NIGHTS), At.OVER, "never cut: no longer asked for")
+	check(not FirstField.runs(p) and FirstField.at(p) == At.OVER, "and that is for good")
+	check_eq([Shop.pays_for(Farming.SICKLE), Shop.offer_of(Farming.SICKLE)], [0, null], "his sickle is worth no silver")
+
+
+func _check_played(who: String) -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	main.spawn(who)
+	main.set_physics_process(false)
+	main.player.local_input = false
+	for id: int in main.arenas:
+		main.arenas[id].spawning = false
+	var hud: Hud = main.hud
+	var p: WorldProgress = main.world_progress()
+	var d: WorldData = main.world.data
+	var inv: Inventory = main.player.inventory
+	var farmer: Callable = func() -> String:
+		var its: Array = main.folk.views.filter(func(v: VillagerView) -> bool: return v.id == &"farmer")
+		var v: VillagerView = its[0]
+		return " ".join(v.bubble.lines)
+	var serve: Callable = func(day: int, spare: int = 0) -> void:
+		p.day = day
+		p.served.clear()
+		main.day_clock.set_ticks(9000)
+		main.step_folk()
+		var r: VillagerTalk.Request = main.visit.open_request(&"farmer", p)
+		inv.add(r.item, r.count + spare)
+		main.talk_to(&"farmer")
+		main.talk_to(&"farmer")
+	serve.call(1)
+	check(FirstField.at(p) == At.NONE and inv.count_of(FirstField.SEED) == 0, "%s: the first day has enough to learn" % who)
+	for i: int in inv.size():
+		if inv.stack_at(i) == null:
+			inv.slots[i] = ItemStack.new(&"rare_essence", 1, ItemDB.Grade.NONE)
+	inv.slots[inv.size() - 1] = null
+	serve.call(2, 1)  # one of them is left, so its slot stays taken
+	check(FirstField.at(p) == At.NONE and inv.count_of(FirstField.SEED) == 0 and p.served.has(&"farmer"), "%s: no room in the bag: his plain thanks, and another day" % who)
+	inv.clear()
+	main.give_start_weapon(main.player, true)
+	serve.call(3)
+	var had: bool = who == Farming.HERB_CLASS
+	check_eq([FirstField.at(p), inv.count_of(FirstField.SEED), inv.count_of(Farming.SICKLE)], [At.GIVEN, 3, 1], "%s: three seeds, and a sickle to cut them with" % who)
+	check_eq(farmer.call(), " ".join(SpeechBubble.lines_of(NamesKo.FIELD_GIVEN if had else NamesKo.FIELD_SICKLE)), "%s: his words" % who)
+	serve.call(3)
+	check_eq(inv.count_of(FirstField.SEED), 3, "%s: once a world" % who)
+	PM.step_main(main, Main.ERRAND_LOOK_TICKS)
+	check(main._field_row.contains("0/3"), "%s: the row: %s" % [who, main._field_row])
+	var garden: Array[Vector2i] = VillageFavour._garden(d)
+	_use(main, FirstField.SEED, garden[0])
+	_use(main, FirstField.SEED, garden[1])
+	PM.step_main(main, Main.ERRAND_LOOK_TICKS)
+	check(main._field_row.contains("2/3") and Farming.field_at(d, garden[0]).wet, "%s: two sown, and watered: %s" % [who, main._field_row])
+	_use(main, FirstField.SEED, garden[2])
+	PM.step_main(main, Main.ERRAND_LOOK_TICKS)
+	check_eq([FirstField.at(p), main._field_row], [At.GROWS, ""], "%s: all sown: nothing more to do here" % who)
+	# Below meanwhile.
+	main.travel(Config.MAP_DUNGEON)
+	for id: int in main.arenas:
+		main.arenas[id].spawning = false
+	var from: int = main.day_clock.ticks
+	hud._kept_back.clear()
+	var waits: Callable = func() -> bool: return FirstField.at(p) == At.RIPE
+	check(PM.step_until(main, waits, Farming.RIPE_STAGE * Config.CROP_STAGE_TICKS + 120), "%s: ripe with nobody by: %s" % [who, FirstField.plots(d)])
+	print("  %s: ripe after %.1f min" % [who, (main.day_clock.ticks - from) / 3600.0])
+	var told: Callable = func(text: String) -> int: return Array(hud._note_texts).count(text) + hud._kept_back.map(hud._words_of).count(text)
+	check_eq(told.call(NamesKo.FIELD_RIPE), 1, "%s: told once down there: %s" % [who, hud._note_texts])
+	main.travel(Config.MAP_SURFACE)
+	PM.step_main(main, Main.ERRAND_LOOK_TICKS)
+	check(main._field_row.contains("3칸"), "%s: up again, the row: %s" % [who, main._field_row])
+	var herbs: int = inv.count_of(&"wild_healing")
+	for i: int in 3:
+		_use(main, Farming.SICKLE, garden[i])
+	PM.step_main(main, Main.ERRAND_LOOK_TICKS)
+	check_eq([inv.count_of(&"wild_healing") - herbs, FirstField.at(p), main._field_row], [3 * Config.CROP_HARVEST_HERBS, At.OVER, ""], "%s: six herbs, and it is over" % who)
+	check_eq(told.call(NamesKo.FIELD_DONE), 1, "%s: what they are good for" % who)
+	check(Crafting.recipe(&"potion_healing_common").classes.is_empty() and 3 * Config.POTION_HERBS == 3 * Config.CROP_HARVEST_HERBS, "anyone brews three potions of them")
+	main.queue_free()
+	await await_frames(2)
+
+
+## `item` in hand, one click on tile `c`, played to its end.
+func _use(main: Main, item: StringName, c: Vector2i) -> void:
+	var p: Player = main.player
+	var slot: int = range(p.inventory.hotbar_size).filter(func(i: int) -> bool: return p.inventory.stack_at(i) != null and p.inventory.stack_at(i).id == item).front()
+	p.inventory.select(slot)
+	p.teleport(FarmingTest.feet_for(c))
+	for i: int in 48:
+		p.begin_tick()
+		p.tick_controls(Vector2i.ZERO, Vector2(c * Config.TILE) + Vector2(8, 8), true, i == 0, false, 1.0 / 60.0)
+		main.step_farms()

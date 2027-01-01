@@ -3117,7 +3117,11 @@ func talk_to(id: StringName) -> void:
 	elif r.asked_share != null:
 		_ask_share(id, r.asked_share)
 	elif r.gave != null:
-		_thanked(id, r, _favour(id))
+		var seeds: Array = FirstField.gifts(world.data, player.inventory) if id == FirstField.WHO else []
+		if not seeds.is_empty():
+			FirstField.give(world_progress(), player.inventory, seeds)
+			r.gifts = r.gifts + seeds
+		_thanked(id, r, _favour(id) if seeds.is_empty() else NamesKo.FIELD_SICKLE if seeds.size() > 1 else NamesKo.FIELD_GIVEN)
 	else:
 		folk.say(id, r.text)
 
@@ -5588,6 +5592,7 @@ func _guide_tick() -> void:
 			net.tell_deeds(vow)
 	_note_loaded_bag()
 	_tell_what_waits()
+	_step_first_field()
 	_note_breath()
 	_watch_leader()
 	hud.altar_tier = world_progress().altar_tier if world_progress() != null else 0
@@ -5751,10 +5756,10 @@ func _row_under(e: Errand) -> String:
 ## What the village has for him today, in the words of that row ("": nothing, or foes are about).
 func _village_says() -> String:
 	var arena: Arena = arena_here()
-	if _village_calls.is_empty() and _tower_calls.is_empty() or arena == null or Breath.in_fight(arena, player):
+	if arena == null or Breath.in_fight(arena, player):
 		return ""
 	if _village_calls.is_empty():
-		return NamesKo.tower_hint(_tower_calls)
+		return NamesKo.tower_hint(_tower_calls) if not _tower_calls.is_empty() else _field_row
 	return NamesKo.HINT_LAMPS if _village_calls == VillagerTalk.Visit.LAMPS else asks_row(_village_calls)
 
 
@@ -5771,13 +5776,67 @@ func _tell_what_waits() -> void:
 	if current_map == Config.MAP_SURFACE or day_clock.phase() != DayClock.Phase.DAY:
 		_waits_told = true
 		return
-	var d: WorldData = player.data
-	var f: BossFight = boss_fight()
-	if d.drops.values().any(func(o: WorldData.Drop) -> bool: return d.get_value(WorldData.Layer.PLACEABLE, o.cell()) == WorldData.PLACEABLE_BAG) \
-			or f != null and f.room != null and f.room.has_room() and player.sim_position.distance_to(f.room.home_feet()) < WAITS_LEADER_TILES * Config.TILE:
+	if not _may_call_up():
 		return
 	_waits_told = true
 	hud.note_while(_what_waits)
+
+
+## Nothing keeps him below: no bag lies there, and he is not by the leader's room.
+func _may_call_up() -> bool:
+	var d: WorldData = player.data
+	var f: BossFight = boss_fight()
+	return not (d.drops.values().any(func(o: WorldData.Drop) -> bool: return d.get_value(WorldData.Layer.PLACEABLE, o.cell()) == WorldData.PLACEABLE_BAG) \
+			or f != null and f.room != null and f.room.has_room() and player.sim_position.distance_to(f.room.home_feet()) < WAITS_LEADER_TILES * Config.TILE)
+
+
+## The farmer's three seeds (FirstField), alone: the day this machine saw last, and what the row under the line says of them.
+var _field_day: int = -1
+var _field_row: String = ""
+var _field_side: int = -1
+
+
+func _step_first_field() -> void:
+	var p: WorldProgress = world_progress()
+	if not FirstField.runs(p) or _in_session():
+		_field_row = ""
+		_field_day = -1
+		return
+	var land: GameWorld = _live_world(Config.MAP_SURFACE)
+	if _ticks_run % ERRAND_LOOK_TICKS != 0 or land == null or land.data == null or not ensure_farm(Config.MAP_SURFACE):
+		return
+	if _field_day >= 0 and p.day > _field_day:
+		FirstField.night_over(p)
+	_field_day = p.day
+	var was: FirstField.At = FirstField.at(p)
+	if was != FirstField.At.RIPE:
+		VillageFavour.water(land.data, farms[Config.MAP_SURFACE], land.apply_edit)
+	var garden: Vector3i = FirstField.plots(land.data)
+	# what is ripe by night is told of in the morning, and not in the middle of what keeps him below
+	var may_tell: bool = day_clock.phase() == DayClock.Phase.DAY and (current_map == Config.MAP_SURFACE or _may_call_up())
+	var now: FirstField.At = FirstField.step(p, garden, player.inventory.count_of(FirstField.SEED), may_tell)
+	_field_row = _field_says(land.data, now, garden) if player.data == land.data else ""
+	if now == was:
+		return
+	print("EVENSONG_FIELD %s day=%d at=%d garden=%s" % [FirstField.At.keys()[now], p.day, day_clock.ticks, garden])
+	if now == FirstField.At.RIPE:
+		hud.note_while(func() -> String: return NamesKo.FIELD_RIPE if FirstField.at(world_progress()) == FirstField.At.RIPE else "")
+	elif now == FirstField.At.OVER and world_collection().progress_of(&"crops_reaped") > 0:
+		hud.note_while(func() -> String: return NamesKo.FIELD_DONE)
+		if folk != null and player.data == land.data:
+			folk.hail(FirstField.WHO, NamesKo.FIELD_PRAISE)
+
+
+func _field_says(d: WorldData, at: FirstField.At, garden: Vector3i) -> String:
+	if at != FirstField.At.GIVEN and at != FirstField.At.RIPE:
+		return ""
+	var tool: StringName = FirstField.SEED if at == FirstField.At.GIVEN else Farming.SICKLE
+	var inv: Inventory = player.inventory
+	if not range(inv.hotbar_size).any(func(i: int) -> bool: return inv.stack_at(i) != null and Gear.base(inv.stack_at(i).id) == tool):
+		return NamesKo.no_tool(tool, RightTool.lack(inv, tool))
+	var c: Vector2i = FirstField.middle(d)
+	_field_side = _side_of(c, _field_side)
+	return NamesKo.field_row(at, "" if _pictured(Villagers.feet(c)) else NamesKo.side(_field_side), mini(garden.y + garden.z, FirstField.SEEDS) if at == FirstField.At.GIVEN else garden.z)
 
 
 ## Those words as they are now ("": nothing waits for him, or he is up).
@@ -6366,11 +6425,13 @@ func _way_down() -> String:
 	if not _way_in.has_area():
 		return ""
 	var at: Vector2 = Vector2(_way_in.get_center()) * Config.TILE
+	return "" if _pictured(at) else NamesKo.side(Procession.compass(at - player.sim_position))
+
+
+## Whether `at` (px) is on the local player's screen.
+func _pictured(at: Vector2) -> bool:
 	var way: Vector2 = (at - player.sim_position) / Config.TILE
-	var seen: bool = absf(way.x) <= ON_SCREEN.x and way.y >= -ON_SCREEN.y and way.y <= ON_SCREEN.z
-	if View3D.live != null:
-		seen = View3D.pictured(at)
-	return "" if seen else NamesKo.side(Procession.compass(way))
+	return View3D.pictured(at) if View3D.live != null else absf(way.x) <= ON_SCREEN.x and way.y >= -ON_SCREEN.y and way.y <= ON_SCREEN.z
 
 
 ## The player has stood in the leader's room (this sitting): he finds it himself from then on. Till then, the side it lay on last. That its corner is on his
