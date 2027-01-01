@@ -13,6 +13,9 @@ const IN_ARMS_TOO: Array[StringName] = [&"log", &"planks", &"stone_block", &"hid
 const IN_PALM: Array[StringName] = [&"torch"]
 ## PROVISIONAL (by eye): how much nearer (units, in depth alone) what fits a palm is drawn, so that it is seen on a large thing dropped in the same place.
 const PALM_NEARER: float = 0.2
+## PROVISIONAL (by eye, and the judges': docs/design/art.md): the line, one dot wide, round what fits a palm. Its own outline is dark, and so is a good half of what
+## it lies on: grass, a shaded path, a cave's floor.
+const RIM: Color = Color8(240, 226, 186)
 ## A dot of the outline is no brighter than this (its red, green and blue, 0..255, together).
 const DARK: int = 210
 ## The dots beside one, and the eight round it, in order.
@@ -26,6 +29,7 @@ const SIDE: float = 16.0 * TIMES / MapCam.DOTS_PX
 const BOX: Rect2 = Rect2(-SIDE / 2.0, -SIDE - 2.0, SIDE, SIDE)
 
 static var _made: Dictionary[Array, Texture2D] = {}
+static var _feet: Dictionary[Texture2D, Vector3] = {}
 static var _glint: QuadMesh
 
 
@@ -37,7 +41,15 @@ static func big(id: StringName) -> bool:
 ## What `id` looks like where it was dropped. Null: it has no picture.
 static func dropped(id: StringName) -> Texture2D:
 	var icon: Texture2D = ItemIcons.texture_for(id)
-	return icon if icon == null or not big(id) else _kept([icon, 0], icon, Vector2i(icon.get_size()) * 2, func(im: Image) -> Image: return thinned(twice(im)))
+	if icon == null:
+		return null
+	var size: Vector2i = Vector2i(icon.get_size())
+	return _kept([icon, 0], icon, size * 2, func(im: Image) -> Image: return thinned(twice(im))) if big(id) else _kept([icon, 0], icon, size + Vector2i.ONE * 2, rimmed)
+
+
+## FootShade3D.feet_in() of `tex`, a dropped thing's, from its middle (px); FootShade3D.UNKNOWN: there is no picture of it yet (_kept).
+static func feet(tex: Texture2D) -> Vector3:
+	return _feet.get(tex, FootShade3D.UNKNOWN)
 
 
 ## Where `tex`, a dropped thing's, is from its foot (px): a dot of it a dot of the picture.
@@ -86,8 +98,26 @@ static func _kept(key: Array, icon: Texture2D, size: Vector2i, how: Callable) ->
 	if not _made.has(key):
 		var tex: ImageTexture = ImageTexture.create_from_image(Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8))
 		_made[key] = tex
-		FootShade3D.look(icon, func(im: Image) -> void: tex.update.call_deferred(how.call(im)))
+		FootShade3D.look(icon, func(im: Image) -> void:
+			var out: Image = how.call(im)
+			var at: Vector3 = FootShade3D.feet_in(out, Rect2i(Vector2i.ZERO, size), MapCam.DOTS_PX)
+			_feet[tex] = Vector3(at.x - size.x / 2.0, at.y, at.z) / MapCam.DOTS_PX
+			tex.update.call_deferred(out))
 	return _made[key]
+
+
+## `im` with a light line round it (RIM), and so a dot wider on every side.
+static func rimmed(im: Image) -> Image:
+	var size: Vector2i = im.get_size()
+	var out: Image = Image.create_empty(size.x + 2, size.y + 2, false, Image.FORMAT_RGBA8)
+	for y: int in size.y + 2:
+		for x: int in size.x + 2:
+			var p: Vector2i = Vector2i(x - 1, y - 1)
+			if _there(im, p):
+				out.set_pixel(x, y, im.get_pixelv(p))
+			elif SIDES.any(func(by: Vector2i) -> bool: return _there(im, p + by)):
+				out.set_pixel(x, y, RIM)
+	return out
 
 
 ## `im` without the outermost of its dark dots: an outline two dots wide is one. Not where nothing would be left beside them (a bow's string), nor where something

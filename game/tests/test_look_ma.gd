@@ -552,11 +552,11 @@ func _check_wood(main: Main, view: View3D) -> void:
 ## The dark under what stands there: as wide as its feet, along the picture, under the very part of the picture that they are in, turned over or not.
 func _check_under(view: View3D, card: Cards3D.Card, where: String) -> void:
 	var spot: Transform3D = view.cards._under(card)
-	var feet: Vector3 = FineFinds.feet(card.shown) if card.fine_find else FinePlants.feet(card.shown)
+	var feet: Vector3 = FineDrops.feet(card.fallen) if card.fallen != null else FineFinds.feet(card.shown) if card.fine_find else FinePlants.feet(card.shown)
 	var right: Vector3 = MapCam.now.turned(Vector3.RIGHT)
-	check(feet.y > 3.0 and absf(spot.basis.x.length() - feet.y * Ground3D.PX) < 0.01 and spot.basis.x.normalized().dot(right) > 0.95, "%s: a shade as wide as its feet (%s)" % [where, feet])
-	var over: bool = not card.fine_find and FinePlants.turned(card.node as Sprite2D)
-	var off: Vector3 = spot.origin - view.ground.at(card.node.position)
+	check(feet.y > 2.0 and absf(spot.basis.x.length() - feet.y * Ground3D.PX) < 0.01 and spot.basis.x.normalized().dot(right) > 0.95, "%s: a shade as wide as its feet (%s)" % [where, feet])
+	var over: bool = card.fine_plant and FinePlants.turned(card.node as Sprite2D)
+	var off: Vector3 = spot.origin - view.ground.at(view.cards._stands(card))
 	check(absf(off.dot(right) - feet.x * Ground3D.PX * (-1.0 if over else 1.0)) < 0.001 and off.length() < 0.2, "%s: and under them (%s, turned over: %s)" % [where, off, over])
 
 
@@ -593,8 +593,10 @@ func _check_fine(main: Main, view: View3D, where: String) -> void:
 		var worn: Texture2D = (card.mesh.material_override as ShaderMaterial).get_shader_parameter(&"sheet")
 		var turned: bool = MapCam.now.dotted
 		check(worn == (s.texture if not turned else FinePlants.sheet() if crop else FineDrops.dropped(&"log")), "%s: %s out of its own sheet" % [where, s.name])
-		if crop and turned:
+		if turned:
 			_check_under(view, card, where)
+			var turns: Variant = card.mesh.get_instance_shader_parameter(&"turns")
+			check_eq(turns, Vector2(0.0, -1.0), "%s: and no shadow a hand's breadth away from %s" % [where, s.name])
 		check((card.glint != null) == (turned and not crop), "%s: %s glints" % [where, s.name])
 		check(card.as_far == (-1.0 if turned else 0.0), "%s: %s dot for dot" % [where, s.name])
 	var low: int = view.cards._plain.filter(func(card: Cards3D.Card) -> bool: return card.shown.has_area()).size()
@@ -605,7 +607,7 @@ func _check_fine(main: Main, view: View3D, where: String) -> void:
 	w.apply_edit(EditLog.WorldEdit.drop_remove(990003))
 	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, 0))
 	await _a_while(1)
-	check_eq(view.cards.under_plain.multimesh.visible_instance_count, low - 2 if MapCam.now.dotted else 0, "%s: no shade is left where they were" % where)
+	check_eq(view.cards.under_plain.multimesh.visible_instance_count, low - 4 if MapCam.now.dotted else 0, "%s: no shade is left where they were" % where)
 	var his: Cards3D.Card = view.cards._of[main.player]
 	check(his.slope.x.normalized().dot(MapCam.now.turned(Vector3.RIGHT)) > 0.95, "%s: the dark under his feet is wide along the picture (%s)" % [where, his.slope.x])
 	check(view.cards._fallen.is_empty() and view.cards.lying(4).is_empty(), "%s: nothing lies there any more" % where)
@@ -620,7 +622,7 @@ func _check_lying(view: View3D, where: String, at: Vector2) -> void:
 		check(absf(off.dot(tilt.x)) < 0.02 and absf(off.dot(tilt.y)) < 0.15, "%s: %s lies where it was dropped (%.2f, %.2f)" % [where, c.node.name, off.dot(tilt.x), off.dot(tilt.y)])
 		var much: Variant = c.mesh.get_instance_shader_parameter(&"fore")
 		fore[c.node.name] = much
-		check_eq(c.mesh.scale.x, 0.5 if c.node.name == &"Drop_990002" else 0.25, "%s: %s: a dot of it a dot of the picture" % [where, c.node.name])
+		check_eq(c.mesh.scale.x, (32.0 if c.node.name == &"Drop_990002" else 18.0) / 64.0, "%s: %s: a dot of it a dot of the picture" % [where, c.node.name])
 	check_eq(fore.size(), 2 if MapCam.now.dotted else 0, "%s: how many lie there" % where)
 	if fore.size() == 2:
 		check(fore[&"Drop_990003"] > fore[&"Drop_990002"], "%s: the crystal is seen on the log" % where)
