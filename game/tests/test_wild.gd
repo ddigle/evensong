@@ -33,6 +33,7 @@ func run() -> Array[String]:
 	_check_many_fields()
 	_check_give_way()
 	_check_beside_picture()
+	_check_fine()
 	_check_houses()
 	return failures
 
@@ -461,6 +462,48 @@ func _check_beside_picture() -> void:
 			check_eq(dark, 0, "%s: a shadow on the ground, none in the air" % what)
 			check(popped == 0 and w.fled == 0, "%s: none was made in the picture, none flew up (%d, %d)" % [what, popped, w.fled])
 			w.free()
+	MapCam.now = was
+
+
+## Where the picture is of whole dots the sparrows are of them too: each pose whole in its cell and on its foot, by turns cock and hen, a dark under the one that
+## sits on the ground and none under the one in a tree or high up; deer and rabbits stay as they were.
+func _check_fine() -> void:
+	var was: MapCam = MapCam.now
+	MapCam.now = MapCam.MA
+	var sheet: Image = (load(Wild3D.SPARROWS) as Texture2D).get_image()
+	var size: Vector2i = Vector2i(Wild3D.SPARROW)
+	check_eq(sheet.get_size(), size * Vector2i(Wild3D.Pose.size(), 2), "the sheet's size")
+	for i: int in Wild3D.Pose.size() * 2:
+		var used: Rect2i = sheet.get_region(Rect2i(Vector2i(i % Wild3D.Pose.size(), i / Wild3D.Pose.size()) * size, size)).get_used_rect()
+		var sits: bool = i % Wild3D.Pose.size() <= Wild3D.Pose.PICK
+		check(used.size.x > 12 and used.position.x > 0 and used.end.x < size.x and used.position.y > 0 and (used.end.y == size.y) == sits, "picture %d: %s" % [i, used])
+	var w: Wild3D = Wild3D.new()
+	w.setup(WorldData.new(Vector2i(40, 40)), Ground3D.new())
+	var at: Vector2 = Vector2(320, 320)
+	var two: Array[Wild3D.Beast] = [w._new_beast(Wild3D.Kind.BIRD, Vector2i.ZERO, at), w._new_beast(Wild3D.Kind.BIRD, Vector2i.ZERO, at)]
+	check(two[0].hen != two[1].hen, "a cock and a hen")
+	var b: Wild3D.Beast = two[0]
+	b.there = 1.0
+	for doing: int in Wild3D.Doing.values():
+		b.doing = doing
+		var seen: Dictionary[int, bool] = {}
+		for i: int in 400:
+			b.t = i * 0.017
+			seen[Wild3D.pose_of(b)] = true
+		var flies: bool = doing != Wild3D.Doing.REST and doing != Wild3D.Doing.STROLL
+		check(seen.keys().all(func(p: int) -> bool: return (p >= Wild3D.Pose.UP) == flies) and seen.size() == (3 if flies else (4 if doing == Wild3D.Doing.REST else 2)), "doing %d: %s" % [doing, seen.keys()])
+	b.doing = Wild3D.Doing.REST
+	var dark: Array[int] = []
+	for k: Vector2 in [Vector2.ZERO, Vector2(30.0, 0.0), Vector2(30.0, 30.0)] as Array[Vector2]:  # how high it is, and how high its seat
+		b.up = k.x
+		b.seat = k.y
+		w._shade.begin()
+		w._show(b)
+		dark.append(w._shade._n)
+	check_eq(dark, [1, 0, 0] as Array[int], "the dark is under the one on the ground")
+	check(b.mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and b.mesh.material_override == w._sparrows, "and is all it has")
+	check(w._new_beast(Wild3D.Kind.DEER, Vector2i.ZERO, at).mesh.material_override == w._mat, "a deer is on the sheet it was on")
+	w.free()
 	MapCam.now = was
 
 
