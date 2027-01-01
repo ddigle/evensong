@@ -3650,7 +3650,7 @@ func roll_kind(id: int) -> StringName:
 		mix[more] = MixedDay.WEIGHT
 	var pair: StringName = day_pair()
 	if pair != &"":
-		mix = DayPair.weights(mix, pair)
+		mix = DayPair.PAIRS[pair]
 	var total: int = 0
 	for k: StringName in Config.HERETIC_KINDS:
 		var w: int = mix.get(k, 0)

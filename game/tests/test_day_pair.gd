@@ -25,8 +25,8 @@ func _check_days() -> void:
 		firsts[DayPair.on(s, 2)] = true
 		ways[StringName("%s>%s" % [DayPair.on(s, 2), DayPair.on(s, 3)])] = true
 		for day: int in range(2, 30):
-			var two: Array = DayPair.PAIRS[DayPair.on(s, day)]
-			var next: Array = DayPair.PAIRS[DayPair.on(s, day + 1)]
+			var two: Array = DayPair.two(DayPair.on(s, day))
+			var next: Array = DayPair.two(DayPair.on(s, day + 1))
 			check(not next.has(two[0]) and not next.has(two[1]), "seed %d, day %d: neither is of the next day's (%s, %s)" % [s, day, two, next])
 			var five: Dictionary[StringName, bool] = {}
 			for d: int in range(day, day + 5):
@@ -34,7 +34,15 @@ func _check_days() -> void:
 			check_eq(five.size(), 5, "seed %d: all five in the days from %d on" % [s, day])
 	check(firsts.size() == 5 and ways.size() == 10, "not the same in every world (%d first, %d ways on)" % [firsts.size(), ways.size()])
 	check(NamesKo.PAIRS.keys() == DayPair.PAIRS.keys(), "a line for each pair")
-	check(DayPair.PAIRS.values().all(func(two: Array) -> bool: return two.size() == 2 and two.all(func(k: StringName) -> bool: return Config.HERETIC_MIX["dungeon"].has(k))), "of those who live there")
+	for pair: StringName in DayPair.PAIRS:
+		var of: Dictionary[StringName, int] = {}
+		of.assign(DayPair.PAIRS[pair])
+		var two: Array = DayPair.two(pair)
+		check("%s_%s" % two == pair and of.size() == 5 and of.keys().all(func(k: StringName) -> bool: return Config.HERETIC_MIX["dungeon"].has(k)), "%s: all five who live there, its two first" % pair)
+		var whole: int = 0
+		for k: StringName in of:
+			whole += of[k]
+		check(whole == 100 and of[two[0]] + of[two[1]] >= 65 and of.keys().all(func(k: StringName) -> bool: return two.has(k) or of[k] < of[two[1]]), "%s: of a hundred, those two two in three and more (%s)" % [pair, of])
 
 
 func _arena(s: int, day: int, map: int = Config.MAP_DUNGEON) -> Arena:
@@ -54,7 +62,7 @@ func _shares(a: Arena) -> Dictionary[StringName, int]:
 	return out
 
 
-## The two together in their share, half of it each, and the others among themselves as on any day; nothing on the first day, elsewhere, or not switched on.
+## Each kind in its share of the pair's; nothing on the first day, elsewhere, or not switched on.
 func _check_rolls() -> void:
 	var a: Arena = _arena(4, 1)
 	var plain: Arena = _arena(4, 2)
@@ -63,19 +71,13 @@ func _check_rolls() -> void:
 	check(a.day_pair() == &"" and _shares(a) == as_ever and plain.day_pair() == &"", "the first day, and not switched on: as ever (%s)" % [as_ever])
 	a.data.progress.day = 2
 	check(a.day_pair() == DayPair.on(4, 2) and _shares(a) != as_ever, "the second day: the day's")
-	var mix: Dictionary[StringName, int] = {}
-	mix.assign(Config.HERETIC_MIX["dungeon"])
 	for pair: StringName in DayPair.PAIRS:
 		a.pair_as = pair
 		var got: Dictionary[StringName, int] = _shares(a)
-		var two: Array = DayPair.PAIRS[pair]
-		var rest: float = 0.0
-		for k: StringName in mix:
-			rest += 0.0 if two.has(k) else mix[k]
-		for k: StringName in mix:
-			var due: float = DayPair.SHARE_PCT / 200.0 if two.has(k) else (100 - DayPair.SHARE_PCT) / 100.0 * mix[k] / rest
-			var of_all: float = got.get(k, 0) / 6000.0
-			check(absf(of_all - due) < 0.03, "%s: %s %.2f for %.2f" % [pair, k, of_all, due])
+		for k: StringName in DayPair.PAIRS[pair]:
+			var due: int = DayPair.PAIRS[pair][k]
+			var came: int = got.get(k, 0)
+			check(absf(came / 60.0 - due) < 3.0, "%s: %s %.1f for %d" % [pair, k, came / 60.0, due])
 	for map: int in [Config.MAP_SURFACE, Config.MAP_DUNGEON2]:
 		var o: Arena = Arena.new()
 		o.map_id = map

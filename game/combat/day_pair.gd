@@ -5,17 +5,21 @@ extends RefCounted
 ## same and nothing is kept (as MixedDay). Only who comes up by himself is drawn so (Arena.roll_kind, where Arena.pairs_on): how many there are, how fast
 ## they come, the elites and what they drop is as ever, and the rooms (Ambush, Chapel), the hauler and the day's mark have their own.
 
-## Each pair shares one kind with the next in this ring and none with the one after that: so the days go round it in steps of two, one way or the other.
-const PAIRS: Dictionary[StringName, Array] = {
-	&"priest_flagellant": [HereticSim.PRIEST, HereticSim.FLAGELLANT], &"firebomb_flagellant": [HereticSim.FIREBOMB, HereticSim.FLAGELLANT],
-	&"knife_firebomb": [HereticSim.KNIFE, HereticSim.FIREBOMB], &"knife_crossbow": [HereticSim.KNIFE, HereticSim.CROSSBOW],
-	&"crossbow_priest": [HereticSim.CROSSBOW, HereticSim.PRIEST],
+## How many in a hundred of those who come up are of each kind on a pair's days, the two first. Each pair shares one kind with the next in this ring and none with
+## the one after that: so the days go round it in steps of two, one way or the other.
+## PROVISIONAL: a day is to cost about as much as one without a pair (HP lost in ten minutes alone, who heeds half the warnings, iron, tools/hour_bot.gd's walk, five
+## classes, six worlds: MEASURED). For each he fells one loses 4.9 HP to flagellants, 3.2 to crossbows, 2 to knives, 1 to firebombs, none to priests: with 35 and 35
+## and the rest as on any day, the two pairs with neither a flagellant nor both of the next two cost 24% less, so a quarter are flagellants on those.
+const PAIRS: Dictionary[StringName, Dictionary] = {
+	&"priest_flagellant": {HereticSim.PRIEST: 35, HereticSim.FLAGELLANT: 35, HereticSim.KNIFE: 17, HereticSim.CROSSBOW: 9, HereticSim.FIREBOMB: 4},
+	&"firebomb_flagellant": {HereticSim.FIREBOMB: 35, HereticSim.FLAGELLANT: 35, HereticSim.KNIFE: 17, HereticSim.CROSSBOW: 9, HereticSim.PRIEST: 4},
+	&"knife_firebomb": {HereticSim.KNIFE: 35, HereticSim.FIREBOMB: 30, HereticSim.FLAGELLANT: 24, HereticSim.CROSSBOW: 8, HereticSim.PRIEST: 3},
+	&"knife_crossbow": {HereticSim.KNIFE: 35, HereticSim.CROSSBOW: 35, HereticSim.FLAGELLANT: 15, HereticSim.PRIEST: 8, HereticSim.FIREBOMB: 7},
+	&"crossbow_priest": {HereticSim.CROSSBOW: 35, HereticSim.PRIEST: 30, HereticSim.FLAGELLANT: 24, HereticSim.KNIFE: 8, HereticSim.FIREBOMB: 3},
 }
 const STEPS: Array[int] = [2, 3]
-## PROVISIONAL: the first day that has one, how many in a hundred the two are together (half of it each; the others share the rest as they do on any day), and
-## from how many tiles off the way down it is told.
+## PROVISIONAL: the first day that has one, and from how many tiles off the way down it is told.
 const FROM_DAY: int = 2
-const SHARE_PCT: int = 70
 const TOLD_TILES: int = 8
 const SALT: String = "pair"
 
@@ -28,18 +32,9 @@ static func on(world_seed: int, day: int) -> StringName:
 	return PAIRS.keys()[posmod(hash([world_seed, SALT]) + day * step, PAIRS.size())]
 
 
-## `mix` (a row of Config.HERETIC_MIX) on a day of `pair`.
-static func weights(mix: Dictionary, pair: StringName) -> Dictionary:
-	var two: Array = PAIRS[pair]
-	var rest: int = 0
-	for k: StringName in mix:
-		var w: int = mix[k]
-		rest += 0 if two.has(k) else w
-	var out: Dictionary = {}
-	for k: StringName in mix:
-		var w: int = mix[k]
-		out[k] = SHARE_PCT * rest if two.has(k) else 2 * (100 - SHARE_PCT) * w
-	return out
+## The two of `pair`.
+static func two(pair: StringName) -> Array:
+	return PAIRS[pair].keys().slice(0, 2)
 
 
 ## The first step of a new day with anybody down there: who came up by himself on another day, is whole, after nobody and out of everybody's sight, is drawn again
