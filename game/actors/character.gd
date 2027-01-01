@@ -60,6 +60,8 @@ var drinks: bool = false
 var eats: bool = false
 ## And what it has in its hand (TallActs.held).
 var wields: StringName = TallSheet.BASIC
+## And which kind of its class's weapon it has, whatever that is (TallActs.with_own).
+var arms: StringName = TallSheet.BASIC
 var signature: RigData.Signature
 ## 2-2: BodyColors preset indices (set_colors).
 var hair_color: int = 0

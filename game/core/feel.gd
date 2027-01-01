@@ -647,11 +647,15 @@ func _metal(me: Player, feet: Vector2, up: int, bits: bool) -> void:
 
 
 ## `me` tried a weapon on what stands with its foot at `foot` (Straw): `amount` over it, two straws and a dull thump, and the weapon's metal (`metal`, &"": none)
-## by itself, without the sound of a foe struck. Nothing holds and nothing shakes. `id`: the weapon or the skill it was, for the gleam of the weapon's name.
-static func straw_hit(me: Player, foot: Vector2, amount: int, metal: StringName, id: StringName = &"") -> void:
+## by itself, without the sound of a foe struck. His pose holds as it does for a foe (`how` he struck), for that is how the weapon feels; nothing shakes. `id`: the weapon or
+## the skill it was, for the gleam of the weapon's name.
+static func straw_hit(me: Player, foot: Vector2, amount: int, metal: StringName, id: StringName = &"", how: HereticSim.Struck = HereticSim.Struck.AFAR) -> void:
 	if not shown(me) or amount <= 0:
 		return
 	_live._count(&"straw")
+	var holds: int = Config.BLOW_WEIGHTS[how][3]
+	if holds > 0:
+		me.hold_pose(holds)  # on a guest's machine too: here nobody has to be asked whether he met it
 	_live._number(me, foot, Straw.HEAD_UP, amount, Tone.FOE)
 	Sfx.play(&"mail_hide", foot, STRAW_LOWER)
 	if not metal.is_empty():

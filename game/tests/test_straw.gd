@@ -13,6 +13,7 @@ func run() -> Array[String]:
 	_check_flown_by()
 	_check_skills()
 	_check_skill_bounds()
+	_check_pose()
 	_check_guest_skills()
 	_check_anew()
 	await _check_game()
@@ -294,6 +295,29 @@ func _strikes(d: WorldData, class_id: String, id: StringName, foe: bool, off: fl
 	return sum
 
 
+## His pose holds on it for as long as on a foe: for a blade, longer for a skill of the hand, and not for what he shoots or calls down.
+func _check_pose() -> void:
+	var feel: Feel = add_node(Feel.new()) as Feel
+	for row: Array in [["paladin", &"sword_t1", HereticSim.Struck.BY_HAND], ["miner", &"pickaxe_t1", HereticSim.Struck.BY_HAND], ["herbalist", &"sickle_t1", HereticSim.Struck.BY_HAND],
+			["archer", &"bow_t1", HereticSim.Struck.AFAR], ["cleric", &"holy_light_t1", HereticSim.Struck.AFAR], ["paladin", Skills.CRUSHING_BLOW, HereticSim.Struck.HAND_SKILL],
+			["miner", Skills.HEAVY_STRIKE, HereticSim.Struck.HAND_SKILL], ["miner", Skills.GROUND_SLAM, HereticSim.Struck.HAND_SKILL], ["herbalist", Skills.SWEEP, HereticSim.Struck.HAND_SKILL],
+			["miner", Skills.ROCKFALL, HereticSim.Struck.AFAR], ["cleric", Skills.HOLY_BURST, HereticSim.Struck.AFAR], ["archer", Skills.FAN_SHOT, HereticSim.Struck.AFAR]] as Array[Array]:
+		var class_id: String = row[0]
+		var id: StringName = row[1]
+		var how: HereticSim.Struck = row[2]
+		var p: Player = _holds(class_id, null)
+		check_eq(Straw.struck(p, id), how, "%s: how he strikes" % id)
+		p.action_item = id
+		p.action_anim = RigData.Anim.SWORD
+		p.action_tick = 12
+		Feel.straw_hit(p, p.sim_position, 10, &"", id, Straw.struck(p, id))
+		check_eq(p._hold, Config.BLOW_WEIGHTS[how][3], "%s: ticks his pose holds" % id)
+		p.get_parent().remove_child(p)
+		p.free()
+	feel.get_parent().remove_child(feel)
+	feel.free()
+
+
 ## As far as it comes and no farther, once a blow, and only his own.
 func _check_skill_bounds() -> void:
 	var feel: Feel = add_node(Feel.new()) as Feel
@@ -412,6 +436,7 @@ func _check_uses(main: Main, at: Vector2, north: Vector2) -> void:
 		await _use(main, id, north, Vector2(0, 24))
 		check_eq(_numbers(), [str(Straw.worth(p, id))], "%s: one number, its own damage" % id)
 		check_eq([Feel._live.played.get(&"straw", 0), Feel._live.played.get(&"foe_hit", 0)], [1, 0], "%s: told once, and no foe was struck" % id)
+		check_eq(p._hold_from, p.landing_tick() if Combat.attack_for(id).kind == Combat.Kind.MELEE else -1, "%s: his pose holds as it comes down, what is shot holds nothing" % id)
 	await _use(main, &"sword_t2", north, Vector2(0, -24))
 	check_eq(_numbers(), [], "his back to it: nothing")
 	await _use(main, &"sword_t2", north + Vector2(0, -16), Vector2(0, 24))
