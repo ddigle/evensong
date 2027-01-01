@@ -277,6 +277,8 @@ func _check_other_weapon() -> void:
 	for i: int in 3:
 		h.pos = p.sim_position + Vector2(8, 0)
 		h.state = HereticSim.State.IDLE
+		p.strokes.begins(&"pickaxe", p.own_clock)
+		p.strokes.lands(&"pickaxe", p.own_clock)
 		a.player_attack(p, &"pickaxe", Combat.aim_code(Vector2.RIGHT))
 		check(h.state == HereticSim.State.HURT or h.stun_ticks > 0, "every blow is felt")
 	check(had - h.hp == 3 * Combat.attack_for(&"pickaxe").damage and a.stat("third_hits") == 1 and p.skills.resource == 0, "its damage, its third, no run")
