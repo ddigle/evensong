@@ -7,6 +7,7 @@ extends Node3D
 
 ## PROVISIONAL (by eye), all of these: the streaks there are in full rain, the splashes at once and how many come a second, how far from the look (units).
 const STREAKS: int = 900
+const STREAKS_FINE: int = 2200  ## in a picture of whole dots, where one is a quarter as wide (rain.gdshader)
 const GUSTS: int = 26
 const GUST_PIECES: int = 18
 ## A wind under this is the rain's own: no lines, no leaves along the ground.
@@ -45,7 +46,9 @@ func _init() -> void:
 	_rain = _material("res://view3d/rain.gdshader")
 	_splash = _material("res://view3d/splash.gdshader")
 	_gust = _material("res://view3d/gust.gdshader")
-	streaks = many(STREAKS, _rain, _corners())
+	var fine: bool = MapCam.now.dotted
+	var falls: int = STREAKS_FINE if fine else STREAKS
+	streaks = many(falls, _rain, _corners())
 	splashes = many(SPLASHES, _splash, _corners())
 	gusts = many(GUSTS, _gust, _strip())
 	for n: Node3D in [streaks, splashes, gusts]:
@@ -58,16 +61,18 @@ func _init() -> void:
 		q.subdivide_depth = 79
 		var one: MeshInstance3D = MeshInstance3D.new()
 		one.mesh = q
-		one.material_override = _material("res://view3d/fog.gdshader")
+		one.material_override = _material("res://view3d/fog_dots.gdshader" if fine else "res://view3d/fog.gdshader")
 		(one.material_override as ShaderMaterial).set_shader_parameter(&"turn", float(i))
+		if fine:
+			(one.material_override as ShaderMaterial).set_shader_parameter(&"lies", SHEETS[i])
 		one.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		one.visible = false
 		add_child(one)
 		sheets.append(one)
 	_rng.seed = 5
-	for i: int in STREAKS:
+	for i: int in falls:
 		streaks.multimesh.set_instance_transform(i, Transform3D.IDENTITY)
-		streaks.multimesh.set_instance_custom_data(i, Color(_rng.randf(), _rng.randf(), _rng.randf(), (i + 0.5) / STREAKS))
+		streaks.multimesh.set_instance_custom_data(i, Color(_rng.randf(), _rng.randf(), _rng.randf(), (i + 0.5) / falls))
 	for i: int in GUSTS:
 		gusts.multimesh.set_instance_transform(i, Transform3D.IDENTITY)
 		gusts.multimesh.set_instance_custom_data(i, Color(_rng.randf(), _rng.randf(), _rng.randf(), (i + 0.5) / GUSTS))

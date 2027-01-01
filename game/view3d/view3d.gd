@@ -2002,6 +2002,7 @@ func _set_hour(v: float, dawn: bool = false) -> void:
 func _set_sky() -> void:
 	_grey = _sky.rain
 	_haze = _sky.fog
+	RenderingServer.global_shader_parameter_set(&"overcast", maxf(_grey, _haze * 0.7) if cave == null and MapCam.now.dotted else 0.0)
 	if cave != null or _grey <= 0.0 and _haze <= 0.0:
 		return
 	var dull: float = maxf(_grey, _haze * 0.7)

@@ -232,6 +232,10 @@ look_from={
 "type": "vec3",
 "value": Vector3(0, 0.4633, 0.8862)
 }
+overcast={
+"type": "float",
+"value": 0.0
+}
 play_cam={
 "type": "vec4",
 "value": Vector4(25.749, 1.12924, 1.1856, 1)

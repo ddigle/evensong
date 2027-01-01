@@ -38,6 +38,8 @@ global uniform vec3 hero;    // the middle of the player's body (View3D): .625 o
 #define FEET (hero - vec3(0.0, 0.625, 0.0))
 global uniform float town_clock;    // seconds
 global uniform vec3 town_sun;    // towards the sun or the moon
+global uniform float overcast;    // how much of the sky the rain or the fog has closed (View3D._set_sky): the sun's patches fade with it
+const float VEILED = 0.6;    // so much of them. PROVISIONAL (by eye)
 // A building's foot, half `h.x` broad and `h.y` deep, its middle `to` from the player, as the camera has it: how far he stands beside its middle and how much of it lies to that side; where his
 // way toward the camera comes into it and leaves it; and its corner that is nearest to the camera.
 struct Foot { float aside; float wide; float enters; float leaves; float front; };
