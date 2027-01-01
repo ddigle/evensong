@@ -42,12 +42,14 @@ void vertex() {
 void fragment() {
 	vec3 at_ = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float seen_ = IN_SHADOW_PASS ? 0.0 : window_at(at_, CAMERA_POSITION_WORLD, hero);    // the player behind it shows
+	float tone_ = 0.0;
 	if (look_dots > 1.5) {
 		if (far_open(gone_k, FRAGCOORD.xy)) discard;
-		if (seen_ > RIM_FROM.x) {
+		if (seen_ > 0.0) {
 			vec4 own_ = kind > 1.5 && kind < 2.5 ? textureLod(needles, UV, 0.0) : kind > 0.5 && kind < 1.5 ? textureLod(birch, UV, 0.0) : textureLod(bark, UV, 0.0);
-			if (opens(seen_, RIM_TONE * own_.g, at_)) discard;
+			tone_ = RIM_TONE * own_.g;
 		}
+		if (opens(seen_, tone_, at_)) discard;
 	} else if (far_open(max(gone_k, seen_), FRAGCOORD.xy)) {
 		discard;
 	}
@@ -79,6 +81,9 @@ void fragment() {
 	}
 	AO_LIGHT_AFFECT = 0.0;
 	{ float y_ = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y; EMISSION += ALBEDO * AO * (sky_a + y_ * (sky_b + y_ * (sky_c + y_ * sky_d))); }
+	float cut = by_cut(seen_, tone_, at_);
+	ALBEDO *= cut;
+	EMISSION *= cut;
 }
 void light() {
 	bool leaf = kind > 1.5 && kind < 2.5;

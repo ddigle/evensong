@@ -47,6 +47,9 @@ void fragment() {
 		vec2 px = floor(flat_px(w) + vec2(0.0, w.y * 32.0));    // up along the pillar
 		EMISSION += vein_light(px, TIME) * vein_of(c.rgb) * 0.22;
 	}
+	float cut = cut_of(w, CAMERA_POSITION_WORLD, c.rgb);
+	ALBEDO *= cut;
+	EMISSION *= cut;
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	float grain = grain_at(FRAGCOORD.xy);
