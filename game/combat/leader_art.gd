@@ -283,11 +283,16 @@ static func warn_fall(ci: CanvasItem, p: BossFight.Pillar) -> void:
 
 ## The stones coming down on it (over the figures); through a camera of whole dots they fly in the world (Stuck3D).
 static func draw_rocks(ci: CanvasItem, p: BossFight.Pillar, ticks: int) -> void:
-	if Stuck3D.draws():
+	if not falls_flat():
 		return
 	for i: int in BossFightView.PEBBLES.size():
 		var high: float = rock_high(p, i)
 		draw_fx(ci, ROCK, (i % 3) * 2 + (ticks / 5 + i) % 2, rock_place(p, i) - Vector2(0.0, high) + BossFightView.moved(rock_place(p, i), high))
+
+
+## Whether what comes down is drawn here, in px: else Stuck3D and Burst3D have it.
+static func falls_flat() -> bool:
+	return not MapCam.now.dotted
 
 
 ## How high (px) stone `i` still is.
@@ -311,7 +316,7 @@ static func rock_off(radius: float, i: int) -> Vector2:
 
 ## The stones landed: the dust rolling out to the circle's edge (Burst3D.FALL, through a camera of whole dots).
 static func draw_debris(ci: CanvasItem, d: BossFight.Debris) -> void:
-	if Burst3D.draws():
+	if not falls_flat():
 		return
 	draw_fx(ci, DEBRIS, d.age * frames(DEBRIS) / BossFight.DEBRIS_SHOW_TICKS, d.pos, grow_for(DEBRIS, d.radius))
 

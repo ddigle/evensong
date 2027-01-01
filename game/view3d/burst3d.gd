@@ -18,7 +18,7 @@ extends Splash3D
 ##   holy   the light breaks: rays along the ground to the circle, motes that rise
 ##   roof, roof_big   a loose roof or a boss's pillar came down (no burst either: LooseRoofView.landed, BossFight.debris): its dust rolls out to the circle, and soon is bare in
 ##          the middle; each of its stones breaks as the rocks do
-##   rubble what lies where the roof hangs loose, and what lies there when it came down (LooseRoofView.pieces): each piece stands for itself, whoever walks among them
+##   rubble what lies where the roof hangs loose, and what lies there when it came down (LooseRoofView.pieces): each piece is before whoever stands well behind it, and under every warning
 enum Where { MIDDLE, SPOTS, RIM, FRONT }
 const SPLAT: int = -1
 const FALL: int = -2
@@ -57,7 +57,7 @@ func _init(p_kind: int, p_which: int = 0) -> void:
 	var sheet: String = row[0]
 	var cell: float = row[1]
 	var foot: float = row[2]
-	super(sheet, cell, foot, LIE_AT_MOST if p_kind == LIES else AT_MOST)
+	super(sheet, cell, foot, LIE_AT_MOST if p_kind == LIES else AT_MOST, p_kind == LIES)
 	if row.size() > 4:
 		where = row[4]
 	name = StringName("Burst3D_%s" % sheet)
@@ -131,7 +131,17 @@ func _lie(arena: Arena, ground: Ground3D) -> void:
 		var at: Vector2 = LooseRoof.middle(site)
 		if LooseRoof.bare(arena.data, site) and (hero == null or hero.position.distance_to(at) < LIE_NEAR):
 			for p: Vector3 in LooseRoofView.pieces(site, LooseRoofView.lies(arena.roof, site)):
-				_breaks(at + Vector2(p.x, p.y), int(p.z), ground, int(p.x * 4.0) % 2 != 0)
+				var c: Vector2i = Aim.cell_of(at + Vector2(p.x, p.y))
+				if arena.data.in_bounds(c) and not Movement.is_blocked(arena.data, c):  # a wall may have been built beside it
+					_breaks(at + Vector2(p.x, p.y), int(p.z), ground)
+
+
+## What gives way to the warnings of the flat game (Flat3D.tell_signs); what is in the air does not.
+func told() -> Array[ShaderMaterial]:
+	var out: Array[ShaderMaterial] = []
+	if kind == LIES and visible:
+		out.append(_looks["rubble"])
+	return out
 
 
 ## What came down in `arena` and is still seen to.

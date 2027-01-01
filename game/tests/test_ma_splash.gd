@@ -175,6 +175,18 @@ func _check_fall(a: Arena, ground: Ground3D, look: MapCam) -> void:
 	d.radius = Config.SAINT_FALL_RADIUS_PX
 	a.boss = BossFight.new()
 	a.boss.debris.append(d)
+	check(LeaderArt.falls_flat() != look.dotted, "the flat game draws them, or these do")
+	var pillar: BossFight.Pillar = BossFight.Pillar.new()
+	pillar.tile = Vector2i(24, 15)
+	pillar.fall_radius = Config.SAINT_FALL_RADIUS_PX
+	for falling: int in [-1, 24, 0] as Array[int]:
+		pillar.falling = falling
+		pillar.fallen = falling == 0
+		a.boss.pillars.assign([pillar])
+		stones._see_flying(a, null)
+		check_eq(stones.flying.size(), n if look.dotted and falling > 0 else 0, "a pillar that stands, comes down (%d), lies there" % falling)
+		for s: Stuck3D.Arrow in stones.flying:
+			check(s.at.distance_to(pillar.centre()) <= pillar.fall_radius and s.high > 5.0, "its stones over its circle (%.1f)" % s.high)
 	check_eq(_falls_seen(a, ground), {"roof_big": 1, "shatter": n} if look.dotted else {}, "a pillar of the saint's: as wide as its circle")
 	a.boss = null
 	a.roof = was

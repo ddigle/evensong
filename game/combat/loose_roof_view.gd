@@ -79,7 +79,8 @@ static func lies(roof: LooseRoof, site: Vector2i) -> bool:
 	return roof != null and roof.age(site) >= Config.ROOF_WARN_TICKS
 
 
-## What lies at `site` (`fallen`: once it came down): of each where, px from its middle, and its cell of the sheet.
+## What lies at `site` (`fallen`: once it came down): of each where, px from its middle, and its cell of the sheet. Those at the back of the picture first: one is
+## drawn before another by that alone.
 static func pieces(site: Vector2i, fallen: bool) -> PackedVector3Array:
 	var key: Vector3i = Vector3i(site.x, site.y, int(fallen))
 	if not _pieces.has(key):
@@ -96,7 +97,9 @@ static func pieces(site: Vector2i, fallen: bool) -> PackedVector3Array:
 			var at: Vector2 = Vector2.from_angle(turn + i * 2.4 + rng.randf_range(-0.3, 0.3)) * far
 			var cell: int = i % LARGE if i < large else LARGE + i % MIDDLING if i < large + middling else LARGE + MIDDLING + i % CRUMBS
 			out.append(Vector3(at.x, at.y, cell))
-		_pieces[key] = out
+		var by_depth: Array = Array(out)
+		by_depth.sort_custom(func(a: Vector3, b: Vector3) -> bool: return MapCam.MA.in_picture(Vector2(a.x, a.y)).y < MapCam.MA.in_picture(Vector2(b.x, b.y)).y)
+		_pieces[key] = PackedVector3Array(by_depth)
 	return _pieces[key]
 
 

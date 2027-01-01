@@ -206,4 +206,4 @@ func feet() -> Vector3:
 		return FootShade3D.UNKNOWN
 	var idle: TallSheet.Move = sheet.moves[TallSheet.IDLE]  # whatever rows the one he shows has
 	var f: Vector3 = sheet.feet[sheet.row_in(idle, _side)] * DOT
-	return Vector3((-f.x if sheet.mirrors(idle, _side) else f.x) + _aside, f.y, _high).lerp(Vector3(_aside, sheet.top * 0.7 * DOT, 0.0), _lies)
+	return Vector3((-f.x if sheet.mirrors(idle, _side) else f.x) + _aside, f.y, _high).lerp(Vector3(_aside, sheet.top * 0.7 * DOT, _high if _aside != 0.0 else 0.0), _lies)

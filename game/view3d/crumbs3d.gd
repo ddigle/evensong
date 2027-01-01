@@ -1,7 +1,7 @@
 class_name Crumbs3D
 extends MultiMeshInstance3D
 ## View only: the dust that trickles down where the first dungeon's roof is loose (LooseRoof), all the time, so that one sees it before anything falls
-## (crumbs.gdshader moves it by TIME). What already lies there is the ground's (LooseRoofView).
+## (crumbs.gdshader moves it by TIME). What already lies there is the ground's (LooseRoofView), or in whole dots Burst3D's (LIES).
 
 ## How many of each kind the shader knows: the thread's grains, those of the two beside it, the puff's, stones.
 const GRAINS: Array[int] = [22, 9, 9, 10, 3]

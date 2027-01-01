@@ -1498,6 +1498,7 @@ func _follow(delta: float) -> void:
 	for b: Burst3D in bursts:
 		b.view = shots
 		b.follow(fight, ground)
+		flat.tell_signs(b.told())
 	casts.follow(fight, main.choice_plays(), delta)
 	casts.husk(p, hero, fight)
 	casts.show_aim(main.player, fight, main.player.mouse_world() if main.player.aim.slot >= 0 else Vector2.ZERO)
