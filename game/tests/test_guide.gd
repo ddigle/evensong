@@ -966,9 +966,13 @@ func _check_leader_met(main: Main) -> void:
 	check(not room.holds(p.sim_position) and main.hud.next_step[1] == NamesKo.next_leader("", "서쪽"), "before its door: still told")
 	p.sim_position = Arena.spawn_feet(room.doors[0])
 	main._update_next_step()
-	p.sim_position = home + Vector2(30, 0) * Config.TILE
-	main._update_next_step()
-	check_eq(main.hud.next_step[1], NamesKo.next_leader(), "once in its door: he knows the way")
+	var wall: float = room.floor_px().end.x  # the room's own east side
+	for row: Array in [[Main.SIDE_AGAIN - 1, ""], [Main.SIDE_AGAIN + 1, "서쪽"], [Main.SIDE_AGAIN - 1, "서쪽"]]:
+		var off: int = row[0]
+		var side: String = row[1]
+		p.sim_position = Vector2(wall + off * Config.TILE, home.y)
+		main._update_next_step()
+		check_eq(main.hud.next_step[1], NamesKo.next_leader("", side), "been in its door, %d tiles off it: not told close by, told again farther off" % off)
 	main._leader_met = false
 	var until: int = main._leader_until
 	p.sim_position = room.floor_px().get_center()
@@ -986,7 +990,7 @@ func _check_leader_met(main: Main) -> void:
 	p.sim_position = stood
 	main._ticks_run += Main.LEADER_FALL_TICKS + 1
 	main._update_next_step()
-	check_eq(main.hud.next_step, PackedStringArray(["", NamesKo.next_leader()]), "away from it: counted again")
+	check_eq(main.hud.next_step, PackedStringArray(["", NamesKo.next_leader("", main._way_to_leader())]), "away from it: counted again")
 	main._ticks_run -= Main.LEADER_FALL_TICKS + 1
 	main._watch_leader()
 	p.vitals.life = Vitals.Life.DOWN
@@ -1365,13 +1369,13 @@ func _check_sent_down(main: Main) -> void:
 	_check_both_told(main, line)
 	_check_aside(main, line)
 	check(main.travel(Config.MAP_DUNGEON), "setup: down")
-	main._leader_seen = true  # the side is _check_leader_met's
-	leader = NamesKo.next_leader()
-	check_eq([line.call()[0], line.call(NetSession.Role.CLIENT)[0]], [leader, leader], "down there")
+	leader = NamesKo.next_leader("", main._way_to_leader())
+	var guests: String = NamesKo.next_leader()  # no fight here in this session made of a role alone: no side
+	check_eq([line.call()[0], line.call(NetSession.Role.CLIENT)[0]], [leader, guests], "down there")
 	main._sent_down = false
-	check_eq(line.call(NetSession.Role.CLIENT)[0], leader, "a guest who was not sent: the merchant as he left him")
+	check_eq(line.call(NetSession.Role.CLIENT)[0], guests, "a guest who was not sent: the merchant as he left him")
 	shop.stock[&"ore_iron"] = 3
-	check_eq([line.call(NetSession.Role.CLIENT)[0], line.call()[0]], [leader, leader], "the iron comes back while they are there: him still")
+	check_eq([line.call(NetSession.Role.CLIENT)[0], line.call()[0]], [guests, leader], "the iron comes back while they are there: him still")
 	progress.boss_defeated = true
 	check_eq(line.call()[0], anvil, "he is dead: the anvil")
 	progress.boss_defeated = false

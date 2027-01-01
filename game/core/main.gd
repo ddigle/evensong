@@ -6658,21 +6658,27 @@ func _pictured(at: Vector2) -> bool:
 	return View3D.pictured(at) if View3D.live != null else absf(way.x) <= ON_SCREEN.x and way.y >= -ON_SCREEN.y and way.y <= ON_SCREEN.z
 
 
-## The player has stood in the leader's room (this sitting): he finds it himself from then on. Till then, the side it lay on last. That its corner is on his
+## The player has stood in the leader's room and is still by it: he needs no telling. Till then, the side it lay on last. That its corner is on his
 ## screen is not enough: from 13 tiles off he sees one more dark room, and nobody in it.
 var _leader_seen: bool = false
+## PROVISIONAL: so many tiles off the room the line says its side again. Who ran from him, or comes back down after a fall, has lost it.
+const SIDE_AGAIN: int = 12
 var _leader_side: int = -1
 ## PROVISIONAL: a side once told stays till the room lies this far (radians) past its edge, or a winding way would change the word at every bend.
 const SIDE_KEPT: float = 0.15
 
 
-## On which side of the player the leader's room lies ("": he has been in it, or there is none). Neither how far nor which room: he is to look for it.
+## On which side of the player the leader's room lies ("": he is in it or has just been, or there is none). Neither how far nor which room: he is to look for it.
 func _way_to_leader() -> String:
 	var f: BossFight = boss_fight()
-	if _leader_seen or f == null or f.room == null or not f.room.has_room():
+	if f == null or f.room == null or not f.room.has_room():
 		return ""
 	if f.room.holds(player.sim_position):
 		_leader_seen = true
+	elif _leader_seen and not f.room.floor_px().grow(SIDE_AGAIN * Config.TILE).has_point(player.sim_position):
+		_leader_seen = false
+		_leader_side = -1
+	if _leader_seen:
 		return ""
 	_leader_side = _side_of(f.room.home_tile, _leader_side)
 	return NamesKo.side(_leader_side)
