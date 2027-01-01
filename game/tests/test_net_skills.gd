@@ -1007,6 +1007,16 @@ func _check_skill_requests() -> void:
 	check(f.skill == Skills.POTION_THROW and f.skill_target == am.player.get_instance_id()
 		and f.throw_to == Potions.throw_target(Combat.body_point(hmm.player.sim_position), Combat.body_point(am.player.sim_position)).round(),
 		"a healing THROW near the archer: thrown at his body point (the host's pick)")
+	# Poison out of a slot he does not hold (Skills.throw_slot): the request names it, and the host takes it from there.
+	idle_ticks(r, hmm, PlayerSim.action_ticks(RigData.Anim.THROW) + 2)
+	give(hmm, &"potion_poison", 2, ItemDB.Grade.COMMON)
+	var vslot: int = slot_of(hmm.player.inventory, &"potion_poison")
+	hmm.player.inventory.select((vslot + 1) % hmm.player.inventory.hotbar_size)
+	var v: NetProtocol.InputFrame = _throw(Config.MAP_SURFACE, beside(hmm), vslot, hmm.player.sim_position + Vector2(40, 0))
+	skill_frame(r, hmm, v)
+	check(v.skill == Skills.POTION_THROW and v.item == &"potion_poison" and hmm.player.inventory.selected != vslot, "poison from a slot he does not hold: the host throws it")
+	idle_ticks(r, hmm, PlayerSim.action_ticks(RigData.Anim.THROW) + 2)
+	check_eq(hmm.player.inventory.count_of(&"potion_poison"), 1, "and one bottle is gone")
 	note("requests: refused by the host %s (archer), %s (cleric), %s (herbalist)" % [am.ops_refused, cm.ops_refused, hmm.ops_refused])
 	_free_rig(r)
 
