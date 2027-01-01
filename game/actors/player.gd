@@ -1067,8 +1067,11 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		_press_down = 0
 	_aim_input = aiming or use_held
 	f.look = Aim.facing(to_mouse, facing) if (_aim_input or f.anim >= 0) else -1
-	if f.dash and input == Vector2i.ZERO and MapCam.now.turns != 0 and vitals.alive() and _dash_ready():
-		f.dir = looks()  # standing: the way he is shown, not the rules' four; and only when it goes, or he would step aside
+	if f.dash and input == Vector2i.ZERO and vitals.alive() and _dash_ready():  # standing; and only when it goes, or he would step aside
+		var here: Arena = arena_provider.call() if arena_provider.is_valid() else null
+		var way: Vector2i = WayOut.of(here, sim_position, looks())
+		if MapCam.now.turns != 0 or way != looks():
+			f.dir = way  # the way he is shown, not the rules' four
 	return f
 
 
