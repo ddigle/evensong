@@ -1,0 +1,2 @@
+shot|again|--map=new --seed=9 --time=9000 --class=paladin --test-gear=vow_again --test-altar-tier=2 --test-no-creatures --test-no-spawns --weather=clear
+shot|again_sure|--map=new --seed=9 --time=9000 --class=paladin --test-gear=vow_again_sure --test-altar-tier=2 --test-no-creatures --test-no-spawns --weather=clear
