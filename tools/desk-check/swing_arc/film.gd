@@ -1,6 +1,6 @@
 extends SceneTree
-## --look=ma: the band a tall figure's blow leaves in the air (SwingArc), eight ways as it lands, and its next two steps to the side and to the eye. Last with
-## a foe before him, and in silver; and the blade of his second key's skill (SkillVfx.FROM_LEFT) four ways: from the hand the band comes from. Where the game has no figure of his class (actors/tall/) he is the tests' plain one. OUT/<class>_<way>_<step>.png
+## --look=ma: the band a tall figure's blow leaves in the air (SwingArc), each of his weapon's blows in turn (Strokes) eight ways as it lands, and its next two
+## steps to the side and to the eye. Last with a foe before him, and in silver; and the blade of his second key's skill four ways. Where the game has no figure of his class, a plain one. OUT/<class>_<way>_<blow>_<step>.png
 const TALL: String = "res://tests/test_tall.gd"  # an exported game has no tests
 const NAMES: PackedStringArray = ["right", "down_right", "down", "down_left", "left", "up_left", "up", "up_right"]  # in the picture
 var _main: Main
@@ -34,8 +34,10 @@ func _go() -> void:
 	p.teleport(_at)
 	await _wait(240)
 	print("FILM %s holds %s, tall %s" % [p.class_id(), p.held_id(), p.character.tall != null])
+	var turns: Array = Config.WEAPON_STROKES.get(Config.CLASS_WEAPONS[p.class_id()], [&"only"])
 	for way: int in 8:
-		await _blow(way, NAMES[way], 3 if way in [0, 2] else 1)
+		for n: int in turns.size():  # one after the other, so that each is the next
+			await _blow(way, NAMES[way], 3 if way in [0, 2] else 1)
 	var a: Arena = _main.arenas[Config.MAP_SURFACE]
 	for way: int in [0, 2, 6] as Array[int]:
 		var foe: HereticSim = a.spawn_heretic(_at + _way(way) * 16.0)
@@ -61,17 +63,17 @@ func _way(way: int) -> Vector2:
 func _blow(way: int, what: String, steps: int) -> void:
 	var p: Player = _main.player
 	p.teleport(_at)
-	for t: int in 40:
+	for t: int in 20:
 		_step(way, false)
 		await physics_frame
 	var seen: int = -1
-	for t: int in 70:
+	for t: int in 50:
 		_step(way, t == 0)
 		await physics_frame
 		if p.swing_arc.visible and p.swing_arc.step > seen and p.swing_arc.step < steps:
 			seen = p.swing_arc.step
-			print("FILM %s: tick %d, step %d, looks %d in the picture" % [what, p.action_tick, seen, p.swing_arc.side])
-			await _shot("%s_%d" % [what, seen])
+			print("FILM %s: %s, tick %d, step %d, looks %d in the picture" % [what, p.swing_arc.blow, p.action_tick, seen, p.swing_arc.side])
+			await _shot("%s_%s_%d" % [what, p.swing_arc.blow, seen])
 	if seen < 0:
 		print("FILM %s: bad, nothing was seen" % what)
 
