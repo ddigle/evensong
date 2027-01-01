@@ -69,9 +69,9 @@ const MAIL_TURNS: Dictionary[int, Vector2] = {-1: Vector2(-0.85, -0.4), 0: Vecto
 ## What a better weapon is made of is heard over his basic blow by hand (_metal; docs/design/gear.md "쇠로 때린 느낌", ○): by its tier, one sound a swing however many
 ## it met, and silver throws two of MAIL_BITS off the far side of the first of them. Nothing with a broken one, on the third blow (third_shown: that one has its own
 ## picture), nor where the saint's pool took half (ward_hit rings already); no bits where the weapon's element tells (the spark's colour says so), but those of a name
-## with its gleam (gleam_of), which fly in its colour whatever the element, and off a foe met from afar too: a bow and a light have no metal to hear. METAL_HEARD: false =
-## none of it. PROVISIONAL (measured, nobody has listened): the sounds are far over the thud (3 kHz and 6 kHz, 0.1 s) and far from a shield's (0.4 kHz), a turn (semitones)
-## off the last one each time.
+## with its gleam (gleam_of), which fly in its colour whatever the element. A bow and a light have no metal to hear: of silver, what they shot throws the two bits alone
+## (silver_shot). METAL_HEARD: false = none of it. PROVISIONAL (measured, nobody has listened): the sounds are far over the thud (3 kHz and 6 kHz, 0.1 s) and far from
+## a shield's (0.4 kHz), a turn (semitones) off the last one each time.
 const METAL_HEARD: bool = true
 const METAL: Dictionary[int, StringName] = {1: &"blow_iron", 2: &"blow_silver"}
 const METAL_WEAPONS: Array[StringName] = [&"sword", &"pickaxe", &"sickle"]
@@ -626,6 +626,11 @@ static func metal_of(id: StringName, stack: ItemStack) -> StringName:
 	return METAL.get(Gear.tier(id), &"")
 
 
+## Whether what `id` in stack `stack` shot as a basic blow shows its silver where it strikes.
+static func silver_shot(id: StringName, stack: ItemStack) -> bool:
+	return METAL_HEARD and stack != null and stack.id == id and not stack.broken() and METAL.get(Gear.tier(id), &"") == &"blow_silver" and _shoots(id)
+
+
 ## Whether the basic blow of `item` flies: what else of his meets a foe from afar (a splash, a burst) is no blow of it.
 static func _shoots(item: StringName) -> bool:
 	var a: Combat.Attack = Combat.attack_for(item)
@@ -654,16 +659,17 @@ static func gleamed(host: CanvasItem, foot: Vector2, gleam: Color) -> void:
 ## bits fly off the far side, in the gleam of the name his weapon goes by or, with `bits`, of silver.
 func _metal(me: Player, feet: Vector2, up: int, bits: bool) -> void:
 	var ev: StringName = metal_of(me.action_item, me.inventory.selected_stack())
+	var silver: bool = ev == &"blow_silver" or silver_shot(me.action_item, me.inventory.selected_stack())
 	var gleam: Color = gleam_of(me, me.action_item)
 	var now: int = Engine.get_physics_frames()
-	if ev.is_empty() and gleam == NO_GLEAM or third_shown or now - _metal_frame < METAL_SWING_FRAMES:
+	if ev.is_empty() and not silver and gleam == NO_GLEAM or third_shown or now - _metal_frame < METAL_SWING_FRAMES:
 		return
 	_metal_frame = now
 	if not ev.is_empty():
 		_metal_turn = (_metal_turn + 1) % METAL_PITCHES.size()
 		_count(ev)
 		Sfx.play(ev, feet, SfxTable.semitones(SECOND_HIT) if second_shown else METAL_PITCHES[_metal_turn])
-	if gleam == NO_GLEAM and (not bits or ev != &"blow_silver") or not _room():
+	if gleam == NO_GLEAM and not (bits and silver) or not _room():
 		return
 	var away: Vector2 = MapCam.now.in_picture(me.sim_position.direction_to(feet))
 	for turn: float in METAL_BITS:
