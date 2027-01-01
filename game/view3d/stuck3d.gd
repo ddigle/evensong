@@ -117,6 +117,7 @@ var _arena: Arena
 var _shots: Dictionary[int, Arena.Shot] = {}
 var _bolts: Dictionary[int, BossFight.Bolt] = {}
 var _charging: Dictionary[int, Vector2] = {}  # which way
+var _left: Dictionary[int, Vector3] = {}  # by a strike's or a zone's id: _left_at
 var _clock: float = 0.0
 var _stood: int = 0
 var _air: MultiMeshInstance3D = MultiMeshInstance3D.new()  # those that fly
@@ -254,7 +255,56 @@ func _see_flying(a: Arena, view: CombatView) -> void:
 			_flies(f.pos + MapCam.now.on_map(aside * Vector2(1.0, 0.0)), FLASKS + Potions.effect_of(f.item) * ShotArt.FLASK_FRAMES + ShotArt.turned(f),
 				CombatView.flask_lift(f.progress()) - aside.y)
 	for s: Arena.Strike in a.strikes:
+		_rises(s)
 		_falls(s)
+	for z: Arena.Zone in a.zones:
+		_lobbed(z)
+	for id: int in _left.keys():
+		if not a.strikes.any(func(s: Arena.Strike) -> bool: return s.id == id) and not a.zones.any(func(z: Arena.Zone) -> bool: return z.id == id):
+			_left.erase(id)
+
+
+## Where thing `id` (a strike, a zone) left him who let it go (Sent.leaves): as it was when it was first seen.
+func _left_at(id: int, by: int, thrown: bool) -> Vector3:
+	if not _left.has(id):
+		_left[id] = Sent.leaves(by, thrown)
+	return _left[id]
+
+
+## The arrows of a rain go up from the bow before they come down.
+func _rises(s: Arena.Strike) -> void:
+	if s.kind != Arena.StrikeKind.ARROWS or s.age > Sent.TICKS:
+		return
+	var from: Vector3 = _left_at(s.id, s.owner_id, false)
+	if from == Vector3.INF:
+		return
+	var at: Vector2 = Vector2(from.x, from.y)
+	for i: int in Sent.ARROWS:
+		var since: int = s.age - i * Sent.BEHIND
+		if since < 0:
+			return
+		var step: Vector2 = at.direction_to(s.pos) * Sent.ON_PX + MapCam.now.on_map(Vector2((i - (Sent.ARROWS - 1) / 2.0) * Sent.APART_PX, 0.0))
+		var way: float = (Ground3D.on_screen(MapCam.now.in_picture(step)) + Vector2(0.0, -Sent.UP_PX)).angle()
+		var one: Arrow = _flies(at + step * since, posmod(roundi(way / TAU * ShotArt.DIRS), ShotArt.DIRS), from.z + Sent.UP_PX * since)
+		if one == null:
+			return
+		one.trail = Trail.RAIN
+		one.angle = way
+
+
+## The bottle of a mist on its way to where that will be.
+func _lobbed(z: Arena.Zone) -> void:
+	if not Sent.flies(z):
+		return
+	var from: Vector3 = _left_at(z.id, z.owner_id, true)
+	if from == Vector3.INF:
+		return
+	var f: Arena.Flask = Arena.Flask.new()
+	f.origin = Vector2(from.x, from.y)
+	f.target = z.pos
+	var t: float = float(z.age) / Sent.TICKS
+	f.pos = f.origin.lerp(f.target, t)
+	_flies(f.pos, FLASKS + Potions.Effect.HEAL * ShotArt.FLASK_FRAMES + ShotArt.turned(f), from.z * (1.0 - t) + Config.THROW_ARC_PX * sin(t * PI))
 
 
 ## One that flies `high` px over `at`, as cell `picture` of the fine sheet has it; null: there are too many.

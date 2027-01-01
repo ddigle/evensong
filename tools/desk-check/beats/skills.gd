@@ -7,6 +7,7 @@ const PUTS: Array[String] = ["cast", "strike", "zone", "burst", "splash", "shot"
 const LOOKS: int = 260  # the slowest (the bulwark) ends 180 after
 var _loud: Dictionary[StringName, int] = {}
 var _weapon: int = 0
+var _far: float = 20.0
 
 
 func _go_on() -> void:
@@ -30,6 +31,7 @@ func _skill(slot: int, id: StringName, way: int) -> void:
 	var land: int = Skills.impact_tick(id)
 	var h: HereticSim = a.spawn_heretic(_at + _way(way) * 20.0, HereticSim.KNIFE)
 	h.hp = 4000
+	_far = 80.0 if id == Skills.POTION_THROW else 20.0  # a bottle is to be seen on its way
 	h.stun_ticks = 900
 	p.teleport(_at)
 	p.skills.cooldowns.fill(0)
@@ -37,7 +39,7 @@ func _skill(slot: int, id: StringName, way: int) -> void:
 	p.vitals.stamina = Config.STAMINA_MAX
 	p.vitals.hp = 40
 	if p.class_id() == "herbalist":
-		p.inventory.slots[1] = ItemStack.new(&"potion_healing", 9, 0)
+		p.inventory.slots[1] = ItemStack.new(&"potion_poison", 9, 0)  # one that heals goes to whoever is near: himself
 		p.inventory.slots[2] = ItemStack.new(Config.HERBALIST_MATERIAL_ITEM, 20, 0)
 		p.inventory.select(1 if id == Skills.POTION_THROW else _weapon)
 	for t: int in 20:
@@ -94,7 +96,7 @@ func _skill(slot: int, id: StringName, way: int) -> void:
 		line.append("%s %d%s" % [k, first[k], "+%d" % _loudest(StringName(k.substr(2))) if k.begins_with("s:") else ""])
 		if k in PUTS:
 			put = mini(put, first[k])
-	if first.get("picture", LOOKS) != 0:
+	if first.get("picture", LOOKS) != 0 and move != TallSheet.IDLE:  # a plain figure has no movement of its own
 		_tell(id, way, "picture", first)
 	if put != 0 and put != LOOKS:
 		_late += 1
@@ -149,4 +151,4 @@ func _loudest(ev: StringName) -> int:
 
 func _press(way: int, slot: int) -> void:
 	var p: Player = _main.player
-	p.tick_controls(Vector2i.ZERO, p.sim_position + _way(way) * 20.0, true, false, false, 1.0 / 60.0, false, false, slot >= 0, slot)
+	p.tick_controls(Vector2i.ZERO, p.sim_position + _way(way) * _far, true, false, false, 1.0 / 60.0, false, false, slot >= 0, slot)

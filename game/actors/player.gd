@@ -1404,7 +1404,7 @@ func wielded_id() -> StringName:
 			and Gear.base(heard_item()) != Combat.class_weapon(class_id()):
 		return &""
 	if _casts_unsaid():
-		return _his_weapon if not _his_weapon.is_empty() else Combat.class_weapon(class_id())
+		return own_weapon_id()
 	if action_anim < 0 or held_from_state or action_item.is_empty():
 		return seen_id()
 	if action_skill.is_empty() or action_skill == Skills.POTION_THROW:
@@ -1412,6 +1412,14 @@ func wielded_id() -> StringName:
 	var i: int = action_slot if action_skill_slot == Skills.Slot.WEAPON else Skills.best_slot(inventory, class_id())
 	var s: ItemStack = inventory.stack_at(i)
 	return s.id if s != null and Gear.base(s.id) == Combat.class_weapon(class_id()) else Combat.class_weapon(class_id())
+
+
+## The weapon of his class that he has, whatever is in his hand: the best one that is whole; a friend's as it was last in his.
+func own_weapon_id() -> StringName:
+	if held_from_state:
+		return _his_weapon if not _his_weapon.is_empty() else Combat.class_weapon(class_id())
+	var s: ItemStack = inventory.stack_at(Skills.best_slot(inventory, class_id()))
+	return s.id if s != null else Combat.class_weapon(class_id())
 
 
 ## Whether a friend's action is one a skill of his class has, or his weapon: which it is the host does not say, and that weapon is in his hand in both. (A throw:
@@ -1770,6 +1778,8 @@ func _sync_view() -> void:
 	if character.walking != walking or character.action < 0 and character.anim != (RigData.Anim.WALK if walking else RigData.Anim.IDLE):
 		character.walking = walking
 	character.wields = TallActs.held(class_id(), wielded_id()) if not carrying_altar else TallSheet.NONE
+	if character.tall != null:
+		character.arms = character.wields if TallSheet.KINDS.has(character.wields) else TallActs.held(class_id(), own_weapon_id())
 	character.visible = vitals.life != Vitals.Life.DEAD
 	character.modulate = HIT_FLASH if vitals.flash_ticks > 0 else Color.WHITE
 	_light_body()

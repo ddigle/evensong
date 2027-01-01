@@ -146,7 +146,8 @@ func show_now() -> void:
 		_since = 0.0
 	if not _rises():  # and once he has gone he does not begin again
 		_up = LONG_AGO
-	var m: TallSheet.Move = sheet.moves[seen_move()]
+	var named: StringName = seen_move()
+	var m: TallSheet.Move = sheet.moves[named]
 	var own: int = WayShown.OF_FACING[who.direction]
 	var side: int = who.side if who.side >= 0 and m.rows != 3 else own
 	_row = sheet.row_in(m, side)  # _frame's
@@ -166,7 +167,7 @@ func show_now() -> void:
 		to = leaning(side)
 	_shows = m
 	_shown = _frame(m)
-	put(m, _shown, side, who.wields, to, falls, -who.rig.position.y / DOT)
+	put(m, _shown, side, TallActs.with_own(who, named, m), to, falls, -who.rig.position.y / DOT)
 	if cry.visible:
 		_place_cry()  # it may look the other way now
 

@@ -2830,6 +2830,9 @@ func _check_casts(main: Main, view: View3D) -> void:
 	p.action_target = held.pos
 	var wood: ChoiceCasts.Cast = a.casts.begin(Skills.NIGHT_FOREST, p, 1)
 	for i: int in wood.lands_at(0) + 1:
+		view.casts.follow(a, true, 0.016)
+		if wood.done == 0:
+			check_eq(view.casts._shows[wood.id].sown, wood.age >= Sent.TICKS, "the roots run when the seed is there (%d)" % wood.age)
 		a.casts.step()
 	view.casts.follow(a, true, 0.016)
 	check_eq(view.casts._coils.size(), 1, "roots round the foe it met")
