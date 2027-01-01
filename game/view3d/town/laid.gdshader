@@ -13,6 +13,7 @@ float barred(vec2 px) {
 	return max(b.r - 0.35, 0.0) + 0.45 * b.g - 0.1 * b.b;
 }
 #define BARRED barred
+#define NIGHT_BODY 0.24
 #include "res://view3d/puddle.gdshaderinc"
 uniform float rain = 0.0;    // as ground.gdshader's
 uniform float moon = 0.0;

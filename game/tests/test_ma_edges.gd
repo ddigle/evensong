@@ -228,6 +228,22 @@ func _check_bars(d: WorldData) -> void:
 	check(map.get_pixelv(Vector2i(12, 23)).r < 0.5 and map.get_pixelv(Vector2i(10, 16)).r > 0.5, "on the lawn by the cottage, not on the way up the hill")
 	check(map.get_pixel(0, 26).b < 0.01 and map.get_pixel(20, 20).b > 0.99, "at its edge its puddles are the open land's")
 	check(Puddles.bars(WorldData.new(Vector2i(8, 8))) == null, "no village, no map")
+	# A step asks as the picture does: in the wide one by the cottage, and never where the map bars it round about.
+	check(Puddles.stands(d, Vector2(45.6, 49.0) * Config.TILE, 1.0, map), "in the wide puddle by the cottage")
+	var wet: int = 0
+	var all: int = 0
+	var barred: int = 0
+	for y: int in range(1, l.size.y - 1):
+		for x: int in range(1, l.size.x - 1):
+			all += 1
+			if not Puddles.stands(d, (Vector2(Village.origin_of(d) + Vector2i(x, y)) + Vector2(0.5, 0.5)) * Config.TILE, 1.0, map):
+				continue
+			wet += 1
+			var b: Color = map.get_pixel(x, y)
+			if b.r > 0.5 and b.g > 0.7:
+				barred += 1
+	check_between(float(wet) / all, 0.004, 0.06, "a few of the village's cells stand in water")
+	check_eq(barred, 0, "none of those with no open ground about them")
 
 
 static func _told(view: FieldView) -> Dictionary[Vector2i, int]:

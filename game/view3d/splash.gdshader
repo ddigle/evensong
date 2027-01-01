@@ -46,10 +46,16 @@ float dots(vec2 d) {
 	int drops = foot > 0.5 ? 7 : 3;
 	for (int i = 0; i < drops; i++) {
 		float side = float(i) - 0.5 * float(drops - 1) + 0.9 * (fract(high * (7.3 + 3.1 * float(i))) - 0.5);
-		float up = foot > 0.5 ? 3.0 + 4.0 * fract(high * (3.7 + 5.3 * float(i))) : i == 1 ? 7.0 : 5.0;
-		vec2 at = floor(vec2(side * mix(7.0, 4.5, foot) * k, -(1.0 + high) * up * k * (1.0 - k) * 1.6));
-		vec2 off = abs(d - at - 0.5);
-		much = max(much, step(off.x, 0.6) * step(off.y, foot * step(k, 0.5) > 0.5 ? 1.1 : 0.6) * 0.85 * step(k, 0.9));    // a foot's: long while they fly up
+		float far = side * 7.0 * k;
+		float up = i == 1 ? 7.0 : 5.0;
+		float tall = 0.0;
+		if (foot > 0.5) {    // the middle ones fly high, and are long at first; the outer ones wide
+			far = side * 5.0 * pow(max(k, 0.0), 0.7);
+			up = (8.0 - 1.7 * abs(side)) * (0.65 + 0.35 * fract(high * (3.7 + 5.3 * float(i))));
+			tall = step(k, 0.35) * step(abs(side), 1.6);
+		}
+		vec2 off = d - 0.5 - floor(vec2(far, -(1.0 + high) * up * k * (1.0 - k) * 1.6));
+		much = max(much, step(abs(off.x), 0.6) * step(abs(off.y + 0.5 * tall), 0.6) * 0.85 * step(k, 0.9));
 	}
 	return much;
 }

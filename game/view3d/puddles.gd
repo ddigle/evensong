@@ -7,7 +7,7 @@ const LEVEL: float = 0.02  ## units the ground of a cell may rise or fall, half 
 const ROUND: Array[Vector2] = [Vector2(0.0, 0.0), Vector2(1.0, 0.0), Vector2(0.0, 1.0), Vector2(1.0, 1.0), Vector2(0.5, 0.5)]
 const EDGE: float = 4.0  ## cells from the village's edge on which its puddles become those of the open land, which there is under it. PROVISIONAL
 
-## puddle.gdshaderinc's numbers, and town/laid.gdshader's `barred` (tests/test_ma_puddles.gd reads them in their text).
+## puddle.gdshaderinc's numbers, and town/laid.gdshader's `barred` (tests/test_ma_weather.gd reads them in their text).
 const WIDE: Vector2 = Vector2(210.0, 270.0)
 const TURN: Vector2 = Vector2(0.5234, 0.8521)
 const FINE: float = 0.14
@@ -17,16 +17,15 @@ const STANDS: Vector2 = Vector2(1.06, 0.72)
 static var _noise: Image
 
 
-## Whether water stands at world px `px` of `data`'s land, `damp` being Weather's. `map`: the picture of bars(), null where the village's land is not drawn.
+## Whether water stands at world px `px` of `data`'s land, `damp` being Weather's. `map`: the picture of bars(); null where
+## the village's land is not drawn, and the water stands in its place as on the open land. (What is drawn on the ground and hides the water, a pool of theirs, does not count.)
 static func stands(data: WorldData, px: Vector2, damp: float, map: Image) -> bool:
 	var c: Vector2i = Vector2i((px / Config.TILE).floor())
 	if damp <= 0.0 or data.map_id != Config.MAP_SURFACE or not data.in_bounds(c) or data.has_floor_piece(c) or data.terrain_at(c) == Terrain.SOIL:
 		return false
 	var village: Rect2i = Village.rect(data)
 	var less: float = 0.0
-	if village.has_point(c):
-		if map == null:
-			return false
+	if map != null and village.has_point(c):
 		var b: Color = _between(px / Config.TILE - Vector2(village.position) - Vector2(0.5, 0.5), map, false)
 		less = maxf(b.r - 0.35, 0.0) + 0.45 * b.g - 0.1 * b.b
 	var turned: Vector2 = Vector2(px.x * TURN.x - px.y * TURN.y, px.x * TURN.y + px.y * TURN.x)

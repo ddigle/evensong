@@ -13,12 +13,13 @@ const GUST_PIECES: int = 18
 ## A wind under this is the rain's own: no lines, no leaves along the ground.
 const BLOWS_AT: float = 0.4
 const LEAVES: int = 150
-const SPLASHES: int = 200  ## so many that none is taken anew before a foot's is over (splash.gdshader, LASTS_FOOT)
+const SPLASHES: int = 240  ## in full rain enough for some hundred wet steps a second: none is taken anew before its LASTS_FOOT (splash.gdshader) is over
+const MOST_DUE: float = 37.5  ## and of the rain's no more than so many in one picture
 const SPLASHES_A_SECOND: float = 430.0
 const SPLASH_REACH: Vector2 = Vector2(17.0, 15.0)
 ## How high the drops fly that a foot throws up (splash.gdshader), how far ahead of his middle it comes down and how far to one side and then the other (px); who came
 ## further than this in one picture was put there.
-const FOOT_HIGH: Vector2 = Vector2(1.6, 2.6)
+const FOOT_HIGH: Vector2 = Vector2(2.4, 3.4)
 const FOOT_AHEAD: float = 4.0
 const FOOT_ASIDE: float = 1.5
 const FOOT_LEAP: float = 48.0
@@ -211,7 +212,7 @@ func follow(w: Weather, ground: Ground3D, look: Vector3, dark: float, delta: flo
 	_rain.set_shader_parameter(&"look", look)
 	_rain.set_shader_parameter(&"much", w.rain)
 	_rain.set_shader_parameter(&"tone", tone)
-	_due = minf(_due + delta * SPLASHES_A_SECOND * w.rain, SPLASHES / 4.0)
+	_due = minf(_due + delta * SPLASHES_A_SECOND * w.rain, MOST_DUE)
 	while _due >= 1.0:
 		_due -= 1.0
 		var px: Vector2 = Ground3D.px_of(look + Vector3(_rng.randf_range(-1.0, 1.0) * SPLASH_REACH.x, 0.0, _rng.randf_range(-1.0, 1.0) * SPLASH_REACH.y)).floor()
