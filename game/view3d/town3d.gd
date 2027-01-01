@@ -130,6 +130,7 @@ var _ground: Ground3D
 var scarecrow: Piece
 var scarecrow_new: Callable = Callable()
 var _scarecrow_gone: bool = false
+static var _pools_on_folk: Shader
 ## Of TOLD, its materials (Flat3D.tell_signs).
 var told: Array[ShaderMaterial] = []
 ## Of its low plants: what gives way to who walks there.
@@ -277,6 +278,8 @@ func setup(data: WorldData) -> void:
 		for what: StringName in TOLD_LAND:
 			if land.get_shader_parameter(TOLD_LAND[what]) != null:
 				m.set_shader_parameter(what, land.get_shader_parameter(TOLD_LAND[what]))
+	if land != null and MapCam.now.dotted and not CliOptions.current().bench_without.has("folk"):
+		_spare_folk(land)
 	if MapCam.now.turns != 0:
 		_hang_air()
 	if Tower3D.is_there():
@@ -288,6 +291,23 @@ func setup(data: WorldData) -> void:
 		for k: int in range(pieces.size() - 1, -1, -1):
 			pieces[k].node.owner = null
 			scene.remove_child(pieces[k].node)
+
+
+## The trees' shade (`pools`) is laid over the finished picture, the folk in it too, on top of the sun's shadow: laid once more where their cards' mark is
+## (Cards3D._marking), it gives them back as much of it as they keep of the sun (View3D.SPARED).
+func _spare_folk(pools: ShaderMaterial) -> void:
+	if _pools_on_folk == null:
+		_pools_on_folk = Shader.new()
+		_pools_on_folk.code = pools.shader.code.replace("shader_type spatial;", "shader_type spatial;\nstencil_mode read, compare_equal, 1;\n#define ON_FOLK").replace(
+			"#include \"", "#include \"res://view3d/town/")
+	var on: ShaderMaterial = pools.duplicate() as ShaderMaterial
+	on.shader = _pools_on_folk
+	pools.next_pass = on
+	for all: Array[ShaderMaterial] in [_mats, _far_mats, told] as Array[Array]:
+		if all.has(pools):
+			all.append(on)
+	if pools.has_meta(&"hours"):
+		on.set_meta(&"hours", pools.get_meta(&"hours"))
 
 
 ## The light in the air of every lamp, as the turned look has it.

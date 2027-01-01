@@ -16,6 +16,7 @@ var _nodes: Array[Node] = []
 func run() -> Array[String]:
 	_check_recipes()
 	_check_own_first()
+	_check_ore_tells()
 	_check_due_first()
 	_check_craft_rules()
 	_check_no_room()
@@ -83,6 +84,45 @@ static func inv_text(inv: Inventory) -> String:
 
 ## The anvil's panel begins with the player's own weapon, whatever he has, and ends with those that only others fight with; the rest stands as it stood, and no
 ## index moves.
+## docs/gameplay-design.md §3.5: who had an ore knows its bar. The anvil shows him what it makes of that as it would once he had melted one: the same rows, his
+## own weapon on top, which opens picked; it is made of the ore in one press. A bar he was given tells nothing of its ore.
+func _check_ore_tells() -> void:
+	check_eq([Crafting.ore_of(&"ingot_iron"), Crafting.ore_of(&"ingot_copper"), Crafting.ore_of(&"ingot_silver"), Crafting.ore_of(&"planks"), Crafting.ore_of(&"ore_iron")],
+		[&"ore_iron", &"ore_copper", &"ore_silver", &"", &""], "the bars, and nothing else")
+	for class_id: String in Config.CLASS_WEAPONS:
+		for ores: Array in [[&"ore_iron"], [&"ore_iron", &"ore_copper"], [&"ore_iron", &"ore_copper", &"ore_silver"]]:
+			var raw: Inventory = Inventory.new()
+			var melted: Inventory = Inventory.new()
+			for id: StringName in ([&"log", &"planks", &"stone_a"] as Array[StringName]):
+				raw.note_seen(id)
+				melted.note_seen(id)
+			for id: StringName in ores:
+				raw.note_seen(id)
+				melted.note_seen(id)
+				melted.note_seen(StringName(str(id).replace("ore_", "ingot_")))
+			for kind: StringName in [Crafting.ANVIL, Crafting.WORKBENCH] as Array[StringName]:
+				check_eq(Crafting.shown_recipes(kind, raw), Crafting.shown_recipes(kind, melted), "%s, %s, %s: no row more or less than with the bars" % [class_id, kind, ores])
+		var first: Inventory = Inventory.new()
+		first.add(&"planks", 4)
+		first.add(&"ore_iron", 4)
+		var panel: CraftingPanel = CraftingPanel.new()
+		add_node(panel)
+		var at: Crafting.StationAt = Crafting.StationAt.new()
+		at.kind = Crafting.ANVIL
+		panel.open_for(at, first, class_id)
+		var own: Crafting.Recipe = Crafting.recipe(Main.weapon_wanted(first, class_id))
+		if Crafting.unlocked(own, first):
+			check(panel.recipes[0] == own and panel.selected_recipe() == own, "%s: his own on top, and picked (%s)" % [class_id, panel.recipes[0].id])
+			check(Crafting.craft(own, class_id, first).ok() and first.count_of(own.output) == 1, "%s: made of the ore" % class_id)
+		else:
+			check(own.inputs.any(func(i: Crafting.Ingredient) -> bool: return i.item == &"ingot_copper"), "%s: %s waits for the copper" % [class_id, own.id])
+		panel.close()
+	var given: Inventory = Inventory.new()
+	given.note_seen(&"ingot_iron")
+	given.note_seen(&"planks")
+	check(Crafting.unlocked(Crafting.recipe(&"sword_t1"), given) and not Crafting.unlocked(Crafting.recipe(&"ingot_iron"), given), "a bar he was given: the sword, not the melting")
+
+
 func _check_own_first() -> void:
 	var index: Array = Crafting.recipes().map(func(r: Crafting.Recipe) -> StringName: return r.id)
 	var classes: Array[String] = [Thief.ID]
