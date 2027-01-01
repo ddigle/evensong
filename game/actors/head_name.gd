@@ -82,8 +82,13 @@ func rest_on(marks: bool, altar: bool, prays: bool = false) -> void:
 func make_way(over_him: bool, delta: float) -> void:
 	_told += delta
 	_off_him = 0.0 if over_him else _off_him + delta
-	var thin: bool = _told > READ_S and _off_him < STAYS_S and _ink != Hud.WARN_INK
-	modulate.a = move_toward(modulate.a, THIN if thin else 1.0, delta * (1.0 - THIN) / FADES_S)
+	var least: float = _least()
+	modulate.a = move_toward(modulate.a, least if _told > READ_S and _off_him < STAYS_S else 1.0, delta * (1.0 - least) / FADES_S)
+
+
+## So solid it is over him, once it has been read.
+func _least() -> float:
+	return 1.0 if _ink == Hud.WARN_INK else THIN
 
 
 ## How far over the feet it ends.
