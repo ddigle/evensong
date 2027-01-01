@@ -166,6 +166,8 @@ var _held_before: StringName = &""  # and before that, at rest: the key that dri
 ## Whether its action is a skill's (NetCombat.casts; view only: what it holds is not what is heard), and whether the swing met something when it began.
 var shown_casts: bool = false
 var _shown_bites: bool = true
+## Which of his weapon's blows he is seen in.
+var strokes: Strokes = Strokes.new()
 ## IMPL: the picture has an action some ticks before the way it faces and what it holds (Interpolation.sample: those are the older state's): one
 ## state's time (Config.NET_STATE_HZ).
 const SHOWN_LATE_TICKS: int = Config.NET_TICK_RATE / Config.NET_STATE_HZ
@@ -514,11 +516,11 @@ func landed_within(ticks: int) -> bool:
 		return true
 	if action_anim < 0:
 		return false
-	var land: int = _landing_tick()
+	var land: int = landing_tick()
 	return action_tick >= land and action_tick - land <= ticks
 
 
-func _landing_tick() -> int:
+func landing_tick() -> int:
 	var item: StringName = heard_item()
 	return _lands_at(item) if not item.is_empty() else Config.ACTION_FRAME_TICKS * 2
 
@@ -546,7 +548,7 @@ func _seen_to_land() -> int:
 			var id: StringName = Skills.kit_skill(class_id(), slot)
 			if not id.is_empty() and Skills.anim(id) == action_anim:
 				return Skills.impact_tick(id)
-	return _landing_tick()
+	return landing_tick()
 
 
 ## impact_tick_of for the action under way, played with `item`: of a flurry's blows the last that has landed by now.
@@ -1397,7 +1399,7 @@ func seen_id() -> StringName:
 ## What a tall figure (TallActs.held) has in its hand: in an act what he began it with, whatever slot he has gone to since; and in a skill the weapon of his class,
 ## which most of them ask for nowhere (Skills.refusal). What he throws is in it till it flies.
 func wielded_id() -> StringName:
-	if action_anim == RigData.Anim.THROW and action_tick >= _landing_tick() and (action_skill.is_empty() or action_skill == Skills.POTION_THROW) \
+	if action_anim == RigData.Anim.THROW and action_tick >= landing_tick() and (action_skill.is_empty() or action_skill == Skills.POTION_THROW) \
 			and Gear.base(heard_item()) != Combat.class_weapon(class_id()):
 		return &""
 	if _casts_unsaid():
@@ -1759,6 +1761,8 @@ func _sync_view() -> void:
 	_near_missed = _near_missed and vitals.dashing()
 	position = sim_position.round()
 	_sounds()
+	strokes.see(self, Engine.get_physics_frames())
+	character.stroke = strokes.shows
 	# perf [16]: Character's direction and walking setters redraw the rig every time (about 5 us each); only a change, or a walk/idle
 	# that is not the one shown, goes through (the same value redraws what is already drawn).
 	_show_way()
@@ -1868,13 +1872,13 @@ func _sounds() -> void:
 			if held_from_state and (from < 0 or action_tick <= SHOWN_LATE_TICKS):
 				_shown_bites = _front_bites()  # as it begins: the wall this swing breaks is gone here before the swing lands
 			_third_heard = _third_heard and from >= 0
-			if third_due and not _third_heard and ThirdHit.num(action_item, "through") > 0.0 and _landing_tick() - action_tick >= DrawAim.HELD_TICKS:
+			if third_due and not _third_heard and ThirdHit.num(action_item, "through") > 0.0 and landing_tick() - action_tick >= DrawAim.HELD_TICKS:
 				_third_heard = true
 				Sfx.play(&"bow_draw_third", sim_position)
 			elif from < 0 and action_anim == RigData.Anim.BOW and action_tick <= SHOWN_LATE_TICKS:
 				Sfx.play(&"bow_draw", sim_position)
 			var ev: StringName = Sfx.action_event(action_anim, heard_item(), _tool_bites()) if not shown_casts else &""
-			var land: int = _landing_tick()
+			var land: int = landing_tick()
 			if not ev.is_empty() and from < land and land <= action_tick:
 				Sfx.play(ev, sim_position)
 				_land_age = action_tick - land
@@ -1916,15 +1920,21 @@ func _tool_bites() -> bool:
 
 ## Whether what it holds would meet a wall or a tree on one of the three tiles before it.
 func _front_bites() -> bool:
-	if data == null:
-		return true
-	var on: Vector2i = Aim.feet_cell(sim_position)
+	return data == null or _front().any(func(c: Vector2i) -> bool:
+		return Combat.is_mining_swing(data, _shown_item, c) or Forest.chop_refusal(data, sim_position, _shown_item, c).is_empty())
+
+
+func _front() -> Array[Vector2i]:
 	var ahead: Vector2i = FRONT[facing]
-	for side: int in [0, -1, 1]:
-		var c: Vector2i = on + ahead + Vector2i(ahead.y, ahead.x) * side
-		if Combat.is_mining_swing(data, _shown_item, c) or Forest.chop_refusal(data, sim_position, _shown_item, c).is_empty():
-			return true
-	return false
+	var on: Vector2i = Aim.feet_cell(sim_position) + ahead
+	var across: Vector2i = Vector2i(ahead.y, ahead.x)
+	return [on, on - across, on + across]
+
+
+## Whether the sickle is at a crop, and strikes nobody; of another machine's player, whether there is one before it.
+func reaps() -> bool:
+	return data != null and (_front() if held_from_state else [action_cell] as Array[Vector2i]).any(func(c: Vector2i) -> bool:
+		return Farming.is_harvest_swing(data, heard_item(), c))
 
 
 ## The tile before a body, by RigData.Dir.

@@ -83,7 +83,7 @@ func went(to: Vector2, sec: float, ahead: Vector2, leaps: bool) -> void:
 func seen_move() -> StringName:
 	if who.action >= 0:
 		var drinks: bool = who.action == Config.DRINK_ANIM and who.drinks
-		return TallSheet.IDLE if drinks and who.eats else TallActs.of(sheet, who.action, drinks)  # a bottle is drawn in the one, and no bread in any
+		return TallSheet.IDLE if drinks and who.eats else TallActs.of(sheet, who.action, drinks, who.stroke)  # a bottle is drawn in the one, and no bread in any
 	if _rises():
 		return TallActs.DOWN
 	return TallActs.DASH if _leaps >= 0.0 and sheet.moves.has(TallActs.DASH) else sheet.shows(gait.move)
