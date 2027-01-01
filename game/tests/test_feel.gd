@@ -333,6 +333,14 @@ func _check_rocks() -> void:
 		if ill.hp < was:
 			check_eq(sick.position, ill.pos.round(), "poison does not shove it")
 	check(ill.hp < ill.max_hp(), "setup: it was poisoned")
+	p._sync_view()
+	for row: Array in [["a knife", Vector2(20, 0), Vector2.LEFT], ["one from behind", Vector2(0, -20), Vector2.DOWN], ["fire under him", Vector2.INF, Vector2.ZERO], ["a blow right where he is", Vector2.ZERO, Vector2.ZERO]]:
+		var from: Vector2 = row[1]
+		var goes: Vector2 = row[2]
+		p.vitals.reset()
+		p._sync_view()
+		p.take_hit(6, false, false, Element.Hit.NONE, AT + from if from.is_finite() else from)
+		check(p.vitals.hurt_ticks > 0 and p.character.shoved.distance_to(MapCam.now.in_picture(goes)) < 0.01, "%s: he is sent %s (%s)" % [row[0], goes, p.character.shoved])
 	TallSheet._known = known
 	p.get_parent().remove_child(p)
 	p.free()

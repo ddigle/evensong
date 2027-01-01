@@ -777,6 +777,21 @@ func _check_falls() -> void:
 	c.show_action(RigData.Anim.HURT, 0, null, Config.HURT_TICKS)
 	c.tall.show_now()
 	check(steps.size() > 5 and _drawn(b, c).origin.is_equal_approx(stands), "dot by dot, and stands there again (%s)" % [steps.keys()])
+	_check_sent(c, b, stands)
+	TallSheet._known[WHO] = doing()
+	c.be_tall(false)
+	c.be_tall(true)
+	c.tall.set_process(false)
+	c.tall.show_now()
+	check(c.tall.sheet.moves.has(&"hurt"), "setup: one that has a picture of it")
+	_check_sent(c, c.seen_body(), _drawn(c.seen_body(), c).origin)
+	TallSheet._known[WHO] = whole()
+	c.be_tall(false)
+	c.be_tall(true)
+	c.tall.set_process(false)
+	c.tall.show_now()
+	b = c.seen_body()
+	stands = _drawn(b, c).origin
 	c.rig.position.y = -5.0
 	c.tall.show_now()
 	check(_drawn(b, c).origin.is_equal_approx(stands - Vector2(0.0, 5.0)) and c.tall.feet().z == 5.0, "it leaps as high as the small one, and the dark under it knows")
@@ -794,6 +809,24 @@ func _check_falls() -> void:
 	c.be_tall(true)
 	check(is_equal_approx(absf(c.tall.rotation), PI / 2.0), "who was never seen up lies there already")
 	_end(c)
+
+
+## `c`, whose body `b` is drawn at `stands` while he stands, struck from each side: away from there as far as a foe goes of it, for as long, and back.
+func _check_sent(c: Character, b: Sprite2D, stands: Vector2) -> void:
+	for way: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN, Vector2(1, 1).normalized()] as Array[Vector2]:
+		c.shoved = way
+		c.show_action(RigData.Anim.HURT, 0, null, 0)
+		c.tall.show_now()
+		var off: Vector2 = _drawn(b, c).origin - stands
+		var goes: Vector2 = Ground3D.on_screen(way * TallFigure.REELS * Fall.ROCKS)
+		check(off.distance_to(goes) <= TallSheet.DOT, "struck that way %s it goes there (%s: %s)" % [way, off, goes])
+		c.show_action(RigData.Anim.HURT, 0, null, Fall.ROCK_TICKS)
+		c.tall.show_now()
+		check(_drawn(b, c).origin.is_equal_approx(stands), "and stands again before it can do anything (%s)" % [_drawn(b, c).origin - stands])
+	check(Fall.ROCK_TICKS < Config.HURT_TICKS, "setup: that is before the stagger is over")
+	c.shoved = Vector2.ZERO
+	c.end_action()
+	c.tall.show_now()
 
 
 ## What a tall figure throws leaves the hand he throws with, a bottle and a torch, and comes down where the rules have it; another's as before.

@@ -1,6 +1,7 @@
 extends SceneTree
 ## --look=ma: a foe that lives rocks back from a blow and stands again where it stood (Fall.rocked), each of his weapon's blows in turn (Strokes), to the side, to
-## the eye and from it: just before it lands, as it lands, and 8 and 14 ticks after. Last one that falls to it, and two side by side who are struck at once.
+## the eye and from it: just before it lands, as it lands, and 8 and 14 ticks after. Then one that falls to it, and two side by side who are struck at once.
+## Last he himself, struck from four sides as he looks to the right.
 ## Where the game has no figure of his class, a plain one. OUT/<class>_<way>_<blow>_<ticks after it lands>.png
 const TALL: String = "res://tests/test_tall.gd"  # an exported game has no tests
 const NAMES: PackedStringArray = ["right", "down_right", "down", "down_left", "left", "up_left", "up", "up_right"]  # in the picture
@@ -43,6 +44,8 @@ func _go() -> void:
 			await _blow(way, NAMES[way], turns[n], [Vector2(18, 0)] as Array[Vector2])
 	await _blow(0, "two", turns[0], [Vector2(16, -9), Vector2(16, 9)] as Array[Vector2])
 	await _blow(0, "falls", turns[1 % turns.size()], [Vector2(18, 0)] as Array[Vector2], 1)
+	for way: int in [0, 2, 4, 6] as Array[int]:
+		await _struck(way)
 	print("FILM done")
 	quit()
 
@@ -82,6 +85,24 @@ func _blow(way: int, what: String, blow: String, offs: Array[Vector2], hp: int =
 	print("FILM %s %s: %s, lost %d, went %.1f px" % [what, blow, "falls" if not foes[0].alive() else "stands", hp - foes[0].hp, most])
 	a.heretics.clear()
 	await _wait(5)
+
+
+## He himself, who looks to the picture's right, struck from `way`: before, just after, and 8 and 14 ticks after.
+func _struck(way: int) -> void:
+	var p: Player = _main.player
+	p.teleport(_at)
+	p.vitals.reset()
+	for t: int in 20:
+		_step(0, false)
+		await physics_frame
+	await _shot("struck_from_%s_-1" % NAMES[way])
+	p.take_hit(6, false, false, Element.Hit.NONE, _at + _way(way) * 20.0)
+	for t: int in 15:
+		_step(0, false)
+		await physics_frame
+		if t in [1, 8, 14]:
+			await _shot("struck_from_%s_%d" % [NAMES[way], t])
+	print("FILM struck from %s: sent %s in the picture" % [NAMES[way], p.character.shoved])
 
 
 func _seen(id: int) -> Heretic:
