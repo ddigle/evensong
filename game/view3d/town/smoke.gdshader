@@ -16,7 +16,7 @@ void vertex() {
 	soot = COLOR.b;
 	vec3 c = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	fore = smoothstep(6.0, 8.5, dot(LOOK_FROM, c + vec3(0.0, UV2.x, 0.0) - FEET));
-	vec2 veil_q = house_veil(MODEL_MATRIX, VERTEX); fore = max(fore, house_gone(c + vec3(0.0, UV2.x, 0.0), CAMERA_POSITION_WORLD, veil_q.x, veil_q.y));
+	vec2 veil_q = house_veil(MODEL_MATRIX, VERTEX); fore = max(fore, smoke_gone(c + vec3(0.0, UV2.x, 0.0), CAMERA_POSITION_WORLD, veil_q.x, veil_q.y));
 	c.y += UV2.x + age * (2.5 + 0.4 * luck);
 	c.x += (0.25 + 0.75 * age) * (0.75 + 0.25 * luck) * age + 0.30 * sin(town_clock * 0.5 + age * 6.0) * age + 0.16 * (luck - 0.5);
 	wide = mix(0.30, 1.20, pow(age, 0.7)) * (0.8 + 0.4 * luck) * (1.0 + 0.2 * soot);

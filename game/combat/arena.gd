@@ -481,6 +481,8 @@ var _fx_id: int = 1
 ## 2-3: an elite's kill's drops (Config.HERETIC_ELITE_DROPS) waiting for the next step's edits (a kill comes from a player's blow too,
 ## outside step()) or for the caller that leaves the map idle (take_drops_due).
 var drops_due: Array[EditLog.WorldEdit] = []
+## The rock a foe has struck (Config.FOES_BREAK_ROCK): from where (px), and the ticks until it comes down.
+var _cracked: Dictionary[Vector2i, Vector3i] = {}
 ## 2-3: the dungeon's spawn tiles far enough in for an elite (DungeonSet.elite_from) and the terrain they were worked out on.
 var _deep_cells: Dictionary[Vector2i, bool] = {}
 var _deep_terrain: int = 0
@@ -1046,6 +1048,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 			try_spawn(players)
 	if trails:
 		_note_trails()
+	edits.append_array(_fell_rock())
 	_fit_drops_due(edits, due)
 	_altar_regen(players)
 	_sweep_drops(edits)
@@ -1191,6 +1194,7 @@ func idle_tick() -> void:
 ## (their corpse time runs when the map is stepped again).
 func on_emptied() -> void:
 	_way_maps.clear()
+	_cracked.clear()
 	if ambush != null:
 		ambush.emptied()
 	if roamers != null:
@@ -4317,6 +4321,7 @@ func _burst_body(h: HereticSim, players: Array[Player]) -> void:
 			if o != h and in_circle(h.pos, blast.radius, o):
 				hit_heretic(o, blast.damage, h.killer)
 				count("burst_foes")
+	_crack_rock(Mining.quaked(data, h.pos, blast.radius), h.pos, Config.BURST_ROCK_TICKS)
 	var called: bool = boss != null and boss.saint() and boss.sim != null and boss.sim.adds.has(h.id)
 	var at: Array[Vector2] = [h.pos]
 	if h.trick:
@@ -4324,6 +4329,47 @@ func _burst_body(h: HereticSim, players: Array[Player]) -> void:
 	for spot: Vector2 in at:
 		add_pool(spot, h.trick_num("pool_px") if h.trick else h.num("elite_pool_radius_px") if h.elite else h.num("pool_radius_px"), h.num_i("pool_ticks"),
 			h.num_i("pool_interval"), h.num_i("pool_damage"), called)
+
+
+## Config.FOES_BREAK_ROCK: of the rock at the tiles `cells` (or whose face is there) the nearest to `from` comes down, not one somebody hung a torch on.
+func _crack_rock(cells: Array[Vector2i], from: Vector2, in_ticks: int) -> void:
+	if not Config.FOES_BREAK_ROCK or map_id == Config.MAP_SURFACE:
+		return
+	var rock: Vector2i = Walls.NO_CELL
+	var least: float = INF
+	for of: Vector2i in cells:
+		var c: Vector2i = Walls.owner_of(data, of)
+		if not _falls(c) or boss != null and boss.room != null and boss.room.has_room() and boss.room.room.grow(Config.BOSS_ROCK_TILES).has_point(c) \
+				or BuriedRoom.touches(BuriedRoom.site(data), c) and BuriedRoom.sealed(data):  # that one is for who digs
+			continue
+		var corner: Vector2 = Vector2(c * Config.TILE)
+		var off: float = from.distance_squared_to(from.clamp(corner, corner + Vector2(Config.TILE, Config.TILE * (2 if Walls.is_face(data, c + Vector2i(0, 1)) else 1))))
+		if off < least:
+			least = off
+			rock = c
+	if rock != Walls.NO_CELL and not _cracked.has(rock):
+		_cracked[rock] = Vector3i(roundi(from.x), roundi(from.y), in_ticks)
+
+
+## Whether a foe can bring tile `c` down: rock or ore a pickaxe of no miner's breaks, nothing of anybody's on it.
+func _falls(c: Vector2i) -> bool:
+	return c != Walls.NO_CELL and Walls.is_natural(data, c) and Walls.hardness(data, c) <= Config.HARDNESS_CAP_COMMON \
+		and data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_NONE
+
+
+## A tick of what was struck: the edits of what comes down now, if it is still there (one tile a tick: what lies is counted against the map's most).
+func _fell_rock() -> Array[EditLog.WorldEdit]:
+	var out: Array[EditLog.WorldEdit] = []
+	for c: Vector2i in _cracked.keys():
+		var by: Vector3i = _cracked[c] - Vector3i(0, 0, 1)
+		_cracked[c] = by
+		if by.z >= 0 or not out.is_empty():
+			continue
+		_cracked.erase(c)
+		if _falls(c):
+			out = Mining.foe_breaks(data, c, Vector2(by.x, by.y)).edits
+			count("rock_felled")
+	return out
 
 
 ## A corruption pool at `at` (never in the light), its first pulse an interval later (what left it just hit). 2-3 (● R77): `saint` = boss 2's
@@ -4526,6 +4572,8 @@ func _charge(h: HereticSim, players: Array[Player]) -> void:
 		var next: Vector2 = h.pos + h.attack_dir * step
 		if not Movement.can_stand(data, next):
 			count("charge_walls")
+			if h.num_i("wall_stun") > 0:
+				_crack_rock(Movement.blocked_cells(data, Movement.feet_box(next)), h.pos, 0)
 			var stun_pct: int = roundi(h.trick_num("stun_pct")) if h.oath else 100
 			_end_charge(h, h.num_i("wall_stun") == 0, players)
 			if h.num_i("wall_stun") > 0:

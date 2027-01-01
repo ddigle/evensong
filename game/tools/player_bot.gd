@@ -41,6 +41,7 @@ const NO_WAY_TICKS: int = 10 * Config.NET_TICK_RATE  # so long he leaves one no 
 const BERTHS_PX: PackedFloat32Array = [16.0, 4.0]  # so much farther than it takes to wake one that sleeps he goes round it, where there is the room
 const HUNG_TICKS: int = 45  # so long on one spot on his way round something: he hangs on a corner
 const NOTHING_TICKS: int = 4 * Config.NET_TICK_RATE  # so long he strikes at one who loses nothing before he goes nearer
+const OFF_FIRE_TICKS: int = 120  # farther than this (ticks of walking) he sees no end of it
 const AHEAD_PX: float = 14.0  # so far before his feet he looks for burning ground on his way
 
 
@@ -201,6 +202,13 @@ var _potions_at_first: int = 0
 var _dash_plan: Dictionary[int, bool] = {}
 ## By foe: the attack it was seen to begin last (its bolt in the air is that one still).
 var _aimed: Dictionary[int, int] = {}
+## A hand that is no machine's (--lag, --shake of fight_bot.gd): its mouse is so many ticks behind his foe, and so many degrees off (one standard deviation).
+var lag: int = 0
+var shake: float = 0.0
+const SHAKE_KEEPS: float = 0.9  # of how far it is off, a tick later
+var _mice: Array[Vector2] = []
+var _shaken: float = 0.0
+var _nerves: RandomNumberGenerator = RandomNumberGenerator.new()  # its own, as _minding
 ## Whether he can see a place (px): set (--eyes of fight_bot.gd), only what begins or comes there is noticed; else all of it, wherever it is.
 var eyes: Callable = Callable()
 ## Set, with `eyes` (--hunts=seen): he shoots, casts and swings at nobody they do not show, and walks to such a one only while they show him nobody else.
@@ -233,6 +241,7 @@ func _init(main: Main, a: Arena, p: Player, hand: String, gear: String, world_se
 	closes = HANDS[hand].has("closes")
 	_rng.seed = hash([world_seed, p.class_id()])
 	_minding.seed = hash([world_seed, p.class_id(), "minds"])
+	_nerves.seed = hash([world_seed, p.class_id(), "nerves"])
 	_weapon = p.inventory.selected_stack().id
 	_blow = Combat.attack_of(p, _weapon)
 	_potions_at_first = p.inventory.count_of(&"potion_healing")
@@ -416,7 +425,21 @@ func _act() -> void:
 			elif sees and _in_reach() and _lands(Combat.impact_tick(_weapon), ItemDB.get_def(_weapon).action, due, Config.THIEF_PACE if Thief.blades(_p, _weapon) else 1):
 				click = true
 				mouse = _at()
-	_p.tick_controls(dir, mouse, true, click, click, TICK, dash, false, false, skill)
+	_p.tick_controls(dir, _by_hand(mouse), true, click, click, TICK, dash, false, false, skill)
+
+
+## Where his mouse is when he means it to be at `mouse`: as far behind as his foe has come in `lag` ticks (nearer to himself, so much less), and `shake`
+## degrees off.
+func _by_hand(mouse: Vector2) -> Vector2:
+	if lag <= 0 and shake <= 0.0:
+		return mouse
+	var me: Vector2 = _p.sim_position
+	_mice.append(_aim() if _has_foe() else mouse)
+	if _mice.size() > lag + 1:
+		_mice.pop_front()
+	_shaken = _shaken * SHAKE_KEEPS + _nerves.randfn(0.0, shake * sqrt(1.0 - SHAKE_KEEPS * SHAKE_KEEPS))
+	var at: Vector2 = mouse + (_mice[0] - _mice[-1]) * mouse.distance_to(me) / maxf(_mice[-1].distance_to(me), 1.0)
+	return me + (at - me).rotated(deg_to_rad(_shaken))
 
 
 ## Whether he will dash out of `t` if he has to: not every time, and he knows before he begins a swing that needs it.
@@ -627,7 +650,7 @@ func _best_dir(threats: Array[Threat], sees: bool) -> Vector2i:
 	var waits: bool = lifts and sees or not lifts and stay != Vector2.INF and not (_has_foe() and _clear(_feet()) if hunts_seen else sees) and (not _has_foe() or _tick < seeks_from)
 	waited += int(waits and not lifts)
 	if not _has_foe() and not waits and not lifts:
-		return Vector2i.ZERO
+		return _off_fire()
 	var goal: Vector2 = _down_one.sim_position if lifts else stay if waits else _feet()
 	var want: float = 0.0 if waits or lifts else _want()
 	var gets_on: bool = _p.sim_position.distance_to(_was) > 4.0 or _p.action_anim >= 0 or waits and not lifts or sees and not lifts and (_in_reach() or _far() <= want + 4.0)
@@ -695,6 +718,23 @@ func _best_dir(threats: Array[Threat], sees: bool) -> Vector2i:
 			if cost < best_cost:
 				best_cost = cost
 				best = d
+	return best
+
+
+## With nobody to fight: the shortest way off ground that burns (ZERO: it does not, or there is none).
+func _off_fire() -> Vector2i:
+	var best: Vector2i = Vector2i.ZERO
+	var least: int = OFF_FIRE_TICKS if _burns(_p.sim_position) else 0
+	for d: Vector2i in DIRS.slice(1):
+		var at: Vector2 = _p.sim_position
+		for i: int in range(1, least):
+			at += Vector2(d).normalized() * Config.WALK_SPEED * TICK
+			if not _may_stand(at):
+				break
+			if not _burns(at):
+				least = i
+				best = d
+				break
 	return best
 
 
@@ -955,7 +995,7 @@ static func _circle(key: int, left: int, cost: float, at: Vector2, radius: float
 ## A bolt let go in `left` ticks from ground point `from`: it is drawn higher and hits the drawn figure (Combat.shot_hits_body), so the feet it
 ## hurts lie round a line that much lower, farther to the sides of a bolt that flies across the picture than of one that flies up or down it
 ## (up: Combat.lifted, whichever way of the map that is).
-func _shot(key: int, left: int, cost: float, from: Vector2, dir: Vector2, length: float, speed: float) -> Threat:
+func _shot(key: int, left: int, cost: float, from: Vector2, dir: Vector2, length: float, speed: float, drags: bool = true) -> Threat:
 	var t: Threat = Threat.new()
 	t.key = key
 	t.shape = Threat.Shape.LINE
@@ -974,6 +1014,10 @@ func _shot(key: int, left: int, cost: float, from: Vector2, dir: Vector2, length
 		if absf(along) > 0.01:
 			into = maxf(into, (to.dot(way) * signf(along) - box[way]) / absf(along))
 	t.left = left + floori(minf(into, to.length()) / (speed * TICK))
+	var aside: float = (_p.sim_position - from).dot(dir.orthogonal())
+	if drags and Talents.wears(_p, Talents.SPITS) and absf(aside) < Config.TALENT_DRAG_PX:  # slower from where it is so near him (Talents.drags; not a boss's)
+		var near: float = maxf((_p.sim_position - from).dot(dir) - sqrt(Config.TALENT_DRAG_PX ** 2 - aside ** 2), 0.0)
+		t.left = left + floori((minf(into, to.length()) + maxf(minf(into, to.length()) - near, 0.0) * (100.0 / Config.TALENT_DRAG_PCT - 1.0)) / (speed * TICK))
 	return t
 
 

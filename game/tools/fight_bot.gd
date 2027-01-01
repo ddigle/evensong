@@ -4,6 +4,7 @@ extends SceneTree
 ## it does beside him (each_tick) and when he has won (won).
 ##   ... -- [--hands=novice,ordinary] [--classes=paladin,archer] [--gears=basic,iron,silver] [--seeds=1,2,3,4] [--potions=3] [--poison=0] [--herbs=0] [--react=20] [--dash=0.7]
 ##          [--choice=upheaval] [--only=sweep] [--never=heal,blessing] [--stand=84] [--cancels[=after]] [--minds=1.0] [--cares=1.0] [--soup] [--page] [--zeal=0] [--maps=old|new] [--look=old|ma] [--stats] [--views] [--eyes=now [--hunts=seen]] [--closes[=off]] [--leads] [--taunts] [--swings]
+##          [--runes=spits,wide] [--draw=off|all|near|held] [--lag=8] [--shake=4]
 ## --classes: also thief (the trial class), --gears: also iron-weapon and iron-armour, the one without the other, silver-weapon, silver-iron (that weapon over iron armour and hat), iron-top and iron-hat, that weapon and the one piece. --hands: of PlayerBot.HANDS, --potions: healing potions, --poison and --herbs: the herbalist's own bottles, and herbs for the mist
 ## (three each; with none of either a herbalist has the weapon's skill alone), --react: how many ticks he takes to see what is coming, --dash: how often he manages the dash he needs,
 ## --views: a line for every blow, with whether its dealer was on the screen as it began (view_log.gd), --eyes: he notices only what that picture of it shows, --hunts=seen: strikes only whom it shows, and goes for those first (with nobody on it he still knows where the others are),
@@ -11,6 +12,8 @@ extends SceneTree
 ## (Config.NEW_MAPS_USUAL: say both, for a table is held against another of the same map alone),
 ## --closes: a fighter steps up to who walks away from him and swings only what still reaches it, as an ordinary hand does by himself since 2026-12-31 and a novice does not (=off: nobody does, as in the tables before that), --leads: what falls later goes where his foe will be by then,
 ## --taunts: a paladin taunts whenever he can and somebody is near (left to himself he never does, alone), --swings: what his plain blows came to (swing_log.gd),
+## --runes: what is cut into his silver gear (RUNES), each into the first piece it fits; its line then ends with the elites he felled of each kind and the second he had felled so many as open their talents (hidden only draws: it changes nothing for a bot),
+## --draw: whether his arrow goes with the mouse till it leaves the string (the game's own --test-draw; without it as a game is), --lag: his mouse is so many ticks behind his foe, --shake: and so many degrees off (one standard deviation, each way for about a sixth of a second),
 ## --choice: the skill in slot 3 (of the class or classes that have it), --only: the one skill he casts, --never: those he leaves alone,
 ## --stand: how far off he stands with a bow or the holy light (px), --cancels: he dashes out of every swing that has landed (=after: only once it is over), --minds: between a novice (0) and an ordinary hand
 ## (1), the share of the attacks he minds, and, if --cares gives no other, of the time he keeps his distance and holds his blows, --soup: he has just eaten one, --page: his class's page of the collection is full (its benefit is lit, and what any five rows light: one more armour), --zeal: percent more on what he lands (the altar's), --maps=new: the wide dungeons a new world has, --stats: what the arena counted, a line a fight. Exit 0 when every fight ran.
@@ -46,6 +49,11 @@ var zeal: int = 0
 ## Why this seed has no such fight (set_up says it at once, each_tick by the end): a line instead of a row in the table.
 var left_out: String = ""
 var look: String = ""  # --look, as it was given
+const RUNES: Dictionary[String, int] = {"fangs": Talents.FANGS, "leader": Talents.LEADER, "wide": Talents.WIDE, "scattered": Talents.SCATTERED, "spits": Talents.SPITS, "hidden": Talents.HIDDEN}
+var runes: PackedStringArray = []
+var draw: String = ""
+var lag: int = 0
+var shake: float = 0.0
 var stand: float = PlayerBot.FAR_PX
 var max_seconds: int = 120
 
@@ -145,6 +153,21 @@ func _initialize() -> void:
 					_wrong("%s: one of %s" % [arg, ", ".join(ViewLog.VIEWS)])
 					return
 				eyes = value
+			"--runes":
+				runes = value.split(",", false)
+			"--draw":
+				if not DrawAim.WORDS.has(value):
+					_wrong("%s: one of %s" % [arg, ", ".join(DrawAim.WORDS.keys())])
+					return
+				draw = value
+			"--lag", "--shake":
+				if not (value.is_valid_int() if arg.begins_with("--lag") else value.is_valid_float()) or value.to_float() < 0.0:
+					_wrong("%s: --lag=ticks, --shake=degrees" % arg)
+					return
+				if arg.begins_with("--lag"):
+					lag = value.to_int()
+				else:
+					shake = value.to_float()
 			"--closes":
 				closes = value if arg.contains("=") else "on"
 				if closes not in ["on", "off"]:
@@ -196,6 +219,8 @@ func _initialize() -> void:
 		if not Array(classes).any(func(c: String) -> bool: return Skills.slot_of(c, StringName(id)) >= 0 or Skills.choices(c).has(StringName(id))):
 			_wrong("--never=%s: none of %s has it" % [id, ", ".join(classes)])
 			return
+	if not _known("--runes", runes, PackedStringArray(RUNES.keys())):
+		return
 	for s: String in seeds:
 		if not s.is_valid_int():
 			_wrong("--seeds=%s: whole numbers" % s)
@@ -205,6 +230,22 @@ func _initialize() -> void:
 
 ## What is wrong with the flags of its own taken together, "" for nothing.
 func own_wrong() -> String:
+	return ""
+
+
+## `runes` cut into what of his gear they fit, one a piece; what is wrong, "" nothing.
+func _cut(p: Player) -> String:
+	var gear: Array[ItemStack] = Gear.wearing(p.inventory)
+	for i: int in p.inventory.size():
+		if p.inventory.stack_at(i) != null and not gear.has(p.inventory.stack_at(i)):
+			gear.append(p.inventory.stack_at(i))
+	if not runes.is_empty():
+		p.talents = Talents.new()  # Main hands him his on its own frames, which a bot's fight has none of
+	for word: String in runes:
+		var at: int = gear.find_custom(func(s: ItemStack) -> bool: return Talents.fits(s.id, RUNES[word]) and s.rune == Talents.NONE)
+		if at < 0:
+			return "--runes=%s: nothing of his is left to cut it into" % word
+		gear[at].rune = RUNES[word]
 	return ""
 
 
@@ -243,7 +284,7 @@ func _go() -> void:
 
 func _fight(hand: String, c: String, gear: String, world_seed: int) -> PlayerBot.Fight:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
-	main.save_flags = PlayerBot.flags(c, PackedStringArray(["--world=FightBot", "--no-save", "--seed=%d" % world_seed, "--weather=clear"] + ([] if look.is_empty() else [look]) + [
+	main.save_flags = PlayerBot.flags(c, PackedStringArray(["--world=FightBot", "--no-save", "--seed=%d" % world_seed, "--weather=clear"] + ([] if look.is_empty() else [look]) + ([] if draw.is_empty() else ["--test-draw=" + draw]) + [
 		"--save-dir=" + OS.get_temp_dir().path_join("evensong_fight_bot_%d" % OS.get_process_id())]))
 	main.process_mode = Node.PROCESS_MODE_DISABLED
 	root.add_child(main)
@@ -263,6 +304,8 @@ func _fight(hand: String, c: String, gear: String, world_seed: int) -> PlayerBot
 		&"potion_poison": poison if c == Potions.HERB_CLASS else 0, Config.HERBALIST_MATERIAL_ITEM: herbs if c == Potions.HERB_CLASS else 0})
 	left_out = ""
 	if why.is_empty():
+		why = _cut(p)
+	if why.is_empty():
 		why = set_up(a, p, world_seed)
 	if not why.is_empty():
 		_wrong("%s %s seed %d: %s" % [c, gear, world_seed, why])
@@ -281,6 +324,8 @@ func _fight(hand: String, c: String, gear: String, world_seed: int) -> PlayerBot
 	bot.minds = minds
 	bot.cares = cares if cares >= 0.0 else minds
 	bot.stand = stand
+	bot.lag = lag
+	bot.shake = shake
 	if not closes.is_empty():
 		bot.closes = closes == "on"
 	bot.leads = leads
@@ -302,6 +347,7 @@ func _fight(hand: String, c: String, gear: String, world_seed: int) -> PlayerBot
 	if views != null:
 		print("EVENSONG_VIEW covers %s" % views.covers())
 	var swings: SwingLog = SwingLog.new(a, bot) if OS.get_cmdline_user_args().has("--swings") else null
+	var opened: Dictionary[StringName, int] = {}  # the second the third elite of a kind fell
 	for t: int in max_seconds * Config.NET_TICK_RATE:
 		each_tick(a, bot)
 		if views != null:
@@ -309,6 +355,10 @@ func _fight(hand: String, c: String, gear: String, world_seed: int) -> PlayerBot
 		if swings != null:
 			swings.before()
 		bot.step()
+		if not runes.is_empty():
+			for k: StringName in p.talents.felled:
+				if p.talents.felled[k] >= Config.TALENT_ELITES and not opened.has(k):
+					opened[k] = t / Config.NET_TICK_RATE
 		if views != null:
 			views.after("%s hand=%s class=%s gear=%s seed=%d" % [title(), hand, c, gear, world_seed])
 		if swings != null:
@@ -316,6 +366,9 @@ func _fight(hand: String, c: String, gear: String, world_seed: int) -> PlayerBot
 		if bot.over(won(a), lost(p)):
 			break
 	each_tick(a, bot)  # what the last tick did is in its notes too
+	if not runes.is_empty():
+		bot.fight.note += " felled=%s open=%s" % [",".join(p.talents.felled.keys().map(func(k: StringName) -> String: return "%s:%d" % [k, p.talents.felled[k]])),
+			",".join(opened.keys().map(func(k: StringName) -> String: return "%s@%d" % [k, opened[k]]))]
 	if swings != null:
 		print(swings.line("%s hand=%s class=%s gear=%s seed=%d result=%s seconds=%.1f taken=%d" % [title(), hand, c, gear, world_seed, bot.fight.result, bot.fight.seconds, bot.fight.taken]))
 	if OS.get_cmdline_user_args().has("--stats"):

@@ -47,7 +47,8 @@ const GOLDEN_SURFACE_FIGHT: String = "59685b3621c6c80226577611ee086973/9/9"
 ## Then a flagellant's run hurts its own (Config.CHARGE_HURTS_FOES); was 500fd683b414325cd01941c864f89d7f (the same with that off, checked).
 ## Then a flagellant whose charge rests stands beside its target, not on his place (Arena._rest_beside); was 3543aa110c0eb03b7383ae010f0e40c9 (the same
 ## with that off, checked).
-const GOLDEN_DUNGEON1_FIGHT: String = "a96f322637e2792ae2226d42a77b04ff/6/6"
+## Then a flagellant brings down the rock it strikes (Config.FOES_BREAK_ROCK); was a96f322637e2792ae2226d42a77b04ff (the same with that off, checked).
+const GOLDEN_DUNGEON1_FIGHT: String = "37f398ed5fdfceb60f104d0b69746478/5/6"
 ## R84: a pool's hit leaves no invulnerability (players in the bloated ones' pools take more hits); was 1a758cadea323f08f14f4fe9efec26b0
 ## (the old code's, matched with that one change turned back).
 ## loop 12-24: a hound within a step of its place beside the player stands (it stepped to and fro); was f529884326f921cdb51493194adf082f (the
@@ -67,7 +68,8 @@ const GOLDEN_DUNGEON1_FIGHT: String = "a96f322637e2792ae2226d42a77b04ff/6/6"
 ## Then a flagellant's run hurts its own (Config.CHARGE_HURTS_FOES); was 1b5f1a627c5a38de15bed0d943424cdc (the same with that off, checked).
 ## Then a hound whose side is in a wall, and a flagellant, rest beside their target, not on his place (Arena._rest_beside); was
 ## a82e02532ff69e0922a9419aeea4dbb6 (the same with that off, checked).
-const GOLDEN_DUNGEON2_FIGHT: String = "58c8b179148f7d7110c40755b3a88ed6/8/9"
+## Then a bloated one or a flagellant brings down the rock it strikes (Config.FOES_BREAK_ROCK); was 58c8b179148f7d7110c40755b3a88ed6 (the same with that off, checked).
+const GOLDEN_DUNGEON2_FIGHT: String = "8c5cbd3a4d3542cfc59b6e0e69dde80e/8/9"
 
 var _nodes: Array[Node] = []
 var _first_bad: Dictionary[String, String] = {}

@@ -5,7 +5,7 @@ global uniform float gale;    // the wind over the ordinary (Weather)
 instance uniform float veils = 1.0;    // 0: too low to hide anyone, so no hole is made in it
 instance uniform float thin = 1.0;    // a tree with an enemy behind it: how much of it is drawn
 instance uniform float tree_tall = 0.0;    // a tree: how high its model is (units); else 0
-const vec3 TRUNK = vec3(-0.5, 0.5, 2.6);    // where its middle is (z: the models stand on the back edge of their tile); PROVISIONAL (by eye): so far round it and so high (units) what is seen of a tree is its trunk
+const vec3 TRUNK = vec3(-0.5, 0.5, 3.1);    // where its middle is (z: the models stand on the back edge of their tile); PROVISIONAL (by eye): so far round it and so high (units) what is seen of a tree is its trunk
 
 vec4 crisp(sampler2D tex, vec2 uv) {
 	vec2 size = vec2(textureSize(tex, 0));
@@ -51,7 +51,8 @@ float open_at(vec3 w, vec3 at, vec3 cam) {
 	if (veils < 0.5) {
 		return 0.0;
 	}
-	return tree_tall > 0.0 && at.y < TRUNK.z && length(at.xz - vec2(0.0, TRUNK.x)) < TRUNK.y ? trunk_at(w, cam, hero) : window_at(w, cam, hero);
+	vec2 aside = at.xz - vec2(0.0, TRUNK.x);    // (a tree that stands is not turned)
+	return tree_tall > 0.0 && at.y < TRUNK.z && length(aside) < TRUNK.y ? trunk_at(w, w.xz - aside, 0.0, cam, hero) : window_at(w, cam, hero);
 }
 
 // What the cut leaves of the light of the point `w` of the colour `c` (window.gdshaderinc's by_cut).
