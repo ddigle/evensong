@@ -20,6 +20,8 @@ extends SceneTree
 ## round, fights what comes, digs the silver he has seen (the iron pickaxe is the merchant's, but for a miner) and is up again with enough of it for his weapon, then the coat,
 ## then the hat. His first crystal goes into a magic circle, two of one kind into his weapon. In all three he fights the saint as he did the leader (with --days-leader),
 ## and the altar is raised. The hare he sees down there he strokes and leads up (LostHare), and he lights the day's lantern and takes its load (DayFind).
+## --days-brew: once the game has told him of the alchemy table (the row under the line, or the word after the first harvest) he makes one, brews his potions there while he has
+## herbs for them and keeps those herbs; what is short he buys as before. Without it he only ever buys.
 ## --days-no-silver: none of that, he looks round and fights what comes (the table of 2027-01-01).
 ## What he cannot do: the leader (but for --days-leader), the second dungeon (but for --days-second), silver and enchanting, bringing the hare home, picking the mushroom ring. So the time he spends
 ## down there says nothing of how full a day is, and what of those is not in his log may still be in the game.
@@ -39,6 +41,7 @@ var seed_said: int = 0
 var leads: bool = false
 var second: bool = false
 var silver: bool = true
+var brews: bool = false
 var raise_on: int = 0
 var raise2_on: int = 0
 var mends: bool = false
@@ -66,6 +69,8 @@ func _initialize() -> void:
 				second = true
 			"--days-no-silver":
 				silver = false
+			"--days-brew":
+				brews = true
 			"--days-nights":
 				nights = arg.get_slice("=", 1)
 			"--days-snuffer":
@@ -131,6 +136,7 @@ class Probe:
 			day.leads = t.get("leads")
 			day.second = t.get("second")
 			day.silver = t.get("silver")
+			day.brews = t.get("brews")
 			day.watch = watch
 			day.hand_is = t.get("hand_is")
 			day.nights = t.get("nights")
@@ -165,6 +171,7 @@ class Newcomer:
 	var leads: bool = false
 	var second: bool = false
 	var silver: bool = true
+	var brews: bool = false
 	var watch: Watch
 	var hand_is: float = 0.5
 	var nights: String = ""
@@ -280,6 +287,10 @@ class Newcomer:
 			out = _sells()
 			if not out.is_empty():
 				return out
+		if brews:
+			out = _brew()
+			if not out.is_empty():
+				return out
 		if cares:
 			out = _village()
 			if not out.is_empty():
@@ -318,6 +329,47 @@ class Newcomer:
 					best = "move:%d,%d,%d" % [way.x, way.y, n + 3]
 					break
 		return best if not best.is_empty() else "move:%d,%d,20" % [rng.randi_range(-1, 1), rng.randi_range(-1, 1)]
+
+	# --- the alchemy table (--days-brew)
+
+	var _told_of_table: bool = false
+
+	static func _of_brewing(row: String) -> bool:
+		return [NamesKo.HINT_BREW, NamesKo.HINT_BREW_PLACE, NamesKo.HINT_BREW_TABLE].any(func(words: String) -> bool: return _fits(row, words))
+
+	## That row stands by turns with the advice of the potions: he still is to have them.
+	func _potions_first(words: String) -> bool:
+		return super(words) or _of_brewing(words) and main.player.inventory.count_of(&"potion_healing") < Main.LEADER_POTIONS
+
+	## The line, its row, and what that says by turns with it.
+	func _said() -> PackedStringArray:
+		return main.hud.next_step + PackedStringArray([main.hud.next_hint, main.hud.next_hint_other])
+
+	func _brew() -> String:
+		if not _told_of_table and (Array(_said()).any(_of_brewing) or watch.had.has("note" + NamesKo.FIELD_DONE_TABLE)):
+			_told_of_table = true
+			watch.say("told-table", " / ".join(_said()))
+		if not _told_of_table or main.current_map != Config.MAP_SURFACE or _clock() >= Config.DAY_TICKS:
+			return ""
+		var inv: Inventory = main.player.inventory
+		var at: PackedByteArray = data().layers[WorldData.Layer.PLACEABLE]
+		if not at.has(WorldData.PLACEABLE_ALCHEMY):
+			if inv.count_of(&"alchemy_table") > 0:
+				return _put(&"alchemy_table", WorldData.PLACEABLE_ALCHEMY)
+			if not at.has(WorldData.PLACEABLE_WORKBENCH) or not _once("table", 30):
+				return ""
+			for ing: Crafting.Ingredient in Crafting.recipe(&"alchemy_table").inputs:
+				var short: int = ing.count - Crafting.have_input(inv, ing)
+				if short > 0:
+					return _errand(ing.item, short)
+			return _at_station(WorldData.PLACEABLE_WORKBENCH, [&"alchemy_table"] as Array[StringName])
+		for potion: StringName in Crafting.HERB_OF:  # another that is named there: one
+			if potion != &"potion_healing" and inv.count_of(potion) == 0 and inv.count_of(Crafting.HERB_OF[potion]) >= Config.POTION_HERBS \
+					and _said().has(Main.brew_row(potion, true, false)) and _once("brews %s" % potion, 4):
+				return _at_station(WorldData.PLACEABLE_ALCHEMY, _times(StringName("%s_%s" % [potion, ItemDB.GRADE_NAMES[ItemDB.Grade.COMMON]]), 1))
+		@warning_ignore("integer_division")
+		var n: int = mini(Main.LEADER_POTIONS - inv.count_of(&"potion_healing"), inv.count_of(BREWS[&"potion_healing"]) / Config.POTION_HERBS)
+		return _at_station(WorldData.PLACEABLE_ALCHEMY, _times(&"potion_healing_common", n)) if n > 0 and _once("brews", 8) else ""
 
 	# --- his things (--days-mends)
 
@@ -674,6 +726,8 @@ class Newcomer:
 		var n: int = super(inv, i)
 		if second and silver and (inv.stack_at(i) != null and (KEEPS.has(inv.stack_at(i).id) or Element.CRYSTALS.has(inv.stack_at(i).id))):
 			return 0
+		if _told_of_table and inv.stack_at(i) != null and inv.stack_at(i).id == BREWS[&"potion_healing"]:
+			n = mini(n, maxi(inv.stack_at(i).count - Config.POTION_HERBS * maxi(Main.LEADER_POTIONS - inv.count_of(&"potion_healing"), 0), 0))
 		if n <= 0 or not cares:
 			return n
 		for id: StringName in _neighbours():
@@ -1239,6 +1293,7 @@ class Watch:
 			l.until = untils[i]
 			l.from = ticks
 			notes.append(l)
+			had["note" + l.text] = true
 			say("warn" if main.hud._note_warns.has(l.text) else "note", "%d up, %.1f s: %s" % [texts.size(), (l.until - now) / 1000.0, l.text])
 
 	func _talk() -> void:

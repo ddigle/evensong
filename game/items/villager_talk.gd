@@ -524,6 +524,15 @@ class Visit:
 		return _called
 
 
+	## The potion somebody told him today that they want, while bag `inv` is short of it (&"": none).
+	func potion_asked(p: WorldProgress, inv: Inventory) -> StringName:
+		for id: StringName in IDS:
+			var r: Request = open_request(id, p) if told(id, p) else null
+			if r != null and Crafting.HERB_OF.has(r.item) and inv.count_of(r.item) < r.count:
+				return r.item
+		return &""
+
+
 	## What whoever he meets first says of their going out from the next such evening on, once ("": nothing).
 	func tells_of_promise() -> String:
 		if not lamps_promised:

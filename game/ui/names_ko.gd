@@ -78,9 +78,9 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"door": ["벽 사이에 답니다. {f} 키로 여닫습니다.", "이단은 문을 열지 못합니다. 제단 빛 밖에 달면 문 {cost}개가 듭니다."],
 	&"stone_floor": ["바닥에 깝니다.", "벽을 세울 자리라면 벽보다 먼저 까세요. 제단 빛 밖에 깔면 바닥 {cost}개가 듭니다."],
 	&"lantern": ["세워 두면 둘레를 밝힙니다. 혼자서는 적을 막지 못합니다.", "제단 빛 밖에서도 1개로 세웁니다."],  # and LANTERN_ROAD
-	&"wild_healing": ["회복 물약의 재료입니다.", "들에서 캐거나 밭에서 기릅니다. {herbalist}의 스킬에도 듭니다."],
-	&"wild_buff": ["기운 물약의 재료입니다.", "들에서 캐거나 밭에서 기릅니다."],
-	&"wild_poison": ["독 물약의 재료입니다.", "들에서 캡니다. 독 물약은 {herbalist}만 만듭니다."],
+	&"wild_healing": ["조제대에서 회복 물약이 됩니다.", "들에서 캐거나 밭에서 기릅니다. {herbalist}의 스킬에도 듭니다."],
+	&"wild_buff": ["조제대에서 기운 물약이 됩니다.", "들에서 캐거나 밭에서 기릅니다."],
+	&"wild_poison": ["조제대에서 독 물약이 됩니다.", "들에서 캡니다. 독 물약은 {herbalist}만 만듭니다."],
 	&"herb_clump": ["흔한 풀입니다.", "아직 쓰는 곳이 없습니다."],
 	&"mushroom_a": ["들에 나는 버섯입니다.", "버섯 수프의 재료입니다. 상인에게 팔 수도 있습니다."],
 	&"mushroom_b": ["갓이 두툼한 버섯입니다.", "버섯 수프의 재료입니다. 상인에게 팔 수도 있습니다."],
@@ -1172,6 +1172,10 @@ const FIELD_DONE_TABLE: String = "첫 수확 · 작업대에서 조제대를 만
 ## Under the leader's line while he has fewer than Main.LEADER_POTIONS: a word of advice, not a count (taken for a thing he must have; art.md).
 const HINT_POTIONS: String = "물약은 셋쯤 챙기면 든든합니다 · {how}"
 const HOW_PRICE: String = "상인에게 {price}닢씩"
+## The row for who is to brew (Main._brew_says): with the alchemy table up, with it in his bag, with none. PROVISIONAL words.
+const HINT_BREW: String = "조제대에서 {herb} 둘로 {potion}을 만듭니다"  # Config.POTION_HERBS
+const HINT_BREW_PLACE: String = "조제대를 놓으면 약초가 물약이 됩니다"
+const HINT_BREW_TABLE: String = "작업대에서 조제대를 만들면 약초가 물약이 됩니다"
 const HINT_POTIONS_OUT: String = "상인의 물약이 다 팔렸습니다 · 없이 가도 됩니다"
 ## Instead of that, to who has no armour and something towards it (Main.coat_way). PROVISIONAL words, as the two ways after it.
 const HINT_COAT: String = "철 갑옷이면 덜 아픕니다 · {how}"  # shorter than LACKS_ARMOR: what the bag brings may have three figures
