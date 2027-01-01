@@ -7,14 +7,19 @@ extends Node3D
 ## and how far the light of the altar that is carried would reach from where it would stand (AltarGhost), of short ones. And one ring that is the heretics': round
 ## a shrine for each who keeps it (ShrineWard.rings), whole and violet; it warns of nothing. It follows the ground; what stands before it hides it; a warning is over it.
 ## And what a blow of ours leaves on the ground while it is seen (BLOWS, our_blow.gdshader), in place of the flat game's strip of it (SkillVfx.GROUND); and the ring
-## under an animal a snare can take.
+## under an animal a snare can take. And what the foes' greatest blows leave there: the corrupted saint's slam, where what he threw landed, the beams of his cross
+## (SaintView draws none of them then), and the front of what runs out of a bloated one.
 
-enum Kind {BLESSING, MIST, RAIN, ROCKS, PRAYER, LIGHT, KEPT, SLAM, HEAVY, HOLY, RAIN_LANDS, ROCKS_LAND, OATH, TAUNT, TAKEN, SNARE}
+enum Kind {BLESSING, MIST, RAIN, ROCKS, PRAYER, LIGHT, KEPT, SLAM, HEAVY, HOLY, RAIN_LANDS, ROCKS_LAND, OATH, TAUNT, TAKEN, SNARE,
+	SAINT_SLAM, SAINT_LANDS, SACK, BEAM}
 
 ## Arena.BurstKind -> what of it is drawn here.
 const BLOWS: Dictionary[int, Kind] = {Arena.BurstKind.SLAM: Kind.SLAM, Arena.BurstKind.HEAVY: Kind.HEAVY, Arena.BurstKind.HOLY: Kind.HOLY,
 	Arena.BurstKind.RAIN: Kind.RAIN_LANDS, Arena.BurstKind.ROCKS: Kind.ROCKS_LAND, Arena.BurstKind.OATH: Kind.OATH, Arena.BurstKind.TAUNT: Kind.TAUNT,
-	Arena.BurstKind.CAPTURE: Kind.TAKEN}
+	Arena.BurstKind.CAPTURE: Kind.TAKEN, Arena.BurstKind.BODY_BURST: Kind.SACK}
+## BossFight.Flash.what -> the same, for so many ticks as its strip had (SaintArt: eight frames, twenty in a second).
+const FLASHES: Dictionary[StringName, Kind] = {&"slam": Kind.SAINT_SLAM, &"land": Kind.SAINT_LANDS}
+const FLASH_TICKS: int = 24
 const DISC_PX: float = 8.0  ## a blow's is on all of the ground within its circle: rows so far apart (a wide one's an eighth of its reach), to OVER_PX past that; so long are its pieces
 const OVER_PX: float = 3.0
 
@@ -23,6 +28,7 @@ const UP: float = 0.035  ## over the ground (units)
 const ROWS: Array[float] = [-10.0, -3.5, 3.0]
 const PIECE_PX: float = 6.0
 const FIRST: float = -100.0  ## drawn before all else that is laid on the ground (units farther than it is): what burns is over it (BurningGround3D)
+const OVER_POOLS: float = -40.0  ## what the foes' leave: a pool (Pools3D.FIRST) lies there from the same tick on, as wide
 const COMES: float = 8.0  ## ticks till it is all there
 const GOES: float = 20.0  ## and from so many before its end it fades, not to nothing: it heals on its last tick
 const LAST: float = 0.5
@@ -32,6 +38,8 @@ const KEPT: int = 1 << 42  ## and with where it lies and how wide it is, those o
 const CREEPS: float = 0.25  ## of what its dashes have still to go (steps of PrayerView) so much in a frame: they go evenly, not by steps
 const BLOW: int = 1 << 43  ## and with its id, a blow's
 const SNARE: int = 1 << 44  ## and with the animal's id, one a snare can take
+const FLASH: int = 1 << 45  ## and with its id, one of a boss's (FLASHES)
+const BEAM: int = 1 << 46
 const LEVEL: int = 24  ## at so many places round it the ground is asked for its height: where all of it is level the ring is only moved
 
 var _ground: Ground3D
@@ -87,6 +95,13 @@ func follow(a: Arena, flat: Flat3D, cards: Cards3D = null, prayer: PrayerView = 
 		for b: Arena.Burst in a.bursts:
 			if BLOWS.has(b.kind):
 				_show(BLOW | b.id, BLOWS[b.kind], SkillVfx.lands(b), b.radius, (b.age + 0.5) / maxi(Config.SKILL_BURST_TICKS, 1), 1.0, seen)
+		if a.boss != null:
+			for f: BossFight.Flash in a.boss.flashes:
+				if FLASHES.has(f.what) and f.age < FLASH_TICKS:
+					_show(FLASH | f.id, FLASHES[f.what], f.pos, f.radius, (f.age + 0.5) / FLASH_TICKS, 1.0, seen)
+			for m: BossFight.Beam in a.boss.beams:
+				if m.struck:
+					_show_beam(m, seen)
 		for c: CreatureSim in (a.herd.list if a.herd != null else [] as Array[CreatureSim]):
 			if c.can_be_taken():
 				var wide: float = c.num_f("hit_radius_px") + CreatureView.GLOW_MARGIN_PX
@@ -103,16 +118,15 @@ func follow(a: Arena, flat: Flat3D, cards: Cards3D = null, prayer: PrayerView = 
 		flat.tell_signs([_look, _blow_look] as Array[ShaderMaterial])
 
 
+## Whether what he leaves on the ground is drawn here (SaintView).
+static func draws() -> bool:
+	return MapCam.now.dotted
+
+
 func _show(key: int, kind: Kind, pos: Vector2, radius: float, soon: float, there: float, seen: Dictionary[int, bool]) -> void:
 	seen[key] = true
 	if not _rings.has(key):
-		var m: MeshInstance3D = MeshInstance3D.new()
-		m.mesh = ArrayMesh.new()
-		m.material_override = _blow_look if kind >= Kind.SLAM else _look
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		m.sorting_offset = FIRST
-		add_child(m)
-		_rings[key] = m
+		_rings[key] = _new(kind)
 	var ring: MeshInstance3D = _rings[key]
 	var was: Vector3 = _at.get(key, Vector3.INF)
 	var now: Vector3 = Vector3(pos.x, pos.y, radius)
@@ -125,6 +139,39 @@ func _show(key: int, kind: Kind, pos: Vector2, radius: float, soon: float, there
 		_level[key] = level
 	ring.set_instance_shader_parameter(&"kind", int(kind))
 	ring.set_instance_shader_parameter(&"own", Vector4(BurningGround3D.phase(key), radius, soon, there))
+
+
+func _new(kind: Kind) -> MeshInstance3D:
+	var m: MeshInstance3D = MeshInstance3D.new()
+	m.mesh = ArrayMesh.new()
+	m.material_override = _blow_look if kind >= Kind.SLAM else _look
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.sorting_offset = OVER_POOLS if kind >= Kind.SAINT_SLAM else FIRST
+	add_child(m)
+	return m
+
+
+## A beam that struck: the strip of ground it hurts on, and OVER_PX round that.
+func _show_beam(b: BossFight.Beam, seen: Dictionary[int, bool]) -> void:
+	var key: int = BEAM | b.id
+	seen[key] = true
+	if not _rings.has(key):
+		var ring: MeshInstance3D = _new(Kind.BEAM)
+		_rings[key] = ring
+		var n: int = maxi(ceili(b.length / DISC_PX), 1)
+		var wide: float = b.half_width + OVER_PX
+		var off: PackedVector2Array = []
+		var index: PackedInt32Array = []
+		for i: int in n + 1:
+			for side: float in [-wide, 0.0, wide] as Array[float]:
+				off.append(Vector2(b.length * i / n, side))
+			for k: int in 2 if i < n else 0:
+				var o: int = i * 3 + k
+				index.append_array([o, o + 1, o + 3, o + 1, o + 4, o + 3])
+		_cut(ring, b.from, off, index, b.dir)
+		ring.position = _ground.at(b.from) + Vector3(0.0, UP, 0.0)
+		ring.set_instance_shader_parameter(&"kind", int(Kind.BEAM))
+	_rings[key].set_instance_shader_parameter(&"own", Vector4(BurningGround3D.phase(key), b.length, (b.shown + 0.5) / maxi(b.show, 1), b.half_width))
 
 
 func _is_level(pos: Vector2, radius: float) -> bool:
@@ -153,19 +200,25 @@ static func _disc(radius: float) -> PackedFloat32Array:
 ## The ground between the circles `rows` (px) round `pos`, which the ring is on; UV: how far (px) from the middle.
 func _lay(m: MeshInstance3D, pos: Vector2, rows: PackedFloat32Array) -> void:
 	var n: int = ceili(TAU * rows[-1] / (maxf(DISC_PX, rows[1]) if rows[0] == 0.0 else PIECE_PX))
-	var middle: Vector3 = _ground.at(pos)
-	var at: PackedVector3Array = []
 	var uv: PackedVector2Array = []
 	var index: PackedInt32Array = []
 	for i: int in n + 1:
 		var way: Vector2 = Vector2.from_angle(TAU * i / n)
 		for k: int in rows.size():
 			var off: Vector2 = way * rows[k]
-			at.append(_ground.at(pos + off) - middle)
 			uv.append(off)
 			if i < n and k < rows.size() - 1:
 				var o: int = i * rows.size() + k
 				index.append_array([o, o + 1, o + rows.size(), o + 1, o + rows.size() + 1, o + rows.size()])
+	_cut(m, pos, uv, index)
+
+
+## The ground in those triangles of the places `uv` (px) from `pos`, along `way` and to its right.
+func _cut(m: MeshInstance3D, pos: Vector2, uv: PackedVector2Array, index: PackedInt32Array, way: Vector2 = Vector2.RIGHT) -> void:
+	var middle: Vector3 = _ground.at(pos)
+	var at: PackedVector3Array = []
+	for off: Vector2 in uv:
+		at.append(_ground.at(pos + way * off.x + way.orthogonal() * -off.y) - middle)
 	var parts: Array = []
 	parts.resize(Mesh.ARRAY_MAX)
 	parts[Mesh.ARRAY_VERTEX] = at

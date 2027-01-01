@@ -11,7 +11,7 @@ extends Splash3D
 ##   dug    the ground breaks open: earth, and torn roots; for a root the saint calls too (BossFight.flashes, "rise")
 ##   clear  a corruption pool cleansed: it burns away in light from its rim in, and thin steam goes up
 ##   doused burning ground put out: its flames sink to embers, a few threads of smoke
-##   heave  the ground slammed: heaps of earth all round, that run out to the circle as its ring does (SkillVfx "slam_ground")
+##   heave  the ground slammed: heaps of earth all round, that run out to the circle as its ring does (SkillVfx "slam_ground"); round the saint's too, out sooner (slam_out)
 ##   kick, shatter   what the arrows of the rain and the rocks do to the ground, each where it came down; a kick too for the third blow of a sword or a bow,
 ##          which has the slam's or the rain's ring, but a third as wide (Config.THIRD_HITS)
 ##   cross, glint    the oath: at his feet, and along the rim
@@ -21,6 +21,8 @@ extends Splash3D
 ##   rubble what lies where the roof hangs loose, and what lies there when it came down (LooseRoofView.pieces): each piece is before whoever stands well behind it, and under every warning
 enum Where { MIDDLE, SPOTS, RIM, FRONT }
 const SPLAT: int = -1
+## Of a boss's (BossFight.Flash.what) what is drawn as a burst of that kind too.
+const FLASHES: Dictionary[int, StringName] = {Arena.BurstKind.ROOT_DUG: &"rise", Arena.BurstKind.SLAM: &"slam"}
 const FALL: int = -2
 const LIES: int = -3
 const OF: Dictionary[int, Array] = {Arena.BurstKind.BODY_BURST: [["sack", 288.0 / MapCam.DOTS_PX, 44.0 / MapCam.DOTS_PX, 32.0]],
@@ -92,9 +94,14 @@ func _look_for(arena: Arena, ground: Ground3D) -> void:
 			for i: int in BossFightView.PEBBLES.size():
 				_breaks(d.pos + LeaderArt.rock_off(d.radius, i), age, ground, i % 2 == 1)
 		return
-	for f: BossFight.Flash in arena.boss.flashes if kind == Arena.BurstKind.ROOT_DUG and arena.boss != null else [] as Array[BossFight.Flash]:
-		if f.what == &"rise" and f.age < Config.SKILL_BURST_TICKS:
-			_breaks(f.pos, f.age * COLUMNS / maxi(Config.SKILL_BURST_TICKS, 1), ground, posmod(f.id, 2) == 1)
+	for f: BossFight.Flash in arena.boss.flashes if FLASHES.has(kind) and arena.boss != null else [] as Array[BossFight.Flash]:
+		if f.what != FLASHES[kind] or f.age >= Config.SKILL_BURST_TICKS:
+			continue
+		var now: int = f.age * COLUMNS / maxi(Config.SKILL_BURST_TICKS, 1)
+		if kind == Arena.BurstKind.SLAM:
+			_round(arena, f.pos, f.radius, f.id, now, slam_out(f.age), ground)
+		else:
+			_breaks(f.pos, now, ground, posmod(f.id, 2) == 1)
 	for b: Arena.Burst in arena.bursts:
 		if (Arena.BurstKind.RAIN if b.blow and b.kind == Arena.BurstKind.SLAM else b.kind) != kind or not _for(b.radius):
 			continue
@@ -106,23 +113,28 @@ func _look_for(arena: Arena, ground: Ground3D) -> void:
 				for at: Vector2i in CombatView.fall_spots(b.radius):
 					_breaks(b.pos + Vector2(at), frame, ground, (at.x + at.y) % 2 != 0)
 			_:
-				_round(arena, b, frame, ground)
+				_round(arena, b.pos, b.radius, b.id, frame, out_at(b.age) if where == Where.FRONT else 1.0, ground)
 
 
-## `b`'s all along its circle, or as far out as it has come; none where nobody can stand: in a wall, on the water.
-func _round(arena: Arena, b: Arena.Burst, frame: int, ground: Ground3D) -> void:
-	var n: int = maxi(roundi(TAU * b.radius / (FRONT_STEP if where == Where.FRONT else RIM_STEP)), 6)
-	var out: float = (b.radius - INSIDE[where]) * (out_at(b.age) if where == Where.FRONT else 1.0)
+## Those of the blow `id` at `pos`, all along its circle, or `gone` (0 .. 1) of the way out to it; none where nobody can stand: in a wall, on the water.
+func _round(arena: Arena, pos: Vector2, radius: float, id: int, frame: int, gone: float, ground: Ground3D) -> void:
+	var n: int = maxi(roundi(TAU * radius / (FRONT_STEP if where == Where.FRONT else RIM_STEP)), 6)
+	var out: float = (radius - INSIDE[where]) * gone
 	for i: int in n:
-		var at: Vector2 = b.pos + Vector2.from_angle((i + 0.5) * TAU / n) * out
+		var at: Vector2 = pos + Vector2.from_angle((i + 0.5) * TAU / n) * out
 		var c: Vector2i = Aim.cell_of(at)
 		if arena.data == null or arena.data.in_bounds(c) and not Movement.is_blocked(arena.data, c):
-			_breaks(at, posmod(i * 5 / 3 + b.id, SHAPES) * COLUMNS + frame, ground, i % 2 == 1)
+			_breaks(at, posmod(i * 5 / 3 + id, SHAPES) * COLUMNS + frame, ground, i % 2 == 1)
 
 
 ## How much of its way the front has gone `age` ticks after the blow.
 static func out_at(age: int) -> float:
 	return 1.0 - pow(1.0 - clampf((age + 0.5) / Config.SKILL_BURST_TICKS, 0.0, 1.0), FRONT_EASES)
+
+
+## The same of the saint's slam (our_blow.gdshader, kind 16): it hurt all within at once, so it is out sooner.
+static func slam_out(age: int) -> float:
+	return 0.42 + 0.58 * (1.0 - pow(1.0 - clampf((age + 0.5) / 9.0, 0.0, 1.0), FRONT_EASES))
 
 
 ## What lies under each loose roof of `arena`.
