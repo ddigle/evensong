@@ -20,7 +20,7 @@ instance uniform vec2 own : instance_index(5) = vec2(0.0);    // how much its ow
 instance uniform float calm : instance_index(6) = 1.0;    // how much of the light that falls on it it takes: a player's and a heretic's less, by the lamps round him (View3D.calm)
 instance uniform vec3 body : instance_index(7) = vec3(0.0);    // the light it has of itself, the same all over it: a player's in a wide dungeon (View3D.bears)
 instance uniform vec3 brand : instance_index(8) = vec3(0.0);    // the red of the coal he carries at night (Embers3D): where on his picture (px of the cell), how much
-instance uniform vec2 turns : instance_index(10) = vec2(0.0);    // who stands on feet (Cards3D._shade): x where on the card their middle is (-0.5 .. 0.5), y 1
+instance uniform vec2 turns : instance_index(10) = vec2(0.0);    // who stands on feet (Cards3D._shade): x where on the card their middle is (-0.5 .. 0.5), y 1; y -1: it throws no shadow in the sun
 global uniform vec3 town_sun;    // where the sun or the moon stands, on every map; the shorter, the less they turn to it (View3D._light)
 uniform bool many = false;    // a MultiMesh: each has its cell in its custom data, and for the cell's y (0) when it comes up, if it is new
 uniform float now = 0.0;    // Decor3D's clock
@@ -112,6 +112,9 @@ void vertex() {
 	vec4 p = IN_SHADOW_PASS ? PROJECTION_MATRIX * v : as_far < 0.0 ? on_dots(PROJECTION_MATRIX, v.xyz, (VIEW_MATRIX * vec4(at, 1.0)).xyz, VIEWPORT_SIZE) : on_screen(PROJECTION_MATRIX, v.xyz);
 	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + (IN_SHADOW_PASS ? 0.0 : 0.5 + down + fore), 1.0);
 	p.z = q.z / q.w * p.w;
+	if (sunny && turns.y < 0.0) {    // so low that its shadow began a hand's breadth away from it: the dark under it is all it has (Cards3D._shade_plain)
+		p = vec4(2.0, 2.0, 0.0, 1.0);
+	}
 	POSITION = p;
 }
 
