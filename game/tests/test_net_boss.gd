@@ -53,6 +53,7 @@ func run() -> Array[String]:
 	_check_relics_at_travel()  # M12c-fix
 	_check_death_since()  # M12c-fix
 	_check_struck_at()
+	await _check_hand_foreseen()
 	return failures
 
 
@@ -1669,3 +1670,62 @@ func _check_struck_at() -> void:
 		net.attacks[0].attack = attack
 		net.attacks[0].stop = -1
 		check_eq(net.struck_at(home, 1000 + BossSim.strike_tick(attack)), [] as Array[Vector2], "%s: from no side" % BossSim.ATTACK_NAMES[attack])
+
+
+## A guest's pose holds on the tick his blow by hand comes down on the boss as he sees it, however long the way, and longer for a skill; not out of its reach, nor for
+## a foe that stands before it.
+func _check_hand_foreseen() -> void:
+	var feel: Feel = add_node(Feel.new()) as Feel
+	for row: Array in [[0, PALADIN, 24.0, 4, false], [8, PALADIN, 24.0, 4, false], [3, MINER, 22.0, 4, false], [3, PALADIN, 70.0, 0, false], [3, PALADIN, 70.0, 0, true]]:
+		var delay: int = row[0]
+		var class_id: String = row[1]
+		var off: float = row[2]
+		var holds: int = row[3]
+		var foe: bool = row[4]
+		var what: String = "%s, %d ticks away, the boss %.0f px off%s" % [class_id, delay, off, ", a foe between" if foe else ""]
+		var r: Rig = _rig(CLERIC)
+		r.delay = delay
+		await await_frames(1)
+		var c: Client = _join(r, 101, class_id)
+		var f: BossFight = r.host.arenas[Config.MAP_DUNGEON].boss
+		var at: Vector2 = room_feet(f, Vector2i(0, 2))
+		_down(r, c, at)
+		_tick(r, 12 + 2 * delay)
+		var me: Player = c.s.local.player
+		var there: Player = hm(r, c).player
+		f.wake([there] as Array[Player])
+		var h: HereticSim = r.host.arenas[Config.MAP_DUNGEON].spawn_heretic(at + Vector2(22.0, 0)) if foe else null
+		var most: int = h.hp if h != null else 0
+		var held: Array[Vector2i] = []  # when, by his blow's own; how long
+		var landed: int = 0
+		var was: bool = false
+		for t: int in 160:
+			there.vitals.hp = Config.PLAYER_HP_MAX
+			f.sim.hp = f.sim.hp_max
+			f.sim.stun_ticks = 60
+			f.sim.pos = at + Vector2(off, 0)
+			if h != null:
+				h.stun_ticks = 60
+				h.hp = most
+				h.pos = at + Vector2(22.0, 0)
+			c.action = swing_at(f.sim.pos)
+			if t == 100:
+				c.action.skill_slot = Skills.Slot.WEAPON
+			_tick(r)
+			c.s.client.combat.sample(float(r.s.tick - delay), SessionClient.interp_delay_ticks())
+			if t < 20 + 2 * delay:
+				was = me.pose_held()
+				continue
+			landed += 1 if me.action_anim >= 0 and me.action_tick == me.landing_tick() else 0
+			if me.pose_held() and not was:
+				held.append(Vector2i(me.action_tick - me.landing_tick(), me._hold))
+			was = me.pose_held()
+		check(landed >= 2, "%s: he struck (%d)" % [what, landed])
+		if holds == 0:
+			check(held.is_empty(), "%s: his pose holds for nobody as it comes down (%s)" % [what, held])
+		else:
+			check(held.size() == landed and held.all(func(v: Vector2i) -> bool: return v.x == 0), "%s: it holds as each comes down (%s of %d)" % [what, held, landed])
+			check(held.any(func(v: Vector2i) -> bool: return v.y <= holds and v.y > holds - 2) and held.any(func(v: Vector2i) -> bool: return v.y > holds), "%s: longer for his skill (%s)" % [what, held])
+		_free_rig(r)
+	feel.get_parent().remove_child(feel)
+	feel.free()

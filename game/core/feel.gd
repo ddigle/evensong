@@ -254,10 +254,19 @@ static func own_blow(me: Player, by: int, how: HereticSim.Struck) -> int:
 	return how if me != null and by == me.get_instance_id() else -1
 
 
-## His pose holds as what he struck shudders; a guest sees what it did a round trip later, and his does only while his swing is fresh.
+## His pose holds as what he struck shudders; a guest sees what it did a round trip later, and his does only while his swing is fresh and has not held (foreseen).
 static func _hold(me: Player, ticks: int) -> void:
-	if not guess.is_valid() or me.landed_within(Config.OWN_HIT_TICKS):
+	if not guess.is_valid() or me.landed_within(Config.OWN_HIT_TICKS) and not me.pose_held():
 		me.hold_pose(ticks)
+
+
+## A guest's blow by hand `how` comes down on the boss as he sees it (NetCombat.meets): his pose holds at once, for the word of it comes the states' delay and a round
+## trip later, his hand on its way back by then. What he struck, its number and its sound wait for that word.
+static func foreseen(me: Player, how: int) -> void:
+	if is_instance_valid(_live):
+		_live._count(&"own_foreseen")
+		var holds: int = Config.BLOW_WEIGHTS[how][3]
+		me.hold_pose(holds)
 
 
 ## Player `p`'s gear broke (Hud._watch_wear): a spark at its body and a short shake, for itself only.

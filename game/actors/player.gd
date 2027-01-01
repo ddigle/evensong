@@ -489,6 +489,11 @@ func hold_pose(ticks: int = Config.HITSTOP_TICKS) -> void:
 		_hold_to = (action_frame() + 1) * Config.ACTION_FRAME_TICKS if character == null or character.tall == null else action_tick + 1
 
 
+## Whether its pose was held for what it does now.
+func pose_held() -> bool:
+	return _hold_to >= 0
+
+
 ## The tick of the action under way that its picture shows, once a sync: its own, but for a pose that is held. What comes after that goes by the
 ## faster and ends with the action, which knows nothing of it.
 func _shown_tick() -> int:

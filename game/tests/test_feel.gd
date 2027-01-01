@@ -153,6 +153,19 @@ func _check_whose() -> void:
 			p._hold = 0
 			Feel._hold(p, 4)
 			check_eq(p._hold, row[1] if guest else 4, "his pose, %d ticks after his swing came down (a guest: %s)" % [p._land_age, guest])
+	# a guest's that held as his blade came down does not again as the word of it comes, and the next one may
+	Feel.guess = func(_feet: Vector2) -> Vector2: return Vector2.INF
+	p.action_item = &"sword_t1"
+	p.action_anim = RigData.Anim.SWORD
+	p.action_tick = p.landing_tick()
+	p.hold_pose(4)
+	p._hold = 0
+	p.action_tick += Config.OWN_HIT_TICKS
+	Feel._hold(p, 4)
+	check(p.pose_held() and p._hold == 0, "a guest's pose holds once for a blow")
+	p._let_go()
+	Feel._hold(p, 4)
+	check(p.pose_held() and p._hold == 4, "and once for the next")
 	Feel.guess = Callable()
 	p.free()
 	check(Feel.jitter(Config.HITSTOP_TICKS + 1).length() == 2.0 and Feel.jitter(Config.HITSTOP_TICKS).length() == 1.0 and Feel.jitter(0) == Vector2.ZERO, "wide, then narrow, then still")

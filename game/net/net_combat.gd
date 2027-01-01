@@ -1060,6 +1060,8 @@ func on_shots(s: NetProtocol.ShotEvents) -> bool:
 const OWN_SHOWS: Dictionary[StringName, Arena.BurstKind] = {Skills.TAUNT: Arena.BurstKind.TAUNT, Skills.GROUND_SLAM: Arena.BurstKind.SLAM, Skills.HEAL: Arena.BurstKind.HEAL,
 	Skills.CRUSHING_BLOW: Arena.BurstKind.CRUSH, Skills.HEAVY_STRIKE: Arena.BurstKind.HEAVY, Skills.SWEEP: Arena.BurstKind.SWEEP,
 	Skills.HOLY_BURST: Arena.BurstKind.HOLY, Skills.GUARDIAN_OATH: Arena.BurstKind.OATH}
+## Of these, what strikes by hand (meets).
+const HAND_SKILLS: Array[StringName] = [Skills.GROUND_SLAM, Skills.CRUSHING_BLOW, Skills.HEAVY_STRIKE, Skills.SWEEP]
 
 
 ## Skill `id` of `p`, this player as predicted here, has come down with his frame `seq`.
@@ -1718,6 +1720,29 @@ func _draw_shot(tr: ShotTrack, t: float) -> void:
 	s.stopped_by = tr.why
 	tr.drawn = s
 	arena.shots.append(s)
+
+
+## How this player `p`, whose blow comes down now, strikes the boss where he sees it (HereticSim.Struck; by hand: BY_HAND, HAND_SKILL), or -1: for his own pose alone
+## (Feel.foreseen). Of the boss only, which is large and goes slowly: what runs or backs off was often no longer there at the host's (docs/design/combat.md, 화살 쳐 내기).
+func meets(p: Player) -> int:
+	if arena == null or arena.boss == null:
+		return -1
+	var item: StringName = p.action_item
+	var how: HereticSim.Struck = HereticSim.Struck.BY_HAND
+	var reach: float = 0.0
+	var arc_deg: float = 360.0
+	if item in HAND_SKILLS:
+		how = HereticSim.Struck.HAND_SKILL
+		reach = Skills.num_f(item, "radius_px" if item == Skills.GROUND_SLAM else "reach_px")
+		arc_deg = 360.0 if item == Skills.GROUND_SLAM else Skills.num_f(item, "arc_deg")
+	else:
+		var a: Combat.Attack = Combat.attack_of(p, item)
+		if a == null or a.kind != Combat.Kind.MELEE or Combat.is_mining_swing(data, item, p.action_cell) or Farming.is_harvest_swing(data, item, p.action_cell):
+			return -1
+		reach = a.reach
+		arc_deg = a.arc_deg
+	var dir: Vector2 = Combat.aim_vector(p.action_aim)
+	return how if arena.boss.in_arc(p.sim_position, dir, reach, arc_deg) else -1
 
 
 ## This player's blow by hand `o` came down at host tick `tick` (SessionClient: his own frames, by the last of them that the host has handled).

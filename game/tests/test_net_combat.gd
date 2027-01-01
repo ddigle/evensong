@@ -243,6 +243,7 @@ func run() -> Array[String]:
 	await _check_two_fight_one()
 	await _check_late_blow()
 	await _check_hand_known()
+	await _check_hand_foreseen()
 	await _check_dug()
 	await _check_arrow_kill()
 	await _check_revives()
@@ -1045,6 +1046,63 @@ func _check_hand_known() -> void:
 		if bunch == 1:
 			check_prediction("by hand / delay %d" % delay, c)
 		_free_rig(r)
+
+
+## A guest's pose holds on the tick his blow by hand comes down on somebody he sees there, however long the way, and longer for a skill; not for one out of its reach, nor
+## as his pickaxe comes down on a wall with somebody beside it.
+func _check_hand_foreseen() -> void:
+	var feel: Feel = add_node(Feel.new()) as Feel
+	for row: Array in [[0, "paladin", 24.0, 4], [8, "paladin", 24.0, 4], [3, "paladin", 70.0, 0], [3, "miner", 20.0, 4]]:
+		var delay: int = row[0]
+		var class_id: String = row[1]
+		var off: float = row[2]
+		var holds: int = row[3]
+		var what: String = "%s, %d ticks away, a foe %.0f px off" % [class_id, delay, off]
+		var r: Rig = _rig("cleric")
+		r.delay = delay
+		await await_frames(1)
+		r.s.local.player.teleport(r.surface.data.altar_center_px())
+		var f: Vector2 = spot(r)
+		var c: Client = _join(r, 101, class_id, f)
+		var h: HereticSim = r.host.arenas[Config.MAP_SURFACE].spawn_heretic(f + Vector2(off, 0))
+		var most: int = h.hp
+		var me: Player = c.s.local.player
+		var held: Array[Vector2i] = []  # when, by his blow's own; how long
+		var landed: int = 0
+		var was: bool = false
+		for t: int in 160:
+			h.hp = most
+			h.stun_ticks = 60
+			h.pos = f + Vector2(off, 0)
+			c.action = swing_at(h.pos)
+			if t == 100:
+				c.action.skill_slot = Skills.Slot.WEAPON
+			_tick(r)
+			c.s.client.combat.sample(float(r.s.tick - delay), SessionClient.interp_delay_ticks())
+			landed += 1 if me.action_anim >= 0 and me.action_tick == me.landing_tick() else 0
+			if me.pose_held() and not was:
+				held.append(Vector2i(me.action_tick - me.landing_tick(), me._hold))
+			was = me.pose_held()
+		check(landed >= 2, "%s: he struck (%d)" % [what, landed])
+		if holds == 0:
+			check(held.is_empty(), "%s: his pose holds for nobody (%s)" % [what, held])
+		else:
+			check(held.size() == landed and held.all(func(v: Vector2i) -> bool: return v.x == 0), "%s: it holds as each comes down (%s of %d)" % [what, held, landed])
+			var nc: NetCombat = c.s.client.combat
+			var beside: Vector2i = Aim.feet_cell(me.sim_position) + Vector2i(-1, 0)  # not between them
+			me.action_item = Gear.base(me.inventory.selected_stack().id)
+			me.action_cell = beside
+			check_eq(nc.meets(me), HereticSim.Struck.BY_HAND, "%s: bare ground" % what)
+			c.surface.data.set_value(WorldData.Layer.WALL, beside, Walls.pack(Walls.KIND_ROCK, 0))
+			check_eq(nc.meets(me), -1 if class_id == "miner" else HereticSim.Struck.BY_HAND, "%s: a rock, which a pickaxe mines" % what)
+			check(held.any(func(v: Vector2i) -> bool: return v.y <= holds and v.y > holds - 2) and held.any(func(v: Vector2i) -> bool: return v.y > holds), "%s: longer for his skill (%s)" % [what, held])
+		_free_rig(r)
+	_end_feel(feel)
+
+
+func _end_feel(feel: Feel) -> void:
+	feel.get_parent().remove_child(feel)
+	feel.free()
 
 
 ## The walls a guest's pickaxe strikes he knows for his as they take it, however long the way (SessionClient.dug); the ones the host strikes he does not.
