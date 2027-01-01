@@ -248,7 +248,8 @@ func _check_cooled_soon() -> void:
 	p.skill_refused.connect(func(_slot: int, _id: StringName, w: String) -> void: why.append(w))
 	# Each row: how far into a swing he is (-1: he stands), the ticks of the cooldown left, those till the skill begins (-1: refused).
 	const SOON: int = Config.INPUT_BUFFER_TICKS - 1
-	for row: Array in [[-1, 1, 1], [-1, 5, 5], [-1, SOON, SOON], [-1, SOON + 1, -1], [-1, 60, -1], [10, 1, swing - 11], [10, 30, swing - 11],
+	var lands: int = Player.impact_tick_of(&"sword", RigData.Anim.SWORD)
+	for row: Array in [[-1, 1, 1], [-1, 5, 5], [-1, SOON, SOON], [-1, SOON + 1, -1], [-1, 60, -1], [10, 1, lands - 10], [10, 30, 30],
 			[10, swing - 11, swing - 11], [10, swing, swing], [10, swing + 1, -1], [10, 200, -1]]:
 		var at: int = row[0]
 		var left: int = row[1]
@@ -295,7 +296,7 @@ func _check_cooled_soon() -> void:
 			p.step_frame(f, 1.0 / 60.0)
 			ticks += 1
 		check(looks, "and he faces the mouse all the while")
-		check_eq(ticks, maxi(swing, left + 1), "the attack held, %d ticks of the cooldown left: the skill goes before the next swing" % left)
+		check_eq(ticks, left + 1, "the attack held, %d ticks of the cooldown left: the skill goes before the next swing, or in the place of the rest of this one" % left)
 	p.clear_input_buffer()
 	for i: int in 120:
 		_stand(p)
@@ -385,6 +386,7 @@ func _check_waits_out() -> void:
 	p.inventory.add(HEALING, 9)
 	p.gear_on = false
 	var swing: int = PlayerSim.action_ticks(RigData.Anim.SWORD)
+	var lands: int = Player.impact_tick_of(&"sword", RigData.Anim.SWORD)
 	var why: PackedStringArray = []
 	p.skill_refused.connect(func(_slot: int, _id: StringName, w: String) -> void: why.append(w))
 	var begin: Callable = func(at: int) -> void:
@@ -408,8 +410,10 @@ func _check_waits_out() -> void:
 		begin.call(at)
 		check(p.action_anim == RigData.Anim.SWORD and p.action_tick == at, "setup: %d ticks into the swing" % at)
 		_key(p, Skills.Slot.WEAPON, p.sim_position + Vector2(20, 0))
-		check_eq(p.waiting_skill(), Skills.Slot.WEAPON, "pressed %d ticks in: the HUD marks the slot" % at)
-		check_eq(goes.call(), swing - at - 2, "pressed %d ticks in: it starts on the tick after the swing" % at)
+		if at < lands:
+			check_eq(p.waiting_skill(), Skills.Slot.WEAPON, "pressed %d ticks in: the HUD marks the slot" % at)
+			check_eq(goes.call(), lands - at - 1, "pressed %d ticks in: it starts on the tick after the swing has landed" % at)
+		check_eq(p.action_tick, 0, "pressed %d ticks in: it starts, at once if the swing has landed" % at)
 		check(p.action_skill == Skills.CRUSHING_BLOW and why.is_empty() and p.waiting_skill() == -1, "pressed %d ticks in: the blow, nothing refused" % at)
 	begin.call(5)
 	_key(p, Skills.Slot.WEAPON, p.sim_position + Vector2(20, 0))
@@ -424,14 +428,22 @@ func _check_waits_out() -> void:
 	for i: int in Config.INPUT_BUFFER_TICKS:
 		_stand_buffered(p)
 	check(why.size() == 1 and p.action_skill.is_empty(), "and refused after the buffer's ticks, not at the swing's end (%s)" % [why])
-	begin.call(5)
-	_key(p, Skills.Slot.WEAPON, p.sim_position + Vector2(20, 0))
-	for i: int in Config.INPUT_BUFFER_TICKS + 3:
-		_stand_buffered(p)
-	p.begin_tick()
-	p.step_frame(p.make_frame(Vector2i(1, 0), p.sim_position + Vector2(20, 0), true, false, false, true), 1.0 / 60.0)
-	check(p.vitals.dashing(), "Space: he dashes")
-	check_eq(goes.call(), -1, "and the key that waited is gone")
+	var far: Player = _mk(_open_world(), "archer", Vector2(160, 160))  # (his arrow leaves later than the buffer's ticks)
+	far.inventory.add(&"bow", 1)
+	far.gear_on = false
+	why.clear()
+	far.skill_refused.connect(func(_slot: int, _id: StringName, w: String) -> void: why.append(w))
+	_click(far)
+	_key(far, Skills.Slot.WEAPON, far.sim_position + Vector2(20, 0))
+	for i: int in Config.INPUT_BUFFER_TICKS + 2:
+		_stand_buffered(far)
+	check(far.waiting_skill() == Skills.Slot.WEAPON and far.action_skill.is_empty(), "setup: the key waits for the arrow to leave")
+	far.begin_tick()
+	far.step_frame(far.make_frame(Vector2i(1, 0), far.sim_position + Vector2(20, 0), true, false, false, true), 1.0 / 60.0)
+	check(far.vitals.dashing(), "Space: he dashes")
+	for i: int in swing:
+		_stand_buffered(far)
+	check(far.action_anim < 0 and far.skills.cooldown(Skills.Slot.WEAPON) == 0 and far.waiting_skill() < 0, "and the key that waited is gone")
 	check(why.is_empty(), "without a word")
 	begin.call(5)
 	p.inventory.select(1)
@@ -458,6 +470,7 @@ func _check_buffered_for_then() -> void:
 	p.inventory.add(&"potion_poison", 2)
 	p.inventory.add(HEALING, 2)
 	var swing: int = PlayerSim.action_ticks(RigData.Anim.SICKLE)
+	var lands: int = Player.impact_tick_of(&"sickle", RigData.Anim.SICKLE)
 	# Each row: the slot the press is made with, then switched to; whether key 1 is pressed (else a click); what may start.
 	var rows: Array[Array] = [[0, 2, false, &"", "a click with the sickle, then the potion's slot"],
 		[1, 2, true, &"", "key 1 with the poison, then the healing potion's slot"],
@@ -474,7 +487,7 @@ func _check_buffered_for_then() -> void:
 		p.inventory.select(0)
 		_click(p)
 		check(p.action_anim == RigData.Anim.SICKLE, "setup: the sickle swings (%s)" % row[4])
-		for i: int in swing - 5:
+		for i: int in (lands if key else swing) - 5:  # a skill's key waits till the swing has landed only
 			_stand(p)
 		p.inventory.select(from)
 		if key:
@@ -482,7 +495,7 @@ func _check_buffered_for_then() -> void:
 		else:
 			_click(p)
 		p.inventory.select(to)
-		var started: StringName = &""
+		var started: StringName = &"" if p.action_item == &"sickle" else p.action_item
 		for i: int in Config.INPUT_BUFFER_TICKS + 1:
 			if _stand_buffered(p) & PlayerSim.STARTED:
 				started = p.action_item
@@ -497,7 +510,7 @@ func _check_buffered_for_then() -> void:
 		p.vitals.stamina = Config.STAMINA_MAX
 		p.inventory.select(0)
 		_click(p)
-		for i: int in swing - 5:
+		for i: int in (lands if what == "key 1" else swing) - 5:
 			_stand(p)
 		p.inventory.select(1)
 		if what == "Space":
