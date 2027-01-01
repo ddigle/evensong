@@ -7,6 +7,9 @@ extends Node3D
 ##
 ## A NEW SHADER IS ONE LINE HERE: in ON, by what it is drawn on, when it comes only as something happens; in FLAT when it is a 2D one that does; in THERE when
 ## the map's first picture has it, or a node that is there from then (hidden will do). test_ready3d says which is missing.
+##
+## The export's own way (shader_baker) is no help here (○, looked at 2027-01-01): an export without a window bakes nothing and does not say so, what Direct3D 12
+## needs can be baked by an editor on Windows only, and a shader that only code loads is left out. To be looked at again when a build is made on Windows.
 
 ## What the mesh has of each corner, for the engine gets a shader ready for each such kind apart. An index, a MultiMesh or particles make no difference.
 enum On {

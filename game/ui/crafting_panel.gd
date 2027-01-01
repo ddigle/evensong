@@ -230,12 +230,12 @@ func first_pick(from: int = 0, to: int = -1) -> int:
 		var why: String = Crafting.refusal(r, class_id, inventory, progress, surface, chests)
 		if why != Crafting.WHY_TIER_PAST and why != Crafting.WHY_TIER_MAX:
 			return i
-	for exact: bool in [true, false]:  # R83: a row its inputs meet at their own grade first (fine herbs open on the fine potion)
+	for exact: bool in [true, false]:  # R83: a row its inputs meet at their own grade first (fine herbs open on the fine potion), or the ore of its bars
 		for i: int in range(from, end):
 			if recipes[i].day or recipes[i].tomb or recipes[i].for_him():
 				continue  # it costs nothing, so it always could: it waits to be looked for; and a talent or a gleam is chosen, never pressed by the way
 			if Crafting.refusal(recipes[i], class_id, inventory, progress, surface, chests).is_empty() \
-					and (not exact or Crafting.exact_inputs(inventory, recipes[i], chests)):
+					and (not exact or Crafting.exact_inputs(inventory, recipes[i], chests) or not Crafting.steps(recipes[i], class_id, inventory, progress, surface, chests).is_empty()):
 				return i
 	return from
 

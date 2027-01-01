@@ -136,7 +136,7 @@ func _check_recipes() -> void:
 
 
 ## Unlock on first get (○ §3.5): nothing shows without its inputs; logs open the hand workbench, then planks; stone,
-## iron ore and planks the anvil; the ingots the gear; so the chain opens step by step.
+## iron ore and planks the anvil, the chest and the iron gear; copper the rest; so the chain opens step by step.
 func _check_chain_unlocks() -> void:
 	if not Config.RECIPES_UNLOCK_ON_FIRST_GET:
 		note("RECIPES_UNLOCK_ON_FIRST_GET off: unlock steps not checked")
@@ -151,13 +151,11 @@ func _check_chain_unlocks() -> void:
 	inv.add(&"stone_a", 1)
 	check_eq(_ids(Crafting.shown_recipes(Crafting.WORKBENCH, inv)), [&"planks"], "no iron ore yet: no anvil")
 	inv.add(&"ore_iron", 1)
-	check_eq(_ids(Crafting.shown_recipes(Crafting.WORKBENCH, inv)), [&"planks", &"anvil"], "iron ore: the anvil")
-	check_eq(_ids(Crafting.shown_recipes(Crafting.ANVIL, inv)), [&"ingot_iron"], "iron ore: smelting iron")
-	inv.add(&"ingot_iron", 1)
-	check_eq(_ids(Crafting.shown_recipes(Crafting.WORKBENCH, inv)), [&"planks", &"anvil", &"storage_chest"],
-		"an iron ingot: the chest")
-	check_eq(_ids(Crafting.shown_recipes(Crafting.ANVIL, inv)), [&"ingot_iron", &"sword_t1", &"pickaxe_t1"],
-		"iron ingots + planks: the sword and the pickaxe")
+	for had: String in ["iron ore", "its ingot too"]:  # an ore tells of its bar (Crafting.knows)
+		check_eq(_ids(Crafting.shown_recipes(Crafting.WORKBENCH, inv)), [&"planks", &"anvil", &"storage_chest"], had + ": the anvil and the chest")
+		check_eq(_ids(Crafting.shown_recipes(Crafting.ANVIL, inv)), [&"ingot_iron", &"sword_t1", &"pickaxe_t1"],
+			had + " + planks: smelting iron, the sword and the pickaxe")
+		inv.add(&"ingot_iron", 1)
 	inv.add(&"ingot_copper", 1)
 	check_eq(_ids(Crafting.shown_recipes(Crafting.ANVIL, inv)), [&"ingot_iron", &"sword_t1", &"bow_t1", &"holy_light_t1",
 		&"pickaxe_t1", &"sickle_t1", &"armor_t1", &"hat_t1", &"relic_bench"], "copper ingots too: every anvil recipe but copper smelting")
@@ -543,7 +541,6 @@ func _check_main() -> void:
 	p.inventory.add(&"log", 9)
 	p.inventory.add(&"stone_a", 10)
 	p.inventory.add(&"ore_iron", 6)
-	p.inventory.add(&"ore_copper", 4)
 	main._note_new_recipes(p.inventory)  # as every tick does
 	# M7-fix (PROVISIONAL README "M7-fix 손 제작 창"): Tab stays the inventory away from stations (the player walks), the
 	# hand recipes have their own key C (Main.toggle_hand).
@@ -576,11 +573,11 @@ func _check_main() -> void:
 	for i: int in 4:
 		main.craft_row(0)
 	check_eq(p.inventory.count_of(&"planks"), 8, "four logs -> eight planks")
-	check_eq(_ids(main.hud.crafting.recipes), [&"planks", &"anvil"], "the anvil row (stone, iron ore, planks)")
+	check_eq(_ids(main.hud.crafting.recipes), [&"planks", &"anvil", &"storage_chest"], "the anvil and the chest (stone, iron ore, planks)")
 	main.craft_row(1)
 	check_eq(p.inventory.count_of(&"anvil"), 1, "the anvil made at the workbench")
 	main._note_new_recipes(p.inventory)
-	check(main.fresh_rows.count(Crafting.WORKBENCH) > 0, "what the planks opened is new while the window is open")
+	check([&"anvil", &"storage_chest"].all(func(id: StringName) -> bool: return main.fresh_rows.has(Crafting.recipe(id))), "what the planks opened is new while the window is open")
 	main.toggle_tab()
 	check_eq(main._station_prompt(Crafting.WORKBENCH, p), NamesKo.station_prompt(Crafting.WORKBENCH), "and known when it closes")
 	_place(main, p, &"anvil", Vector2i(63, 51))
@@ -588,6 +585,10 @@ func _check_main() -> void:
 	main.toggle_tab()
 	if not check(main.crafting_open() and main.hud.crafting.station.kind == Crafting.ANVIL, "Tab nearer the anvil: its panel"):
 		return
+	p.inventory.add(&"ore_copper", 4)
+	main._note_new_recipes(p.inventory)
+	check(main.hud.crafting.fresh == main.fresh_rows and main.fresh_rows.count(Crafting.ANVIL) > 0 and main.hud.crafting._glows.size() == main.fresh_rows.count(Crafting.ANVIL),
+		"what the copper opened at the anvil glows in its window")
 	# Smelt four iron, four copper.
 	for i: int in 4:
 		main.craft_row(_ids(main.hud.crafting.recipes).find(&"ingot_iron"))
@@ -595,8 +596,7 @@ func _check_main() -> void:
 		main.craft_row(_ids(main.hud.crafting.recipes).find(&"ingot_copper"))
 	check_eq([p.inventory.count_of(&"ingot_iron"), p.inventory.count_of(&"ingot_copper")], [4, 4], "smelted at the anvil")
 	main._note_new_recipes(p.inventory)
-	check_eq(main._station_prompt(Crafting.WORKBENCH, p), NamesKo.station_prompt(Crafting.WORKBENCH, 0, 1), "the bar opened the chest at the workbench: its prompt says so")
-	check(main.hud.crafting.fresh == main.fresh_rows and main.hud.crafting._glows.size() == main.fresh_rows.count(Crafting.ANVIL), "and what it opened at the anvil glows in its window")
+	check_eq(main._station_prompt(Crafting.WORKBENCH, p), NamesKo.station_prompt(Crafting.WORKBENCH), "the workbench says nothing again at the bar: he had the chest in view there")
 	main.craft_row(_ids(main.hud.crafting.recipes).find(&"sword_t1"))
 	check_eq(p.inventory.count_of(&"sword_t1"), 1, "a tier-1 sword at the anvil (any class: a paladin here)")
 	await _check_pin(main, p)

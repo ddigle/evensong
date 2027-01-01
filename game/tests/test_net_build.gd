@@ -1693,7 +1693,28 @@ func _check_craft_from_chest() -> void:
 		and data.chest_at(key).slots[1].count == 9 - herbs.count, "fine ones: made of those alone (%s, %s)" % [_chest_text(data, key), mb.ops_refused])
 	_tick(r, 3)
 	check(worlds_agree(r), "the chests agree at the end")
+	_check_ore_alone(r, a, ma, key)
 	_free_rig(r)
+
+
+## A guest with ore in his bag who never had a bar (Crafting.knows): his window and the host say the same of every row, and the sword is made of the ore.
+func _check_ore_alone(r: Rig, a: Client, ma: NetMember, key: Vector2i) -> void:
+	var sword: Crafting.Recipe = Crafting.recipe(&"sword_t1")
+	_fill(r, key, [] as Array[ItemStack])
+	var mine: Inventory = a.s.local.player.inventory
+	for inv: Inventory in [ma.player.inventory, mine] as Array[Inventory]:
+		inv.clear()
+		inv.seen.clear()
+	give(ma, &"ore_iron", sword.inputs[0].count)
+	give(ma, &"planks", sword.inputs[1].count)
+	_tick(r, 3)
+	check(mine.describe() == ma.player.inventory.describe() and not mine.has_seen(&"ingot_iron") and not ma.player.inventory.has_seen(&"ingot_iron"), "setup: ore, and no bar yet (%s)" % mine.describe())
+	check(Crafting.shown_recipes(Crafting.ANVIL, mine).has(sword), "the guest's anvil lists the sword")
+	for one: Crafting.Recipe in Crafting.recipes():
+		check_eq(Crafting.refusal(one, "miner", mine), Crafting.refusal(one, "miner", ma.player.inventory), "%s: the guest's window says what the host would" % one.id)
+	press(r, null, a, craft_click(sword.id))
+	_tick(r, 3)
+	check(ma.player.inventory.count_of(sword.id) == 1 and mine.count_of(sword.id) == 1 and ma.player.inventory.count_of(&"ore_iron") == 0, "made of the ore (%s)" % ma.ops_refused)
 
 
 ## Two chests with the same in them, neither enough alone, and a third past Config.CRAFT_CHEST_TILES with plenty: one craft empties the nearer of
