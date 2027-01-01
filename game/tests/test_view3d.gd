@@ -1796,9 +1796,30 @@ func _check_game() -> void:
 			check(absf(seen.x) > 0.8 and seen.dot(seen_by.in_picture(away)) > 0.5, "across the picture, away from who stands there (%s of %s)" % [seen, away])
 			var there: Vector2 = Vector2(100, 100) + Vector2(to.x, to.z) * 40.0
 			var past: Vector3 = Solids3D.goes(Vector2(100, 100), Vector2(100, 100) - away * 16.0, 48.0, [there] as Array[Vector2])
-			var other: Vector2 = seen_by.in_picture(Vector2(past.x, past.z))
-			check(signf(other.x) == signf(seen.x) and (seen.y < -0.1 or other.y < seen.y - 0.1), "over a foe's head, not on him, if it can (%s, not %s)" % [other, seen])
+			var spared: Vector2 = seen_by.in_picture(Vector2(past.x, past.z))
+			check(signf(spared.x) == signf(seen.x) and (seen.y < -0.1 or spared.y < seen.y - 0.1), "over a foe's head, not on him, if it can (%s, not %s)" % [spared, seen])
+			for x: int in range(-60, 61, 20):
+				for y: int in range(-60, 61, 20):
+					var any: Vector3 = Solids3D.goes(Vector2(100, 100), Vector2(100, 100) - away * 16.0, 48.0, [there, Vector2(100 + x, 100 + y)] as Array[Vector2])
+					if Vector2(any.x, any.z).dot(away) < -0.01:
+						fail("and never to the side of who felled it, wherever they stand (%s for %s, a foe at %d, %d)" % [any, away, x, y])
 		MapCam.now = was
+	check(view.solids.foes == view.cards.foes_at, "the foes it asks for are those on the cards")
+	var spare: MeshInstance3D = add_node(MeshInstance3D.new()) as MeshInstance3D
+	spare.mesh = (trunk as MeshInstance3D).mesh
+	for seen_by: MapCam in [MapCam.OLD, MapCam.MA] as Array[MapCam]:
+		var was: MapCam = MapCam.now
+		MapCam.now = seen_by
+		var root_at: Vector2 = Vector2(5000, 5000)
+		var feller: Vector2 = root_at + Vector2(-12, 0)
+		var bare: Vector3 = Solids3D.goes(root_at, feller)
+		view.solids.players = func() -> Array[Vector2]: return [feller]
+		view.solids.foes = func() -> Array[Vector2]: return [root_at + Vector2(bare.x, bare.z) * spare.mesh.get_aabb().end.y * 0.62 / Ground3D.PX]
+		view.solids._fell(spare, root_at, Color.WHITE)
+		var gone_over: Solids3D.Falling = view.solids.falling.pop_back()
+		check_eq(gone_over.axis.is_equal_approx(Vector3.UP.cross(bare)), not seen_by.dotted, "only through a camera of whole dots does it mind who stands there")
+		MapCam.now = was
+	view.solids.foes = view.cards.foes_at
 	var lay: float = trunk.position.y
 	view.solids.follow(Solids3D.LIE_TIME + Solids3D.GONE_TIME * 0.5)
 	check_eq(trunk.position.y, lay, "thinned out where it lies")

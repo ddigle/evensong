@@ -413,6 +413,8 @@ static func goes(foot: Vector2, who: Vector2, far: float = 0.0, them: Array[Vect
 	var fewest: int = them.size() + 1
 	for down: float in [own, 0.0, -0.6, 0.6] as Array[float]:
 		var way: Vector2 = Vector2(-1.0 if away.x < 0.0 else 1.0, down).normalized()
+		if down != own and way.dot(away) < 0.0:  # to his own side of it
+			continue
 		var hidden: int = 0
 		for p: Vector2 in them:
 			var off: Vector2 = MapCam.now.in_picture(p - foot) - way * far
