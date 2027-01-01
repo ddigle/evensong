@@ -25,6 +25,12 @@ func _bag(more: Array[StringName] = []) -> Inventory:
 	return inv
 
 
+func _no_planks() -> Inventory:
+	var inv: Inventory = _bag()
+	inv.seen.erase(&"planks")
+	return inv
+
+
 func _ids(rows: Array[Crafting.Recipe]) -> Array[StringName]:
 	var out: Array[StringName] = []
 	for r: Crafting.Recipe in rows:
@@ -39,18 +45,18 @@ func _check_what_is_new() -> void:
 		check_eq(rows.look(inv, class_id).size(), 0, class_id + ": the first look knows what it finds")
 		check_eq(rows.count(Crafting.ANVIL), 0, class_id + ": and nothing is new")
 		inv.add(&"ore_silver", 2)
-		check_eq(_ids(rows.look(inv, class_id)), [&"ingot_silver"] as Array[StringName], class_id + ": the ore opens its bar")
+		var got: Array[StringName] = _ids(rows.look(inv, class_id))
 		check_eq(rows.look(inv, class_id).size(), 0, class_id + ": told once")
 		inv.add(&"ingot_silver", 1)
-		var got: Array[StringName] = _ids(rows.look(inv, class_id))
-		var want: Array[StringName] = SILVER.duplicate()
+		check_eq(rows.look(inv, class_id).size(), 0, class_id + ": its bar opens nothing more")
+		var want: Array[StringName] = SILVER + ([&"ingot_silver"] as Array[StringName])
 		var own: StringName = Vow.silver(class_id)
 		if not want.has(own):
 			want.append(own)
 		got.sort()
 		want.sort()
-		check_eq(got, want, class_id + ": the bar opens the tools, the armour and his own weapon, not the others'")
-		check_eq(rows.count(Crafting.ANVIL), want.size() + 1, class_id + ": so many wait at the anvil")
+		check_eq(got, want, class_id + ": the ore opens its bar, the tools, the armour and his own weapon, not the others'")
+		check_eq(rows.count(Crafting.ANVIL), want.size(), class_id + ": so many wait at the anvil")
 		check_eq(rows.count(Crafting.WORKBENCH), 0, class_id + ": and none elsewhere")
 		var worn: ItemStack = ItemStack.new(&"armor_t1", 1, 0)
 		worn.durability = 1
@@ -81,34 +87,34 @@ func _check_who_knows() -> void:
 	check(not rows.look(bare, "paladin").is_empty() and rows.count(Crafting.ANVIL) == 0, "an anvil he never stood at has nothing new to say")
 	rows.meet(Crafting.ANVIL)
 	bare.note_seen(&"ore_copper")
-	rows.look(bare, "paladin")
-	check_eq(rows.count(Crafting.ANVIL), 1, "once he has, it has")
+	check(rows.look(bare, "paladin").has(Crafting.recipe(&"armor_t1")) and rows.count(Crafting.ANVIL) > 1, "once he has, it has: the copper's bar, and the armour of it")
 
 
 ## A guest: what the host's inventories bring, as they are sent (SessionClient.take_inventory), with his character loaded here before them and without; and what he has made there,
-## which comes with a later one, his window open.
+## which comes with a later one, his window open (planks: of a bar its ore told him all).
 func _check_guest() -> void:
 	for loaded: bool in [true, false]:
 		var label: String = "a guest, his character %s" % ("loaded" if loaded else "not here yet")
-		var hosts: Inventory = _bag([&"ore_silver"] as Array[StringName])
-		hosts.add(&"ore_silver", 3)
-		var mine: Inventory = _bag([&"ore_silver"] as Array[StringName]) if loaded else Inventory.new()
+		var hosts: Inventory = _no_planks()
+		hosts.add(&"log", 3)
+		var mine: Inventory = _no_planks() if loaded else Inventory.new()
 		mine.note_seen(&"sword")
 		var rows: FreshRows = FreshRows.new()
 		rows.look(mine, "paladin")
 		SessionClient.take_inventory(mine, NetProtocol.decode_inventory(NetProtocol.encode_inventory(hosts, 0)), 0)
 		rows.look(mine, "paladin")
 		check(rows.count(Crafting.ANVIL) == 0 and rows.count(Crafting.WORKBENCH) == 0, label + ": nothing is new as he comes in")
-		var panel: CraftingPanel = _panel(mine, "paladin", rows)
+		var panel: CraftingPanel = _panel(mine, "paladin", rows, Crafting.WORKBENCH)
 		mine.changed.connect(panel.refresh)  # as the HUD does
-		var bar: Crafting.Recipe = Crafting.recipe(&"ingot_silver")
-		panel.selected = panel.recipes.find(bar)
+		var sawn: Crafting.Recipe = Crafting.recipe(&"planks")
+		var had: int = panel.recipes.size()
+		panel.selected = panel.recipes.find(sawn)
 		var at: Vector2 = Vector2(panel.row_rect(panel.selected).get_center())
-		check(Crafting.craft(bar, "paladin", hosts).ok(), "setup: the host made it")
+		check(Crafting.craft(sawn, "paladin", hosts).ok(), "setup: the host made it")
 		SessionClient.take_inventory(mine, NetProtocol.decode_inventory(NetProtocol.encode_inventory(hosts, 0)), 0)
 		panel.came(rows.look(mine, "paladin"))
-		check_eq(rows.count(Crafting.ANVIL), SILVER.size() + 1, label + ": what the host made for him opens its rows")
-		check(panel.recipes[panel.row_at(at)] == bar and panel.recipes[panel.row_at(at) + 1].id == &"sword_t2", label + ": under the one he pressed, which stays where it was")
+		check(panel.recipes.size() > had and rows.count(Crafting.WORKBENCH) == panel.recipes.size() - had, label + ": what the host made for him opens its rows")
+		check(panel.recipes[panel.row_at(at)] == sawn, label + ": the one he pressed stays where it was")
 		panel.close()
 
 
@@ -142,24 +148,25 @@ func _check_in_place() -> void:
 		check_eq(" ".join(_ids(got)), row[3], "%s" % row[4])
 
 
-func _panel(inv: Inventory, class_id: String, rows: FreshRows) -> CraftingPanel:
+func _panel(inv: Inventory, class_id: String, rows: FreshRows, kind: StringName = Crafting.ANVIL) -> CraftingPanel:
 	var view: SubViewport = SubViewport.new()
 	view.size = VIEW
 	add_node(view)
 	var panel: CraftingPanel = CraftingPanel.new()
 	view.add_child(panel)
 	panel.fresh = rows
-	_open(panel, inv, class_id)
+	_open(panel, inv, class_id, kind)
 	return panel
 
 
-func _open(panel: CraftingPanel, inv: Inventory, class_id: String) -> void:
+func _open(panel: CraftingPanel, inv: Inventory, class_id: String, kind: StringName = Crafting.ANVIL) -> void:
 	var at: Crafting.StationAt = Crafting.StationAt.new()
-	at.kind = Crafting.ANVIL
+	at.kind = kind
 	panel.open_for(at, inv, class_id)
 
 
-## The first silver bar (and the first iron one) pressed again and again in one place makes bars, whatever rows it opens.
+## The first silver bar (and the first iron one) pressed again and again in one place makes bars, whatever rows come in meanwhile (a friend's hides; the
+## bar's own stand there from its ore on: Crafting.knows).
 func _check_second_click() -> void:
 	for class_id: String in Config.CLASS_WEAPONS:
 		for ore: StringName in [&"ore_silver", &"ore_iron"] as Array[StringName]:
@@ -176,6 +183,8 @@ func _check_second_click() -> void:
 				var r: Crafting.Recipe = panel.recipes[i]
 				made.append(r.id)
 				check(Crafting.craft(r, class_id, inv).ok(), "setup: made")
+				for id: StringName in [&"hide_fine", &"rare_essence"] as Array[StringName]:
+					inv.note_seen(id)
 				panel.refresh())
 			var i: int = panel.recipes.find(Crafting.recipe(bar))
 			var point: Vector2 = Vector2(panel.row_rect(i).get_center())
@@ -195,12 +204,12 @@ func _check_second_click() -> void:
 ## Till when they are marked, and that the window shows them.
 func _check_marks() -> void:
 	for class_id: String in Config.CLASS_WEAPONS:
-		var inv: Inventory = _bag([&"ore_silver"] as Array[StringName])
+		var inv: Inventory = _bag()
 		var rows: FreshRows = FreshRows.new()
 		rows.look(inv, class_id)
 		var panel: CraftingPanel = _panel(inv, class_id, rows)
 		check(panel.recipes.filter(rows.has).is_empty(), class_id + ": as he knows it")
-		inv.add(&"ingot_silver", 2)
+		inv.add(&"ore_silver", 2)
 		panel.refresh()
 		panel.came(rows.look(inv, class_id))
 		var n: int = rows.count(Crafting.ANVIL)

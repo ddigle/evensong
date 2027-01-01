@@ -400,6 +400,12 @@ func _check_hints() -> void:
 	e.up = false
 	check_eq(e.hint(), "", "not down there")
 	e.up = true
+	e.ask(&"", true)
+	check_eq(e.hint(), "", "with nothing asked for, not on any line but the leader's")
+	e.ready = true
+	check_eq(e.hint(), "철 갑옷이면 덜 아픕니다 · 모루에서", "to the leader with his potions: the armour is what is left")
+	check(e.advises(), "and it is advice: what the village has for him comes first")
+	e.ready = false
 	e.coat = ""
 	_check_coat_way()
 	e.ask(&"dagger_t1", true)
@@ -656,9 +662,15 @@ func _check_weapon_step(inv: Inventory, progress: WorldProgress) -> void:
 	check_eq(Main.lacks(bag), &"potion_healing", "potions first")
 	var asks: Main.Errand = Main.Errand.new()
 	check_eq([Main.leader_step(bag, false, asks), asks.wants], [NamesKo.next_leader(), &"potion_healing"], "two potions: the line does not count them, the row under it speaks of them")
+	check(not asks.ready, "and of no armour yet")
 	check_eq([Main.leader_step(bag, true, asks), asks.wants], [NamesKo.next_leader(), &""], "in his room: no word of them")
+	asks.up = false
+	Main.leader_step(bag, true, asks)
+	check(not asks.ready, "nor down there of an armour")
+	asks.up = true
 	bag.add(&"potion_healing", 1, ItemDB.Grade.FINE)
 	check_eq([Main.leader_step(bag, false, asks), asks.wants], [NamesKo.next_leader(), &""], "three, of any grade: no word of them")
+	check(asks.ready, "the armour then")
 	bag.remove(bag.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == &"potion_healing" and s.grade == ItemDB.Grade.FINE), 1)
 	check(Main.LEADER_POTIONS == 3 and Shop.price_of(&"potion_healing") > 0 and NamesKo.hold_out(&"potion_healing").contains("셋이면"), "as many as it says, and sold")
 	bag.add(&"potion_healing", 1)
@@ -1255,6 +1267,12 @@ func _check_both_told(main: Main, line: Callable) -> void:
 	check_eq([line.call(), line.call(NetSession.Role.CLIENT)], [[NamesKo.next_herbs(0, 3), NamesKo.hint_herbs()], [NamesKo.next_herbs(0, 3), NamesKo.hint_herbs()]], "three potions: the herbs")
 	bag.add(Config.HERBALIST_MATERIAL_ITEM, Main.LEADER_HERBS)
 	check_eq(line.call(), [leader, ""], "all three: the leader")
+	var worn: ItemStack = bag.armor
+	bag.armor = null
+	bag.add(&"ore_iron", 2)
+	check_eq(line.call(), [leader, NamesKo.HINT_COAT.format({"how": NamesKo.HOW_MORE.format({"of": NamesKo.item(&"ingot_copper"), "have": 0, "need": 1})})], "no armour, and some of it there: what is short yet")
+	bag.armor = worn
+	_without(bag, [&"ore_iron"])
 	_without(bag, [Config.HERBALIST_MATERIAL_ITEM])  # a mist takes them
 	check_eq([line.call(), line.call(NetSession.Role.CLIENT)], [[leader, ""], [leader, ""]], "spent: he is not sent for them again")
 	_without(bag, [&"potion_healing"])
