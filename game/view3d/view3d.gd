@@ -114,8 +114,8 @@ const EASE_MOST: float = 2.0
 const NEW_SCALES: PackedFloat32Array = [1.0, 0.8, 0.6, 0.5, 0.5, 0.45, 0.45]
 const NEW_BARE: int = 4
 const NEW_LOW: float = 0.5
-## R130: a picture in whole dots (MapCam.dotted) is as large as its dots make it, whatever the step is, and has no blur, so it has steps of its own: the sun's shadows with a
-## plain edge and no leaf cut finer (DOT_PLAIN, cuts_dots; not in a wide dungeon, where there are neither), the cheap one without the glow (DOT_CHEAP), and larger dots (DOT_LARGER, MapCam.larger).
+## R130: a picture in whole dots (MapCam.dotted) is as large as its dots make it, whatever the step is, and has no blur, so it has steps of its own: no leaf
+## cut finer (DOT_PLAIN, cuts_dots; not in a wide dungeon, where none is), the cheap one without the glow (DOT_CHEAP), and larger dots (DOT_LARGER, MapCam.larger).
 ## That shows less of the world, so it is the last. PROVISIONAL (docs/design/art.md).
 const DOT_PLAIN: int = 1
 const DOT_CHEAP: int = 2
@@ -823,7 +823,7 @@ func _stop(for_good: bool = false) -> void:
 		get_viewport().canvas_cull_mask |= Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS
 	BossFightView.up_of = Callable()
 	RenderingServer.global_shader_parameter_set(&"hero", Vector3(0, -1000, 0))
-	if MapCam.now.share > 0.0:
+	if for_good:
 		set_kinds()
 	MapCam.use(MapCam.OLD)
 	_lay_out()
@@ -940,6 +940,8 @@ func _set_low() -> void:
 	altar_lamp.shadow_enabled = whole and town == null
 	if MapCam.now.share > 0.0:
 		set_ways()
+	else:
+		set_kinds()
 	if town != null:
 		env.ssao_enabled = false
 		town.set_cheap(bare(), cam)
@@ -953,9 +955,27 @@ static func set_ways(shade: bool = true, blur: bool = true) -> void:
 	set_kinds(shade and plain_shade(), blur, blur and _is_new() and eased >= NEW_PLAIN_BLUR)
 
 
-## Whether the sun's shadows have a plain edge on this step.
+## Whether the sun's shadows have a plain edge: where the light picture was picked, and on the later steps of a new map in the straight look. Not on those of the
+## turned one: there it saved nothing to speak of (the Surface on 12-31: 0.02 of 8 ms), and the change halts the game for a second (_tell_edge), in a fight too.
 static func plain_shade() -> bool:
-	return _is_new() and (low or eased >= (DOT_PLAIN if MapCam.now.dotted else NEW_PLAIN_SHADE))
+	return _is_new() and (low or not MapCam.now.dotted and eased >= NEW_PLAIN_SHADE)
+
+
+static var _edge: int = -1  # the quality of the sun's shadows the engine has (_tell_edge); -1: the project's, for it was told none yet
+static var edges_told: int = 0  # so often it was told one
+
+
+## Each time the engine is told this, the same as it has or not, it throws away all the pipelines it has made, and makes them again for the next picture: over a
+## second on the desktop, each time somebody went down into a dungeon or came up. So only what is new to it, and nothing between two maps (_stop).
+static func _tell_edge(edge: RenderingServer.ShadowQuality) -> void:
+	var has: int = _edge
+	if has < 0:
+		has = ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality")
+	if edge == has:
+		return
+	_edge = edge
+	edges_told += 1
+	RenderingServer.directional_soft_shadow_filter_set_quality(edge)
 
 
 ## The engine's ways with the sun's shadows and its own blur, that hold for all it draws: only the new maps have this blur, so it is the quickest there, which is not
@@ -965,7 +985,7 @@ static func set_kinds(plain_shade: bool = false, quick_blur: bool = false, box: 
 	var blur: RenderingServer.DOFBlurQuality = ProjectSettings.get_setting("rendering/camera/depth_of_field/depth_of_field_bokeh_quality")
 	var shape: RenderingServer.DOFBokehShape = ProjectSettings.get_setting("rendering/camera/depth_of_field/depth_of_field_bokeh_shape")
 	var jitter: bool = ProjectSettings.get_setting("rendering/camera/depth_of_field/depth_of_field_use_jitter")
-	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD if plain_shade else soft)
+	_tell_edge(RenderingServer.SHADOW_QUALITY_HARD if plain_shade else soft)
 	RenderingServer.camera_attributes_set_dof_blur_quality(RenderingServer.DOF_BLUR_QUALITY_VERY_LOW if quick_blur else blur, jitter)
 	RenderingServer.camera_attributes_set_dof_blur_bokeh_shape(RenderingServer.DOF_BOKEH_BOX if box else shape)
 
