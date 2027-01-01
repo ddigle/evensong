@@ -6,7 +6,8 @@ render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled, fog_disable
 // the flat game's strips (SkillVfx.GROUND) had eight to twenty. Each goes as its strip went, as far and as fast. No line is less than a dot, however small the blow (the third
 // of a sword has the slam's, 14 px wide). A foe's warning is over it. PROVISIONAL (by eye), all of it.
 instance uniform vec4 own;    // phase, how far it reaches (px), its age (0 .. 1), how much of it is there
-instance uniform int kind = 7;    // OurRings3D.Kind: 7 the ground slammed, 8 the heavy blow, 9 the light broke, 10 the arrows came down, 11 the rocks, 12 the oath, 13 the taunt
+instance uniform int kind = 7;    // OurRings3D.Kind: 7 the ground slammed, 8 the heavy blow, 9 the light broke, 10 the arrows came down, 11 the rocks, 12 the oath, 13 the taunt, 14 an animal is
+                                   // caught, 15 a snare can take this one (no blow: for as long as it can; the third counts half seconds)
 
 // The cracks, in px round where it landed for a blow of 24: each piece from (x, y) to (z, w), and how far along the crack it begins and ends.
 const int PIECES = 28;
@@ -29,6 +30,8 @@ const float LONG = 17.5;
 const vec3 WHITE = vec3(1.0, 0.97, 0.88);
 const vec3 IVORY = vec3(0.93, 0.86, 0.68);
 const vec3 GOLD = vec3(0.88, 0.66, 0.28);
+const vec3 CREAM = vec3(0.86, 0.77, 0.60);
+const vec3 HEMP = vec3(0.61, 0.48, 0.32);
 varying vec2 at;    // px from its middle
 varying vec2 map;
 
@@ -188,6 +191,19 @@ void fragment() {
 		put(on, !head && in_ > -1.8 && in_ < 5.3 && aside < max(1.6, (5.4 - in_) * 0.95) && on.a < 1.0, vec3(0.10, 0.07, 0.04), 0.55);
 		put(on, head, hue, 1.0);
 		on.a *= fade(age, 0.8, 0.45);
+	} else if (kind == 14) {    // the rope is drawn shut, and what was in it goes up in gold
+		float loop_ = reach * (1.0 - 0.8 * pow(min(1.0, age / 0.7), 1.5));
+		vec3 strand = mod(floor(round_ * 64.0), 2.0) < 0.5 ? HEMP : age > 0.15 ? CREAM : WHITE;
+		ring(on, (r - loop_) / one, age < 0.25 ? 3.0 : 2.0, strand, age < 0.75, 0.6, 1.0);
+		float flies = max(0.0, (age - 0.35) / 0.65);
+		float way = (floor(round_ * 8.0) + 0.5) / 8.0 * TAU;
+		vec2 d = abs(floor(FRAGCOORD.xy) - floor(FRAGCOORD.xy - to_dots * (at - vec2(cos(way), sin(way)) * reach * (0.25 + 0.75 * flies)) + 0.01));
+		put(on, flies > 0.0 && min(d.x, d.y) < 0.5 && d.x + d.y <= (flies < 0.5 ? 3.0 : 2.0), vec3(0.96, 0.79, 0.36), 1.0);
+		on.a *= fade(age, 0.8, 0.3);
+	} else if (kind == 15) {    // pieces that take turns
+		float piece = round_ * 12.0;
+		bool lit = mod(floor(piece) + floor(own.z), 2.0) < 0.5;
+		ring(on, (r - reach) / one, lit ? 3.0 : 2.0, lit ? vec3(0.98, 0.82, 0.40) : vec3(0.66, 0.47, 0.19), abs(fract(piece) - 0.5) < 0.34, 0.6, 1.0);
 	}
 	ALBEDO = on.rgb;
 	ALPHA = on.a * own.w * (1.0 - step(0.4, warned(map)));
