@@ -159,8 +159,9 @@ var cancels: bool = false
 ## So does he, but only once the swing is over (AFTER_TICKS after it at most; none for one that was cut off before it landed).
 var after: bool = false
 var _landed_at: int = -AFTER_TICKS
-## He casts, throws and drinks in the place of what is left of a swing of his that has landed (Player.swing_over), and does not wait it out.
-var casts_over: bool = false
+## He casts, throws and drinks in the place of what is left of a swing of his that has landed (Player.swing_over), as whoever presses the key then does, and does not wait it out (the bots did
+## till #1302, and in every table that does not say otherwise).
+var casts_over: bool = true
 ## The one skill he casts (&"": all he has).
 var only: StringName = &""
 ## Those he leaves alone.

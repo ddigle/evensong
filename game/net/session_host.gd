@@ -2079,6 +2079,7 @@ func tick(action: NetBot.Action, now: int) -> void:
 	var now_usec: int = Time.get_ticks_usec()
 	var elapsed_ticks: float = InputGate.ticks_between(_last_take_usec, now_usec)
 	_last_take_usec = now_usec
+	s.late_ticks += maxf(elapsed_ticks - Engine.max_physics_steps_per_frame, 0.0)
 	for slot: int in s.slots():
 		var m: NetMember = s.members[slot]
 		if m.gate == null:
@@ -2133,6 +2134,8 @@ func tick(action: NetBot.Action, now: int) -> void:
 		s.bots.mark(action.mark)
 	if action.leave:
 		s.log_event("bot", "leave is for clients; the host ignores it")
+	if action.close:
+		s.bot_close.emit()  # test only, as a client's (SessionBots.client_after_tick): Main.request_close
 	if action.stall_ms > 0:
 		s.stall_after_tick(action.stall_ms)
 	_drop_silent_peers(now)

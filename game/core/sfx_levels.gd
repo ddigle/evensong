@@ -175,6 +175,7 @@ const OF: Dictionary[String, Vector4] = {
 	"sfx1_spring_08": Vector4(-14.4, 3.6, 0.014, 0.703),
 	"shovel": Vector4(-13.1, 0.3, 0.001, 0.909),
 	"sign_hand_bell": Vector4(-9.9, -1.9, 0.0, 1.15),
+	"sign_held": Vector4(-15.1, -2.7, 0.0, 0.45),
 	"sign_horn": Vector4(-11.4, -2.1, 0.002, 0.98),
 	"sign_vow_broken": Vector4(-14.4, -2.4, 0.0, 0.9),
 	"sign_vow_kept": Vector4(-11.4, -2.0, 0.0, 1.85),

@@ -602,6 +602,10 @@ const VOW_ASKS: Dictionary[StringName, String] = {
 const VOW_ROWS: Dictionary[StringName, String] = {&"few_wounds": "덜 맞기 다짐", &"stepped_aside": "피하기 다짐", &"short_night": "빨리 잡기 다짐",
 	&"dry_flask": "물약 끊기 다짐", &"remembers_iron": "철 장비 다짐"}
 const VOW_DOES: String = "{asks}. 지키면 {weapon}에 '{name}' 이름만 붙습니다."  # a name for the one he has: no other weapon, and none stronger
+## By the door of a boss who fell with the vow on him broken (Main._press_again; PROVISIONAL words): what F does, once and once more; what the first says, and short of money.
+const PROMPT_AGAIN: Array[String] = ["깨진 {row} 다시 하기 · {price}닢", "{price}닢 내고 다시 부르기"]
+const AGAIN_OFFER: String = "다시 부릅니다: {asks} · {price}닢 · 한 번 더 누르세요"
+const AGAIN_SHORT: String = "다시 부르는 데 {price}닢이 듭니다 · 지금 {have}닢"
 const VOW_TAKEN: String = "다짐: {asks} · 깨지면 이번에는 이름만 못 얻습니다"  # one try with each call (the bench: the boss waits already), and nothing else is lost
 const VOW_DOES_SHORT: String = "{asks}. 지키면 '{name}' 이름만 붙습니다."  # in a session, whose card has more to ask (VOW_SHARE_SHORT)
 const VOW_DOES_STILL: String = "{asks}. 지키면 {weapon}에 '{name}' 이름만 붙고, 못 지켜도 보상은 그대로입니다."  # where the card has the room (InfoCard.vow_words)
@@ -1118,7 +1122,8 @@ const NEXT_INPUT_ORE: String = "{what} 재료 · {of} {have}/{need} · {from}"
 const ORE_ANYONE: String = "던전이나 상인"  # {from}: copper is anyone's, iron the miner's
 const ORE_IRON: String = "광부나 상인"
 const ORE_IRON_MINER: String = "던전 벽"
-const ORE_BOUGHT: String = "상인에게 {price}닢"  # the merchant alone: iron with no miner about, copper without a pickaxe. PROVISIONAL words
+const ORE_SHOP: String = "상인"  # the merchant alone: iron with no miner about, copper without a pickaxe. What it costs is in the row under the line
+const ORE_BOUGHT: String = "상인에게 {price}닢"  # the same with its price, on a card. PROVISIONAL words
 const NEXT_INPUT_PLANKS: String = "작업대에서 널빤지 만들기 · {have}/{need}"
 const NEXT_INPUT_SMELT: String = "모루에서 {of} 만들기 · {have}/{need}"
 const NEXT_MAKE_ANVIL: String = "작업대에서 모루 만들기"
@@ -1161,6 +1166,7 @@ const FIELD_REAP: String = "{way} 텃밭의 익은 약초 거두기 · 남은 {n
 const FIELD_REAP_HERE: String = "낫을 들고 익은 약초를 클릭해 거두기 · 남은 {n}칸"
 const FIELD_PRAISE: String = "잘 키우셨네요! 이제 저보다 나으신데요."
 const FIELD_DONE: String = "첫 수확 · 조제대에서 약초 둘로 회복 물약 하나를 만듭니다"
+const FIELD_DONE_TABLE: String = "첫 수확 · 작업대에서 조제대를 만들면 약초로 물약을 만듭니다"  # he has had no such table
 ## Under the leader's line while he has fewer than Main.LEADER_POTIONS: a word of advice, not a count (taken for a thing he must have; art.md).
 const HINT_POTIONS: String = "물약은 셋쯤 챙기면 든든합니다 · {how}"
 const HOW_PRICE: String = "상인에게 {price}닢씩"
@@ -1321,6 +1327,8 @@ const SHOWER_DONE: String = "떨어진 별을 모두 찾았습니다"
 const SHOWER_TONIGHT: String = "오늘 밤에는 하늘이 맑겠어요. 별이 많이 떨어질 것 같으니 한번 올려다보세요."
 ## The farmer's word on the rare kinds the altar's light brought (VillagerTalk.Visit.tells_of_new_rare). PROVISIONAL words.
 const NEW_RARE: String = "못 보던 발자국이 보여요. {beasts} 같아요. 아침에 따라가 보세요."
+const NEW_RARE_TELL: String = "못 보던 발자국이 보여요. {beasts} 같아요. 아처 분께 알려 주세요."  # he is none, and another player is
+const NEW_RARE_SEE: String = "못 보던 발자국이 보여요. {beasts} 같아요. 사냥은 아처만 하지만, 따라가면 구경은 하실 거예요."  # no archer here
 const FEAST_TONIGHT: String = "주민들이 춤을 추러 제단 앞에 모입니다"
 ## What a dancer says to who went round with them (DanceAlong). PROVISIONAL words.
 const FEAST_ALONG: Dictionary[StringName, String] = {&"farmer": "한 바퀴 다 도셨네요! 발이 아주 가벼우세요.",
@@ -1395,8 +1403,9 @@ static func entry_shut(row: Dictionary) -> String:
 	return ENTRY_NOT_YET.format({"tier": Creatures.tier_of(what)}) if row["unit"] == "creature" else ENTRY_SHUT
 
 
-static func new_rare(kinds: Array[StringName]) -> String:
-	return NEW_RARE.format({"beasts": "하고 ".join(kinds.map(beast))})
+## `hunts`: to an archer. `hunter_about`: to somebody else, and another player is one.
+static func new_rare(kinds: Array[StringName], hunts: bool = true, hunter_about: bool = false) -> String:
+	return (NEW_RARE if hunts else NEW_RARE_TELL if hunter_about else NEW_RARE_SEE).format({"beasts": "하고 ".join(kinds.map(beast))})
 
 
 static func dawn(grown: Grown) -> String:
@@ -1860,11 +1869,11 @@ const TRICKS: Dictionary[StringName, Array] = {
 	&"flagellant": ["두 번의 돌진", "피의 서약"], &"priest": ["여럿을 덮는 손", "일으키는 기도"], &"hound": ["두 번의 이빨", "우두머리"],
 	&"bloated": ["넓은 웅덩이", "흩어지는 몸"], &"root": ["세 갈래 침", "숨는 뿌리"]}
 ## The talents (Talents), each named after the trick it is. ○ words.
-const TALENT_DOES: Array[String] = ["", "대시로 피한 뒤의 첫 타격이 보통 적을 멈춥니다.",
-	"쓰러뜨리면 {tiles}칸 안의 보통 적이 {cower} 움츠립니다.", "내가 밟고 선 웅덩이는 두 배로 빨리 마릅니다.", "웅덩이 안에서는 적이 나를 절반 거리에서 알아봅니다.",
+const TALENT_DOES: Array[String] = ["", "예고를 대시로 피하면 첫 타격이 보통 적을 멈춥니다.",
+	"쓰러뜨리면 {tiles}칸 안의 보통 적이 {cower} 움츠립니다.", "내 {pools}칸 안의 웅덩이가 두 배로 빨리 마릅니다(보스 빼고).", "웅덩이 {pools}칸 안이면 적이 나를 절반 거리에서 봅니다.",
 	"내 {drag}칸 안의 화살과 침이 느려집니다(보스 빼고).", "{marks}칸 안 정예가 있는 쪽을 알려 줍니다."]
 ## And what the piece's own card has the room to add.
-const TALENT_MORE: Array[String] = ["", " 기본 공격만, 피한 지 {slip} 안에.", " 기본 공격만, 적마다 한 번.", "", "", "", ""]
+const TALENT_MORE: Array[String] = ["", " 기본 공격만, {slip} 안에. 쓰러지면 곁의 적이 멈춥니다.", " 기본 공격만, 적마다 한 번.", "", "", "", ""]
 ## A name's gleam (Vow.gleams). ○ words.
 const GLEAM_ROW: String = "이름 벼리기"
 const GLEAM_DOES: String = "맞힐 때 튀는 조각의 빛깔만 바뀝니다. 세지지 않습니다."
@@ -1891,7 +1900,7 @@ static func talent(rune: int) -> String:
 
 static func talent_does(rune: int, whole: bool = false) -> String:
 	return (TALENT_DOES[rune] + (TALENT_MORE[rune] if whole else "")).format({"tiles": roundi(Config.TALENT_COWER_PX / Config.TILE),
-		"drag": roundi(Config.TALENT_DRAG_PX / Config.TILE), "marks": Config.TALENT_MARKS_TILES, "cower": span(Config.TALENT_COWER_TICKS), "slip": "%.1f초" % (float(Config.TALENT_SLIP_TICKS) / Config.NET_TICK_RATE)})
+		"drag": roundi(Config.TALENT_DRAG_PX / Config.TILE), "pools": roundi(Config.TALENT_POOL_PX / Config.TILE), "marks": Config.TALENT_MARKS_TILES, "cower": span(Config.TALENT_COWER_TICKS), "slip": "%.1f초" % (float(Config.TALENT_SLIP_TICKS) / Config.NET_TICK_RATE)})
 
 
 ## What is cut into `s`, for its card ("": nothing, or nothing this build knows).
@@ -2522,16 +2531,20 @@ static func hammer_then() -> String:
 	return "고친 뒤 가장 밝을 때 한 번 더 누르면 %d번은 닳지 않습니다." % Config.HAMMER_KEEPS
 
 
-static func first_silver(id: StringName) -> String:
-	return "첫 은 장비: %s" % item(id)
+## `how`: what became of it (taken_how), once it is on him or in its place.
+static func first_silver(id: StringName, how: String = "") -> String:
+	return "첫 은 장비: %s" % item(id) + ("" if how.is_empty() else " · " + how)
 
 
 ## What he just made is on him, or in the place of his weapon (Main._take_up): in hand, or `slot` of the hotbar (from 0; -1: in hand).
 static func taken_up(id: StringName, slot: int = -1) -> String:
+	return "만든 %s %s" % [josa(item(id), "을", "를"), taken_how(id, slot)]
+
+
+static func taken_how(id: StringName, slot: int = -1) -> String:
 	if slot >= 0:
-		return "만든 %s %d번 칸에 놓았습니다" % [josa(item(id), "을", "를"), slot + 1]
-	var how: String = "들었습니다" if not Gear.is_armor(id) else "썼습니다" if Gear.part_of(id) == Gear.PART_HAT else "입었습니다"
-	return "만든 %s 바로 %s" % [josa(item(id), "을", "를"), how]
+		return "%d번 칸에 놓았습니다" % (slot + 1)
+	return "바로 " + ("들었습니다" if not Gear.is_armor(id) else "썼습니다" if Gear.part_of(id) == Gear.PART_HAT else "입었습니다")
 
 
 static func hammered(id: StringName) -> String:
@@ -2961,7 +2974,7 @@ const TOWER_BELL: String = "마을의 종이 울립니다 · 곧 밤입니다"
 ## The note beside the thanks: what the hand-over paid.
 const VILLAGER_PAID: String = "은화 {money}닢을 받았습니다"
 const VILLAGER_BAG_FULL: String = "드릴 은화가 있는데 가방이 가득 찼네요. 한 칸만 비우고 다시 말씀해 주세요."
-const TALE_GIFT: String = "선물로 {items}를 받았습니다"
+const PAID_GIFT: String = "은화 {money}닢과 함께 {items}를 받았습니다"
 const VILLAGER_BAG_FULL_GIFT: String = "오늘은 따로 드릴 것도 있는데 가방에 자리가 모자라네요. 두어 칸 비우고 다시 말씀해 주세요."
 ## A villager's tale (VillageTales), by the number of favours it takes. PROVISIONAL words, all of them, and what they say of his past is the
 ## person's to settle (life.md, what is to be chosen).
@@ -3182,6 +3195,11 @@ const VILLAGER_MARKS: Dictionary[StringName, String] = {
 	&"smith": "던전 층계에서 {way} 깊은 곳에 {trick} 쓰는 자가 있답니다. 그자의 결정을 가져오시면 은화 {money}닢 드리지요.",
 	&"innkeeper": "던전 층계에서 {way} 깊은 곳에 {trick} 쓰는 자가 있대요. 그 결정을 가져다주시면 은화 {money}닢 드릴게요.",
 }
+## The same from the second who asks for one that day: he has heard of that elite already.
+const VILLAGER_MARKS_TOO: Dictionary[StringName, String] = {
+	&"smith": "던전 {way}의 그자 얘기는 들으셨지요? 저도 결정이 하나 필요합니다. 은화 {money}닢 드리지요.",
+	&"innkeeper": "던전 {way}의 그자 얘기는 들으셨죠? 저도 결정이 하나 필요해요. 은화 {money}닢 드릴게요.",
+}
 ## The farmer to who tries a weapon on his scarecrow (StrawWord): the first time in a day (in this order, then the one heard longest ago), and the once that
 ## another weapon of the same kind did more, or less, than the one before it. PROVISIONAL words.
 const STRAW_FIRST: Array[String] = [
@@ -3307,10 +3325,11 @@ static func wanted(item_id: StringName) -> String:
 
 
 ## `id` asking for `n` of `item_id` for `money` silver; for a crystal, with where `mark` stands (null: nowhere).
-static func villager_ask(id: StringName, item_id: StringName, n: int, money: int, mark: DayMark.Spot = null) -> String:
+## `heard`: another one told him of `mark` today.
+static func villager_ask(id: StringName, item_id: StringName, n: int, money: int, mark: DayMark.Spot = null, heard: bool = false) -> String:
 	if mark != null and Element.CRYSTALS.has(item_id) and VILLAGER_MARKS.has(id):
 		var trick_name: String = TRICKS[mark.kind][1 if mark.trick else 0]
-		return VILLAGER_MARKS[id].format({"way": side(mark.way), "trick": josa(trick_name, "을", "를"), "money": money})
+		return (VILLAGER_MARKS_TOO if heard else VILLAGER_MARKS)[id].format({"way": side(mark.way), "trick": josa(trick_name, "을", "를"), "money": money})
 	var asks: Dictionary = VILLAGER_ASKS.get(id, {})
 	var text: String = asks.get(item_id, "")
 	return text.format({"item": wanted(item_id), "n": n, "money": money})
@@ -3369,10 +3388,12 @@ static func villager_tale(id: StringName, at: int) -> String:
 	return its.get(at, "")
 
 
-## What the note says of a tale's gifts (VillageTales.gifts).
-static func tale_gift(gifts: Array) -> String:
+## What the note says of a villager's `money` silver, with a tale's `gifts` (VillageTales.gifts) if there are any.
+static func paid(money: int, gifts: Array = []) -> String:
+	if gifts.is_empty():
+		return VILLAGER_PAID.format({"money": money})
 	var its: PackedStringArray = []
 	for row: Array in gifts:
 		var id: StringName = row[0]
 		its.append("%s %d개" % [item(id), row[1]])
-	return TALE_GIFT.format({"items": ", ".join(its)})
+	return PAID_GIFT.format({"money": money, "items": ", ".join(its)})

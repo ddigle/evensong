@@ -447,6 +447,11 @@ func _check_shown() -> void:
 	var here: Vector2 = main.player.position
 	check(view.ground_under(view.on_screen(here)).distance_to(here) < 2.0 * Config.TILE, "the mouse finds the ground for all that")
 	check(town.altar_here, "the altar in its place is the scene's")
+	var ends: ShaderMaterial = town.laid.next_pass as ShaderMaterial  # where the safe zone ends: the land's own light, and what lies on it after
+	check(ends != null and ends.shader.resource_path.get_file() == "zone_rim.gdshader" and ends.render_priority < town.laid.render_priority, "the zone's end lights the land before the rest is laid")
+	check_eq(ends.get_shader_parameter(&"rim_lies"), town.laid.get_shader_parameter(&"rim_lies"), "and neither lights the waves")
+	check_eq(RenderingServer.shader_get_parameter_default(ends.shader.get_rid(), &"nearer"), RenderingServer.shader_get_parameter_default(town.laid.shader.get_rid(), &"nearer"),
+		"as near as that: on every stone of the paving")
 	for file: String in Town3D.TOLD:
 		var some: Array[ShaderMaterial] = town.told.filter(func(m: ShaderMaterial) -> bool: return m.shader.resource_path.get_file() == file)
 		check(not some.is_empty() and some.all(func(m: ShaderMaterial) -> bool: return m.get_shader_parameter(&"told_land") is Texture2D and m.get_shader_parameter(&"told_box") is Vector4), "%s gives way to a warning, however high the land" % file)

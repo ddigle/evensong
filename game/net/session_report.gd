@@ -207,7 +207,7 @@ static func build(s: NetSession, reason: String) -> Dictionary:
 		"world_hash": here["hash"], "generator_hash": s.generator_hash, "edits": here["edits"],
 		"view": here["view"], "view_hash": here["view_hash"], "stats": s.stats.to_dict(),
 		"link": s.link.to_dict(), "bad_messages": s.bad_messages, "unknown_senders": s.unknown_senders,
-		"stalled_ms": s.stalled_ms,
+		"stalled_ms": s.stalled_ms, "late_sec": snappedf(s.late_ticks * Config.NET_TICK, 0.01),
 		# M2b: what lies in the world and whether it is drawn, the requests (host), inventories (client).
 		"gatherables": here["gatherables"], "drops": here["drops"],
 		"items_view": here["items_view"], "ops": ops, "pickups": 0, "inventories": 0,

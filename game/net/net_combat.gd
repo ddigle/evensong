@@ -1420,8 +1420,9 @@ func _on_skill_event(e: NetProtocol.ShotEvent) -> void:
 			if e.owner == local_slot:
 				marks[Vector2i(e.sub, e.id)] = e.tick
 		NetProtocol.ShotEvent.Kind.NEAR_MISS:
-			_count_skill_event("near_miss")
-			_near.append(Vector2i(e.owner, e.tick))
+			_count_skill_event("slip" if e.sub > 0 else "near_miss")
+			if e.sub == 0:
+				_near.append(Vector2i(e.owner, e.tick))
 			if e.owner == local_slot:
 				slipped_at = maxi(slipped_at, e.tick)
 		NetProtocol.ShotEvent.Kind.FIGHT:

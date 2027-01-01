@@ -1467,6 +1467,9 @@ func pick_up() -> bool:
 	if does == FKey.Does.TOMB:
 		_press_tomb(cell)
 		return true
+	if does == FKey.Does.AGAIN:
+		_press_again()
+		return true
 	if does == FKey.Does.GRINDSTONE:
 		hone()
 		return true
@@ -1574,6 +1577,47 @@ func _offer_tomb() -> bool:
 	return true
 
 
+## Ticks left in which one more F by the door of a dead boss's room pays for its call.
+var _again_sure: int = 0
+
+
+## Whether F here takes the broken vow again (Vow.lies_open). Alone so far: a session's host would have to be asked for the call.
+func _vow_again() -> bool:
+	return not vow.again.is_empty() and not _in_session() and arenas.has(current_map) and arenas[current_map].boss != null \
+		and vow.lies_open(arenas[current_map].boss, player, _vow_world())
+
+
+## F there, as at the empty tomb: the first says what it asks and costs, the second, as soon after, pays.
+func _press_again() -> void:
+	var r: Crafting.Recipe = Crafting.recipe(vow.again)
+	var price: int = call_price(vow.again)
+	var money: int = Shop.money_in(player.inventory)
+	if money < price:
+		say_refused_text(NamesKo.AGAIN_SHORT.format({"price": price, "have": money}))
+		return
+	if _again_sure == 0:
+		_again_sure = Config.TOMB_SURE_TICKS
+		hud.note(NamesKo.AGAIN_OFFER.format({"asks": NamesKo.vow_asks(r.vow, player.class_id()), "price": price}), Config.NOTE_GOAL_MS)
+		return
+	if _again_sure > Config.TOMB_SURE_TICKS - Tomb.SURE_FROM_TICKS:
+		return
+	_again_sure = 0
+	_vows_open()  # the world is told he holds none now, as when the bench opens (WorldProgress.vow_held)
+	var o: Crafting.Outcome = Crafting.craft(r, player.class_id(), player.inventory, world_progress(), world.data if world != null else null)
+	if o.ok():
+		_boss_called(r, o)
+	else:
+		say_refused(o.why, "recipe")
+
+
+## A call paid for by the local player, alone: with a vow or without.
+func _boss_called(r: Crafting.Recipe, o: Crafting.Outcome) -> void:
+	print("EVENSONG_CRAFT called recipe=%s first=%s" % [r.id, o.first])
+	_on_told(NetProtocol.Note.CALL_STANDS if o.first else NetProtocol.Note.CALL_PAID, Walls.NO_CELL, 0,
+		Config.MAP_DUNGEON2 if r.call == Config.CALL_SAINT else Config.MAP_DUNGEON)
+	_take_vow(r)
+
+
 ## The tomb of the map the player is on, and what it was when last looked at: whoever brings its root back, all there hear it (nothing is sent of it but the
 ## map's own change).
 var _tomb_of: WorldData = null
@@ -1611,7 +1655,7 @@ func _pressed(p: Player, cell: Vector2i) -> FKey.Does:
 	var things: Dictionary[Vector2i, StringName] = {}
 	if world != null and world.village != null:
 		things = world.village.tale_tiles
-	return FKey.press(p, cell, folk, beasts, things, _small_one(p, cell), lamp_evening)
+	return FKey.press(p, cell, folk, beasts, things, _small_one(p, cell), lamp_evening, p == player and _vow_again())
 
 
 ## The young deer if F by player `p` on tile `cell` is for it, else the hare.
@@ -1821,6 +1865,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 			if Tomb.spent_at(d, cell):
 				return PackedStringArray([f, NamesKo.PROMPT_TOMB_EMPTY[1 if _tomb_offer > 0 else 0]])
 			return PackedStringArray([f, NamesKo.PROMPT_TOMB[1 if _tomb_sure > 0 else 0]])
+		FKey.Does.AGAIN:
+			return PackedStringArray([f, NamesKo.PROMPT_AGAIN[1 if _again_sure > 0 else 0].format({"row": NamesKo.VOW_ROWS[vow.again], "price": call_price(vow.again)})])
 		FKey.Does.PICK_UP:
 			cell = FKey.take_cell(p, cell)  # R82 (night-1)
 			var on: int = d.get_value(WorldData.Layer.PLACEABLE, cell)
@@ -2589,6 +2635,8 @@ func step_folk() -> void:
 		if visit != null:
 			visit.today = sky_day()
 			visit.among_others = _in_session()
+			visit.hunts = player.class_id() == Config.HUNTER_CLASS
+			visit.hunter_about = _plays_here(Config.HUNTER_CLASS)
 			if net.role == NetSession.Role.CLIENT:
 				visit.hears_of_lamps(world_progress())
 			visit.lamps_together = LampEvening.awaits(world.data, visit.today) and LampHelp.comes(world.data, visit.today)
@@ -2651,7 +2699,8 @@ func _look_for_pot() -> void:
 	if served and _pot_served != p.day:
 		_pot_served = p.day
 		if not hung:
-			hud.note(NamesKo.POT_TONIGHT, Config.NOTE_GOAL_MS)
+			var day: int = p.day  # after the thanks for the last one
+			hud.note_while(func() -> String: return NamesKo.POT_TONIGHT if world_progress() == p and p.day == day and _pot_hung != day else "")
 	if hung and _pot_hung != p.day:
 		_pot_hung = p.day
 		hud.note_while(_pot_words.bind(p.day))  # the procession of that dusk comes first
@@ -3189,9 +3238,7 @@ func _thanked(id: StringName, r: VillagerTalk.Reply, favour: String) -> void:
 		visit.told_favour(id, world_progress(), same)
 	if hud != null:
 		hud.bag_paid = true
-		hud.note(NamesKo.VILLAGER_PAID.format({"money": r.gave.reward}))
-		if not r.gifts.is_empty():
-			hud.note(NamesKo.tale_gift(r.gifts), Config.NOTE_GOAL_MS)
+		hud.note(NamesKo.paid(r.gave.reward, r.gifts), Config.NOTE_MS if r.gifts.is_empty() else Config.NOTE_GOAL_MS)
 
 
 ## The hand-over a session's host was asked for (null: none), and those served today that this machine knows of, on which day.
@@ -3485,10 +3532,10 @@ func _note_shower(data: WorldData) -> void:
 	print("EVENSONG_STAR left=%d" % left.size())
 
 
-## The first rain of a game that he stands in says what it does for the fields; every change is logged.
+## The first rain of a game that he stands in with something sown says what it does for it; every change is logged.
 func _note_weather() -> void:
 	var w: Weather = weather()
-	if not _rain_said and hud != null and w.kind() == Weather.Kind.RAIN and current_map == Config.MAP_SURFACE and not hud.fighting and CliOptions.current().weather < 0:
+	if not _rain_said and hud != null and w.kind() == Weather.Kind.RAIN and current_map == Config.MAP_SURFACE and not world.fields.crops.is_empty() and not hud.fighting and CliOptions.current().weather < 0:
 		_rain_said = true
 		hud.note(NamesKo.RAIN_FIRST)
 	if w.kind() == _weather_logged:
@@ -3945,6 +3992,8 @@ func _log_boss(a: Arena) -> void:
 			_pillar_said = true
 			hud.note(NamesKo.PILLAR_DEBRIS)
 	_watch_vow(a.boss)
+	_again_sure = maxi(_again_sure - 1, 0)
+	vow.rest(a.boss, _vow_world())
 
 
 ## The deeds of this character, and the vow a boss was called back with (Vow; the character's file keeps both).
@@ -4593,7 +4642,7 @@ func _vow_broken(why: String, r: FightRecord, what: Array = [], after: float = 0
 		Sfx.later(after, &"vow_broken")
 	else:
 		Sfx.ui(&"vow_broken")
-	vow.drop()
+	vow.broke()
 	_look_at_vows()
 
 
@@ -5976,7 +6025,8 @@ func _step_first_field() -> void:
 	if now == FirstField.At.RIPE:
 		hud.note_while(func() -> String: return NamesKo.FIELD_RIPE if FirstField.at(world_progress()) == FirstField.At.RIPE else "")
 	elif now == FirstField.At.OVER and garden.z == 0 and world_collection().progress_of(&"crops_reaped") > 0:
-		hud.note_while(func() -> String: return NamesKo.FIELD_DONE)
+		var table: bool = _made(Crafting.ALCHEMY, player.inventory, _next_met, [])
+		hud.note_while(func() -> String: return NamesKo.FIELD_DONE if table else NamesKo.FIELD_DONE_TABLE)
 		_field_praise = PRAISE_LOOKS
 
 
@@ -6022,10 +6072,15 @@ func _whence() -> Whence:
 
 ## Whether another player of this game is the miner, whoever sees him.
 func _digger_about() -> bool:
+	return _plays_here(Mining.MINER_CLASS)
+
+
+## Whether another player of this game is of class `class_id`.
+func _plays_here(class_id: String) -> bool:
 	if not _in_session():
 		return false
 	for slot: int in net.slots():
-		if net.members[slot] != net.local and net.members[slot].class_id == Mining.MINER_CLASS:
+		if net.members[slot] != net.local and net.members[slot].class_id == class_id:
 			return true
 	return false
 
@@ -6450,10 +6505,10 @@ static func station_step(what: StringName, inv: Inventory, miner: bool, stores: 
 			var short: int = (ing.count - have) * smelted.count
 			if ore >= short:
 				return NamesKo.next_input(NamesKo.NEXT_INPUT_SMELT, what, NamesKo.item(id), have, ing.count)
-			var from: String = NamesKo.ORE_IRON_MINER if miner else NamesKo.ORE_IRON if digger else NamesKo.ore_bought(&"ore_iron")
+			var from: String = NamesKo.ORE_IRON_MINER if miner else NamesKo.ORE_IRON if digger else NamesKo.ORE_SHOP
 			var bought: StringName = &"ore_iron" if not miner and not digger else &""
 			if id == &"ingot_copper":
-				from = NamesKo.ORE_ANYONE if Mining.has_pick(inv) else NamesKo.ore_bought(&"ore_copper")
+				from = NamesKo.ORE_ANYONE if Mining.has_pick(inv) else NamesKo.ORE_SHOP
 				bought = &"" if Mining.has_pick(inv) else &"ore_copper"
 			var line: String = NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, what, NamesKo.ingredient(smelted), ore, short, from)
 			if errand != null and not bought.is_empty():
@@ -7038,14 +7093,20 @@ func _note_new_recipes(inv: Inventory) -> void:
 		return
 	if crafting_open():
 		hud.crafting.came(fresh)
-	var by_hand: PackedStringArray = []
-	for r: Crafting.Recipe in fresh:
-		if r.station == Crafting.HAND:
-			by_hand.append(NamesKo.recipe_label(r))
-		elif r.id == CIRCLE_ROW:
-			by_hand.append(NamesKo.AT_STATION % [NamesKo.recipe_label(r), NamesKo.station(r.station)])
-	if not by_hand.is_empty():
-		hud.note(NamesKo.NEW_RECIPE % " · ".join(by_hand))
+	var rows: Array[Crafting.Recipe] = fresh.filter(func(r: Crafting.Recipe) -> bool: return r.station == Crafting.HAND or r.id == CIRCLE_ROW)
+	if not rows.is_empty():
+		hud.note_while(_recipe_words.bind(rows, rows.filter(func(r: Crafting.Recipe) -> bool: return not inv.has_seen(r.output))))
+
+
+## The note on `rows`, once what came with them is read: the first log finishes an errand and turns the next step's line, all at once. "": he has made one of
+## `new` (those he had never had) meanwhile, so he has found them.
+func _recipe_words(rows: Array[Crafting.Recipe], new: Array[Crafting.Recipe]) -> String:
+	if new.any(func(r: Crafting.Recipe) -> bool: return player.inventory.has_seen(r.output)):
+		return ""
+	var its: PackedStringArray = []
+	for r: Crafting.Recipe in rows:
+		its.append(NamesKo.recipe_label(r) if r.station == Crafting.HAND else NamesKo.AT_STATION % [NamesKo.recipe_label(r), NamesKo.station(r.station)])
+	return NamesKo.NEW_RECIPE % " · ".join(its)
 
 
 func _station_prompt(kind: StringName, p: Player) -> String:
@@ -8140,10 +8201,7 @@ func craft_row(i: int) -> void:
 	if o.ok() and r.is_upgrade():
 		_altar_raised(r, o)
 	elif o.ok() and not r.call.is_empty():
-		print("EVENSONG_CRAFT called recipe=%s first=%s" % [r.id, o.first])
-		_on_told(NetProtocol.Note.CALL_STANDS if o.first else NetProtocol.Note.CALL_PAID, Walls.NO_CELL, 0,
-			Config.MAP_DUNGEON2 if r.call == Config.CALL_SAINT else Config.MAP_DUNGEON)
-		_take_vow(r)
+		_boss_called(r, o)
 	elif o.ok() and r.tomb:
 		_take_vow(r)
 	elif o.ok() and r.day:
@@ -8337,7 +8395,9 @@ func _say_up(id: StringName) -> void:
 	if not Gear.is_armor(id):
 		Sfx.ui(&"equip")  # what he puts on the bag tells of (Hud._sounds)
 	if not _up_told[id]:
-		hud.note(NamesKo.taken_up(id, -1 if Gear.is_armor(id) or _up_slot == player.inventory.selected else _up_slot))
+		var slot: int = -1 if Gear.is_armor(id) or _up_slot == player.inventory.selected else _up_slot
+		if not hud.reword(NamesKo.first_silver(id), NamesKo.first_silver(id, NamesKo.taken_how(id, slot))):
+			hud.note(NamesKo.taken_up(id, slot))
 
 
 ## How many of gear `item` he has, what is worn included.
@@ -8435,7 +8495,15 @@ func _station_feet() -> Vector2:
 func _say_move(r: Crafting.Recipe) -> void:
 	var move: Crafting.Recipe = Crafting.move_to(r.output, player.inventory) if not r.enchants() and not r.is_repair() else null
 	if move != null:
-		hud.note(NamesKo.move_note(move), Config.NOTE_GOAL_MS)
+		hud.note_while(_move_words.bind(r.output))
+
+
+## Those words for the piece `item` once the rest has been read ("": the row under the next step's line says so already, or it was moved).
+func _move_words(item: StringName) -> String:
+	var move: Crafting.Recipe = Crafting.move_to(item, player.inventory)
+	if move == null or hud.next_hint == NamesKo.hint_move(move) or hud.next_step.has(NamesKo.hint_move(move)):
+		return ""
+	return NamesKo.move_note(move)
 
 
 ## The first silver gear made (Gear.first_silver) at an anvil whose foot is at `at`: it rings, a bell after it, and sparks all about. View only.

@@ -4,7 +4,7 @@ extends "res://tools/hauler_bot.gd"
 ## --classes: who they are, all of them in every chase. --ahead: the last of them already waits half way along his way, or where it ends, and goes after him
 ## once he sees him, or once he has turned on somebody. A line a chase: won (caught) or not (gone=1: he got away; noway=1: that world has no way for him; else
 ## all of them are down); turnedat: where he first turned (% of his way); all_taken, falls: what all of them lost, and how often one fell. The rest of the line is
-## the first one's. Of fight_bot.gd's flags it heeds --hands, --gears, --seeds, --potions, --poison, --herbs, --react and --minds. Who falls is out, as in party_bot.gd.
+## the first one's. Of fight_bot.gd's flags it heeds --hands, --gears, --seeds, --potions, --poison, --herbs, --react, --minds and --over. Who falls is out, as in party_bot.gd.
 
 const PartyBot = preload("res://tools/party_bot.gd")
 
@@ -96,6 +96,7 @@ func _chase(hand: String, gear: String, world_seed: int) -> PlayerBot.Fight:
 			bot.closes = closes == "on"
 		bot.leads = leads
 		bot.taunts = "ready" if taunts else "never"
+		bot.casts_over = over
 		bots.append(bot)
 	if not why.is_empty():
 		_wrong("%s seed %d: %s" % [gear, world_seed, why])

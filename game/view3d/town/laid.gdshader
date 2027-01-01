@@ -24,28 +24,15 @@ uniform vec4 haze_at = vec4(0.0, 1.0, 1.0, 0.0);
 // What the game draws lying on the river village's land (Flat3D's picture, from which VillageFloor has cut the grass): tilled and watered soil, ash, blood, drops' shades,
 // and over it, without light, its signs (as ground.gdshader has them); and what the rain and the edge of the altar's safe zone do to the land. The land itself is drawn under it. UV is in world px.
 uniform sampler2D flat_view : filter_linear, repeat_disable;
-uniform vec2 rim_lies;    // how high the feet are at the lower and the upper water's rim (VillageLand): no zone's edge is drawn there, on the waves it is only noise
-varying float high;
+#include "zone_rim.gdshaderinc"
 global uniform float shine;
 const float RAIN_SHADE = 0.24;    // how much darker the wet land is. PROVISIONAL (by eye)
-const float EDGE = 2.4;    // of zone_light(), on the land the altar's safe zone ends on: its own painting is lit by the town's lamps, so only the last EDGE_PX show the rule's edge. PROVISIONAL (by eye)
-const float EDGE_PX = 40.0;
+// Of zone_light(), on the land the altar's safe zone ends on: its own painting is lit by the town's lamps, so only the last EDGE_PX show the rule's edge. PROVISIONAL (by
+// eye). Where zone_rim.gdshader lights them too, EDGE_FINE of it is left on earth and grass: the same light on dark furrows and on bright ones was a brown film over both.
+const float EDGE = 2.4;
+const float EDGE_FINE = 0.4;
 uniform float veins = 0.0;    // as ground.gdshader's
 uniform float nearer = 0.12;    // in depth only: it lies on every stone of the paving, and no blade of grass under it shows through (units)
-
-float seed(ivec2 c) {
-	uint n = uint(c.x) * 1597334677u ^ uint(c.y) * 3812015801u;
-	n = (n ^ (n >> 15u)) * 2246822519u;
-	return float((n ^ (n >> 13u)) & 0xffffu) / 65535.0;
-}
-
-// zone_light() at the px `cell`, thinning out over the last 16 px of the disc like zone_dots(), but in ragged crumbs (it looks 2 to 3 px smaller): the regular
-// dots were a net over the dark earth beside the altar. PROVISIONAL (12-30): an even fade was liked a little better, but no one could tell where the zone ends.
-vec3 zone_crumbs(vec2 cell) {
-	vec2 px = cell + 0.5;
-	float band = clamp((zone.z - distance(px, zone.xy)) / 16.0, 0.0, 1.0);
-	return zone_light(px) * step(0.03 + 0.47 * (seed(ivec2(cell)) + seed(ivec2(floor(cell / vec2(2.0, 3.0))) + 7919)), band);
-}
 
 void vertex() {
 	high = VERTEX.y;
@@ -80,8 +67,7 @@ void fragment() {
 	float left = 1.0 - s.a;
 	vec2 cell = floor(UV);
 	vec3 ends = zone_crumbs(cell);
-	vec3 rim = ends * smoothstep(zone.z - EDGE_PX, zone.z, distance(cell + 0.5, zone.xy)) * EDGE * vec3(0.10, 0.09, 0.05);
-	rim *= step(0.02, min(abs(high - rim_lies.x), abs(high - rim_lies.y)));
+	vec3 rim = ends * rim_at(cell) * mix(EDGE, EDGE_FINE, rim_lights() * (1.0 - textureLod(bars, (cell + 0.5 - bars_at.xy) / bars_at.zw, 0.0).a)) * vec3(0.10, 0.09, 0.05);
 	vec4 water = vec4(0.0, 0.0, 0.0, 1.0);
 	if (wet > 0.0 && look_dots > 1.5 && there < 0.5) {
 		water = puddle(UV, rain, moon);

@@ -91,6 +91,8 @@ func _check_no_loss() -> void:
 						and (Element.of(old_id).is_empty() or Element.of(old_id) == Element.of(new_id)), "%s: no worse in anything" % what)
 	for id: StringName in made:
 		check(maxi(UiText.width(NamesKo.taken_up(id)), UiText.width(NamesKo.taken_up(id, 7))) <= Hud.note_room(Vector2i(480, 270)), "%s: its note fits" % id)
+		var first: String = NamesKo.first_silver(id, NamesKo.taken_how(id, 7))
+		check(UiText.width(first) <= Hud.note_room(Vector2i(480, 270)), "%s: so does the first silver's: %s" % [id, first])
 	check(taken >= Config.CLASSES.size() * 3, "setup: some do take a place (%d)" % taken)
 
 
@@ -170,7 +172,37 @@ func _check_main() -> void:
 	_makes(main, &"sword_t1")
 	_ticks(main, Main.UP_AFTER_TICKS)
 	check(inv.stack_at(inv.selected).id == &"sword_t1" and main.hud._note_texts.has(NamesKo.taken_up(&"sword_t1")), "the old one in his hand: the new one is (%s)" % main.hud._note_texts)
-	main.close_crafting()
+	# The first silver: one note for it and for where it went, where it goes anywhere.
+	for i: int in Gear.PARTS.size():
+		inv.put_on(i, null)
+	for row: Array in [["an iron sword", &"sword_t1", " · 3번 칸에 놓았습니다"], ["one with an element, which he keeps", &"sword_t1_earth", ""],
+			["no room on the hotbar", &"", ""]] as Array[Array]:
+		inv.clear()
+		inv.select(5)
+		var old: StringName = row[1]
+		if old.is_empty():
+			for i: int in inv.hotbar_size:
+				inv.slots[i] = piece(&"pickaxe")
+		else:
+			inv.slots[2] = piece(old)
+		for i: Crafting.Ingredient in Crafting.recipe(&"sword_t2").inputs:
+			inv.add(i.item, i.count)
+		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
+		main.hud._kept_back.clear()
+		main.open_crafting(at)
+		_makes(main, &"sword_t2")
+		check(main.hud.noting("첫 은 장비: 은 검"), "%s: the first silver is told at the blow (%s)" % [row[0], main.hud._note_texts])
+		_ticks(main, Main.UP_AFTER_TICKS + 2)
+		var told: Array = Array(main.hud._note_texts).filter(func(t: String) -> bool: return t.contains(NamesKo.item(&"sword_t2")))
+		check_eq([told, inv.count_of(&"sword_t2")], [["첫 은 장비: 은 검" + str(row[2])], 1], "%s: then that note says where it is, if it went anywhere, and no other does" % row[0])
+		var move: Crafting.Recipe = Crafting.move_to(&"sword_t2", inv)
+		if check((move != null) == (old == &"sword_t1_earth"), "%s: an element to move, or none" % row[0]) and move != null:
+			check(main.hud.notes_or_will(NamesKo.move_note(move)), "where its element can go is told after it")
+			main.hud.next_hint = NamesKo.hint_move(move)
+			check(not main.hud.notes_or_will(NamesKo.move_note(move)), "but not with the row saying so")
+			main.hud.next_hint = ""
+		main.close_crafting()
 	# Not then, or not better: it stays in the bag, and nothing comes after.
 	var home: Vector2 = main.player.sim_position
 	for case: String in ["down", "hit", "in a blow", "gone from the anvil", "taken out of the bag", "worse", "one there already", "the day's: bare", "a vow of iron", "a vow"]:

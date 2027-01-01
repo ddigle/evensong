@@ -213,6 +213,8 @@ var bad_messages: int = 0
 var unknown_senders: int = 0
 ## Test only (bot "stall:<ms>"): milliseconds this process was blocked on purpose, in all.
 var stalled_ms: int = 0
+## The host's: ticks that never came because a frame took longer than Godot catches up on (a busy machine, a test's stall; SessionReport late_sec).
+var late_ticks: float = 0.0
 ## Requests from the local keys or bot (select, pick up, drop, give: frames with only an op) waiting
 ## for the next frame of the local player that has no request yet (one per frame).
 var local_ops: Array[NetProtocol.InputFrame] = []

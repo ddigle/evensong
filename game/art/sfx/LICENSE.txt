@@ -55,4 +55,4 @@ Four of the OpenGameArt pages name the Freesound recording they come from; each 
 - shovel: "Shovel in dirt" by RavenWolfProds (freesound.org/people/RavenWolfProds/sounds/503672)
 - dog_growl, dog_snarl, dog_grumble: "Dog Growling Snarling Grumbling" by qubodup (freesound.org/people/qubodup/sounds/122183)
 
-Our own (CC0 too), made by tools/sfx/signs.py: sign_horn, sign_hand_bell, sign_vow_kept, sign_vow_broken
+Our own (CC0 too), made by tools/sfx/signs.py: sign_horn, sign_hand_bell, sign_vow_kept, sign_vow_broken, sign_held

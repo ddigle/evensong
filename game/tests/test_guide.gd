@@ -271,7 +271,7 @@ func _check_tier1_steps() -> void:
 	# loop 12-23: the bench takes ingots its anvil lists no row for before the ore was once held, so the line names them.
 	var copper: int = Main.station_input(&"relic_bench", &"ingot_copper").count
 	check_eq(Main.next_step(inv, true, progress)[1], NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, &"relic_bench", NamesKo.item(&"ore_copper"), 0, copper,
-		NamesKo.ore_bought(&"ore_copper")), "the relic in the bag: the bench's copper, bought by who has no pickaxe")
+		NamesKo.ORE_SHOP), "the relic in the bag: the bench's copper, bought by who has no pickaxe")
 	var digs: Inventory = Crafting.copy_of(inv)
 	digs.add(&"pickaxe_t1", 1)
 	check(Main.next_step(digs, true, progress)[1].ends_with(NamesKo.ORE_ANYONE), "with one: from the wall too")
@@ -912,8 +912,8 @@ func _check_words_fit() -> void:
 			NamesKo.next_step(NamesKo.NEXT_LOGS_OPEN, 10, 10), NamesKo.next_anvil(10, 10, true), NamesKo.NEXT_MAKE_ANVIL,
 			NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, &"relic_bench", NamesKo.item(&"ore_copper"), 2, 2, NamesKo.ORE_ANYONE),
 			NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, &"relic_bench", NamesKo.item(&"ore_iron"), 2, 2, NamesKo.ORE_IRON),
-			NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, &"relic_bench", NamesKo.item(&"ore_copper"), 2, 2, NamesKo.ore_bought(&"ore_copper")),
-			NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, &"relic_bench", NamesKo.item(&"ore_iron"), 2, 2, NamesKo.ore_bought(&"ore_iron")),
+			NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, &"relic_bench", NamesKo.item(&"ore_copper"), 2, 2, NamesKo.ORE_SHOP),
+			NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, &"relic_bench", NamesKo.item(&"ore_iron"), 2, 2, NamesKo.ORE_SHOP),
 			NamesKo.next_anvil(10, 10, false, false),
 			NamesKo.next_input(NamesKo.NEXT_INPUT, Crafting.ANVIL, NamesKo.stones(), 10, 10),
 			NamesKo.next_input(NamesKo.NEXT_INPUT_SMELT, &"relic_bench", NamesKo.item(&"ingot_copper"), 2, 2),
@@ -1714,22 +1714,34 @@ func _check_recipe_note(main: Main) -> void:
 	var p: Player = PM.place(main, "paladin", main.world.data.altar_rect.position + Vector2i(1, 4))
 	PM.step_main(main, 1)
 	clear_notes(main)
+	main.hud._kept_back.clear()
 	p.inventory.add(&"stone_a", 1)
 	PM.step_main(main, 1)
+	check_eq(shown(main).size(), 0, "not at once: what came with it is read first")
+	main.hud.say_kept_back()
 	var said: PackedStringArray = shown(main)
 	check(said.size() == 1 and said[0] == NamesKo.NEW_RECIPE % NamesKo.item(Forest.AXE), "the first stone: the axe's recipe is new (%s)" % [said])
 	p.inventory.add(&"stone_b", 1)
 	PM.step_main(main, 2)
-	check_eq(shown(main).size(), 1, "the next stone: nothing new")
+	check(shown(main).size() == 1 and main.hud._kept_back.is_empty(), "the next stone: nothing new")
 	clear_notes(main)
 	p.inventory.add(&"log", 1)
 	PM.step_main(main, 1)
+	var kept: Array[Array] = main.hud._kept_back.duplicate()
+	main.hud.say_kept_back()
 	said = shown(main)
 	check(said.size() == 1 and said[0].contains(NamesKo.item(Crafting.WORKBENCH)), "the first log: one note for its recipes (%s)" % [said])
 	clear_notes(main)
+	var had: bool = p.inventory.seen.has(Crafting.WORKBENCH)
+	p.inventory.note_seen(Crafting.WORKBENCH)
+	main.hud._kept_back = kept
+	main.hud.say_kept_back()
+	check(not had and shown(main).is_empty() and main.hud._kept_back.is_empty(), "a bench made before it was said: no word of them any more")
+	p.inventory.seen.erase(Crafting.WORKBENCH)
 	for id: StringName in [&"ore_iron", &"crystal_ice", &"crystal_fire"] as Array[StringName]:
 		p.inventory.add(id, 1)
 		PM.step_main(main, 1)
+		main.hud.say_kept_back()
 		said = shown(main)
 		check_eq(said, PackedStringArray([NamesKo.NEW_RECIPE % "마법진 (작업대)"]) if id == &"crystal_ice" else PackedStringArray(),
 			"%s: of what the stations make only the circle is told, by the first crystal alone" % id)
@@ -1852,6 +1864,15 @@ func _check_rain(main: Main) -> void:
 	main.day_clock.pinned = false
 	main.day_clock.set_ticks((rains[0].x + rains[0].y) / 2)
 	main._rain_said = false
+	main.travel(Config.MAP_SURFACE)
+	main.hud.fighting = false
+	clear_notes(main)
+	check(main.world.fields.crops.is_empty(), "setup: nothing is sown")
+	main._note_weather()
+	check(not shown(main).has(NamesKo.RAIN_FIRST), "with nothing sown it has nothing to say yet")
+	var sown: Vector2i = Vector2i(main.player.sim_position / Config.TILE) + Vector2i(3, 0)
+	main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, sown, Farming.Field.new(1, 0).value()))
+	check(not main.world.fields.crops.is_empty(), "setup: now something is")
 	for row: Array in [[Config.MAP_DUNGEON, false, false], [Config.MAP_SURFACE, true, false], [Config.MAP_SURFACE, false, true], [Config.MAP_SURFACE, false, false]] as Array[Array]:
 		var map: int = row[0]
 		main.travel(map)
@@ -1859,6 +1880,7 @@ func _check_rain(main: Main) -> void:
 		clear_notes(main)
 		main._note_weather()
 		check_eq(shown(main).has(NamesKo.RAIN_FIRST), row[2], "the rain is told of: map %d, in a fight %s" % [map, row[1]])
+	main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, sown, 0))
 	main.world.data.progress.day = was
 	main.day_clock.pin("day")
 	main._show_daylight()

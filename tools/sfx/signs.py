@@ -2,8 +2,8 @@
 # requires-python = "==3.13.*"
 # dependencies = ["numpy", "soundfile", "scipy"]
 # ///
-"""Makes four sounds of our own that no pack had, game/art/sfx/sign_*.ogg (core/sfx_table.gd): the horn of the heretic who runs for help, the pilgrim's
-hand bell, a vow kept and a vow broken.
+"""Makes five sounds of our own that no pack had, game/art/sfx/sign_*.ogg (core/sfx_table.gd): the horn of the heretic who runs for help, the pilgrim's
+hand bell, a vow kept, a vow broken and a foe that a talent holds still.
 
     uv run tools/sfx/signs.py       write them, then run tools/sfx/measure.py for the table of loudness
 
@@ -83,6 +83,11 @@ def vow_broken() -> np.ndarray:
     return lay([(0.0, 1.0, bell(262.0, 0.9, 0.17, 0.021)), (0.045, 0.28, crack), (0.1, 0.14, crack)], 0.9)
 
 
+def held() -> np.ndarray:
+    """Two low bells with a hand on them, the second below the first: what moved stands still."""
+    return lay([(0.0, 0.8, bell(493.9, 0.3, 0.045)), (0.07, 1.0, bell(329.6, 0.38, 0.075))], 0.45)
+
+
 def write(name: str, x: np.ndarray) -> None:
     x = x - x.mean()
     n = int(SR * 0.03)
@@ -97,3 +102,4 @@ if __name__ == "__main__":
     write("sign_hand_bell.ogg", hand_bell())
     write("sign_vow_kept.ogg", vow_kept())
     write("sign_vow_broken.ogg", vow_broken())
+    write("sign_held.ogg", held())
