@@ -56,8 +56,8 @@ const HELD_MS: int = 260
 ## Armour he wears took its part of a blow on the local player (_mail): it sounds over the blow as it did when he put it on (dressed), and MAIL_BITS, two
 ## bits of STAR (whole, then what is left of them) in its colour, fly up off him: on the side he was struck from (over the marks of it), or, struck from none, from
 ## before or from behind, to both. Never below his middle, and under the numbers: what the ground and the next blow say is not theirs to hide. By the piece; in
-## the colour of an element (SPARK_ELEMENT) where one he wears took more off this very blow: the ice off what flies, the earth off a blow by hand (Player.guarded:
-## alone and on the host's machine; a guest's shows the piece's). PROVISIONAL (by eye; nobody has listened): which ways (MAIL_TURNS: radians from straight up, by the side's x), and the colours.
+## the colour of an element (SPARK_ELEMENT) where one he wears took more off this very blow: the ice off what flies, the earth off a blow by hand (_guarded;
+## on a guest's machine as far as it can tell how the blow came). PROVISIONAL (by eye; nobody has listened): which ways (MAIL_TURNS: radians from straight up, by the side's x), and the colours.
 const MAIL: Dictionary[StringName, StringName] = {&"armor_t1": &"mail_iron", &"hat_t1": &"mail_iron", &"armor_rare": &"mail_hide",
 	&"armor_t2": &"mail_silver", &"hat_t2": &"mail_silver"}
 const MAIL_COLOURS: Dictionary[StringName, Color] = {&"mail_iron": Color8(0xb4, 0xb8, 0xc0), &"mail_hide": Color8(0xd0, 0x9a, 0x5c),
@@ -148,6 +148,8 @@ const FOE_HEAD_UP: int = 36
 static var _live: Feel = null
 ## Where who struck a player with feet at that place is, for a guest's machine, which nobody tells (NetCombat.struck_from).
 static var guess: Callable
+## And how it came to him (NetCombat.struck_how).
+static var guess_how: Callable
 ## Whether the wall at a tile was struck by this player just now, for a guest's machine, which sees it fall a round trip later (SessionClient.dug).
 static var digs: Callable
 ## Whether the third blow of the local player's shows now (ThirdHit's burst; CombatView._tell_third).
@@ -358,7 +360,7 @@ static func player_hp(p: Player, before: int, poison: bool, downed: bool) -> voi
 		var from: Vector2 = blow_from(p)
 		_live._struck(p.sim_position, side_of(from, p.sim_position), p.skills_on and p.skills.warded())
 		if me and not downed and p.gear_on:
-			_live._mail(p, side_of(from, p.sim_position))
+			_live._mail(p, side_of(from, p.sim_position), _guarded(p, before - hp))
 	if me and downed:
 		PlayerCamera.add_trauma(Config.SHAKE_DOWNED)
 		Rumble.feel(Rumble.Motor.TAKEN, Config.SHAKE_DOWNED)
@@ -610,8 +612,17 @@ func _struck(feet: Vector2, side: Vector2i, oath: bool) -> void:
 		glow.call(feet, float(BODY_UP), OATH_LIGHT if oath else SPARK_HURT, HURT_SCALE)
 
 
-## What `p` wears took its part of a blow from `side` (MAIL). Nothing that defends, or all of it broken: nothing.
-func _mail(p: Player, side: Vector2i) -> void:
+## The element `p` wears that took more off the blow he just lost `lost` HP to (&"": none). Nobody tells a guest's machine: there by how it came, and where he
+## lost more than his defence alone is (no more, and half of the blow was off without it: Gear.after_armor).
+static func _guarded(p: Player, lost: int) -> StringName:
+	if not p.guarded.is_empty() or not guess_how.is_valid():
+		return p.guarded
+	var how: Element.Hit = guess_how.call(p.sim_position)
+	return Element.guarding(p.inventory, how) if lost > Gear.defence(p.inventory) + Collection.defence_bonus(p.data) else &""
+
+
+## What `p` wears took its part of a blow from `side` (MAIL), `by` an element of it. Nothing that defends, or all of it broken: nothing.
+func _mail(p: Player, side: Vector2i, by: StringName) -> void:
 	var worn: ItemStack = Gear.takes_blows(p.inventory)
 	if worn == null:
 		return
@@ -622,7 +633,7 @@ func _mail(p: Player, side: Vector2i) -> void:
 		return
 	var turns: Vector2 = MAIL_TURNS[side.x]
 	for turn: float in [turns.x, turns.y]:
-		_bit(p.sim_position, BODY_UP, Vector2.UP.rotated(turn), MAIL_COLOURS[ev] if p.guarded.is_empty() else SPARK_ELEMENT[Element.ALL.find(p.guarded)])
+		_bit(p.sim_position, BODY_UP, Vector2.UP.rotated(turn), MAIL_COLOURS[ev] if by.is_empty() else SPARK_ELEMENT[Element.ALL.find(by)])
 
 
 ## A pulse hurt `p`: in a corruption pool, in the armour that keeps him from flinching there, it shows that it does (STOOD_FRAMES).

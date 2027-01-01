@@ -920,6 +920,16 @@ func _check_mail(p: Player, hit: Callable) -> void:
 		var tint: Color = Feel.MAIL_COLOURS[Feel.MAIL[Element.plain(bag.armor.id)]] if by.is_empty() else Feel.SPARK_ELEMENT[Element.ALL.find(by)]
 		check_eq(_bits().map(func(n: Node) -> Color: return (n as Feel.Shard).modulate), [tint, tint], worn)
 		check(p.guarded.is_empty(), "%s: only while it is dealt" % worn)
+		# The same blow as a guest's machine has it: the HP it lost, and how it came as far as it can tell.
+		var lost: int = Config.PLAYER_HP_MAX - p.vitals.hp
+		for told: bool in [true, false]:
+			Feel.guess_how = func(_feet: Vector2) -> Element.Hit: return how if told else Element.Hit.NONE
+			_clear()
+			_feel._frame = -1
+			Feel.player_hp(p, p.vitals.hp + lost, false, false)
+			var seen: Color = tint if told else Feel.MAIL_COLOURS[Feel.MAIL[Element.plain(bag.armor.id)]]
+			check_eq(_bits().map(func(n: Node) -> Color: return (n as Feel.Shard).modulate), [seen, seen], "%s, a guest's machine (told how: %s)" % [worn, told])
+		Feel.guess_how = Callable()
 	bag.armor = _whole(&"armor_t1")
 	bag.put_on(Gear.PART_HAT, null)
 	for way: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN, Vector2(1, 1), Vector2(-1, 1), Vector2.INF] as Array[Vector2]:
