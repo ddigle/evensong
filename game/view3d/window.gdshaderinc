@@ -50,7 +50,7 @@ float by_cut(float open_by, float tone, vec3 w) {
 	}
 	return rim_at(tone, w) - open_by < mix(CUT.y, CUT.z, 2.0 * sqrt(open_by * (1.0 - min(open_by, 1.0)))) ? CUT.x : 1.0;
 }
-// The same no larger than he is himself, for a thing one is to know by its shape.
+// The same no larger than he is himself, for a thing one is to know by its shape: a tree's trunk too, or its crown hung in the air over him who fells it.
 float body_at(vec3 w, vec3 cam, vec3 hero_) {
 	vec3 ray = normalize(hero_ - cam);
 	vec3 off = w - cam;
@@ -58,4 +58,7 @@ float body_at(vec3 w, vec3 cam, vec3 hero_) {
 	float aside = dot(off, vec3(look_turn.x, 0.0, look_turn.y));
 	float up = sqrt(max(dot(off, off) - aside * aside, 0.0));
 	return smoothstep(1.0, 0.78, length(vec2(aside / 0.62, up / 0.95))) * smoothstep(0.0, 0.2, by_look(w.xz - hero_.xz).y);    // PROVISIONAL (by eye)
+}
+float trunk_at(vec3 w, vec3 cam, vec3 hero_) {
+	return look_dots > 1.5 ? body_at(w, cam, hero_) * step(hero_.y - 0.2, w.y) : window_at(w, cam, hero_);
 }
