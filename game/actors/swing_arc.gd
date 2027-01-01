@@ -40,7 +40,7 @@ const TIPS: Dictionary[StringName, Dictionary] = {
 ## Of a thrust, by the same: where its blade points (degrees over the picture's right).
 const POINTS: Array[float] = [-2.0, -29.0, -93.0, -147.0, 173.0, 145.0, 90.0, 42.0]
 ## PROVISIONAL (by eye, over those pictures). Of a cut and of a level blow: how high over his feet the middle of its round is (dots), and from where to about where
-## on it they go, before they come to their tip: a cut (● 2027-01-01: from over his right shoulder down to his left) so many degrees up from where he strikes, on a
+## on it they go, before they come to their tip: a cut (● 2027-01-01: from over the right down to the left; ○ his own, not the picture's) so many degrees up from where he strikes, on a
 ## round that stands SLANT degrees over level; a level blow so many to his right of there. From its edge a cut is seen no thinner than FLAT of itself.
 const CHEST: float = 46.0
 const SLANT: float = 60.0
