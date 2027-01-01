@@ -228,6 +228,9 @@ func _wall(c: Vector2i) -> void:
 		if Walls.is_built(d, n) and not Walls.is_open_door(d, n) and foot_of(d, n).encloses(Rect2(foot_of(d, n).position.x, r.position.y, r.size.x, r.size.y)):
 			_over(n, Vector3(x, b.y, b.z if east else a.z), Vector3(x, b.y, a.z if east else b.z), Vector3.RIGHT if east else Vector3.LEFT, stone)
 			continue
+		if MapCam.now.dotted:
+			_side(east, x, r, Vector2(a.y, b.y))
+			continue
 		var near: Vector3 = Vector3(x, 0, b.z)
 		var far: Vector3 = Vector3(x, 0, a.z)
 		var one: Vector3 = near if east else far
@@ -235,6 +238,22 @@ func _wall(c: Vector2i) -> void:
 		var hi: Vector3 = Vector3(0, b.y, 0)
 		var lo: Vector3 = Vector3(0, a.y, 0)
 		_quad(one + hi, two + hi, two + lo, one + lo, Vector3.RIGHT if east else Vector3.LEFT, stone, 1.0)
+
+
+## The east or the west side of a wall on foot `r` at `x`, from `high`.x up to its y, where the camera sees it as well as the face: each tile of it has a tile's stones,
+## which run on from one to the next (one tile's over all of it were twice as broad as those of the face).
+func _side(east: bool, x: float, r: Rect2, high: Vector2) -> void:
+	var t: int = Config.TILE
+	for row: int in range(floori(r.position.y / t), ceili(r.end.y / t)):
+		var from: float = maxf(r.position.y, row * t)
+		var to: float = minf(r.end.y, (row + 1) * t)
+		var left: float = to if east else from  # as seen from outside
+		var right: float = from if east else to
+		var at: int = BuildView.Face.MIDDLE * BuildView.FABLE_PHASES.x + posmod(-row if east else row, BuildView.FABLE_PHASES.x)
+		var src: Rect2 = Rect2(at * t + absf(left - (row + (1 if east else 0)) * t), BuildView.FABLE_FACES_Y, to - from, HEIGHT)
+		var k: float = Ground3D.PX / Ground3D.A
+		_quad(Vector3(x, high.y, left * k), Vector3(x, high.y, right * k), Vector3(x, high.x, right * k), Vector3(x, high.x, left * k),
+			Vector3.RIGHT if east else Vector3.LEFT, src, 1.0)
 
 
 ## The side of a wall over its lower neighbour `n`, on a bank: from its top's edge (`left` to `right`, seen from there) down to that one's top.

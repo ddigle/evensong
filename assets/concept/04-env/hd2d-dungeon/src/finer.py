@@ -4,7 +4,8 @@
 # ///
 """A pixel texture four times as fine, for the look whose picture is of whole dots, four to a px (game/view3d MapCam.dotted): its steps are cut twice into finer ones
 (the rule known as Scale2x: a quarter of a px takes the colour of the two neighbours it lies between, if those are one and the other two are not), so a crack runs
-and a pebble is round. No colour is made that was not there. bake.py calls it for each patch of its atlases; by itself it does the built walls' sheet:
+and a pebble is round. No colour is made that was not there. bake.py calls it for each patch of its atlases; by itself it does the built walls' sheet, of which
+fable-stations/src/walls_fine.py draws the walls and the doors anew (run it after this):
 
   uv run -q --python 3.14.6 --with pillow --with numpy assets/concept/04-env/hd2d-dungeon/src/finer.py
 """
@@ -14,6 +15,7 @@ from PIL import Image
 
 TIMES = 4
 STATIONS = Path(__file__).resolve().parents[5] / "game/art/fable/stations"
+ASSETS = Path(__file__).resolve().parents[2] / "fable-stations"
 # game/world/build_view.gd: y, the cells' height, how many rows of them. A cell is 16 wide. The corner dots (y 96) are a px each and stay as they are.
 WALLS = (0, 16, 6), (112, 16, 1), (128, 24, 1), (152, 24, 1), (176, 16, 16)
 
@@ -38,7 +40,7 @@ def walls():
     for y0, h, rows in WALLS:
         for r in range(rows):
             for x in range(0, im.shape[1], 16): y = y0 + r * h; out[y * n:(y + h) * n, x * n:(x + 16) * n] = finer(im[y:y + h, x:x + 16])
-    Image.fromarray(out).save(STATIONS / "build_fine_f01.png", optimize=True); print("build_fine_f01", out.shape[1::-1])
+    Image.fromarray(out).save(ASSETS / "build_fine_f01.png", optimize=True); print("build_fine_f01", out.shape[1::-1])
 
 
 if __name__ == "__main__": walls()
