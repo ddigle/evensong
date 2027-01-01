@@ -2412,6 +2412,19 @@ func _check_chop_flow() -> void:
 		and c.surface.data.get_value(WorldData.Layer.PLACEABLE, TREE) == WorldData.PLACEABLE_TREE
 		and late.surface.data.get_value(WorldData.Layer.PLACEABLE, TREE) == WorldData.PLACEABLE_TREE,
 		"it grew back on the host and both clients saw the edit")
+	# The same tree with the silver axe: the host fells it at the third swing.
+	m.player.inventory.clear()
+	give(m, &"axe_t2", 1)
+	_tick(r, 2 * r.delay + 2)
+	press(r, null, c, _select(slot_of(cinv, &"axe_t2")))
+	c.action = swing
+	tick_until(r, func() -> bool: return data.get_value(WorldData.Layer.PLACEABLE, TREE) == WorldData.PLACEABLE_STUMP,
+		Config.TREE_CHOP_HITS * PlayerSim.action_ticks(RigData.Anim.AXE) + 60)
+	c.action = null
+	_tick(r, PlayerSim.action_ticks(RigData.Anim.AXE) + 2 * r.delay + 4)
+	check_eq([m.ops_done.get("chop", 0), cinv.count_of(&"log"), c.surface.data.get_value(WorldData.Layer.PLACEABLE, TREE)],
+		[2 * Config.TREE_CHOP_HITS - Config.SILVER_AXE_LEFT_HITS, Config.TREE_LOGS, WorldData.PLACEABLE_STUMP], "three chops of the silver axe, the logs, the stump there too")
+	check_eq(c.s.client.prediction.action_corrections, 0, "and predicted as well")
 	check(worlds_agree(r), "worlds agree")
 	_free_rig(r)
 

@@ -2677,6 +2677,12 @@ const GEAR_REPAIR_HAT_COST: int = 1
 ## ○ What a hat does while it is not broken: no blow breaks off what its wearer does with the hands (Player.hands_busy: drinks, pours holy water, purifies,
 ## gets a fallen one up), and with HATS_SHOT nothing that flies at him breaks off anything at all. The damage and the moment of invulnerability are any blow's.
 const HATS_HANDS: Array[StringName] = [&"hat_t1", &"hat_t2"]
+## PROVISIONAL (○ 총괄 2027-01-02, docs/design/gear-late.md; its name too): the silver axe, a tool and no weapon: anyone's, once, and like the stone one it never
+## wears (so no repair, no element). A tree that is left with so many of its TREE_CHOP_HITS or fewer falls: 5 -> 3, as a wall before the silver pickaxe
+## (SILVER_PICK_LEFT_HITS). Silver is left over from the fifth day on, when the bell tower asks for 120 logs and 120 planks. Nobody sells or buys it.
+const SILVER_TOOL_BASE: Dictionary[StringName, StringName] = {&"axe_t2": &"axe"}
+const SILVER_TOOL_RECIPES: Array = [["anvil", &"axe_t2", 1, [[&"ingot_silver", 4], [&"planks", 1]]]]
+const SILVER_AXE_LEFT_HITS: int = 2
 const HATS_SHOT: Array[StringName] = [&"hat_t2"]
 ## The hat that goes with an armour: a character from before the hats is given the one of its best armour, once (CharacterSave.give_hat), so its
 ## defence is what it was.

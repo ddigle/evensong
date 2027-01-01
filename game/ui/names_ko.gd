@@ -15,7 +15,7 @@ const ITEMS: Dictionary[StringName, String] = {
 	&"sword_t1": "철 검", &"bow_t1": "강화 활", &"holy_light_t1": "강화 성광", &"pickaxe_t1": "철 곡괭이", &"sickle_t1": "철 낫",
 	&"armor_t1": "철 갑옷", &"armor_rare": "희귀 갑옷",
 	&"sword_t2": "은 검", &"bow_t2": "은 활", &"holy_light_t2": "은 성광", &"pickaxe_t2": "은 곡괭이", &"sickle_t2": "은 낫",
-	&"armor_t2": "은 갑옷", &"ingot_silver": "은 주괴",
+	&"armor_t2": "은 갑옷", &"ingot_silver": "은 주괴", &"axe_t2": "은 도끼",
 	&"hat_t1": "철 모자", &"hat_t2": "은 모자",
 	&"roast_meat": "구운 고기", &"mushroom_soup": "버섯 수프", &"pot_stew": "냄비 스튜",
 	&"stone_block": "돌 블록", &"stone_wall": "돌벽", &"door": "문", &"stone_floor": "돌바닥", &"lantern": "등불 기둥",
@@ -129,7 +129,8 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"sword_t2": ["피해가 {base}의 두 배입니다.", "{paladin_skills}. 모루에서 고칩니다."],
 	&"bow_t2": ["피해가 {base}의 두 배입니다.", "{archer_skills}. 모루에서 고칩니다."],
 	&"holy_light_t2": ["피해가 {base}의 두 배입니다.", "{cleric_skills}. 모루에서 고칩니다."],
-	&"pickaxe_t2": ["피해가 {base}의 두 배입니다. 두 번 안에 무너질 벽은 한 번에 무너뜨립니다.", "{miner_skills}. 모루에서 고칩니다."],
+	&"axe_t2": ["나무가 {silver_chops}번에 넘어갑니다. 보통 도끼로는 {chops}번입니다.", "무기로는 쓰지 못합니다. 닳지 않습니다."],
+	&"pickaxe_t2": ["피해가 {base}의 두 배입니다. 누가 들어도 두 번 안에 무너질 벽은 한 번에 무너뜨립니다.", "{miner_skills}. 모루에서 고칩니다."],
 	&"sickle_t2": ["피해가 {base}의 두 배입니다. 작물도 거둡니다.", "{herbalist_skills}. 모루에서 고칩니다."],
 	&"armor_t2": ["맞을 때마다 피해가 {defence} 줄고(절반까지), 오염 웅덩이에 움찔하지 않습니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
 	&"hat_t1": ["맞을 때 피해가 {defence} 줄고, 마시기, 씻기, 일으키기는 맞아도 안 끊깁니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
@@ -373,6 +374,7 @@ static func facts(id: StringName = &"", grade: int = ItemDB.Grade.NONE) -> Dicti
 		"restock_fast": span(Config.COLLECTION_RESTOCK_TICKS), "restock_slow": span(Config.SHOP_RESTOCK_TICKS), "f": GameSettings.action_label(&"interact"),
 		"tab": GameSettings.action_label(&"toggle_inventory"), "demolish": GameSettings.action_label(&"demolish"),
 		"drop": GameSettings.action_label(&"drop"),  # R83
+		"chops": Config.TREE_CHOP_HITS, "silver_chops": Config.TREE_CHOP_HITS - Config.SILVER_AXE_LEFT_HITS,
 		"green": green_side(),
 		"hand": GameSettings.action_label(&"craft_hand"), "swap": GameSettings.action_label(&"hotbar_swap"),
 		"heal_key": GameSettings.action_label(&"drink_heal"),
@@ -2964,6 +2966,8 @@ const TOWER_GAVE: String = "종루에 {item} {n}개를 보탰습니다 · 남은
 const TOWER_GAVE_MONEY: String = "종루에 {item} {n}닢을 보탰습니다 · 남은 몫 {left}"
 const TOWER_BY_OTHER: String = "다른 이가 종루에 {item} 몫을 보탰습니다 · 남은 몫 {left}"
 const TOWER_FULL: String = "종루에 들 몫이 모두 찼습니다 · 새벽에 한 단계 올라갑니다"
+## The silver axe's card at the anvil while the tower wants wood (Belfry.wants_wood).
+const TOWER_AXE: String = "종루에 보탤 나무를 더 빨리 모읍니다."
 const TOWER_LEFT: PackedStringArray = ["", "하나", "둘", "셋"]
 const HINT_TOWER: String = "종루에 보탤 것이 가방에 다 모였습니다 · {who}"
 ## What the dawn brought of it, by the stage that begins then (Belfry.stage).
