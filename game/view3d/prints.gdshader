@@ -13,8 +13,9 @@ instance uniform vec2 spot;    // where on the map it is (px)
 // PROVISIONAL (by eye), all of these.
 const vec3 EARTH = vec3(0.030, 0.021, 0.019);
 const vec3 RAISED = vec3(0.62, 0.55, 0.36);
-const float DEEP = 0.86;
-const float HIGH = 0.34;
+const vec2 DEEP = vec2(0.66, 0.96);    // where it is pressed least and most
+const float HIGH = 0.9;
+const float SHINES = 0.42;    // of the kind's own light on that rim: by it the trail is followed from print to print
 const float GLIMMER = 0.9;
 varying vec2 map;
 
@@ -48,10 +49,10 @@ void fragment() {
 	float much = 0.0;
 	ALBEDO = EARTH;
 	if (c.r > 0.0) {
-		much = DEEP * c.r;
+		much = mix(DEEP.x, DEEP.y, clamp((c.r - 0.43) / 0.57, 0.0, 1.0));
 	} else if (c.g > 0.0) {
 		ALBEDO = RAISED * under_clouds(map);
-		EMISSION = RAISED * zone_light(map);
+		EMISSION = RAISED * zone_light(map) + hues[int(own.z)] * SHINES;
 		much = HIGH;
 	} else if (c.b > 0.0) {
 		float on = max(sin(TIME * 1.7 + c.b * 40.0), 0.0);
