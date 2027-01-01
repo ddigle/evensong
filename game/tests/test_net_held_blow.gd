@@ -36,7 +36,7 @@ func _check_meets(delay: int) -> void:
 		var a: NetBot.Action = swing_at(Combat.body_centre(foe))
 		a.dir = Vector2i(signi(roundi(way.x / 8.0)), signi(roundi(way.y / 8.0)))
 		c.action = a
-		late = maxi(late, c.s.client._behind())
+		late = c.s.client._behind()
 		_tick(r)
 		if there.action_anim >= 0 and there.action_tick == there.landing_tick():
 			landed += 1
