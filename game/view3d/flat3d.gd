@@ -3,8 +3,8 @@ extends Node
 ## R96 (view only): what the game draws lying on the ground, as a picture for the 3D floor. A second look at the same 2D canvas, a window of it
 ## round the camera at 1 px a px, seen without what stands (that is Cards3D's and Solids3D's) and without the 2D light. `above` is the same window
 ## with only what the game draws above everything that stands (damage numbers, sparks).
-## `signs` is it again with only what the game draws unshaded on the ground (a boss's warnings, the target, a piece to be put down): the floor
-## shows that as it is drawn, however dark it is.
+## `signs` is it again with only what the game draws unshaded on the ground (a boss's warnings, the target, a piece to be put down where Ghost3D does not lay
+## it): the floor shows that as it is drawn, however dark it is.
 ## Who shows where goes by CanvasItem.visibility_layer (WORLD ..), which nothing else in the game uses.
 
 const WORLD: int = 1 << 10

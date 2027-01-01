@@ -7,10 +7,13 @@ extends Node3D
 
 ## A little over and before what stands there already (another wall, the same station): two faces in one place flicker.
 const LIFT: Vector3 = Vector3(0.0, 0.02, 0.02)
-## How much of it is there, through a camera of whole dots. PROVISIONAL (by eye). In a wide dungeon, whose warnings (DeepWarn) it is drawn over and is not told of,
-## no more than the holes of ghost.gdshader leave of it.
+## How much of it is there, through a camera of whole dots, and how much brighter it is than it is drawn. PROVISIONAL (by eye). In a wide dungeon (`deep`), whose
+## warnings it is drawn over, it all but goes while there is one (`threat`).
 const THERE: float = 0.66
-const THERE_DEEP: float = 0.5
+const THERE_DEEP: float = 0.85
+const THERE_THREAT: float = 0.3
+const GAIN_DEEP: float = 1.8
+const FIRST: float = -200.0  ## IMPL: what lies flat is the ground's: under the pools (Pools3D), the fires and the fight's signs (units, MeshInstance3D.sorting_offset)
 
 var ground: Ground3D
 var build: BuildGhost
@@ -24,6 +27,8 @@ var _mats: Dictionary[Texture2D, ShaderMaterial] = {}
 var _near: Dictionary[Texture2D, ShaderMaterial] = {}  # through a camera of whole dots, what is drawn before each (ghost_near.gdshader)
 var _walls: Dictionary[bool, ArrayMesh] = {}
 var laid: Array[MeshInstance3D] = []  # a tile each: the floor piece, or what is in a station's way
+var deep: bool = false
+var threat: bool = false
 var _slab: ShaderMaterial
 var _red: ShaderMaterial
 
@@ -96,6 +101,11 @@ func place() -> Rect2i:
 	return build.tiles() if build.is_visible_in_tree() else Rect2i()
 
 
+## What else is outlined then: where the altar stood (AltarGhost.home; none: nothing).
+func home() -> Rect2i:
+	return altar.home if altar.is_visible_in_tree() and altar.home != altar.rect else Rect2i()
+
+
 ## Where the grass lies down for it (Decor3D.press: by any number that is no instance's), as it will be gone once that stands there: the middles of its tiles. It goes
 ## with him from tile to tile, so a number is a tile's turn and not its place.
 func under() -> Dictionary[int, Vector2]:
@@ -111,6 +121,9 @@ func told() -> Array[ShaderMaterial]:
 	var out: Array[ShaderMaterial] = []
 	if shown.visible and MapCam.now.dotted:
 		out.append(shown.material_override.next_pass)
+	for m: MeshInstance3D in laid:
+		if m.visible and not out.has(m.material_override):
+			out.append(m.material_override)
 	return out
 
 
@@ -162,6 +175,7 @@ func _lay() -> void:
 		plane.size = Vector2(Config.TILE, Config.TILE / Ground3D.A) * Ground3D.PX
 		m.mesh = plane
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.sorting_offset = FIRST
 		add_child(m)
 		laid.append(m)
 	for i: int in laid.size():
@@ -171,6 +185,7 @@ func _lay() -> void:
 			laid[i].transform = Transform3D(ground.lies(mid, Config.TILE / 2.0), ground.at(mid) + Vector3(0.0, AimMark3D.UP, 0.0))
 			laid[i].material_override = _slab if floor_ else _red
 			laid[i].set_instance_shader_parameter(&"corner", Vector2(at[i] * Config.TILE))
+			(laid[i].material_override as ShaderMaterial).set_shader_parameter(&"gain", GAIN_DEEP if deep else 1.0)
 	if floor_ and _slab != null:
 		_slab.set_shader_parameter(&"refused", 0.0 if build.allowed else 1.0)
 
@@ -180,7 +195,6 @@ static func _flat_look(piece: float) -> ShaderMaterial:
 	m.shader = View3D.shader("res://view3d/ghost_floor.gdshader")
 	m.set_shader_parameter(&"slabs", Walls3D.sheet())
 	m.set_shader_parameter(&"piece", piece)
-	m.render_priority = AimMark3D.TURN - 1  # under the outline
 	return m
 
 
@@ -210,7 +224,8 @@ func _show(m: ArrayMesh, file: String, at: Vector3, allowed: bool) -> void:
 	shown.mesh = m
 	shown.scale = MapCam.now.model() if file == "props" else Vector3.ONE
 	if MapCam.now.dotted:
-		_mats[tex].set_shader_parameter(&"there", THERE_DEEP if DeepWarn.tells else THERE)
+		_mats[tex].set_shader_parameter(&"there", THERE if not deep else THERE_THREAT if threat else THERE_DEEP)
+		_mats[tex].set_shader_parameter(&"gain", GAIN_DEEP if deep else 1.0)
 	shown.material_override = _near.get(tex, _mats[tex])
 	shown.position = at + LIFT
 	shown.visible = m != null

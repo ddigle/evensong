@@ -50,15 +50,15 @@ var ring: MeshInstance3D
 var tile: MeshInstance3D
 var ring_behind: MeshInstance3D
 var tile_behind: MeshInstance3D
+var also: MeshInstance3D  # another outline while what he is about to put down has that one (follow)
+var also_behind: MeshInstance3D
 var friends: Array[MeshInstance3D] = []  # by the mark they are drawn for (follow_friends), and what is seen of each through what stands before it
 var friends_behind: Array[MeshInstance3D] = []
 var shown: What = What.NONE
 var way: int = -1  ## the tip's, one of WAYS on the picture (0 right, clockwise); -1: none
 var _rings: Dictionary[Vector2i, ImageTexture] = {}  # by the way and the ring's half height
 var _mats: Array[ShaderMaterial] = []
-var _corners: PackedVector2Array = []
-var _look: TargetMarker.Look = TargetMarker.Look.AIM
-var _rimmed: bool = false
+var _drawn: Dictionary[MeshInstance3D, Array] = {}  # of each outline, what its picture was made for
 
 
 func setup(p_ground: Ground3D) -> void:
@@ -67,7 +67,9 @@ func setup(p_ground: Ground3D) -> void:
 	ring_behind = _sheet(PALE, 0.0)
 	tile = _sheet(TargetMarker.GOLD)
 	tile_behind = _sheet(TargetMarker.GOLD, 1.0)
-	for m: MeshInstance3D in [tile, tile_behind] as Array[MeshInstance3D]:
+	also = _sheet(TargetMarker.GOLD)
+	also_behind = _sheet(TargetMarker.GOLD, 1.0)
+	for m: MeshInstance3D in [tile, tile_behind, also, also_behind] as Array[MeshInstance3D]:
 		(m.material_override as ShaderMaterial).set_shader_parameter(&"strength", LINE)
 	for i: int in 2:
 		friends.append(_sheet(PALE))
@@ -99,8 +101,10 @@ func _sheet(tone: Color, through: float = -1.0) -> MeshInstance3D:
 
 ## `p` stands at `hero` (world px) and `target` is his mark (when it shows and which tile, as ever); `top`: of the wall that tile is (Ghost3D.top_at; INF: none).
 ## `a`: the fight there (null: none); `deep`: in a wide dungeon; `lit`: as DeepWarn.follow has it; `flat`: what has the warnings. `place`: the tiles that what he is
-## about to put down would take (Ghost3D.place), outlined instead of the one he points at, and `may`: whether it may go there.
-func follow(p: Player, hero: Vector2, target: TargetMarker, top: Vector3, a: Arena, deep: bool, lit: float, flat: Flat3D, place: Rect2i = Rect2i(), may: bool = true) -> void:
+## about to put down would take (Ghost3D.place), outlined instead of the one he points at, and `may`: whether it may go there. `home`: where the altar in his arms stood.
+## A wall he points at then has its tile on its top as ever: a right click takes that down.
+func follow(p: Player, hero: Vector2, target: TargetMarker, top: Vector3, a: Arena, deep: bool, lit: float, flat: Flat3D, place: Rect2i = Rect2i(), may: bool = true,
+		home: Rect2i = Rect2i()) -> void:
 	flat.tell_signs(_mats)
 	var here: bool = MapCam.now.dotted and p.is_visible_in_tree()
 	shown = What.NONE
@@ -122,10 +126,17 @@ func follow(p: Player, hero: Vector2, target: TargetMarker, top: Vector3, a: Are
 			mat.set_shader_parameter(&"strength", RING_DEEP if deep else RING_LAND)
 			mat.set_shader_parameter(&"rim", lit)
 			_lay(m, hero)
+	var on_top: bool = puts and target.visible and top != Vector3.INF
+	also.visible = on_top or (here and home.has_area())
+	also_behind.visible = also.visible
 	if puts:
-		_lay_tile(Vector2(place.position * Config.TILE), Vector3.INF, TargetMarker.Look.AIM if may else TargetMarker.Look.REFUSED, place.size)
+		_lay_tile(tile, tile_behind, Vector2(place.position * Config.TILE), Vector3.INF, TargetMarker.Look.AIM if may else TargetMarker.Look.REFUSED, place.size, true)
 	elif tile.visible:
-		_lay_tile(target.position, top, target.look)
+		_lay_tile(tile, tile_behind, target.position, top, target.look)
+	if on_top:
+		_lay_tile(also, also_behind, target.position, top, target.look)
+	elif also.visible:
+		_lay_tile(also, also_behind, Vector2(home.position * Config.TILE), Vector3.INF, TargetMarker.Look.AIM, home.size)
 
 
 ## `marks`: the friend's a heal goes to, then the fallen one's (AllyMark says whose, when, and whether it would be refused). Not that he himself, `me`, needs no
@@ -147,26 +158,25 @@ func _lay(m: MeshInstance3D, at: Vector2) -> void:
 	m.transform = Transform3D(ground.lies(at, TILE / 2.0), ground.at(at) + Vector3(0.0, UP, 0.0))
 
 
-## `size` (tiles): of what would be put down there, which has a rim; (0, 0): the tile he points at.
-func _lay_tile(corner: Vector2, top: Vector3, look: TargetMarker.Look, size: Vector2i = Vector2i.ZERO) -> void:
-	var tiles: Vector2i = size.max(Vector2i.ONE)
+## The outline `m` (`behind`: what is seen of it through what stands before it) of `tiles` from `corner` on; `rimmed`: as tile_picture has it.
+func _lay_tile(m: MeshInstance3D, behind: MeshInstance3D, corner: Vector2, top: Vector3, look: TargetMarker.Look, tiles: Vector2i = Vector2i.ONE,
+		rimmed: bool = false) -> void:
 	var mid: Vector2 = corner + Vector2(tiles) * TILE / 2.0
 	var high: PackedFloat32Array = [0.0, 0.0, 0.0, 0.0]
 	if top == Vector3.INF:
-		_lay(tile, mid)
+		_lay(m, mid)
 		for i: int in 4:
 			high[i] = ground.height(corner + SQUARE[i] * Vector2(tiles) * TILE) - ground.height(mid)
 	else:
-		tile.transform = Transform3D(Basis.IDENTITY, top)
-	tile_behind.transform = tile.transform
+		m.transform = Transform3D(Basis.IDENTITY, top)
+	behind.transform = m.transform
 	var to: PackedVector2Array = corners(high, tiles)
-	if to != _corners or look != _look or (size != Vector2i.ZERO) != _rimmed:
-		_corners = to
-		_look = look
-		_rimmed = size != Vector2i.ZERO
-		var pic: ImageTexture = ImageTexture.create_from_image(tile_picture(to, SPOT if look != TargetMarker.Look.AIM and not _rimmed else 0, _rimmed))
-		for m: MeshInstance3D in [tile, tile_behind] as Array[MeshInstance3D]:
-			var mat: ShaderMaterial = m.material_override
+	var is_: Array = [to, look, rimmed]
+	if _drawn.get(m, []) != is_:
+		_drawn[m] = is_
+		var pic: ImageTexture = ImageTexture.create_from_image(tile_picture(to, SPOT if look != TargetMarker.Look.AIM and not rimmed else 0, rimmed))
+		for one: MeshInstance3D in [m, behind] as Array[MeshInstance3D]:
+			var mat: ShaderMaterial = one.material_override
 			mat.set_shader_parameter(&"drawn", pic)
 			mat.set_shader_parameter(&"line", TargetMarker.color_of(look))
 			mat.set_shader_parameter(&"bright", TargetMarker.color_of(look))
@@ -176,7 +186,7 @@ func _lay_tile(corner: Vector2, top: Vector3, look: TargetMarker.Look, size: Vec
 static func what(p: Player, a: Arena, cell: Vector2i, aim: int) -> What:
 	var busy: bool = p.action_anim >= 0
 	if p.carrying_altar:
-		return What.NONE  # AltarGhost shows where it goes
+		return What.NONE  # follow's `place` shows where it goes
 	if busy and not p.action_skill.is_empty():
 		return What.WAY
 	var held: ItemStack = p.inventory.selected_stack()
@@ -311,7 +321,7 @@ static func corners(high: PackedFloat32Array, tiles: Vector2i = Vector2i.ONE) ->
 		if cam.turns != 0:
 			var on: Vector2 = (SQUARE[i] - Vector2.ONE / 2.0) * (long * sqrt(0.5) * cam.sine).floor()  # how far down the picture each goes
 			seen = (on.x * Vector2.RIGHT.rotated(cam.yaw).sign() + on.y * Vector2.DOWN.rotated(cam.yaw).sign()) * Vector2(2.0, 1.0)
-			seen.y = roundf(seen.y)
+			seen.y = floorf(seen.y + 0.5)  # all half dots one way: or a long side had a step of its own
 		else:
 			seen.y = signf(seen.y) * floorf(absf(seen.y) * cam.sine)
 		out.append(seen - Vector2(0.0, roundf(high[i] * DOTS * cos(cam.angle))))

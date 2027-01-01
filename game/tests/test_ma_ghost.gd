@@ -11,6 +11,7 @@ func run() -> Array[String]:
 		_check_ghost(look.dotted)
 	MapCam.use(MapCam.MA)
 	_check_outline()
+	_check_marks()
 	MapCam.use(MapCam.OLD)
 	return failures
 
@@ -49,12 +50,30 @@ func _check_ghost(dotted: bool) -> void:
 	var one: Array[Vector2i] = [AT]
 	var none: Array[Vector2i] = []
 	_check_laid(g, one if dotted else none, "a floor piece")
+	check_eq(g.told().size(), 1 if dotted else 0, "a floor piece gives way to warnings")
+	for m: MeshInstance3D in g.laid:
+		var flat_look: ShaderMaterial = m.material_override
+		check(flat_look.shader.code.contains("warned(map)") and flat_look.render_priority < 1 and m.sorting_offset < -100.0,
+			"it lies under all the fight's signs, the pools and the fires, and lets the flat ones through")
 	var bad: Array[Vector2i] = [AT, AT + Vector2i(1, 0)]
 	var bench: Rect2i = Rect2i(AT, WorldItems.footprint_of(WorldData.PLACEABLE_WORKBENCH))
 	build.show_station(WorldData.PLACEABLE_WORKBENCH, bench, false, bad)
 	g.follow(0)
 	check(g.shown.visible and g.place() == bench and not g.may(), "a bench on its tiles")
 	_check_laid(g, bad if dotted else none, "what is in its way")
+	check_eq(g.told().size(), 2 if dotted else 0, "and the red of it")
+	if dotted:
+		var seen: ShaderMaterial = g.shown.material_override.next_pass
+		check(seen.shader.code.contains("warned("), "what stands lets warnings through")
+		var there: Array[float] = []
+		for threat: bool in [false, true] as Array[bool]:
+			g.deep = true
+			g.threat = threat
+			g.follow(0)
+			there.append(seen.get_shader_parameter(&"there"))
+		check(there[1] < 0.5 and there[1] < there[0], "a dungeon's are drawn before it: it all but goes while there is one (%s)" % [there])
+		g.deep = false
+		g.threat = false
 	build.show_station(WorldData.PLACEABLE_WORKBENCH, bench, true, [] as Array[Vector2i])
 	g.follow(0)
 	_check_laid(g, [] as Array[Vector2i], "nothing in its way")
@@ -62,7 +81,11 @@ func _check_ghost(dotted: bool) -> void:
 	g.follow(0)
 	check(not g.place().has_area() and not g.shown.visible and g.under().is_empty(), "put away")
 	altar.show_at(Rect2i(AT, Vector2i(3, 2)), true)
-	check(g.place() == altar.rect and g.may(), "the altar in his arms")
+	check(g.place() == altar.rect and g.may() and not g.home().has_area(), "the altar in his arms")
+	altar.home = Rect2i(AT + Vector2i(1, 0), Vector2i(3, 2))
+	check_eq(g.home(), altar.home, "and where it stood")
+	altar.home = altar.rect
+	check(not g.home().has_area(), "which is no other place once he is back")
 	g.leave()
 	check(not build.stands and not build.lies and not altar.outlined, "the flat game has them again")
 
@@ -77,9 +100,11 @@ func _check_laid(g: Ghost3D, at: Array[Vector2i], what: String) -> void:
 
 func _check_outline() -> void:
 	var level: PackedFloat32Array = [0.0, 0.0, 0.0, 0.0]
-	check_eq(AimMark3D.corners(level, Vector2i.ONE), AimMark3D.corners(level), "one tile's is the tile's")
 	for size: Vector2i in [Vector2i(1, 2), Vector2i(2, 1), Vector2i(3, 2), Vector2i(4, 4)] as Array[Vector2i]:
 		var to: PackedVector2Array = AimMark3D.corners(level, size)
+		for i: int in 4:
+			var side_: Vector2 = (to[(i + 1) % 4] - to[i]).abs()
+			check_eq(side_.x, side_.y * 2.0, "%s: side %d goes two dots a step all along" % [size, i])
 		check((to[0] + to[2]).length() < 1.5 and (to[1] + to[3]).length() < 1.5, "%s: round its middle (%s)" % [size, to])
 		for i: int in 4:
 			var half: Vector2 = Vector2(AimMark3D.SQUARE[i] - Vector2.ONE / 2.0) * Vector2(size) * Config.TILE
@@ -95,3 +120,45 @@ func _check_outline() -> void:
 			check(thin.get_pixelv(side + Vector2i(0, y)) != AimMark3D.ON_BRIGHT, "a tile pointed at is bright at its corners alone")
 		check(bright, "%s: the outline of what goes there is bright all along" % size)
 		check(pic.get_pixelv(mid) == Color(0, 0, 0, 0), "and empty within")
+
+
+## What he points at and what would be put down for it are not always one place.
+func _check_marks() -> void:
+	var d: WorldData = WorldData.new(Vector2i(30, 30))
+	var p: Player = Player.new()
+	add_node(p)
+	p.setup(d, "miner", Vector2(AT * Config.TILE) + Vector2(8.0, 30.0))
+	p.inventory = Inventory.new()
+	p.inventory.add(&"torch", 1)
+	var target: TargetMarker = add_node(TargetMarker.new()) as TargetMarker
+	target.position = Vector2(AT * Config.TILE)
+	target.visible = true
+	var flat: Flat3D = Flat3D.new()
+	var mark: AimMark3D = add_node(AimMark3D.new()) as AimMark3D
+	mark.setup(Ground3D.new())
+	var place: Rect2i = Rect2i(AT + Vector2i(2, 1), Vector2i(3, 1))
+	var home: Rect2i = Rect2i(AT + Vector2i(4, 4), Vector2i(3, 2))
+	var top: Vector3 = Vector3(3.0, 1.0, 4.0)
+	mark.follow(p, p.sim_position, target, Vector3.INF, null, false, 0.0, flat)
+	check(mark.tile.visible and not mark.also.visible and _on(mark.tile) == Rect2(target.position, Vector2.ONE * 16.0).get_center(), "nothing to put down: the tile he points at")
+	for may: bool in [true, false] as Array[bool]:
+		mark.follow(p, p.sim_position, target, Vector3.INF, null, false, 0.0, flat, place, may)
+		check(mark.tile.visible and not mark.also.visible and _on(mark.tile) == Rect2(place.position * 16, place.size * 16).get_center(), "else what it takes, all round (%s)" % _on(mark.tile))
+		check(mark.tile.transform == mark.tile_behind.transform, "and the same through what stands before it")
+		var tone: Color = (mark.tile.material_override as ShaderMaterial).get_shader_parameter(&"bright")
+		check_eq(tone, TargetMarker.color_of(TargetMarker.Look.AIM if may else TargetMarker.Look.REFUSED), "red where it may not go")
+	target.visible = false
+	mark.follow(p, p.sim_position, target, Vector3.INF, null, false, 0.0, flat, place, true)
+	check(mark.tile.visible, "the mouse rests: it stays as what stands there does")
+	mark.follow(p, p.sim_position, target, Vector3.INF, null, false, 0.0, flat, place, true, home)
+	check(mark.also.visible and _on(mark.also) == Rect2(home.position * 16, home.size * 16).get_center(), "the altar's home beside it")
+	target.visible = true
+	mark.follow(p, p.sim_position, target, top, null, false, 0.0, flat, place, true)
+	check(mark.also.visible and mark.also.position == top, "a wall he points at: its top, a right click takes it down")
+	mark.follow(p, p.sim_position, target, Vector3.INF, null, false, 0.0, flat)
+	check(not mark.also.visible, "no more of it with nothing to put down")
+	flat.free()
+
+
+func _on(m: MeshInstance3D) -> Vector2:
+	return (Vector2(m.position.x, m.position.z * Ground3D.A) / Ground3D.PX).round()

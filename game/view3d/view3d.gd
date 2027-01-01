@@ -1511,6 +1511,8 @@ func _follow(delta: float) -> void:
 		_dusk.color.a = 1.0
 		_dusk.visible = true
 	ghost.data = world.data
+	ghost.deep = delve != null
+	ghost.threat = delve != null and delve.warn.warns
 	ghost.follow(WorldProgress.tier_of(world.data), Village.kind_of(world.data) != Village.Kind.FRONT)
 	ghost.point(main.marker, world.data)
 	flat.tell_signs(ghost.told())
@@ -1631,7 +1633,7 @@ func _follow(delta: float) -> void:
 	elif cave != null:
 		_shadows(at)
 	if aim_mark != null:
-		aim_mark.follow(p, hero, main.marker, ghost.top_at, fight, delve != null, casts.lit, flat, ghost.place(), ghost.may())
+		aim_mark.follow(p, hero, main.marker, ghost.top_at, fight, delve != null, casts.lit, flat, ghost.place(), ghost.may(), ghost.home())
 		aim_mark.follow_friends([main.ally_mark, main.raise_mark] as Array[AllyMark], p)
 		burning.follow(fight, flat)
 		our_rings.follow(fight, flat, cards)
