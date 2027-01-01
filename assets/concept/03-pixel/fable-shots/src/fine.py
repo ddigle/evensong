@@ -292,6 +292,7 @@ def rows():
                 row.append(im)
             out.append(row)
     out.append([flask(LIQUIDS[e], k) for e in range(3) for k in range(TURNS)] + [bomb(k) for k in range(TURNS)])
-    last = [light(k) for k in range(TURNS)] + [rock(e, k) for e in range(3) for k in range(4)] + [on(CELL, roots.spit(k), roots.GLOW_LINE) for k in range(roots.FRAMES)]
+    last = [light(k) for k in range(TURNS)] + [rock(e, k) for e in range(3) for k in range(4)] + [on(CELL, roots.spit(k), roots.GLOW_LINE) for k in range(roots.FRAMES)] \
+            + [on(CELL, roots.clot(k), roots.GLOW_LINE) for k in range(roots.CLOTS)]
     out.append(last + [Image.new("RGBA", (CELL, CELL), (0, 0, 0, 0))] * (DIRS - len(last)))
     return out
