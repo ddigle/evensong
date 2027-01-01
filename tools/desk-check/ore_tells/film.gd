@@ -2,7 +2,8 @@ extends SceneTree
 ## Films what an ore tells before a bar of it was ever melted (Crafting.knows), and the row under the leader's line once the potions are in the bag. For list.txt:
 ##   script|film.gd|--class=paladin --map=new --look=ma --seed=9 --time=9000 --weather=clear --test-no-spawns --test-no-creatures
 ## Pictures: OUT/ore_iron.png (the first anvil, four iron ores: the sword is there), ore_copper.png (then the copper: armour and hat), ore_silver.png (ten silver
-## ores), ore_coat.png (no window: three potions, no armour)
+## ores), ore_coat.png (no window: three potions, no armour), ore_circle.png (the note of a first crystal), ore_way.png (the altar raised, silver enough, up here) and
+## ore_down.png (the second dungeon: what its walls are good for)
 const WAIT: int = 200
 var _out: String = OS.get_environment("OUT")
 var _blind: bool = DisplayServer.get_name() == "headless" or _out.is_empty()  # then only the course is run
@@ -50,6 +51,17 @@ func _go() -> void:
 	inv.add(&"potion_healing", Main.LEADER_POTIONS)
 	await _wait(60)  # past Main.ERRAND_LOOK_TICKS
 	await _shot("coat")
+	inv.add(&"crystal_fire", 1)
+	await _wait(20)
+	await _shot("circle")
+	_main.world_progress().altar_tier = 1
+	inv.add(&"ore_silver", 4)
+	await _wait(60)
+	await _shot("way")
+	inv.remove(inv.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == &"ore_silver"), 3)
+	_main.travel(Config.MAP_DUNGEON2)
+	await _wait(WAIT)
+	await _shot("down")
 	quit()
 
 
@@ -62,7 +74,7 @@ func _shot(what: String) -> void:
 	await process_frame
 	await process_frame
 	print("EVENSONG_FILM %s rows=%s line=%s | %s" % [what, _main.hud.crafting.recipes.map(func(r: Crafting.Recipe) -> String: return NamesKo.recipe_label(r)) if _main.crafting_open() else [],
-		" ".join(_main.hud.next_step), _main.hud.next_hint])
+		" ".join(_main.hud.next_step), _main.hud.next_hint], _main.hud.note_rows()[0] if not _main.hud.note_rows().is_empty() else "")
 	if _blind:
 		return
 	await RenderingServer.frame_post_draw
