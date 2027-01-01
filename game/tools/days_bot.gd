@@ -19,7 +19,8 @@ extends SceneTree
 ## --days-second: once the altar stands at the first tier his trips go to the second dungeon, as the line says, and not to the first; where its way down is he knows. He looks
 ## round, fights what comes, digs the silver he has seen (the iron pickaxe is the merchant's, but for a miner) and is up again with enough of it for his weapon, then the coat,
 ## then the hat. His first crystal goes into a magic circle, two of one kind into his weapon. In all three he fights the saint as he did the leader (with --days-leader),
-## and the altar is raised. --days-no-silver: none of that, he looks round and fights what comes (the table of 2027-01-01).
+## and the altar is raised. The hare he sees down there he strokes and leads up (LostHare), and he lights the day's lantern and takes its load (DayFind).
+## --days-no-silver: none of that, he looks round and fights what comes (the table of 2027-01-01).
 ## What he cannot do: the leader (but for --days-leader), the second dungeon (but for --days-second), silver and enchanting, bringing the hare home, picking the mushroom ring. So the time he spends
 ## down there says nothing of how full a day is, and what of those is not in his log may still be in the game.
 ## At each dawn: what the day cost him in gear and how long he fought (purse_log.gd), and what the time went on and how the night of him who puts out the
@@ -347,9 +348,13 @@ class Newcomer:
 	func _on_the_way() -> String:
 		var near: Dictionary[Vector2i, int] = reachable()
 		var d: WorldData = data()
+		var small: String = _hares() if second and d.map_id != Config.MAP_SURFACE else ""
+		if not small.is_empty():
+			return small
 		for id: int in d.drops:
 			var fell: WorldData.Drop = d.drops[id]
-			if not (fell.item == ItemDB.MONEY or Element.CRYSTALS.has(fell.item) or ORE_OF.values().has(fell.item)) or not _saw(fell.cell()) \
+			if not (fell.item == ItemDB.MONEY or Element.CRYSTALS.has(fell.item) or ORE_OF.values().has(fell.item) or second and d.map_id == Config.MAP_DUNGEON2 and LOAD.has(fell.item)) \
+					or not _saw(fell.cell()) \
 					or _fell_tries.get(id, 0) >= 3:
 				continue
 			var to: Array[Array] = approaches([fell.cell()] as Array[Vector2i], 1, near)
@@ -406,6 +411,57 @@ class Newcomer:
 			if not out.is_empty():
 				return out
 		return ""
+
+	# --- what is down there besides (--days-second)
+
+	const LOAD: Array[StringName] = [&"potion_healing", &"torch"]  # a pilgrim's who went before (Config.DAY_FIND_LOAD)
+	const LEADS: int = 4  # so many tiles he goes ahead of the hare before he looks round
+	const BESIDE_PX: float = 2.5 * Config.TILE
+
+	## The hare he has seen (LostHare): strokes it and goes up the stairs with it, at its pace. Else the lantern of the day that is out (DayFind).
+	func _hares() -> String:
+		var near: Dictionary[Vector2i, int] = reachable(Soak.SEARCH_MAX)
+		var its: LostHare = main.hare
+		if its.me != null and its.seat.is_finite() and not LostHare.lives(main.world_progress()):
+			if its.would_come():
+				var at: Vector2i = Aim.feet_cell(its._at)
+				var to: Array[Array] = approaches([at] as Array[Vector2i], 1, near) if _saw(at) else [] as Array[Array]
+				if not to.is_empty() and _once("strokes the hare", 12):
+					act = "strokes the hare"
+					return "%s;pick;wait:50" % _walk(to[0], 3000)
+			elif _once("leads the hare", 900):
+				act = "leads the hare"
+				if its._at.distance_to(main.player.sim_position) > BESIDE_PX:
+					return "wait:15"
+				var stairs: Array[Array] = approaches(_lie(WorldData.PLACEABLE_EXIT), 1, near)
+				if stairs.is_empty():
+					return ""
+				var c: Vector2i = stairs[0][0]
+				if near[c] <= 1:
+					return _up()
+				while near[c] > LEADS:
+					for d: Vector2i in DungeonGen.STEPS:
+						if near.get(c + d, 1 << 30) < near[c]:
+							c += d
+							break
+				return "walkpath:%d,%d,300" % [c.x, c.y]
+		var lamps: Array[Vector2i] = _lie(WorldData.PLACEABLE_LANTERN_OUT).filter(func(c: Vector2i) -> bool: return _saw(c))
+		var lamp: Array[Array] = approaches(lamps, 1, near)
+		if lamp.is_empty() or not _once("lights the lantern", 3):
+			return ""
+		act = "lights the lantern"
+		return "%s;pick;wait:40" % _walk(lamp[0], 1800)
+
+	## The tiles of this map with `value` on them.
+	func _lie(value: int) -> Array[Vector2i]:
+		var on: PackedByteArray = data().layers[WorldData.Layer.PLACEABLE]
+		var out: Array[Vector2i] = []
+		var i: int = on.find(value)
+		while i >= 0:
+			@warning_ignore("integer_division")
+			out.append(Vector2i(i % data().size.x, i / data().size.x))
+			i = on.find(value, i + 1)
+		return out
 
 	# --- silver (--days-second)
 
