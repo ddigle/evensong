@@ -267,6 +267,8 @@ func _check_others(view: View3D, w: GameWorld, bench: Rect2i, at: Vector2) -> vo
 	if check(c != null and _burn(view, c) == [Flames3D.HERESY, Flames3D.HERESY, Flames3D.HERESY_SMALL], "a shrine's three burn"):
 		var box: AABB = (c.body.transform * c.body.mesh.get_aabb()).grow(0.5 * Ground3D.PX)
 		check(box.has_point(c.wicks[0]) and box.has_point(c.wicks[1]) and box.has_point(c.wicks[2]), "on it")
+		check_eq(c.body.get_instance_shader_parameter(&"veils"), 2.0, "who stands behind it is seen through a hole no larger than he is (solid.gdshaderinc)")
+		check_eq(view.cards._veils(BoxMesh.new()), 0.0, "what is low has none")
 		check(c.wicks[0].dot(right) < c.wicks[2].dot(right) and c.wicks[2].dot(right) < c.wicks[1].dot(right) and c.wicks[2].y > c.wicks[0].y + 0.3, "two beside and one over them")
 
 

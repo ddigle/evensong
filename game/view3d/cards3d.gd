@@ -671,9 +671,9 @@ func _turn_wheel(c: Card, delta: float) -> void:
 	c.wheel.basis = Basis.from_scale(Vector3.ONE / c.body.scale) * Basis(Vector3.BACK, -c.turned)
 
 
-## Whether solid `m` is high enough to hide who stands behind it.
+## solid.gdshaderinc's `veils` of solid `m`, which stands by itself: 0 if it is too low to hide who stands behind it, else 2, a hole as large as he is and no larger.
 func _veils(m: Mesh) -> float:
-	return 0.0 if m == null or m.get_aabb().size.y < LOW_PX * Ground3D.PX / MapCam.OLD.rise else 1.0
+	return 0.0 if m == null or m.get_aabb().size.y < LOW_PX * Ground3D.PX / MapCam.OLD.rise else 2.0
 
 
 func _stand(at: Vector2, how: int) -> Vector3:
