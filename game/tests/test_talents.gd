@@ -29,6 +29,7 @@ func run() -> Array[String]:
 	_check_light_place()
 	_check_file()
 	_check_words()
+	_check_which()
 	_check_host()
 	await _check_game()
 	await _check_room()
@@ -682,6 +683,41 @@ func _check_file() -> void:
 		if check(got.ok(), "talents %s: opened (%s)" % [bad[0], got.error]):
 			var want: Dictionary = bad[1]
 			check(got.character.talents.felled == want and not got.fitted.is_empty(), "talents %s: what reads of it, and a note" % [bad[0]])
+
+
+## Of two pieces it may be cut into the card says which one it is, or how to choose; over a talent, what goes stays and the material's name says it.
+func _check_which() -> void:
+	for r: Crafting.Recipe in Crafting.recipes().filter(func(v: Crafting.Recipe) -> bool: return v.rune > 0):
+		var owner: String = r.classes[0] if not r.classes.is_empty() else "archer"
+		var twin: int = 1 + (r.rune - 1) / 2 * 2 + r.rune % 2
+		for had: Array in [[0, 0], [twin, 0], [0, twin], [twin, twin], [r.rune, 0], [0, r.rune], [r.rune, twin], [twin, r.rune]]:
+			for hand: int in [3, 4, 6]:
+				var inv: Inventory = Inventory.new()
+				inv.add(&"ingot_silver", 99)
+				inv.add(&"crystal_fire", 99)
+				for i: int in 2:
+					var cut: int = had[i]
+					inv.slots[3 + i] = piece(Element.variant(r.output, &"earth"), cut, 40)
+				inv.note_seen(r.output)
+				inv.select(hand)
+				var on: ItemStack = Gear.to_enchant(inv, r.inputs[0].items(), r.rune)
+				var card: InfoCard.Content = InfoCard.of_recipe(r, owner, inv, null)
+				var label: String = "%s, %s, slot %d in hand" % [r.id, had, hand]
+				var two: bool = not had.has(r.rune)
+				var over: bool = on.rune > 0
+				var held: bool = on == inv.stack_at(hand)
+				check_eq(card.says(NamesKo.CUTS_HELD), two and not over and held, label + ": the one in hand")
+				check_eq(card.says(NamesKo.CUTS_HOLD), two and not over and not held, label + ": how to choose")
+				check_eq(card.says(NamesKo.talent_goes(twin)), over, label + ": what goes")
+				check_eq(card.says(NamesKo.CUTS_INTO[&"held" if held else &"bag"] % NamesKo.item(r.output)), two and over, label + ": and from which")
+				check(card.says(NamesKo.talent_does(r.rune)) and card.says(NamesKo.hint("talent")), label + ": what it does, and the key")
+				check(InfoCard.height_of(card, InfoCard.rows_of(card).size()) <= InfoCard.BESIDE_MAX_H, label + ": as tall as the others")
+		if Gear.is_armor(r.output):
+			var bag: Inventory = _bag([piece(r.output, twin, 40)] as Array[ItemStack])
+			bag.put_on(Gear.part_of(r.output), piece(r.output, twin, 40))
+			bag.note_seen(r.output)
+			bag.select(6)
+			check(InfoCard.of_recipe(r, owner, bag, null).says(NamesKo.CUTS_INTO[&"worn"] % NamesKo.item(r.output)), "%s: the one he wears" % r.id)
 
 
 func _check_words() -> void:

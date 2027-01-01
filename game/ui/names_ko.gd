@@ -1926,6 +1926,10 @@ const TALENT_STAYS: String = "부서져도 남습니다."
 const TALENT_ROW: String = "재능 · %s"
 const TALENT_ROW_W: int = 55
 const TALENT_GOES: String = "{name} 대신 새깁니다."
+## Which of two pieces it is cut into (Gear.to_enchant), as ENCHANTS_HELD and ENCHANTS_HOLD; over a talent that goes, the material's own name says it.
+const CUTS_HELD: String = "손에 쥔 것에 새깁니다."
+const CUTS_HOLD: String = "손에 쥐면 그것에 새깁니다."
+const CUTS_INTO: Dictionary[StringName, String] = {&"held": "손에 쥔 %s", &"worn": "입은 %s", &"bag": "가방의 %s"}
 const TALENT_COUNT_SHORT: String = "정예 {kind} {n}/{need}"  # while the row under the next step's line says what for
 const TALENT_TILL: String = " · 다 채우면 재능이 열립니다"
 const TALENT_COUNT: String = TALENT_COUNT_SHORT + TALENT_TILL
@@ -1949,6 +1953,11 @@ static func talent_does(rune: int, whole: bool = false) -> String:
 ## What is cut into `s`, for its card ("": nothing, or nothing this build knows).
 static func talent_of(s: ItemStack) -> String:
 	return TALENT_ROW % talent(s.rune) if Talents.fits(s.id, s.rune) else ""
+
+
+## The piece `s` of `inv` a talent is cut into, by where he has it.
+static func cuts_into(s: ItemStack, inv: Inventory) -> String:
+	return CUTS_INTO[&"held" if s == inv.stack_at(inv.selected) else &"worn" if Gear.wearing(inv).has(s) else &"bag"] % item(Element.plain(s.id))
 
 
 static func talent_goes(rune: int) -> String:
