@@ -986,12 +986,16 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 			if is_instance_valid(c.says) and c.says.visible:  # one speaks at a time (SpeechBubble.say)
 				voice.position = ((shown(at, c.high) + Vector2(0.0, c.high)) * said * screen).round()
 		var there: float = _thin(n)
+		var comes: float = 0.0
 		if n is BossView:  # the boss before a player it hides (BossFightView.someone_behind)
 			there = minf(there, _thin((n as BossView).rig))
 			if there < 1.0:
 				_sheer.append(c)
 		elif n is Heretic:
 			_veil(c, him, delta)
+			if MapCam.now.dotted:  # who comes (CombatView._fade_in) gathers from his feet up, as he goes to ash from his head down: thinned out he was a net
+				comes = 0.0 if (n as Heretic).warned else 1.0 - there
+				there = 1.0
 		var fore: float = _fore(c) if not _sheer_was.is_empty() and (n is Player or n is Heretic or n is CreatureView) else 0.0
 		if fore != c.fore:
 			c.fore = fore
@@ -999,20 +1003,22 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		if there != c.there:
 			c.there = there
 			c.mesh.set_instance_shader_parameter(&"there", there)
-		c.mesh.visible = there > 0.02
+		c.mesh.visible = there - comes > 0.02
 		if n is Heretic:
 			_put_bar(c, n as Heretic)
 		_lay(c, at, c.box, c.on_sheet)
 		if embers != null and n is Heretic:
-			_brand(c, n as Heretic, at, there)
+			_brand(c, n as Heretic, at, there - comes)
 		var ash: float = (n as Heretic).ash if n is Heretic else (n as CreatureView).ash if n is CreatureView else 0.0
+		if ash == 0.0:
+			ash = -comes
 		if ash != c.gone:
-			if c.gone == 0.0 and View3D.live != null and View3D.live.debris != null:
+			if c.gone <= 0.0 and ash > 0.0 and View3D.live != null and View3D.live.debris != null:
 				View3D.live.debris.ash(at)
 			c.gone = ash
 			c.mesh.set_instance_shader_parameter(&"gone", ash)
 		if c.walks != null and c.mesh.visible and c.walks.is_visible_in_tree():  # a dead player's body is gone, his card is not
-			_shade(c, at, there * (1.0 - ash), delta)
+			_shade(c, at, there * (1.0 - absf(ash)), delta)
 	_part_bars(delta)
 	_thin_names(delta)
 	if embers != null:

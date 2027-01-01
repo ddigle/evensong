@@ -6,6 +6,7 @@ render_mode cull_disabled, unshaded, depth_draw_never, shadows_disabled;
 uniform sampler2D sheet : source_color, filter_nearest, repeat_disable;
 instance uniform vec4 cell : instance_index(0);    // the same places as in card.gdshader: one mesh has them both
 instance uniform float there : instance_index(2) = 1.0;    // card.gdshader's
+instance uniform float gone : instance_index(3) = 0.0;    // too: below 0, so much is still wanting of who comes
 
 void vertex() {
 	float down = foot_row(VERTEX, UV, length(MODEL_MATRIX[1].xyz));
@@ -23,5 +24,5 @@ void fragment() {
 		discard;
 	}
 	ALBEDO = c.rgb / c.a;
-	ALPHA = c.a * there;
+	ALPHA = c.a * there * (1.0 + min(gone, 0.0));
 }
