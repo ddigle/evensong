@@ -40,6 +40,8 @@ const int LIES = 16;    // Decor3D.PRESSED
 uniform vec4 lies[LIES];    // what lies in the grass: x and z in the world, and how far the grass is down there (0 .. 1)
 uniform int lies_n = 0;
 const float CLEAR = 0.15;    // PROVISIONAL (by eye): so far (units) before his own shadow he is lit
+global uniform float folk_spared;    // how much of the sun whoever stands on feet keeps in the shade of what else stands about (View3D.SPARED)
+varying flat float spared;
 varying flat vec4 box;
 varying float beside;    // how far from the middle of his feet (units, in the world)
 varying vec3 spot;    // where in the world this dot of a MultiMesh's card is: VERTEX is where it would be before the card is turned
@@ -88,6 +90,7 @@ void vertex() {
 		VERTEX.x *= fine ? 1.0 - 0.65 * max(low, down_) : 1.0;    // smaller, not flat: pressed flowers lay round his feet like plates
 	}
 	beside = 0.0;
+	spared = turns.y > 0.0 ? folk_spared : 0.0;
 	vec2 turned = vec2(0.0);
 	bool sunny = IN_SHADOW_PASS && PROJECTION_MATRIX[3][3] > 0.5;    // the sun's map, not a lamp's
 	float turning = turns.y * min(length(town_sun), 1.0);
@@ -202,4 +205,11 @@ void fragment() {
 	}
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
+}
+
+// The engine's own (diffuse_lambert_wrap), but for what `spared` keeps of the sun.
+void light() {
+	float open = LIGHT_IS_DIRECTIONAL ? mix(ATTENUATION, 1.0, spared) : ATTENUATION;
+	float wrap = (1.0 + ROUGHNESS) * (1.0 + ROUGHNESS);
+	DIFFUSE_LIGHT += LIGHT_COLOR * (max((dot(NORMAL, LIGHT) + ROUGHNESS) / wrap, 0.0) / PI * open);
 }

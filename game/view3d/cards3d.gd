@@ -90,6 +90,9 @@ const FIRES: Dictionary[StringName, Array] = {
 }
 ## Those of them that have their fire in the model too: it is left out where it is Flames3D's (Solids3D.cold).
 const BURNS_ITSELF: Array[StringName] = [&"ash_shrine", &"ash_shrine_cracked"]
+## The colour of a candle's light on the cloth under it (linear; solid.gdshader's `glass`): the model's picture in fine dots has three rounds of that cloth which shine
+## after dark (hd2d-props/src/stations.py). PROVISIONAL (by eye).
+const CANDLELIGHT: Vector3 = Vector3(1.0, 0.56, 0.22)
 ## The pot the villagers hang before the altar (docs/design/life.md): its foot is at 24, 45 of the picture. Its fire is a picture of its own over it,
 ## evening_pot_fire_f01.png: 5 frames of 13x8, the 5th the embers, the frame's top left at 18, 34 of the pot's.
 const EVENING_POT: String = "res://art/env/evening_pot_f01.png"
@@ -547,6 +550,9 @@ func _give_body(c: Card) -> void:
 					c.hides.append_array([child, StringName(child + "Glow")])
 			c.on_wall = is_a[2] != ON_GROUND
 			c.body.scale = MapCam.now.model()
+			if is_a[0] == &"relic_bench":
+				c.body.set_instance_shader_parameter(&"glass", CANDLELIGHT)
+				c.body.set_instance_shader_parameter(&"core", CANDLELIGHT)
 			if is_a[3] == "dungeon":
 				c.body.layers = 2  # its own fire throws no shadow of it
 			elif cave != null and LAMPS.has(is_a[0]):

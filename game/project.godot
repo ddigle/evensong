@@ -236,6 +236,10 @@ look_from={
 "type": "vec3",
 "value": Vector3(0, 0.4633, 0.8862)
 }
+folk_spared={
+"type": "float",
+"value": 0.0
+}
 overcast={
 "type": "float",
 "value": 0.0
