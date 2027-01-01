@@ -12,7 +12,7 @@ const TOP_Y: int = EffectMarks.FABLE_BOTTOM - 2 * (EffectMarks.FABLE_SIZE + Effe
 const MAX_W: int = 80
 ## IMPL: the text's bottom over the feet with nothing over the head (clear of the HP bars, CombatView.FRIEND_BAR_Y; the villagers' place).
 const BARE_BOTTOM: int = -31
-## PROVISIONAL (○, by eye on the films of 01-01): over the local player's own figure, his marks or his number a name is only so solid, not before it has been
+## PROVISIONAL (○, by eye on the films of 01-01): over the local player's own figure, his marks or anyone's number a name is only so solid, not before it has been
 ## read (s), till so long after it was last over them, and it takes so long to get there: a foe fought hand to hand has his name on one's face all the while.
 const THIN: float = 0.35
 const READ_S: float = 1.0
@@ -78,7 +78,7 @@ func rest_on(marks: bool, altar: bool, prays: bool = false) -> void:
 	position.y = 0.0 if altar or prays else (EffectMarks.FABLE_BOTTOM - EffectMarks.FABLE_SIZE - EffectMarks.GAP if marks else BARE_BOTTOM) - UiText.LINE - TOP_Y
 
 
-## Every frame of an elite's: whether it lies `over_him`, the local player. Of one to be struck (Hud.WARN_INK) it stays as it is.
+## Every frame of an elite's: whether it lies `over_him`, the local player (or over a number). Of one to be struck (Hud.WARN_INK) it stays as it is.
 func make_way(over_him: bool, delta: float) -> void:
 	_told += delta
 	_off_him = 0.0 if over_him else _off_him + delta

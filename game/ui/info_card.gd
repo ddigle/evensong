@@ -251,7 +251,7 @@ static func of_stack(s: ItemStack, who: Player = null) -> Content:
 	c.line(swat_line(s, who))
 	c.line(NamesKo.item_note(s.id), UiText.DIM)
 	c.line(NamesKo.item_warns(s.id), BAD)
-	c.line(_used_line(s), UiText.DIM)
+	c.line(_used_line(s, who), UiText.DIM)
 	if s.max_durability() > 0:
 		var left: Array = [[_left_line(s), BAD if _low(s) else UiText.INK]]
 		if s.tempered > 0 and not s.broken():
@@ -277,9 +277,10 @@ static func of_hammer(h: Hammer) -> Content:
 	return c
 
 
-static func _used_line(s: ItemStack) -> String:
+## Where an element is put on gear: once `who` had a crystal to put there.
+static func _used_line(s: ItemStack, who: Player = null) -> String:
 	var at: String = NamesKo.used_at(s.id)
-	if at.is_empty():
+	if at.is_empty() or s.max_durability() > 0 and who != null and not Element.CRYSTALS.any(who.inventory.has_seen):
 		return ""
 	return ("원소를 입히는 곳: " if ItemDB.get_def(s.id) != null and s.max_durability() > 0 else "재료로 쓰는 곳: ") + at  # gear is no material: it comes back
 
@@ -393,6 +394,9 @@ static func of_gear(s: ItemStack, inv: Inventory, who: Player = null, chests: Ar
 		if test_own and who != null:
 			made = made.filter(func(row: Array) -> bool: return Crafting.recipes().any(func(r: Crafting.Recipe) -> bool: return r.output == row[0] and r.allows(who.class_id())))
 		c.icons(made)  # under the stations it goes to
+		if not made.is_empty():  # they show what it is for: not in words as well
+			c.reword(NamesKo.item_does(s.id, s.grade), NamesKo.item_does(s.id, s.grade, true))
+			c.reword(NamesKo.item_note(s.id), NamesKo.item_note(s.id, true))
 	var note: String = note_of(s, inv, chests)
 	c.reword(NamesKo.item_note(s.id), note)
 	c.second(with_hat(s, inv))
@@ -402,9 +406,9 @@ static func of_gear(s: ItemStack, inv: Inventory, who: Player = null, chests: Ar
 		rows = rows.filter(func(seg: Array) -> bool: return seg[0] != "내구 %d" % s.durability)  # its own line has it
 	var spare: PackedStringArray = [swat_line(s, who), third_line(s, who), with_hat(s, inv), deed]
 	if Talents.fits(s.id, s.rune):
-		spare.append_array([_used_line(s), note])  # its talent's words before where another element is put on
+		spare.append_array([_used_line(s, who), note])  # its talent's words before where another element is put on
 	if rows.size() > 1:
-		c.leave_out([_used_line(s)])
+		c.leave_out([_used_line(s, who)])
 		if s.durability != mine.durability and mine.max_durability() > 0 and not _low(s):
 			c.leave_out([_left_line(s)])
 		var bare: Array = rows.filter(func(seg: Array) -> bool: return seg[0] not in [NamesKo.COMPARE_STEADY, NamesKo.COMPARE_SHOT])  # its own words above say those
@@ -652,7 +656,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		c.reword(says, short)
 	var extras: Array[Array] = []
 	if not r.is_upgrade() and not r.is_repair() and not r.enchants() and not r.sets_fight():
-		extras = [[NamesKo.item_warns(r.output), BAD], [with_hat(ItemStack.new(r.output, 1, r.out_grade), inv), UiText.INK], ["" if NamesKo.only_made(r) or Building.PIECES.has(r.output) else NamesKo.item_note(r.output), UiText.DIM]]
+		extras = [[NamesKo.TOWER_AXE if Forest.fells(r.output) > 0 and progress != null and Belfry.wants_wood(progress) else "", UiText.INK], [NamesKo.item_warns(r.output), BAD], [with_hat(ItemStack.new(r.output, 1, r.out_grade), inv), UiText.INK], ["" if NamesKo.only_made(r) or Building.PIECES.has(r.output) else NamesKo.item_note(r.output), UiText.DIM]]
 	elif from.is_empty() and r.inputs.any(func(i: Crafting.Ingredient) -> bool: return i.item == Config.SAINT_RELIC and Crafting.have_input(inv, i) < i.count):
 		extras = [[NamesKo.SAINT_RELIC_FROM, UiText.DIM]]
 	elif r.rune > 0:
@@ -805,7 +809,8 @@ static func of_offer(shop: Shop, inv: Inventory, index: int, restock: int, who: 
 	if o == null:
 		return null
 	var c: Content = Content.new(NamesKo.item(o.item, o.grade), o.item)
-	c.line(NamesKo.item_does(o.item, o.grade))
+	var new_to_him: bool = Element.CRYSTALS.has(o.item) and not Element.CRYSTALS.any(inv.has_seen)
+	c.line(NamesKo.CRYSTAL_NEW.format({"element": NamesKo.ELEMENTS[Element.ALL[Element.CRYSTALS.find(o.item)]]}) if new_to_him else NamesKo.item_does(o.item, o.grade))
 	c.line(NamesKo.item_note(o.item), UiText.DIM)
 	var piece: ItemStack = ItemStack.new(o.item, 1, o.grade)
 	c.second(with_hat(piece, inv))
@@ -832,6 +837,11 @@ static func of_sale(s: ItemStack, inv: Inventory = null, who: Player = null, day
 	var c: Content = of_gear(s, inv, who)
 	if s.id == ItemDB.MONEY:
 		return c
+	for drawn: bool in [false, true]:
+		var note: String = NamesKo.item_note(s.id, drawn)
+		for words: String in NamesKo.SELLS:
+			if note.ends_with(words):
+				c.reword(note, note.trim_suffix(words).strip_edges())
 	var each: int = Shop.pays_for_stack(s)
 	if each <= 0:
 		c.line(NamesKo.refusal(Shop.WHY_WORN_OUT if Shop.pays_for(s.id) > 0 else Shop.WHY_NOT_BOUGHT), BAD)

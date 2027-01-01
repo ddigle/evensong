@@ -106,7 +106,7 @@ func _check_seen() -> void:
 	var inside: ShaderMaterial = drawn.next_pass as ShaderMaterial
 	check(drawn.shader == cards._sheet_mat.shader and inside.shader == Cards3D.clear() and inside.next_pass == cards._sheet_mat.next_pass, "what is within is drawn half clear, not as a net")
 	check(Cards3D.clear().code.contains("#define WITHIN\n") and Cards3D.clear().code.contains("depth_draw_never"), "by the same shader, which hides nothing behind it")
-	check(Cards3D.clear().code.contains("stencil_mode write, compare_always, 1;"), "and leaves the folk's mark: what is laid over the ground next to him and not over him stays off him")
+	check(Cards3D.clear().code.contains("stencil_mode write, compare_always, 2;"), "and leaves the folk's mark: what is laid over the ground next to him and not over him stays off him")
 	check_eq(inside.get_shader_parameter(&"sheet"), cards.sheet.get_texture(), "of the same picture")
 	check(foes[0].whole > 0.0 and h.bar.get_parent() == h and h.bar.modulate.a == 1.0 and h.modulate.a == 1.0, "and his bar")
 	for struck: bool in [true, false] as Array[bool]:
@@ -139,6 +139,7 @@ func _check_seen() -> void:
 	_stand(cards, foes, [Vector2(0, 8), far, far])
 	check_eq(foes[0].veil, 1.0, "with a wall between them that hides him, the foe is whole")
 	view.world.data.blockers.erase(tile)
+	_check_roof(cards, his, foes)
 	p.visible = false
 	_stand(cards, foes, [Vector2(0, 8), far, far])
 	check_eq(foes[0].veil, 1.0, "nobody to be hidden")
@@ -149,6 +150,75 @@ func _check_seen() -> void:
 	view.free()
 	main.get_parent().remove_child(main)
 	main.free()
+
+
+## Behind a roof of the village (Roofs) what it hides of him shows through it, and of the foes by him, and every warning on the ground is drawn over it. The village's own
+## art is no part of the repository: an empty one is moved instead, so that he stands where he is asked to.
+func _check_roof(cards: Cards3D, his: Cards3D.Card, foes: Array[Cards3D.Card]) -> void:
+	var far: Vector2 = Vector2(150, 60)
+	var at: Vector3 = cards.ground.at(cards.hero_at)
+	cards.town = Town3D.new()
+	cards.town.roofs = Roofs.ALL & ~(1 << Roofs.TOWER)
+	var inn: Vector3 = Vector3(Roofs.AT[2].x, 0.0, Roofs.AT[2].y)
+	var back: Vector3 = Vector3(MapCam.now.back().x, 0.0, MapCam.now.back().z).normalized()
+	for near: bool in [true, false] as Array[bool]:
+		cards.town.position = at - inn + back * (3.0 if near else -3.5)
+		_stand(cards, foes, [Vector2(10, -2), far, far])
+		check_eq(cards._past, Roofs.PAST if near else 0.0, "%s the inn: what warns is drawn over its roof" % ("behind" if near else "before"))
+		check_eq([his.roofed, foes[0].roofed, foes[1].roofed], [near, near, false], "he shows through it, and a foe by him; no foe far away")
+		check_eq([his.mesh.sorting_offset, foes[0].mesh.sorting_offset], [Cards3D.SHOWN.y, Cards3D.SHOWN.x] if near else [0.0, 0.0], "over the pools under him, his own shape the last")
+		check_eq(his.mesh.material_override, cards._roofed_mats[0] if near else cards._sheet_mat, "and so it is drawn")
+		if near:
+			check(foes[0].mesh.material_overlay == null, "his shape by night is not drawn over it too")
+		else:
+			check_eq(foes[0].mesh.material_overlay, cards._behind, "his shape by night as anywhere")
+		check_eq(his.fore, 0.0, "who sticks out from behind it is as he is anywhere")
+	cards.town.position = at - Vector3(Roofs.AT[9].x, 1.2, Roofs.AT[9].y) + back * 2.5
+	_stand(cards, foes, [far, far, far])
+	check(not his.roofed, "a bell tower that is not built yet hides nobody")
+	check(Roofs.behind(at - cards.town.position, Roofs.ALL) > 0.9, "a built one does")
+	cards.town.position = at - inn + back * 3.0
+	_stand(cards, foes, [Vector2(0, 8), far, far])
+	check(foes[0].veil == Cards3D.VEIL and foes[0].roofed, "setup: a foe stands before him there")
+	check_eq(foes[0].mesh.get_instance_shader_parameter(&"veil"), Vector2(1.0, foes[0].whole), "he is not thinned to an outline with nothing in it")
+	cards.town.roofs = Roofs.ALL & ~(1 << 2)
+	_stand(cards, foes, [Vector2(10, -2), far, far])
+	check(not his.roofed and not foes[0].roofed and cards._past == 0.0, "where no inn stands yet there is no roof")
+	cards.town.roofs = Roofs.ALL
+	# a foe at the end of what is near him, behind a roof all the while: he shows until he is well past it
+	_stand(cards, foes, [far, far, far])
+	var to: Array[Vector2] = []
+	for i: int in 360:
+		var side: Vector2 = Vector2.from_angle(deg_to_rad(i)) * Cards3D.ROOF_NEAR
+		if to.is_empty() and ([0.95, 1.05, 1.2] as Array[float]).all(func(k: float) -> bool: return cards._behind_roof(cards.hero_at + side * k)):
+			to.append(side)
+	if check(not to.is_empty(), "setup: a way along which all is behind roofs"):
+		var seen: Array[bool] = []
+		for k: float in [1.05, 0.95, 1.05, 1.2] as Array[float]:
+			(foes[0].node as Node2D).position = cards.hero_at + to[0] * k
+			foes[0].at = (foes[0].node as Node2D).position
+			cards.follow(cards.hero_at, 1.0)
+			seen.append(foes[0].roofed)
+		check_eq(seen, [false, true, true, false] as Array[bool], "no flicker at the end of it")
+	MapCam.now.dotted = false
+	_stand(cards, foes, [far, far, far])
+	check(not his.roofed and cards._past == 0.0, "only where the picture is of whole dots: else a window is opened")
+	MapCam.now.dotted = true
+	cards.town.free()
+	cards.town = null
+	_stand(cards, foes, [far, far, far])
+	check(not his.roofed and cards._past == 0.0, "and only in the village")
+	for m: ShaderMaterial in cards._roofed_mats:
+		var over: ShaderMaterial = m.next_pass as ShaderMaterial
+		check(m.shader == cards._sheet_mat.shader and over.shader == Cards3D.through(), "him himself, and over the roof what is hidden of him")
+		check_eq(over.get_shader_parameter(&"sheet"), cards.sheet.get_texture(), "of the same picture")
+	check_eq((cards._roofed_mats[1].next_pass as ShaderMaterial).get_shader_parameter(&"edge_tint"), Cards3D.FOE_EDGE, "a foe's edge is red, as it is by night")
+	var code: String = Cards3D.through().code
+	check(code.contains("stencil_mode read, compare_not_equal, 2;") and code.contains("depth_test_inverted") and code.contains("#define THROUGH 0.80\n"), "only where he is not seen anyway, and something stands well before him")
+	for path: String in ["burning_ground.gdshader", "pool.gdshader", "our_blow.gdshader", "our_ring.gdshader", "deep/warn.gdshaderinc"]:
+		check(FileAccess.get_file_as_string("res://view3d/" + path).contains(" + past_roof"), "%s is drawn over the roof too" % path)
+		if path != "deep/warn.gdshaderinc":
+			check(FileAccess.get_file_as_string("res://view3d/" + path).contains("stencil_mode read, compare_not_equal, 2;"), "%s: but not over the folk" % path)
 
 
 ## Each so far (px, in the picture) from the player, long enough.

@@ -264,20 +264,22 @@ static func recipes() -> Array[Recipe]:
 	return _recipes.duplicate()
 
 
+## What each potion is brewed of.
+const HERB_OF: Dictionary[StringName, StringName] = {&"potion_healing": &"wild_healing", &"potion_buff": &"wild_buff", &"potion_poison": &"wild_poison"}
+
+
 static func _build_potions() -> void:
-	var herbs: Array[StringName] = [&"wild_healing", &"wild_buff", &"wild_poison"]
-	var potions: Array[StringName] = [&"potion_healing", &"potion_buff", &"potion_poison"]
-	for i: int in herbs.size():
+	for potion: StringName in HERB_OF:
 		for grade: int in [ItemDB.Grade.COMMON, ItemDB.Grade.FINE]:
 			var r: Recipe = Recipe.new()
-			r.id = StringName("%s_%s" % [potions[i], ItemDB.GRADE_NAMES[grade]])
+			r.id = StringName("%s_%s" % [potion, ItemDB.GRADE_NAMES[grade]])
 			r.station = ALCHEMY
-			var herb: Ingredient = Ingredient.new(herbs[i], Config.POTION_HERBS, grade)
+			var herb: Ingredient = Ingredient.new(HERB_OF[potion], Config.POTION_HERBS, grade)
 			herb.or_finer = grade == ItemDB.Grade.COMMON  # R83
 			r.inputs.append(herb)
-			r.output = potions[i]
+			r.output = potion
 			r.out_grade = grade
-			r.classes = herbalist_only(potions[i], grade)
+			r.classes = herbalist_only(potion, grade)
 			_recipes.append(r)
 
 
@@ -342,6 +344,7 @@ static func _build_chain() -> void:
 	_add_talents()
 	for class_id: String in Config.CLASSES:
 		_add_gleam(Vow.silver(class_id), class_id)
+	_add_rows(Config.SILVER_TOOL_RECIPES)
 	if ItemDB.trial():
 		_build_blades()
 
@@ -1111,6 +1114,41 @@ class Chain:
 	var why: String = ""
 
 
+## Where what is made first (Chain) lies until the recipe takes it, the first of its chests: in no slot of the bag, or a full one would keep him from mending
+## his hat with the ore in it. What is left of it then goes into the bag (_take_inputs): a plank of the two a log gives.
+class Tray:
+	extends WorldData.Chest
+
+	func _init() -> void:
+		super(1)
+		slots.clear()
+
+	func lay(by: Recipe, inv: Inventory) -> void:
+		slots.append(ItemStack.new(by.output, by.out_count, ItemDB.normalize_grade(by.output, by.out_grade)))
+		inv.note_made(by.output)
+
+	## All of it into `inv`; whether it had room.
+	func clear_into(inv: Inventory) -> bool:
+		for s: ItemStack in slots:
+			if s != null:
+				s.count = inv.add(s.id, s.count, s.grade)
+		slots = slots.filter(func(s: ItemStack) -> bool: return s != null and s.count > 0)
+		return slots.is_empty()
+
+
+## Makes `steps` for `r` of what `inv` and `chests` have; `on`: the chests `r` itself is made from then, the tray before them. Returns how many came out of `chests`.
+static func _make_first(steps_of: Array[Recipe], inv: Inventory, chests: Array[WorldData.Chest], on: Array[WorldData.Chest]) -> int:
+	var stored: int = 0
+	var tray: Tray = Tray.new()
+	for by: Recipe in steps_of:
+		stored += _take_inputs(by, inv, chests)
+		tray.lay(by, inv)
+	if not steps_of.is_empty():
+		on.append(tray)
+	on.append_array(chests)
+	return stored
+
+
 ## What is made first for `r` now (Chain.steps), one by one: none when nothing is short, or when `r` could not be made then.
 static func steps(r: Recipe, class_id: String, inv: Inventory, progress: WorldProgress = null, surface: WorldData = null,
 		chests: Array[WorldData.Chest] = []) -> Array[Recipe]:
@@ -1175,12 +1213,12 @@ static func takes_from(r: Recipe, other: Recipe, class_id: String, inv: Inventor
 		return false
 	var bag: Inventory = copy_of(inv)
 	var boxes: Array[WorldData.Chest] = _copies(chests)
-	for by: Recipe in steps(r, class_id, inv, progress, surface, chests):
-		_make(by, bag, boxes)
+	var on: Array[WorldData.Chest] = []
+	_make_first(steps(r, class_id, inv, progress, surface, chests), bag, boxes, on)
 	if r.is_repair() or r.enchants():
-		_take_inputs(r, bag, boxes)
+		_take_inputs(r, bag, on)
 	else:
-		_make(r, bag, boxes)
+		_make(r, bag, on)
 	return lacks(other, bag, boxes) > lacks(other, inv, chests)
 
 
@@ -1193,15 +1231,22 @@ static func _chain(r: Recipe, class_id: String, inv: Inventory, progress: WorldP
 	chests = stores(r, chests)
 	var bag: Inventory = copy_of(inv)
 	var boxes: Array[WorldData.Chest] = _copies(chests)
+	var tray: Tray = Tray.new()
 	for i: Ingredient in short_of(r, inv, chests):
 		var by: Recipe = made_here(r, i)
 		for n: int in times_first(by, i, inv, chests):
-			c.why = _refusal(by, class_id, bag, progress, surface, boxes)
+			c.why = _refusal(by, class_id, bag, progress, surface, boxes, false)
 			if not c.why.is_empty():
 				return c
-			_make(by, bag, boxes)
+			_take_inputs(by, bag, boxes)
+			tray.lay(by, bag)
 			c.steps.append(by)
-	c.why = _refusal(r, class_id, bag, progress, surface, boxes)
+	boxes.push_front(tray)
+	c.why = _refusal(r, class_id, bag, progress, surface, boxes, false)
+	if c.why.is_empty():
+		_take_inputs(r, bag, boxes)
+		if not tray.slots.is_empty() or not (r.is_repair() or r.enchants()) and bag.room_for(r.output, r.out_grade) < r.out_count:
+			c.why = WHY_NO_ROOM
 	return c
 
 
@@ -1215,8 +1260,8 @@ static func _copies(chests: Array[WorldData.Chest]) -> Array[WorldData.Chest]:
 	return out
 
 
-## Of what is there as it is.
-static func _refusal(r: Recipe, class_id: String, inv: Inventory, progress: WorldProgress, surface: WorldData, chests: Array[WorldData.Chest]) -> String:
+## Of what is there as it is. `room`: whether what it gives has to go into the bag (not what a Chain makes first).
+static func _refusal(r: Recipe, class_id: String, inv: Inventory, progress: WorldProgress, surface: WorldData, chests: Array[WorldData.Chest], room: bool = true) -> String:
 	if r == null:
 		return WHY_BAD_RECIPE
 	chests = stores(r, chests)
@@ -1252,7 +1297,7 @@ static func _refusal(r: Recipe, class_id: String, inv: Inventory, progress: Worl
 		return ""
 	if r.enchants() and r.inputs.any(func(i: Ingredient) -> bool: return i.stays and Gear.to_enchant(inv, i.items(), r.rune).broken()):
 		return WHY_BROKEN_PIECE  # R89: no element works on it, and the crystals would be gone
-	if r.is_upgrade() or r.enchants():
+	if r.is_upgrade() or r.enchants() or not room:
 		return ""  # no item out (R89: or none new): no room needed
 	var trial: Inventory = copy_of(inv)
 	_take_inputs(r, trial, chests, true)  # the bag's share of the same plan: what comes from a chest frees no room
@@ -1302,8 +1347,8 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 	if not o.ok():
 		return o
 	o.steps = steps(r, class_id, inv, progress, surface, chests)
-	for by: Recipe in o.steps:
-		o.stored += _make(by, inv, stores(r, chests))
+	var on: Array[WorldData.Chest] = []
+	o.stored += _make_first(o.steps, inv, stores(r, chests), on)
 	if not r.call.is_empty():
 		if progress.fight_for(r.call) == null:  # a guest's: his host has it (no refusal to him), here nothing would stand up for the money
 			o.why = WHY_NO_CALL
@@ -1315,7 +1360,7 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 		return o
 	if r.tomb or r.day:
 		return o  # taken (Main._take_vow, _take_day): nothing goes in or comes out
-	chests = stores(r, chests)
+	chests = on
 	if r.is_upgrade():
 		_take_inputs(r, inv)
 		progress.raise_altar()
@@ -1377,7 +1422,7 @@ static func _make(r: Recipe, inv: Inventory, chests: Array[WorldData.Chest]) -> 
 
 
 ## Takes `r`'s inputs (checked before): each from the stacks `plan` names, read anew here. Returns how many came out of `chests`. `trial`: what
-## `inv` gives goes, the chests stay as they are.
+## `inv` gives goes, the chests stay as they are. What is left on a Chain's tray goes into the bag, and is not counted.
 static func _take_inputs(r: Recipe, inv: Inventory, chests: Array[WorldData.Chest] = [], trial: bool = false) -> int:
 	var stored: int = 0
 	for i: Ingredient in r.inputs:
@@ -1393,8 +1438,11 @@ static func _take_inputs(r: Recipe, inv: Inventory, chests: Array[WorldData.Ches
 			s.count -= t.count
 			if s.count <= 0:
 				t.chest.slots[t.slot] = null
-			stored += t.count
+			stored += 0 if t.chest is Tray else t.count
 		assert(short == 0, "refusal() checked the inputs")
+	for chest: WorldData.Chest in chests:
+		if chest is Tray and not trial:
+			(chest as Tray).clear_into(inv)
 	if stored > 0:
 		inv.changed.emit()  # the panels count the chests too
 	return stored

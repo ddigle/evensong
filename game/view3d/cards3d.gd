@@ -175,6 +175,7 @@ class Card:
 	var way: TickWay = null
 	var there: float = 1.0  # card.gdshader's
 	var fore: float = 0.0  # too
+	var roofed: bool = false  # what a roof hides of him shows through it (Roofs)
 	var whole: float = 0.0  # too
 	var veils: bool = false  # a foe's: he hides this machine's player (_veil), and how much of him inside his outline is drawn for it
 	var veil: float = 1.0
@@ -214,6 +215,7 @@ var _under_old: bool = true  # one of those is another now
 var _behind: ShaderMaterial = null  # too: a heretic's, where he is hidden
 static var _marks: Shader = null
 static var _clear: Shader = null
+static var _through: Shader = null
 var data: WorldData  # of the map
 ## IMPL: before_boss: how far from a boss's feet (px) its picture hides anybody's, half a figure's width (px), how far over the boss's own picture (units),
 ## and the part of the way to it that is left between two of them (or none would be before the other).
@@ -231,9 +233,18 @@ const HIDES_TICKS: float = 8.0
 ## (MapCam.dotted). Elsewhere a boss's is VillageView.BEHIND_ALPHA without one, which left of a hound
 ## no more than dots strewn over the stones.
 const VEIL: float = 0.7
+## PROVISIONAL (by eye): so near this machine's player (px) the others behind a roof show through it too while he is behind one (Roofs).
+const ROOF_NEAR: float = 7.0 * Config.TILE
+const FOE_EDGE: Color = Color(0.85, 0.10, 0.06)    # card_behind.gdshader's: a foe's by night
+const ROOF_KEEPS: float = 1.15    # so much farther for who does already, or one on the brink blinked
+const SHOWN: Vector2 = Vector2(10.0, 20.0)    # IMPL: who shows through a roof is drawn so much later (units nearer), the player the last: over the pools and what burns under him
+const HIDES_FROM: float = 0.8    # units nearer than he is: what is before him by less, grass and flowers, is no roof
 ## Whoever is see-through in this frame and was in the last one: a boss, or a foe (_veil).
 var _sheer: Array[Card] = []
 var _sheer_was: Array[Card] = []
+## The river village (null: none is drawn), and how much nearer is drawn what is behind a roof with this machine's player (units; 0: he is behind none).
+var town: Town3D
+var _past: float = 0.0
 var told: bool = false  # the foes are where the host told (Arena.casts.mirror)
 var hero: Node2D
 ## Where the player is drawn (between).
@@ -289,6 +300,7 @@ var _ahead: Vector3
 var _turn: int = 0
 var _sheet_mat: ShaderMaterial
 var _sheer_mat: ShaderMaterial  ## the same for who is seen through, where the picture is of whole dots
+var _roofed_mats: Array[ShaderMaterial] = []  ## and for who is behind a roof there, and a foe who is
 var _mats: Dictionary[String, ShaderMaterial] = {}
 ## What turns on a solid: its own solid (props) and where its hub is on the other (px of the model, x, up, to the front), and how fast without wind and in
 ## a full one (radians a second, PROVISIONAL, by eye: the mill's sails turn at 0.5 to 1.8).
@@ -345,6 +357,13 @@ func setup(entities: Node2D, p_ground: Ground3D, p_solids: Solids3D) -> void:
 	var inside: ShaderMaterial = _sheet_mat.duplicate() as ShaderMaterial
 	inside.shader = clear()
 	_sheer_mat.next_pass = inside
+	for foes_: bool in [false, true] as Array[bool]:
+		var over_it: ShaderMaterial = _sheet_mat.duplicate() as ShaderMaterial
+		over_it.shader = through()
+		if foes_:
+			over_it.set_shader_parameter(&"edge_tint", FOE_EDGE)
+		_roofed_mats.append(_sheet_mat.duplicate() as ShaderMaterial)
+		_roofed_mats[-1].next_pass = over_it
 	for n: Node in entities.get_children():
 		_came(n)
 	entities.child_entered_tree.connect(_came)
@@ -988,6 +1007,7 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 	_lows.clear()
 	_sheer_was = _sheer
 	_sheer = []
+	_look_past()
 	var him: TallView = TallView.of(hero) if hero != null and is_instance_valid(hero) and hero.is_visible_in_tree() else null
 	for c: Card in _alive:
 		var n: Node2D = c.node
@@ -1040,6 +1060,11 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 				comes = 0.0 if (n as Heretic).warned else 1.0 - there
 				there = 1.0
 		var fore: float = _fore(c) if not _sheer_was.is_empty() and (n is Player or n is Heretic or n is CreatureView) else 0.0
+		var roofed: bool = _past > 0.0 and (n is Player or n is Heretic or n is CreatureView) and at.distance_to(hero_at) < ROOF_NEAR * (ROOF_KEEPS if c.roofed else 1.0) and _behind_roof(at)
+		if roofed != c.roofed:
+			c.roofed = roofed
+			c.mesh.sorting_offset = 0.0 if not roofed else SHOWN.y if n == hero else SHOWN.x
+			_see_through(c, c.whole)
 		if fore != c.fore:
 			c.fore = fore
 			c.mesh.set_instance_shader_parameter(&"fore", fore)
@@ -1146,11 +1171,11 @@ func _shade(c: Card, at: Vector2, much: float, delta: float) -> void:
 	shades.put(_foot(c, on), c.slope, c.shade.z * Ground3D.PX, c.shade.w * much)
 
 
-## card.gdshader that marks its px in the stencil, for card_behind.gdshader: the cards of the sheet alone (the folk's, and what else is drawn there). To mark
+## card.gdshader that marks its px in the stencil with a 2, for card_behind.gdshader and what lies on the ground (a sign's dark leaves a 1 there, warn_under.gdshader): the cards of the sheet alone (the folk's, and what else is drawn there). To mark
 ## the leaves that hide him instead cost a sixth more of a frame in a new village (measured).
 static func marking() -> Shader:
 	if _marks == null:
-		_marks = _card_with("shader_type spatial;\n", "shader_type spatial;\nstencil_mode write, compare_always, 1;\n")
+		_marks = _card_with("shader_type spatial;\n", "shader_type spatial;\nstencil_mode write, compare_always, 2;\n")
 	return _marks
 
 
@@ -1158,8 +1183,16 @@ static func marking() -> Shader:
 ## others do: the village's shade, a coal's air and the dark under a sign (warn_under.gdshader) are then his or not his all over, not only on his outline.
 static func clear() -> Shader:
 	if _clear == null:
-		_clear = _card_with("shader_type spatial;\nrender_mode ", "shader_type spatial;\nstencil_mode write, compare_always, 1;\n#define WITHIN\nrender_mode depth_draw_never, ")
+		_clear = _card_with("shader_type spatial;\nrender_mode ", "shader_type spatial;\nstencil_mode write, compare_always, 2;\n#define WITHIN\nrender_mode depth_draw_never, ")
 	return _clear
+
+
+## The same that draws of who is behind a roof what it hides of him (Roofs), and nothing of who is seen anyway: only where something stands before him by more than HIDES_FROM, for
+## the grass at his feet hides them still. (A mark of their own from the buildings, in the stencil, cost up to a tenth more of a frame in the village.)
+static func through() -> Shader:
+	if _through == null:
+		_through = _card_with("shader_type spatial;\nrender_mode ", "shader_type spatial;\nstencil_mode read, compare_not_equal, 2;\n#define THROUGH %.2f\nrender_mode depth_draw_never, depth_test_inverted, " % HIDES_FROM)
+	return _through
 
 
 static func _card_with(was: String, now: String) -> Shader:
@@ -1270,13 +1303,17 @@ func _part_bars(delta: float) -> void:
 
 
 ## An elite's name that lies on this machine's player, on the marks over his head or on what is told of him there lets them be seen (HeadName.make_way).
+## Where the picture is of whole dots, on any number: another foe's white one was lost in the name's own letters. (In the older looks his own begins on his name.)
 func _thin_names(delta: float) -> void:
 	if _named.is_empty():
 		return
-	var his: Array[Rect2] = []
 	var own: Card = _of.get(hero) if hero != null and is_instance_valid(hero) and hero.is_visible_in_tree() else null
-	if own != null:
+	var his: Array[Rect2] = []
+	if MapCam.now.dotted:
+		his = Feel.told_of(null)
+	elif own != null:
 		his = Feel.told_of(hero)
+	if own != null:
 		his.append(_hero_place(own))
 	for c: Card in _named:
 		var h: Heretic = c.node
@@ -1307,8 +1344,9 @@ func _brand(c: Card, h: Heretic, at: Vector2, there: float) -> void:
 	var much: float = Embers3D.on(h)
 	var where: Vector2 = (Embers3D.place(h) - c.box.position) * c.fine
 	var brand: Vector3 = Vector3(where.x, where.y, much)
-	if c.mesh.material_overlay == null:
-		c.mesh.material_overlay = _behind
+	var shape: ShaderMaterial = null if c.roofed else _behind    # he shows through the roof himself
+	if c.mesh.material_overlay != shape:
+		c.mesh.material_overlay = shape
 	if brand != c.brand:
 		c.brand = brand
 		c.mesh.set_instance_shader_parameter(&"brand", brand)
@@ -1336,10 +1374,22 @@ func _veil(c: Card, him: TallView, delta: float) -> void:
 		_see_through(c, whole)
 
 
-## Draws card `c` as see-through as it is now, below row `from` of its cell.
+## Draws card `c` as see-through as it is now, below row `from` of its cell. Who shows through a roof is whole where he is seen: there is one thing more drawn of him already.
 func _see_through(c: Card, from: float) -> void:
-	c.mesh.set_instance_shader_parameter(&"veil", Vector2(1.0 if c.struck else c.veil, from))
-	c.mesh.material_override = _sheer_mat if c.veil < 1.0 and MapCam.now.dotted else _sheet_mat
+	c.mesh.set_instance_shader_parameter(&"veil", Vector2(1.0 if c.struck or c.roofed else c.veil, from))
+	c.mesh.material_override = _roofed_mats[int(c.node is Heretic)] if c.roofed else _sheer_mat if c.veil < 1.0 and MapCam.now.dotted else _sheet_mat
+
+
+## Whether this machine's player is behind a roof: he shows through it then, and with him who is near him and what warns of something (past_roof).
+func _look_past() -> void:
+	var past: float = Roofs.PAST if town != null and MapCam.now.dotted and hero != null and is_instance_valid(hero) and hero.is_visible_in_tree() and _behind_roof(hero_at) else 0.0
+	if past != _past:
+		_past = past
+		RenderingServer.global_shader_parameter_set(&"past_roof", past)
+
+
+func _behind_roof(at: Vector2) -> bool:
+	return Roofs.behind(ground.at(at) - town.position, town.roofs_now()) > Roofs.HIDES
 
 
 ## How much of `him`, the player's figure, foe `c` hides (0 .. 1); none, if a wall is between them.

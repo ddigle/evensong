@@ -28,6 +28,7 @@ func run() -> Array[String]:
 	_check_ground()
 	_check_leaders()
 	_check_felled()
+	_check_worst()
 	_check_missed_the_dash()
 	for p: Told in _all:
 		p.free()
@@ -166,6 +167,78 @@ func _check_felled() -> void:
 		p.struck_by(&"pool_hits", p.take_hit(4, false, true))
 		check(p.vitals.life == Vitals.Life.DOWN, "setup: down")
 		check_eq(p.felled_by, by, "a knife's %d, %d ticks later a pool's 4" % [most, gap])
+
+
+## What took the most in the whole fight with a boss (Player.worst), where that is not what put him down: more than half of it, in three blows or more.
+func _check_worst() -> void:
+	var slam: Array = [&"slam", 19]
+	var beam: Array = [&"cross", 16]
+	for c: Array in [[[slam, slam, slam, beam], &"slam", 3, "a beam put him down, the slam took the most"],
+			[[slam, slam, beam], &"", 0, "two are not many"],
+			[[slam, slam, slam, beam, beam, beam, beam], &"", 0, "nothing took more than half"],
+			[[beam, slam, slam, slam], &"", 0, "it is what put him down: he has read it"]] as Array[Array]:
+		var blows: Array = c[0]
+		var p: Told = _told(C.open_world(Vector2i(40, 30)), C.feet(Vector2i(20, 15)))
+		var fight: FightRecord = FightRecord.new()
+		_blows_of(p, fight, blows)
+		check(p.vitals.life == Vitals.Life.DOWN, "setup: down")
+		check_eq(p.worst, c[1], "%s" % c[3])
+		if not p.worst.is_empty():
+			check_eq(p.worst_blows, c[2], "and how often")
+	# Another fight, or none: the blows before it are not its own.
+	var q: Told = _told(C.open_world(Vector2i(40, 30)), C.feet(Vector2i(20, 15)))
+	var first: FightRecord = FightRecord.new()
+	_blows_of(q, first, [slam, slam, slam], false)
+	_blows_of(q, FightRecord.new(), [slam, beam])
+	check_eq(q.worst, &"", "it woke anew: counted from there")
+	q.vitals = Vitals.new()
+	_blows_of(q, first, [slam, slam, slam], false)
+	for t: int in Player.FELLED_TICKS:
+		q.begin_tick()
+	_blows_of(q, null, [beam])
+	check_eq(q.felled_by, &"cross", "setup: by the beam")
+	check_eq(q.worst, &"", "put down after it, by something else: nothing of the fight")
+	# The saint's own: three slams, each after the last has been forgotten as what puts him down, then a beam.
+	var a: Arena = preload("res://tests/test_boss2.gd").saint_on()
+	var r: Told = _told(a.data, Boss.near_home(a, Vector2(-28, 0)))
+	a.boss.wake([r] as Array[Player])
+	a.boss.sim.adds_called = true
+	for n: int in 3:
+		_hit_by(a, r, BossSim.Attack.SLAM)
+		for t: int in Player.FELLED_TICKS:
+			r.begin_tick()
+	r.vitals.hp = 1
+	_hit_by(a, r, BossSim.Attack.CROSS)
+	check_eq([r.vitals.life, r.felled_by, r.worst, r.worst_blows], [Vitals.Life.DOWN, &"cross", &"slam", 3], "the saint's beam put him down, its slam took the most")
+
+
+## `blows` ([what, how much]) land one after the other in `fight`, each after Player.FELLED_TICKS; `last`: the last one puts him down.
+func _blows_of(p: Told, fight: FightRecord, blows: Array, last: bool = true) -> void:
+	for i: int in blows.size():
+		for t: int in Player.FELLED_TICKS + 1 if i > 0 else 1:
+			p.begin_tick()
+			if fight != null:
+				p.fights(fight)
+		var what: StringName = blows[i][0]
+		var most: int = blows[i][1]
+		p.vitals.hp = 1 if last and i == blows.size() - 1 else Config.PLAYER_HP_MAX
+		p.vitals.invuln_ticks = 0
+		p.struck_by(what, p.take_hit(most))
+
+
+## The boss of `a` strikes `p`, who stands still, with `attack`, once.
+func _hit_by(a: Arena, p: Told, attack: int) -> void:
+	p.teleport(Boss.near_home(a, Vector2(-28, 0)))
+	a.boss.sim.crosses = 0
+	a.boss.begin_attack(attack, p, [p] as Array[Player])
+	var was: int = p.blows_taken
+	for t: int in BossSim.attack_int(attack, "telegraph") + 2:
+		p.begin_tick()
+		p.step_frame(NetProtocol.InputFrame.new(), C.TICK)
+		a.step([p] as Array[Player])
+		if p.blows_taken > was:
+			return
+	check(false, "setup: struck by %s" % BossSim.ATTACK_NAMES[attack])
 
 
 ## Steps till he is down with 1 HP left at most; what put him down.

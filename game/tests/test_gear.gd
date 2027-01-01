@@ -51,7 +51,7 @@ func run() -> Array[String]:
 	_check_compare()
 	_check_betters()
 	_check_to_repair()
-	_check_first_silver()
+	await _check_first_silver()
 	_check_repair()
 	_check_broken()
 	await _check_main()
@@ -722,6 +722,7 @@ func _check_compare() -> void:
 	var who: Player = Player.new()  # as the HUD asks, played alone: the third blow's line is there where it takes no other's place
 	who.setup(C.open_world(), "paladin", Vector2(160, 160))
 	who.third_on = true
+	who.inventory.seen[Element.CRYSTALS[0]] = true  # he knows where elements are put on
 	_nodes.append(who)
 	var with_third: int = 0
 	var weapons: int = 0
@@ -1294,6 +1295,23 @@ func _check_first_silver() -> void:
 		check(not ways.has(ember.fly), "%s: not the way of another" % ember.fly)
 		ways.append(ember.fly)
 	check_eq(ways.size(), 4 * Feel.FIRST_ORDER.size(), "all of them")
+	# However many fly, they light the ground once: a blow, one struck in time after three, and the first silver, whose light lasts as long as they come.
+	var lit: Array[Array] = []
+	feel.glow = func(feet: Vector2, up: float, _tint: Color, size: float, sec: float = Glints3D.SEC) -> void: lit.append([feet, up, size, sec])
+	var who: Player = add_node(Player.new()) as Player
+	const HIGH: int = 16
+	for run: int in [0, Feel.HAMMER_PAIRS, -1] as Array[int]:
+		lit.clear()
+		feel._frame = -1
+		if run < 0:
+			Feel.first_silver(who, at, HIGH)
+		else:
+			Feel.hammered(who, at, HIGH, run)
+		await (Engine.get_main_loop() as SceneTree).create_timer(Feel.FIRST_GAP_SEC * (Feel.FIRST_ORDER.size() + 2)).timeout
+		var long: float = Glints3D.SEC + (Feel.FIRST_GAP_SEC * (Feel.FIRST_ORDER.size() - 1) if run < 0 else 0.0)
+		check_eq(lit, [[at, float(HIGH), Feel.HAMMER_LIGHT, long]] as Array[Array], "one light (run %d)" % run)
+	who.get_parent().remove_child(who)
+	who.free()
 	feel.get_parent().remove_child(feel)
 	feel.free()
 

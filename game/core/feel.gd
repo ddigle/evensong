@@ -99,6 +99,10 @@ const HAMMER_PAIRS: int = 3
 ## shake. FIRST_ORDER: each pair's place, 0 out to the side .. 5 up.
 const FIRST_ORDER: Array[int] = [2, 0, 4, 1, 5, 3]
 const FIRST_GAP_SEC: float = 0.05
+## However many sparks a blow on metal throws, they light the ground as one (Glints3D.flash): how much, a foe's own spark 1. One each, all at one spot, made
+## the night round the anvil nearly white for a frame or two. Struck in time it is no brighter. PROVISIONAL (measured on the desktop: at 1 the night's
+## picture went from 72 to 77 where the four had made it 114, too little to be seen on the ground).
+const HAMMER_LIGHT: float = 2.0
 ## What flies off struck metal (Ember): a streak with the dark rim of STAR's rays, from the edge of the star there outward, then
 ## down; each has a smaller one behind it, EMBER_TURN (radians) higher. PROVISIONAL (by eye, on the desktop's picture of 2027-01-01: with no rim, as streaks or
 ## as dots, they are lost before the flowers): where they start round it, how far they fly and fall (px), how long they are and last, and the colours they
@@ -307,7 +311,8 @@ static func hammered(p: Player, at: Vector2, up: int, run: int = 0) -> void:
 	if p == null or not is_instance_valid(p) or not shown(p):
 		return
 	for i: int in HAMMER_SPARKS:
-		_live._spark(at - Vector2(0, up), SPARK_BURN if i % 2 == 1 else SPARK_FOE, 1.0, at)
+		_live._spark(at - Vector2(0, up), SPARK_BURN if i % 2 == 1 else SPARK_FOE, 1.0, at, false)
+	_live._hammer_light(at, up, Glints3D.SEC)
 	for i: int in mini(run, HAMMER_PAIRS):
 		_live._count(&"hammer_pair")
 		if _live.is_inside_tree():
@@ -324,7 +329,15 @@ static func first_silver(p: Player, at: Vector2, up: int) -> void:
 			_live._ember_pair(i, at, up)
 		else:
 			_live.get_tree().create_timer(FIRST_GAP_SEC * i).timeout.connect(_live._ember_pair.bind(i, at, up))
+	_live._hammer_light(at, up, FIRST_GAP_SEC * (FIRST_ORDER.size() - 1) + Glints3D.SEC)
 	PlayerCamera.add_trauma(Config.SHAKE_OWN_KILL)
+
+
+## The light of all that flies off metal struck `up` px over the ground at `at`, for `sec`.
+func _hammer_light(at: Vector2, up: int, sec: float) -> void:
+	_count(&"hammer_light")
+	if glow.is_valid():
+		glow.call(at, float(up), SPARK_BURN, HAMMER_LIGHT, sec)
 
 
 func _ember_pair(i: int, at: Vector2, up: int) -> void:
@@ -341,8 +354,6 @@ func _ember_pair(i: int, at: Vector2, up: int) -> void:
 			e.fly = way * EMBER_FLY * e.size
 			add_child(e)
 			e._process(0.0)
-	if glow.is_valid():
-		glow.call(at, float(up), SPARK_BURN, BURN_SCALE)
 
 
 ## The spark of a blow with `item`, `stack` in hand, on a `foe`: its element's colour where the element tells.
@@ -477,6 +488,8 @@ static func by_pulse(p: Player, poison: bool) -> bool:
 ## The foot (px) of the side of the rock at tile `c` that is seen where the ground is turned: the south one (Debris3D.depth_of: `deep` tiles down), or the east one;
 ## INF: rock lies before both. A chip flies off it, FACE_UP px up (PROVISIONAL, by eye: the middle of a face).
 const FACE_UP: float = 10.0
+## And a trunk's bark so far (px) from its middle, on the side of who swings at it, as high. PROVISIONAL (by eye).
+const BARK_PX: float = 6.0
 
 
 static func face_of(data: WorldData, c: Vector2i, deep: float) -> Vector2:
@@ -487,7 +500,8 @@ static func face_of(data: WorldData, c: Vector2i, deep: float) -> Vector2:
 
 ## A wall (or, `wood`, a tree) at tile `c` took a swing; a small shake when it was the local player's. One chip a frame (the
 ## miner's swing hits a whole patch of walls at once: the first one shows it). Playtest p2-start-1: the hurt spark's half size
-## beside the tile's middle (a swinger south of it has his head there), away from `host` when it is the swinger (a tree's), else either side.
+## beside the tile's middle (a swinger south of it has his head there), away from `host` when it is the swinger (a tree's), else either side. Where the ground is turned it
+## flies off what is struck (face_of, BARK_PX).
 static func chip(host: CanvasItem, c: Vector2i, wood: bool) -> void:
 	if not shown(host) or _live._chip_frame == Engine.get_process_frames():
 		return
@@ -497,8 +511,10 @@ static func chip(host: CanvasItem, c: Vector2i, wood: bool) -> void:
 	var face: Vector2 = Vector2.INF
 	if MapCam.now.dotted and not wood and host is GameWorld:
 		face = face_of((host as GameWorld).data, c, Debris3D.depth_of((host as GameWorld).data, true))
+	elif MapCam.now.dotted and wood and host is Player:  # beside the middle it lay on the ground behind the trunk there
+		face = at + at.direction_to((host as Player).sim_position) * BARK_PX
 	if face != Vector2.INF:
-		_live._spark(face - Vector2(0.0, FACE_UP), CHIP_STONE, HURT_SCALE, face)
+		_live._spark(face - Vector2(0.0, FACE_UP), CHIP_WOOD if wood else CHIP_STONE, HURT_SCALE, face)
 	else:
 		_live._spark(at + Vector2(_live._side_away(host as Player, at), 0.0), CHIP_WOOD if wood else CHIP_STONE, HURT_SCALE)
 	var me: Player = local_player()
@@ -590,8 +606,8 @@ func raised(feet: Vector2, high: float = 0.0) -> Vector2:
 	return up
 
 
-## `feet`: of the figure it is at (none: `at` itself). Returns the spark (null: enough this frame).
-func _spark(at: Vector2, tint: Color, size: float = 1.0, feet: Vector2 = Vector2.INF) -> Spark:
+## `feet`: of the figure it is at (none: `at` itself). `lights`: with a light of its own. Returns the spark (null: enough this frame).
+func _spark(at: Vector2, tint: Color, size: float = 1.0, feet: Vector2 = Vector2.INF, lights: bool = true) -> Spark:
 	if not _room():
 		return null
 	var s: Spark = Spark.new()
@@ -605,7 +621,7 @@ func _spark(at: Vector2, tint: Color, size: float = 1.0, feet: Vector2 = Vector2
 	s.scale = Vector2.ONE * (as_dots() if MapCam.now.dotted else 1.0) * (1.0 if small and MapCam.now.dotted else size)
 	s.offset = -SPARK_ORIGIN * fine
 	add_child(s)
-	if glow.is_valid():
+	if lights and glow.is_valid():
 		glow.call(s.feet, s.feet.y - at.y, tint, size)
 	return s
 
@@ -849,14 +865,14 @@ func _word(feet: Vector2, up: int, text: String, tone: int) -> Number:
 	return n
 
 
-## Where in the upper picture (px) the numbers of `who` are now, and the words, which are all said of the player.
+## Where in the upper picture (px) the numbers of `who` (null: of anyone) are now, and the words, which are all said of the player.
 static func told_of(who: Node2D) -> Array[Rect2]:
 	var out: Array[Rect2] = []
 	if _live == null or not is_instance_valid(_live):
 		return out
 	for c: Node in _live.get_children():
 		var n: Number = c as Number
-		if n != null and (n.whose == 0 or n.whose == who.get_instance_id()):
+		if n != null and (who == null or n.whose == 0 or n.whose == who.get_instance_id()):
 			out.append(Rect2(n.position - Vector2(n.wide / 2.0, UiText.LINE), Vector2(n.wide, UiText.LINE)))
 	return out
 

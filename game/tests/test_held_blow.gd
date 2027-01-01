@@ -21,10 +21,13 @@ func run() -> Array[String]:
 	_check_as_ever()
 	_check_what_stands()
 	_check_past_walls()
+	_check_out_of_shot()
+	_check_stuck()
 	_check_boss()
 	_check_skills()
 	_check_skill_at_once()
 	_check_skill_given_up()
+	_check_skill_lost_sight()
 	_check_guest()
 	return failures
 
@@ -350,9 +353,77 @@ func _check_past_walls() -> void:
 		_gone(p)
 
 
+## Who shoots walks on at one round a corner or out of his range, and shoots as soon as it would get there; at nobody, as ever.
+func _check_out_of_shot() -> void:
+	for row: Array in [["one in the open", [Vector2(60, 0)], "", false], ["nobody", [], "", false], ["one behind rock", [Vector2(60, 0)], "rock", true], ["nobody behind rock", [], "rock", false],
+			["one behind rock and one before it", [Vector2(60, 0), Vector2(20, 0)], "rock", false], ["one seen past the rock his shot would strike", [Vector2(60, 21)], "stub", true],
+			["one behind rock, and a deer before it", [Vector2(60, 0)], "deer", false], ["one behind a shrine", [Vector2(70, 0)], "shrine", false],
+			["one he sees, too far for the staff", [Vector2(128, 0)], "", true, true], ["one too far for either", [Vector2(200, 0)], "", true], ["one off the picture", [Vector2(HeldBlow.SHOOT_ON_PX + 4.0, 0)], "", false],
+			["one behind his back, behind rock", [Vector2(-60, 0)], "rock", false]] as Array[Array]:
+		for item: StringName in [&"bow", &"holy_light"] as Array[StringName]:
+			var what: String = row[0]
+			var at: Array = row[1]
+			var what_stands: String = row[2]
+			var want: bool = row[3] and (row.size() < 5 or item == &"holy_light")
+			var d: WorldData = C.open_world(Vector2i(40, 20))
+			match what_stands:
+				"rock", "deer":
+					for y: int in range(-2, 3):
+						C.wall(d, HERE + Vector2i(2, y))
+						C.wall(d, HERE + Vector2i(-2, y))
+				"stub":
+					C.wall(d, HERE + Vector2i(3, -1))  # its face is the tile below it
+				"shrine":
+					for y: int in Config.SHRINE_FOOTPRINT.y:
+						for x: int in Config.SHRINE_FOOTPRINT.x:
+							d.set_value(WorldData.Layer.PLACEABLE, HERE + Vector2i(x + 1, y), WorldData.PLACEABLE_SHRINE)
+			var a: Arena = K.kind_arena(d)
+			if what_stands == "deer":
+				a.herd = Creatures.mirror(d)
+				var deer: CreatureSim = CreatureSim.new()
+				deer.kind = &"deer"
+				deer.hp = deer.hp_max()
+				deer.pos = C.feet(HERE) + Vector2(16, 0)
+				a.herd.list.append(deer)
+			for off: Vector2 in at:
+				a.spawn_heretic(C.feet(HERE) + off)
+			check_eq(_next(a, item), want, "%s, %s: he walks on" % [item, what])
+			if want:
+				var p: Player = _hand(a, item, "archer" if item == &"bow" else "cleric")
+				var mouse: Callable = func() -> Vector2: return Combat.aim_origin(p.sim_position) + Vector2(60, 0)
+				check_eq(_hold(p, 3, Vector2i.ZERO, mouse, false), 1, "%s, %s: but standing he shoots" % [item, what])
+				_gone(p)
+
+
+## Who walks at somebody and is up against something: after HeldBlow.STUCK_TICKS his blows come as if he stood, one upon the other, till he turns another way.
+func _check_stuck() -> void:
+	for item: StringName in [&"sword", &"sickle", &"bow"] as Array[StringName]:
+		var d: WorldData = C.open_world(Vector2i(40, 20))
+		for y: int in range(-4, 5):
+			d.set_value(WorldData.Layer.WALL, HERE + Vector2i(1, y), Walls.pack(Walls.KIND_BEDROCK, 0))
+		var a: Arena = K.kind_arena(d)
+		var p: Player = _hand(a, item, "paladin" if item == &"sword" else "herbalist" if item == &"sickle" else "archer")
+		a.spawn_heretic(C.feet(HERE) + Vector2(60, 0))
+		var at: Callable = func() -> Vector2: return Combat.body_centre(C.feet(HERE) + Vector2(60, 0))
+		var ticks: int = 0  # since his feet got on
+		var was: Vector2 = Vector2.ZERO
+		while _hold(p, 1, Vector2i.RIGHT, at, false) == 0 and ticks < 60:
+			ticks = ticks + 1 if p.sim_position == was else 0
+			was = p.sim_position
+		check(absi(ticks - HeldBlow.STUCK_TICKS) <= 1, "%s, up against a wall: his blow comes (after %d ticks)" % [item, ticks])
+		var long: int = p.action_ticks(p.action_anim)
+		check_eq(_hold(p, long * 2 + 2, Vector2i.RIGHT, at, false), 2, "%s: and the next ones at once" % item)
+		while p.mid_action():
+			_hold(p, 1, Vector2i.UP, at, false)
+		was = p.sim_position
+		check_eq(_hold(p, 6, Vector2i.UP, at, false), 0, "%s, another way: he waits again" % item)
+		check(p.sim_position.y < was.y - 4.0, "%s: and walks" % item)
+		_gone(p)
+
+
 ## Whether the next blow to the right with `item` waits, the tile beside him that is marked `cell`.
 func _next(a: Arena, item: StringName, cell: Vector2i = HERE + Vector2i.RIGHT) -> bool:
-	var p: Player = _hand(a, item, "miner" if item == &"pickaxe" else "herbalist" if item == &"sickle" else "paladin")
+	var p: Player = _hand(a, item, "miner" if item == &"pickaxe" else "herbalist" if item == &"sickle" else "archer" if item == &"bow" else "cleric" if item == &"holy_light" else "paladin")
 	p.held_blow.watch(a, p.sim_position)
 	var waits: bool = p.held_blow.waits(a, p, p.inventory.selected_stack(), Combat.aim_code(Vector2.RIGHT), cell)
 	_gone(p)
@@ -447,6 +518,32 @@ func _check_skill_given_up() -> void:
 						check(p.vitals.staggered(), "%s: he reels" % id)
 					check_eq(_press(p, -1, HeldBlow.SKILL_TICKS + 30, func() -> Vector2: return p.sim_position + Vector2(40, 0), Vector2i.ZERO), -1, "%s, he %s: never after" % [id, what])
 					check_eq([p.waiting_skill(), Skills.refusal(p, _slot(id))], [-1, ""], "%s, he %s: and it is still his" % [id, what])
+			_gone(p)
+
+
+## He whom it was for is out of his sight, or falls to somebody else: it does not go at nobody, but at him as he comes round, or not at all.
+func _check_skill_lost_sight() -> void:
+	for id: StringName in HeldBlow.SKILLS:
+		for falls: bool in [false, true] as Array[bool]:
+			var d: WorldData = C.open_world(Vector2i(60, 20))
+			var a: Arena = K.kind_arena(d)
+			var p: Player = _caster(a, id)
+			var foe: HereticSim = a.spawn_heretic(p.sim_position + Vector2(90, 0))
+			var at: Callable = func() -> Vector2: return Combat.body_centre(foe.pos)
+			check_eq(_press(p, _slot(id), 5, at), -1, "%s: he waits" % id)
+			if falls:
+				foe.hp = 0
+				foe.state = HereticSim.State.DEAD
+				check(not foe.alive(), "%s: it fell" % id)
+				check_eq(_press(p, -1, HeldBlow.SKILL_TICKS + 30, at), -1, "%s, it fell: not at all" % id)
+				check_eq([p.waiting_skill(), Skills.refusal(p, _slot(id))], [-1, ""], "%s, it fell: and it is still his" % id)
+			else:
+				var rock: Vector2i = HERE + Vector2i(3, 0)
+				C.wall(d, rock)
+				check_eq(_press(p, -1, 10, at), -1, "%s, rock between: he waits on" % id)
+				d.set_value(WorldData.Layer.WALL, rock, 0)
+				var t: int = _press(p, -1, HeldBlow.SKILL_TICKS, at)
+				check(t > 0 and foe.pos.distance_to(p.sim_position) <= Skills.num_f(id, "reach_px"), "%s, and round it: as he comes to him (tick %d)" % [id, t])
 			_gone(p)
 
 

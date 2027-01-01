@@ -157,6 +157,7 @@ func _check_items() -> void:
 		if not ids.has(id):
 			ids.append(id)
 	var names: Dictionary[String, StringName] = {}
+	NamesKo.throws_told = true  # a Main of another test left its own
 	for id: StringName in ids:
 		_korean(NamesKo.item(id), "the name of %s" % id)
 		check(not names.has(NamesKo.item(id)), "%s shares its name with %s" % [id, names.get(NamesKo.item(id), &"")])
@@ -1035,6 +1036,14 @@ func _check_notes(hud: Hud) -> void:
 	hud.player.felled_by = &"cleave"
 	check(hud.down_help().contains(GameSettings.action_label(&"dash")) and hud.down_help() != NamesKo.DOWN_ALONE, "to a blow without a dash: what would have helped (%s)" % hud.down_help())
 	var widest: int = maxi(UiText.width(NamesKo.down_line(false)), UiText.width(hud.down_help()))
+	for by: StringName in NamesKo.DOWN_HOW:
+		check(NamesKo.FELLED_BY.has(by), "%s is something that puts him down" % by)
+		hud.player.felled_by = by
+		check(hud.down_help().contains(GameSettings.action_label(&"dash")) and not hud.down_help() in [NamesKo.DOWN_ALONE, NamesKo.DOWN_DASH.format({"dash": GameSettings.action_label(&"dash")})],
+			"to the %s: what is never struck by it (%s)" % [by, hud.down_help()])
+		widest = maxi(widest, UiText.width(hud.down_help()))
+	hud.player.felled_by = &"burst_hits"
+	check_eq(hud.down_help(), NamesKo.DOWN_ALONE, "to one that burst: nothing that would not have helped")
 	hud.raising = 0.5
 	check_eq(hud.down_help(), NamesKo.DOWN_LIGHT, "but not while a light is about to raise him")
 	hud.raising = 0.0
@@ -1055,7 +1064,18 @@ func _check_notes(hud: Hud) -> void:
 	hud.dead_bag = true
 	check(hud.notes_at().y >= Hud.COUNT_TOP + 5 * Hud.COUNT_SCALE + Hud.DEAD_BAG_GAP + UiText.LINE, "dead with a bag: the notes under its line: %s"
 		% hud.notes_at())
+	hud.player.worst = &"cleave"
+	hud.player.worst_blows = 12
+	check_eq(hud.dead_lines(), PackedStringArray([NamesKo.DEAD_BAG]), "what the down screen cannot tell him how to get out of: nothing more")
+	for by: StringName in NamesKo.DOWN_HOW:
+		hud.player.worst = by
+		var told: PackedStringArray = hud.dead_lines()
+		check(told.size() == 2 and told[0].contains(NamesKo.FELLED_BY[by]) and told[0].contains("12") and told[1] == NamesKo.DEAD_BAG, "what took the most, over the bag's line: %s" % told)
+		check(UiText.width(told[0]) <= UiText.width(NamesKo.DEAD_BAG), "no wider than that (%d px)" % UiText.width(told[0]))
+		check(hud.notes_at().y >= Hud.COUNT_TOP + 5 * Hud.COUNT_SCALE + Hud.DEAD_BAG_GAP + Hud.DEAD_ROW + UiText.LINE, "the notes under both: %s" % hud.notes_at())
+	hud.player.worst = &""
 	hud.dead_bag = false
+	check(hud.dead_lines().is_empty(), "nothing to say: nothing")
 	hud.player.vitals.life = Vitals.Life.ALIVE
 	hud.show_boss(-1.0, 0, false)
 	# Playtest 12-11 (dungeon1-2): the relic watcher. A bag first seen with a relic says nothing; one more relic says what it is for (the
@@ -1475,7 +1495,9 @@ func _check_f_words(main: Main, p: Player, d: WorldData) -> void:
 	downed.queue_free()
 	# A sown dry field: in the circle F still meditates (its words); elsewhere the field says it wants water.
 	d.set_value(WorldData.Layer.VEGETATION, crop, Farming.Field.new(Farming.KIND_HEALING, 1).value())
-	check_eq(main.prompt_for(p)[1], "묵상", "sown and dry in the circle: F's meditation said")
+	check_eq(main.prompt_for(p)[1], NamesKo.PROMPT_DRY, "sown and dry in the circle he began in: the field's words")
+	main.circle_ticks = -1
+	check_eq(main.prompt_for(p)[1], NamesKo.prompt_meditate(true), "been out of it: F's meditation said")
 	d.set_value(WorldData.Layer.VEGETATION, crop, was)
 	p.teleport(Arena.spawn_feet(_open_tile(d, d.altar_rect.position + Vector2i(-12, 2))))
 	p.aim_sector = Aim.Sector.SOUTH

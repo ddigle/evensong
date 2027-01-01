@@ -828,6 +828,7 @@ func _physics_process(delta: float) -> void:
 	step_fawn()
 	_name_one()
 	step_tracks()
+	NamesKo.throws_told = _in_session() or player.class_id() == Potions.HERB_CLASS
 	NamesKo.road_on = _in_session() or arenas.has(Config.MAP_SURFACE) and arenas[Config.MAP_SURFACE].road_on
 	if _in_session():
 		_show_altar_ghost(player)  # M5c: where the carried altar would go down (the host decides)
@@ -1798,6 +1799,7 @@ func say_refused_text(text: String) -> void:
 ## (Prayer.tap_does), else Tab at a station.
 ## Nothing while a panel is open.
 func _show_prompt() -> void:
+	_watch_circle()
 	var k: PackedStringArray = prompt_for(player)
 	var panel: bool = crafting_open() or chest_open() or shop_open() or collection_open()
 	camera.panel_open = panel or (hud != null and hud.open)  # 2-1a: the camera leans toward the mouse only while no panel is open
@@ -1821,6 +1823,24 @@ static func peek_for(p: Player, needs: Callable = Callable()) -> Dictionary[Stri
 	if there != null and needs.is_valid():
 		short = needs.call(there)
 	return Storage.most_of(there, Hud.PEEKS, short)
+
+
+## ○ (docs/design/life.md): a world begins in the altar's circle, and its first screen speaks of the first thing to do alone: F meditates there as ever, but is not
+## offered before he has been out of the circle, or stood in it so long.
+const MEDITATE_ASKED_AFTER: int = 30 * 60
+## The ticks he has been in the circle he began in (-1: he has been out of it).
+var circle_ticks: int = 0
+## Whether he has meditated this sitting (not saved), and was at it the tick before.
+var _meditated: bool = false
+var _meditating: bool = false
+
+
+func _watch_circle() -> void:
+	if circle_ticks >= 0:
+		circle_ticks = circle_ticks + 1 if Prayer.in_circle(player.data, player.sim_position) else -1
+	var now: bool = player.prayer_role == Prayer.Role.MEDITATING
+	_meditated = _meditated or _meditating and not now and player.skills.zealous()
+	_meditating = now
 
 
 ## 2-1a: [key, words] for player `p` (empty: nothing). The words are NamesKo's and PROVISIONAL. 2-2: the key is the bound one's name.
@@ -1912,7 +1932,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 			return PackedStringArray([f, NamesKo.PROMPT_PRAY if faith >= Config.PRAYER_FAITH_COST
 				else NamesKo.PROMPT_PRAY_SHORT.format({"have": faith, "need": Config.PRAYER_FAITH_COST})])
 		if tap == "meditate" and not Prayer.zeal_blocks_meditation(p):
-			return PackedStringArray([f, "묵상"])
+			if circle_ticks < 0 or circle_ticks >= MEDITATE_ASKED_AFTER:
+				return PackedStringArray([f, NamesKo.prompt_meditate(not _meditated)])
 		if tap == "join" and pr.phase == Prayer.Phase.GATHER and not Prayer.zeal_blocks(p):  # its turns begun, F joins nothing (Prayer.WHY_CLOSED): no words
 			return PackedStringArray([f, "기도 참여"])
 	var field: Farming.Field = Farming.field_at(d, cell) if d.in_bounds(cell) else null
@@ -2619,6 +2640,7 @@ func step_folk() -> void:
 		_feast_wait = 0
 		_village_calls = &""
 		_tower_calls = &""
+		_potion_asked = &""
 		_step_table(false)
 		return  # hidden, or the host's hour is not here yet (_show_daylight)
 	var here: bool = player.data == world.data and player.vitals.alive() and not player.ui_locked
@@ -2649,6 +2671,7 @@ func step_folk() -> void:
 			visit.renown.mind(vow, player.class_id(), player.inventory)
 		_village_calls = visit.calls(world_progress(), folk.outside, day_clock.phase() == DayClock.Phase.DUSK) if visit != null and not _first_morning() else &""
 		_tower_calls = visit.share_held(world_progress(), player.inventory, folk.outside) if visit != null else &""
+		_potion_asked = visit.potion_asked(world_progress(), player.inventory) if visit != null else &""
 		for id: StringName in VillageTales.THINGS:
 			world.village.show_tale(id, VillageTales.stands(world_progress(), id))
 		world.village.show_belfry(world_progress())
@@ -5815,13 +5838,14 @@ func _update_next_step() -> void:
 	_herbs_had = errand.herbs_had if errand != null else _herbs_had
 	var ash: String = _ash_row() if map == Config.MAP_SURFACE else ""
 	if _next_done or step.size() != 2:
-		var alone: String = ash if not ash.is_empty() else _village_says() if map == Config.MAP_SURFACE else ""
+		var alone: String = ash if not ash.is_empty() else _village_says()[0] if map == Config.MAP_SURFACE else ""
 		hud.show_next_step(alone if not alone.is_empty() else _aside(true))  # no step left to stand over it: that row is the line
 	elif not ash.is_empty():
 		hud.show_next_step(step[1], step[0], ash)
 	else:
 		var row: String = _row_under(errand) if errand != null else ""
 		hud.show_next_step(step[1], step[0], row, errand.in_turn if errand != null else "")
+	_count_table_said()
 
 
 ## The broken shrine he stands by with ash round it yet, as last looked (Reclaimed; Walls.NO_CELL: none).
@@ -5851,6 +5875,8 @@ func _ash_row() -> String:
 var _village_calls: StringName = &""
 ## Whose share of the bell tower is in the bag whole (VillagerTalk.Visit.share_held): the row when nobody has anything new to ask.
 var _tower_calls: StringName = &""
+## The potion somebody asked him for today, while he is short of it (VillagerTalk.Visit.potion_asked).
+var _potion_asked: StringName = &""
 
 
 ## The row under the line: what `e` says of the thing the line asks for. Up on the surface with no foe about, what the village has for him today comes before
@@ -5858,12 +5884,14 @@ var _tower_calls: StringName = &""
 ## way in the advice comes first again: what he goes down with is settled there.
 func _row_under(e: Errand) -> String:
 	var says: String = _errand_hint(e)
-	if e.up and e.advises() and (not e.way.is_empty() or says.is_empty()):
-		var village: String = _village_says()
-		if not village.is_empty():
-			e.in_turn = ""
-			return village
-	return _aside(false) if says.is_empty() and e.aside else says
+	var own: String = _aside(false) if says.is_empty() and e.aside else says
+	if not e.up or not e.advises() or e.way.is_empty() and not says.is_empty():
+		return own
+	var village: PackedStringArray = _village_says(own if e.wants.is_empty() or e.brews and _standing.has(Crafting.ALCHEMY) else e.hint())
+	if village[0].is_empty():
+		return own
+	e.in_turn = village[1]
+	return village[0]
 
 
 ## What that row says when it has nothing else to (Errand.aside), or stands alone: with `silver`, what is left to make of that (under the saint's line it
@@ -5948,14 +5976,77 @@ static func call_price(id: StringName) -> int:
 	return 0
 
 
-## What the village has for him today, in the words of that row ("": nothing, or foes are about).
-func _village_says() -> String:
+## What the village has for him today, in the words of that row ("": nothing, or foes are about), and what the row says next: how he brews (_brew_says) takes
+## turns with whatever else there is, the village's or the row's `own`.
+func _village_says(own: String = "") -> PackedStringArray:
 	var arena: Arena = arena_here()
 	if arena == null or Breath.in_fight(arena, player):
-		return ""
+		return ["", ""]
+	var calls: String = asks_row(_village_calls)
 	if _village_calls.is_empty():
-		return NamesKo.tower_hint(_tower_calls) if not _tower_calls.is_empty() else _field_row
-	return NamesKo.HINT_LAMPS if _village_calls == VillagerTalk.Visit.LAMPS else asks_row(_village_calls)
+		calls = NamesKo.tower_hint(_tower_calls) if not _tower_calls.is_empty() else _field_row
+	elif _village_calls == VillagerTalk.Visit.LAMPS:
+		calls = NamesKo.HINT_LAMPS
+	var brew: String = _brew_says()
+	if brew.is_empty():
+		return [calls, ""]
+	if calls.is_empty():
+		calls = own
+	if calls.is_empty() or calls == brew:
+		return [brew, ""]
+	return [calls, brew] if _second_turn() else [brew, calls]
+
+
+## How he comes by a potion without the merchant, whom five bots paid twelve for each in five days while they sold him the herbs for two (docs/design/life.md,
+## ○): on the day somebody asks for one; and a herbalist, who throws them, from when he can build the table and has herbs for one. With it up, that one is
+## named while he has none of it.
+func _brew_says() -> String:
+	if not _potion_asked.is_empty():
+		return _brew_row(_potion_asked)
+	var inv: Inventory = player.inventory
+	if player.class_id() != Farming.HERB_CLASS or not inv.has_seen(&"planks"):
+		return ""
+	_stations_gone()  # a look at what stands
+	for potion: StringName in Crafting.HERB_OF:
+		if inv.count_of(Crafting.HERB_OF[potion]) >= Config.POTION_HERBS and (inv.count_of(potion) == 0 or not _standing.has(Crafting.ALCHEMY)):
+			return _brew_row(potion) if _may_say_table() else ""
+	return ""
+
+
+## ○ (docs/design/life.md): who was asked for no potion hears of a table he has not got in the village alone, so many turns of the row a day and on so many
+## days of this sitting: a herbalist's bot that made none had it there a hundred times in five days.
+const TABLE_TURNS: int = 3
+const TABLE_DAYS: int = 3
+## Day -> ticks the row stood there on it.
+var _table_said: Dictionary[int, int] = {}
+
+
+func _may_say_table() -> bool:
+	_stations_gone()
+	if _standing.has(Crafting.ALCHEMY):
+		return true
+	var day: int = world_progress().day if world_progress() != null else 1
+	return (not Village.present(player.data) or Village.near(player.data, Aim.feet_cell(player.sim_position))) \
+		and (_table_said.get(day, 0) < TABLE_TURNS * HINT_TURN_TICKS if _table_said.has(day) else _table_said.size() < TABLE_DAYS)
+
+
+## After the line was asked: one tick more of that row, if it is what stands there.
+func _count_table_said() -> void:
+	if _potion_asked.is_empty() and hud.next_step_shown() and [NamesKo.HINT_BREW_TABLE, NamesKo.HINT_BREW_PLACE].any(func(words: String) -> bool: return words == hud.next_hint or hud.next_step.has(words)):
+		var day: int = world_progress().day if world_progress() != null else 1
+		_table_said[day] = _table_said.get(day, 0) + 1
+
+
+func _brew_row(potion: StringName) -> String:
+	_stations_gone()
+	return brew_row(potion, _standing.has(Crafting.ALCHEMY), player.inventory.count_of(Crafting.station_icon(Crafting.ALCHEMY)) > 0)
+
+
+## The way to `potion` with the alchemy table up (`stands`), in his bag (`held`), or not made yet.
+static func brew_row(potion: StringName, stands: bool, held: bool) -> String:
+	if stands:
+		return NamesKo.HINT_BREW.format({"herb": NamesKo.item(Crafting.HERB_OF[potion]), "potion": NamesKo.item(potion)})
+	return NamesKo.HINT_BREW_PLACE if held else NamesKo.HINT_BREW_TABLE
 
 
 ## Below, where that row is not seen, he is told the same in the same words once a day, or the leader's line would be all he hears of it: after the day broke
@@ -6565,6 +6656,7 @@ class Errand:
 	var herbs: int = 0
 	var herbs_had: bool = false  # once he had them all: neither line nor row speaks of them again (docs/design/life-first.md, ○)
 	var tells: String = ""
+	var brews: bool = false  # herbs for a healing potion in the bag: not a word of selling them
 	var silver: StringName = &""  # the piece of silver he never had of yet (silver_wanted)
 	var aside: bool = false  # under this line the row may speak of what it does not ask for, if it has nothing else to say (Main._aside)
 	## While the merchant's potions are out, or once he has them (`ready`): how he who has no armour comes by it (coat_way; "": he has some, or nothing
@@ -6621,11 +6713,11 @@ class Errand:
 		var how: String = ""
 		if money >= price:
 			pass
-		elif money + goods >= price:
+		elif money + goods >= price and not (potion and brews):
 			how = NamesKo.HOW_BAG.format({"n": goods})
 		elif potion:
 			how = NamesKo.HOW_WITHOUT
-		elif (besides or not others) and tree + herb > 0:
+		elif (besides or not others) and (tree > 0 or herb > 0 and not brews):
 			how = NamesKo.HOW_TREE.format({"n": tree}) if tree > 0 else NamesKo.HOW_HERB.format({"n": herb})
 		if potion:
 			return NamesKo.HINT_POTIONS.format({"how": NamesKo.HOW_PRICE.format({"price": price}) if how.is_empty() else how})
@@ -6695,6 +6787,10 @@ func _guest() -> bool:
 const HINT_TURN_TICKS: int = 8 * 60
 
 
+func _second_turn() -> bool:
+	return _ticks_run % (2 * HINT_TURN_TICKS) >= HINT_TURN_TICKS
+
+
 ## The row under the line for `e`, after the line has asked: the money and what would bring more, or when the stock is back; with something else to
 ## tell besides, the two by turns.
 func _errand_hint(e: Errand) -> String:
@@ -6710,9 +6806,14 @@ func _errand_hint(e: Errand) -> String:
 			_look_for_coat(e)
 	elif e.up:
 		_count_money(e, e.wants)
+	e.brews = player.inventory.count_of(Crafting.HERB_OF[&"potion_healing"]) >= Config.POTION_HERBS
+	if e.up and e.brews and e.wants == &"potion_healing":
+		e.tells = _brew_row(e.wants) if _may_say_table() else e.tells
+		if _standing.has(Crafting.ALCHEMY):
+			return e.tells  # all it takes is there: before a word of buying
 	if e.tells.is_empty():
 		return e.hint()
-	var second: bool = _ticks_run % (2 * HINT_TURN_TICKS) >= HINT_TURN_TICKS
+	var second: bool = _second_turn()
 	e.in_turn = e.hint() if second else e.tells
 	return e.tells if second else e.hint()
 
@@ -8455,7 +8556,8 @@ func _strike(h: Hammer) -> void:
 		hud.crafting.in_time = 0
 		return
 	Sfx.ui(&"hammer_hit", SfxScene.HAMMER_STEPS[mini(hud.crafting.in_time, SfxScene.HAMMER_STEPS.size() - 1)])
-	Feel.hammered(player, _station_feet() - Vector2(0, FixtureView.ANVIL_TOP.x), FixtureView.ANVIL_TOP.y, hud.crafting.in_time)
+	var top: Vector2i = FixtureView.anvil_top()
+	Feel.hammered(player, _station_feet() - Vector2(0, top.x), top.y, hud.crafting.in_time)
 	hud.crafting.in_time += 1
 	if _in_session():
 		net.queue_op(craft_request(Crafting.index_of(h.recipe.id), true))
@@ -8511,7 +8613,8 @@ func _first_silver(item: StringName, at: Vector2) -> void:
 	print("EVENSONG_CRAFT first silver item=%s" % item)
 	Sfx.ui(&"hammer_hit")
 	Sfx.later(FIRST_BELL_SEC, &"gear_first")
-	Feel.first_silver(player, at - Vector2(0, FixtureView.ANVIL_TOP.x), FixtureView.ANVIL_TOP.y)
+	var top: Vector2i = FixtureView.anvil_top()
+	Feel.first_silver(player, at - Vector2(0, top.x), top.y)
 	hud.note(NamesKo.first_silver(item))
 
 

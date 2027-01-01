@@ -1805,7 +1805,8 @@ func _check_made_in_one() -> void:
 	_tick(r, 3)
 	check(ma.refused(Crafting.WHY_MISSING) == 1 and inv.count_of(&"planks") == 1 and inv.count_of(&"ingot_iron") == 0 and inv.count_of(&"sword_t1") == 0, "one ore gone: none of it made (%s)" % ma.ops_refused)
 	check(data.chests[near].slots[0] != null and data.chests[near].slots[0].count == 1 and worlds_agree(r), "and the other ore still in the chest (%s)" % _chest_text(data, near))
-	# No room for the bar: as little.
+	# No room for the sword, a plank being left in the last slot: as little.
+	inv.add(&"planks", 1)
 	_fill(r, near, [ItemStack.new(&"ore_iron", 4, ItemDB.Grade.NONE)] as Array[ItemStack])
 	for i: int in inv.size():
 		if inv.slots[i] == null:
@@ -1814,10 +1815,8 @@ func _check_made_in_one() -> void:
 	_tick(r, 3)
 	press(r, null, a, craft_click(&"sword_t1"))
 	_tick(r, 3)
-	check(ma.refused(Crafting.WHY_NO_ROOM) == 1 and inv.count_of(&"planks") == 1 and data.chests[near].slots[0].count == 4, "no room: nothing taken (%s)" % ma.ops_refused)
-	for i: int in inv.size():
-		if inv.slots[i] != null and inv.slots[i].id == &"axe":
-			inv.slots[i] = null
+	check(ma.refused(Crafting.WHY_NO_ROOM) == 1 and inv.count_of(&"planks") == 2 and data.chests[near].slots[0].count == 4, "no room: nothing taken (%s)" % ma.ops_refused)
+	inv.slots[inv.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == &"planks")].count = 1  # its slot goes free; the bars need none
 	ma.inventory_dirty = true
 	_tick(r, 3)
 	# Now it goes, and the same press again finds no planks.
@@ -2413,6 +2412,19 @@ func _check_chop_flow() -> void:
 		and c.surface.data.get_value(WorldData.Layer.PLACEABLE, TREE) == WorldData.PLACEABLE_TREE
 		and late.surface.data.get_value(WorldData.Layer.PLACEABLE, TREE) == WorldData.PLACEABLE_TREE,
 		"it grew back on the host and both clients saw the edit")
+	# The same tree with the silver axe: the host fells it at the third swing.
+	m.player.inventory.clear()
+	give(m, &"axe_t2", 1)
+	_tick(r, 2 * r.delay + 2)
+	press(r, null, c, _select(slot_of(cinv, &"axe_t2")))
+	c.action = swing
+	tick_until(r, func() -> bool: return data.get_value(WorldData.Layer.PLACEABLE, TREE) == WorldData.PLACEABLE_STUMP,
+		Config.TREE_CHOP_HITS * PlayerSim.action_ticks(RigData.Anim.AXE) + 60)
+	c.action = null
+	_tick(r, PlayerSim.action_ticks(RigData.Anim.AXE) + 2 * r.delay + 4)
+	check_eq([m.ops_done.get("chop", 0), cinv.count_of(&"log"), c.surface.data.get_value(WorldData.Layer.PLACEABLE, TREE)],
+		[2 * Config.TREE_CHOP_HITS - Config.SILVER_AXE_LEFT_HITS, Config.TREE_LOGS, WorldData.PLACEABLE_STUMP], "three chops of the silver axe, the logs, the stump there too")
+	check_eq(c.s.client.prediction.action_corrections, 0, "and predicted as well")
 	check(worlds_agree(r), "worlds agree")
 	_free_rig(r)
 
