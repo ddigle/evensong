@@ -271,7 +271,7 @@ const SHELTER_KEEP_SURFACE_TILES: int = 3
 const SHELTER_LOOK_TICKS: int = 30
 ## PROVISIONAL (○ gameplay-design §2.5 "모두 대시 1회 (스태미나)"; cost, cooldown, distance, speed and
 ## invulnerability are not in the docs): Space dashes once: costs DASH_STAMINA, lasts DASH_TICKS at
-## DASH_SPEED px/s (= 40 px) in the held direction (the facing without one) with the same wall /
+## DASH_SPEED px/s (= 40 px) in the held direction (the facing without one, or out of a slam: WayOut) with the same wall /
 ## fixture / altar collision as walking (Movement.step), cannot start again for DASH_COOLDOWN_TICKS,
 ## and while it lasts the player takes no damage when DASH_INVULNERABLE. It does not start during a
 ## stagger or while down. 2-1b: during a body action see DASH_CANCEL_FROM_TICK.
