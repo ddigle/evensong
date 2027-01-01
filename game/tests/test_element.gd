@@ -22,11 +22,69 @@ func run() -> Array[String]:
 	_check_arrows()
 	_check_guard()
 	_check_texts()
+	_check_which()
+	_check_which_others()
 	_check_broken()
 	_check_saved()
 	_check_session()
 	await _check_main()
 	return failures
+
+
+## Two pieces an enchant may go on: its card says that the one in hand is taken, and it is; with one alone, or the other broken, it says what becomes of the
+## element instead where there is the room. Every card has it for the first.
+func _check_which() -> void:
+	for plain: StringName in Element.gear():
+		for element: StringName in Element.ALL:
+			var r: Crafting.Recipe = recipe(plain, element)
+			for other: StringName in Element.ALL + ([&""] as Array[StringName]):
+				if other == element:
+					continue
+				var inv: Inventory = bag({Element.crystal(element): 2})
+				inv.slots[3] = ItemStack.new(plain if other.is_empty() else Element.variant(plain, other), 1, 0)
+				inv.note_seen(inv.slots[3].id)
+				inv.note_seen(plain)
+				var label: String = "%s on a %s" % [r.id, inv.slots[3].id]
+				inv.select(4)
+				check(not _says_which(r, inv), label + ": one alone")
+				inv.slots[4] = ItemStack.new(plain, 1, 0)
+				check(_first(r, inv).ends_with(NamesKo.ENCHANTS_HELD), label + ": two, and one in hand")
+				check(Gear.to_enchant(inv, r.inputs[0].items()) == inv.slots[4], label + ": which is the one it goes on")
+				inv.select(6)
+				check(_first(r, inv).ends_with(NamesKo.ENCHANTS_HOLD), label + ": two, and neither in hand")
+				inv.slots[4].durability = 0
+				check(not _says_which(r, inv), label + ": the other broken")
+
+
+## The other rows that take a piece and leave it (an element moved, a talent, a name's gleam) say what they do with two pieces there as with one.
+func _check_which_others() -> void:
+	var n: int = 0
+	for r: Crafting.Recipe in Crafting.recipes():
+		if not r.enchants() or not r.moves() and not r.for_him():
+			continue
+		n += 1
+		var inv: Inventory = bag()
+		for i: int in r.inputs.size():
+			for id: StringName in r.inputs[i].items():
+				inv.note_seen(id)
+		inv.slots[3] = ItemStack.new(r.inputs[0].item, 1, 0)
+		inv.slots[4] = ItemStack.new(r.inputs[0].item, 1, 0)
+		for hand: int in [4, 6]:
+			inv.select(hand)
+			check_eq(_first(r, inv), NamesKo.recipe_does(r, "paladin"), "%s, two pieces: what it does" % r.id)
+	check(n > 40, "setup: %d rows" % n)
+
+
+func _says_which(r: Crafting.Recipe, inv: Inventory) -> bool:
+	var text: String = _first(r, inv)
+	return text.ends_with(NamesKo.ENCHANTS_HELD) or text.ends_with(NamesKo.ENCHANTS_HOLD)
+
+
+func _first(r: Crafting.Recipe, inv: Inventory) -> String:
+	var c: InfoCard.Content = InfoCard.of_recipe(r, "paladin", inv, null)
+	check(InfoCard.height_of(c, InfoCard.rows_of(c).size()) <= InfoCard.BESIDE_MAX_H, "%s: its card stands beside the rows" % r.id)
+	var text: String = c.blocks[0][0][0]
+	return text
 
 
 static func bag(items: Dictionary[StringName, int] = {}) -> Inventory:
