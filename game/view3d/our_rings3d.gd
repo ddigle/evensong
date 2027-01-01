@@ -4,9 +4,10 @@ extends Node3D
 ## and the healing mist's as long as they heal, the arrow rain's and the rockfall's till they land. The flat game's pictures of them were four to six dots thick
 ## there and brighter than a foe's warning, which has three. Each is a line of a dot or two as far out as it reaches (Arena.Zone.radius, Strike.radius), with what
 ## tells it from the others on it, and nothing inside. And the circle of a prayer under way (PrayerView), of dashes that creep round while one may still join,
-## and how far the light of the altar that is carried would reach from where it would stand (AltarGhost), of short ones. It follows the ground; what stands before it hides it; a warning is over it.
+## and how far the light of the altar that is carried would reach from where it would stand (AltarGhost), of short ones. And one ring that is the heretics': round
+## a shrine for each who keeps it (ShrineWard.rings), whole and violet; it warns of nothing. It follows the ground; what stands before it hides it; a warning is over it.
 
-enum Kind {BLESSING, MIST, RAIN, ROCKS, PRAYER, LIGHT}
+enum Kind {BLESSING, MIST, RAIN, ROCKS, PRAYER, LIGHT, KEPT}
 
 const UP: float = 0.035  ## over the ground (units)
 ## How far in and out of the rules' circle there is anything of it, in three rows, and how long a piece of it is (px): so finely it follows the ground.
@@ -18,6 +19,7 @@ const GOES: float = 20.0  ## and from so many before its end it fades, not to no
 const LAST: float = 0.5
 const PRAYER: int = 1 << 40  ## the prayer's key: no zone has it and no strike
 const LIGHT: int = 1 << 41
+const KEPT: int = 1 << 42  ## and with where it lies and how wide it is, those of a kept shrine
 const CREEPS: float = 0.25  ## of what its dashes have still to go (steps of PrayerView) so much in a frame: they go evenly, not by steps
 const LEVEL: int = 24  ## at so many places round it the ground is asked for its height: where all of it is level the ring is only moved
 
@@ -63,6 +65,8 @@ func follow(a: Arena, flat: Flat3D, cards: Cards3D = null, prayer: PrayerView = 
 		for s: Arena.Strike in a.strikes:
 			var soon: float = clampf((s.age + 1.0) / maxi(s.delay, 1), 0.0, 1.0)
 			_show(s.id * 2 + 1, Kind.RAIN if s.kind == Arena.StrikeKind.ARROWS else Kind.ROCKS, s.pos, s.radius, soon, minf((s.age + 1.0) / COMES, 1.0), seen)
+		for r: Vector3 in ShrineWard.rings(a):
+			_show(KEPT | int(r.y) << 21 | int(r.x) << 7 | int(r.z), Kind.KEPT, Vector2(r.x, r.y), r.z, 0.0, 1.0, seen)
 	for k: int in _rings.keys():
 		if not seen.has(k):
 			_rings[k].queue_free()

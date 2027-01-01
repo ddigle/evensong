@@ -2895,6 +2895,11 @@ const NET_TRANSPORT_PEER_LIMIT: int = 16
 ## batch for seconds (measured, H-fix). M1 traffic is small (at most about 23 KB/s for 9 players), so
 ## the throttle never lowers: deceleration 0. Interval and acceleration are ENet's defaults.
 const NET_ENET_THROTTLE: Vector3i = Vector3i(5000, 2, 0)
+## PROVISIONAL: how long a machine may stand still before its connection is ended (ENetPacketPeer.set_timeout: resends at doubling intervals, then
+## between so many and so many ms without an answer). A game answers nothing while it draws a map for the first time, which is one frame of it: 2.5 to
+## 3.4 s on a desktop as it joins or goes down, and with ENet's own 5 s a guest who came in just as the host went down was cut off (01-01). One who has
+## really gone keeps standing there so long; should he come back meanwhile, NET_GHOST_SEC finds it out.
+const NET_ENET_TIMEOUT: Vector3i = Vector3i(32, 20000, 30000)
 ## IMPL (M2b): a player's requests ride on its input frames (one per frame). Pick up, drop and give:
 ## the host takes at most one every NET_OP_INTERVAL_TICKS ticks per player, with a burst of
 ## NET_OP_BURST, and refuses the rest as "rate". A use is bounded by the action it starts (one at a

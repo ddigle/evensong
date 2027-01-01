@@ -150,7 +150,7 @@ void fragment() {
 	px = seam + clamp((px - seam) / max(fwidth(px), vec2(1e-5)), -0.5, 0.5);
 	px = clamp(px, box.xy + 0.5, box.xy + box.zw - 0.5);
 	vec4 c = coarse > 0.0 && !IN_SHADOW_PASS ? finer(sheet, bare, ivec4(box)) : textureLod(sheet, px / size, 0.0);
-	if (many && box.x >= fine_from && box.x < clumps_to && look_dots > 1.5 && !IN_SHADOW_PASS) {
+	if (many && box.x >= fine_from && box.x < clumps_to && cuts() && !IN_SHADOW_PASS) {
 		ivec2 p = ivec2(floor(bare));
 		vec4 up = beside_it(p - ivec2(0, 1), ivec4(box));
 		vec4 down = beside_it(p + ivec2(0, 1), ivec4(box));

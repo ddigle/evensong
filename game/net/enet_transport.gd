@@ -2,7 +2,8 @@ class_name EnetTransport
 extends NetTransport
 ## ENet transport (built into Godot): ENetMultiplayerPeer over UDP. The host binds every interface
 ## (LAN, Tailscale 100.x). Byte counts come from ENetConnection statistics. Every connection gets
-## Config.NET_ENET_THROTTLE (ENet's packet throttle never lowers, so it never drops state batches).
+## Config.NET_ENET_THROTTLE (ENet's packet throttle never lowers, so it never drops state batches) and
+## Config.NET_ENET_TIMEOUT (a game that stands still as it loads a map is not taken for a dead one).
 
 var _peer: ENetMultiplayerPeer
 var _asked: Dictionary[int, Vector2i] = {}  # by peer probed: its throttle epoch then, and when it was asked last (ms)
@@ -124,7 +125,7 @@ func _on_connected() -> void:
 	_open()
 
 
-## A new connection (the host's to a client, a client's to the host): Config.NET_ENET_THROTTLE.
+## A new connection (the host's to a client, a client's to the host): Config.NET_ENET_THROTTLE and NET_ENET_TIMEOUT.
 func _configure_peer(peer_id: int) -> void:
 	if _peer == null:
 		return
@@ -132,6 +133,8 @@ func _configure_peer(peer_id: int) -> void:
 	if p != null:
 		var t: Vector3i = Config.NET_ENET_THROTTLE
 		p.throttle_configure(t.x, t.y, t.z)
+		var gone: Vector3i = Config.NET_ENET_TIMEOUT
+		p.set_timeout(gone.x, gone.y, gone.z)
 
 
 func _on_connection_failed() -> void:

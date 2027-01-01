@@ -2,6 +2,13 @@
 // to show: a step of the outline is cut in two (Scale2x, as in finer.gdshaderinc, of tones that need only be near each other), and a leaf has a thin lit upper edge and
 // a thin dark line under the next one. The caller reads the dot and its four neighbours; what is not there is vec4(0.0).
 
+#include "res://view3d/by_look.gdshaderinc"
+global uniform bool dots_cut;    // not where the graphics card cannot keep up (View3D.cuts_dots): a dot then asks for one of the picture's, not for five
+
+bool cuts() {
+	return look_dots > 1.5 && dots_cut;
+}
+
 // Whether two dots are one tone: `by` weighs what the picture keeps in its r, g and b.
 bool like(vec4 a, vec4 b, vec3 by) {
 	return (a.a > 0.5) == (b.a > 0.5) && (a.a <= 0.5 || dot(abs(a.rgb - b.rgb), by) < 1.0);
