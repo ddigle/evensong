@@ -599,6 +599,8 @@ const BURST_KIND_MASK: int = 0x3F
 const BURST_WALLED: int = 0x40
 const BURST_BLOW: int = 0x80
 const NEAR_MISS_SIZE: int = 6
+## NEAR_MISS' slot with this bit: nothing passed through him, but his next blow bites all the same (`sub` 1, Talents.dashes).
+const NEAR_MISS_SLIP: int = 0x80
 const FIGHT_CALLED: int = 1
 const FIGHT_ON: int = 2
 const FIGHT_ROW_AT: int = 9
@@ -3379,7 +3381,7 @@ static func encode_shots(map: int, events: Array[ShotEvent]) -> PackedByteArray:
 		elif e.kind == ShotEvent.Kind.NEAR_MISS:
 			out.resize(at + NEAR_MISS_SIZE)
 			out.encode_u8(at, ShotEvent.Kind.NEAR_MISS)
-			out.encode_u8(at + 1, clampi(e.owner, 0, 255))
+			out.encode_u8(at + 1, clampi(e.owner, 0, NEAR_MISS_SLIP - 1) | (NEAR_MISS_SLIP if e.sub > 0 else 0))
 			out.encode_u32(at + 2, e.tick)
 		elif e.kind == ShotEvent.Kind.FIGHT:
 			out.resize(at + FIGHT_SIZE)
@@ -3580,7 +3582,8 @@ static func decode_shots(bytes: PackedByteArray) -> ShotEvents:
 		elif e.kind == ShotEvent.Kind.NEAR_MISS:
 			if at + NEAR_MISS_SIZE > bytes.size():
 				return s
-			e.owner = bytes.decode_u8(at + 1)
+			e.owner = bytes.decode_u8(at + 1) & (NEAR_MISS_SLIP - 1)
+			e.sub = int(bytes.decode_u8(at + 1) & NEAR_MISS_SLIP > 0)
 			e.tick = bytes.decode_u32(at + 2)
 			if e.owner >= Config.MAX_PLAYERS:
 				return s

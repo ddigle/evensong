@@ -19,6 +19,8 @@ func run() -> Array[String]:
 	_check_count()
 	_check_leader()
 	_check_fangs()
+	_check_dashes()
+	_check_bite_passes()
 	_check_wide()
 	_check_scattered()
 	_check_spits()
@@ -292,14 +294,82 @@ func _check_fangs() -> void:
 	check_eq(p.talents.slipped, Config.TALENT_SLIP_TICKS - 1, "the arena counts it down")
 
 
+## Most dashes are out of a blow's way, not through it: one begun while a foe winds up at him counts as well, and no other.
+func _check_dashes() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var at: Vector2 = C.feet(Vector2i(12, 10))
+	for row: Array in [["nobody by", false, 0, Talents.FANGS, true, 0], ["a foe that only walks up", true, -1, Talents.FANGS, true, 0], ["one winding up at him", true, 0, Talents.FANGS, true, 1],
+			["its last tick of it", true, -2, Talents.FANGS, true, 1], ["its blow come down", true, -3, Talents.FANGS, true, 0], ["the other talent in his hand", true, 0, Talents.LEADER, true, 0],
+			["at another", true, 0, Talents.FANGS, false, 0], ["no talent", true, 0, Talents.NONE, true, 0]] as Array[Array]:
+		var a: Arena = K.kind_arena(d)
+		var p: Player = _player(d, at - Vector2(60, 0))
+		var rune: int = row[3]
+		var counts: bool = row[5] == 1
+		p.inventory.slots[p.inventory.selected] = piece(&"sword_t2", rune)
+		if row[1]:
+			var h: HereticSim = a.spawn_heretic(at, HereticSim.BLOATED)
+			h.has_target = true
+			h.target_id = p.get_instance_id() if row[4] else 1
+			h.state = HereticSim.State.CHASE if row[2] == -1 else HereticSim.State.ATTACK
+			h.state_ticks = h.telegraph() - 1 if row[2] == -2 else h.telegraph() if row[2] == -3 else 0
+		p.talents.dashes(a, p)
+		check_eq(p.talents.slipped, 0, "%s, and he stands: nothing" % row[0])
+		p.vitals.dash_ticks = 5
+		p.talents.dashes(a, p)
+		check_eq(p.talents.slipped, Config.TALENT_SLIP_TICKS if counts else 0, "a dash, %s" % row[0])
+	# one under way when it starts to wind up is not away from it; the next one is
+	var b: Arena = K.kind_arena(d)
+	var q: Player = _player(d, at - Vector2(60, 0))
+	q.inventory.slots[q.inventory.selected] = piece(&"sword_t2", Talents.FANGS)
+	q.vitals.dash_ticks = 5
+	q.talents.dashes(b, q)
+	var late: HereticSim = b.spawn_heretic(at, HereticSim.BLOATED)
+	late.has_target = true
+	late.target_id = q.get_instance_id()
+	late.state = HereticSim.State.ATTACK
+	q.talents.dashes(b, q)
+	check_eq(q.talents.slipped, 0, "already dashing as it begins: no")
+	q.vitals.dash_ticks = 0
+	q.talents.dashes(b, q)
+	q.vitals.dash_ticks = 5
+	q.talents.dashes(b, q)
+	check_eq(q.talents.slipped, Config.TALENT_SLIP_TICKS, "the next one: yes")
+
+
+## The foe the bite was for falls by it: the nearest ordinary one in its place, and only that one.
+func _check_bite_passes() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	C.wall(d, Vector2i(12, 8))
+	var a: Arena = K.kind_arena(d)
+	var at: Vector2 = C.feet(Vector2i(12, 10))
+	var p: Player = _player(d, at - Vector2(14, 0))
+	var near: HereticSim = a.spawn_heretic(at + Vector2(0, 40), HereticSim.BLOATED)
+	var next: HereticSim = a.spawn_heretic(at + Vector2(0, 46), HereticSim.BLOATED)
+	var elite: HereticSim = a.spawn_heretic(at + Vector2(-20, 30), HereticSim.BLOATED, true)
+	var far: HereticSim = a.spawn_heretic(at + Vector2(10, Config.TALENT_COWER_PX + 20), HereticSim.BLOATED)
+	var behind: HereticSim = a.spawn_heretic(at - Vector2(0, 2.9 * Config.TILE), HereticSim.BLOATED)
+	for slipped: bool in [false, true]:
+		var h: HereticSim = a.spawn_heretic(at, HereticSim.BLOATED)
+		if slipped:
+			p.talents.slip()
+		_swing(a, p, Talents.FANGS)
+		check(not h.alive(), "setup: it fell")
+		check_eq([near.stun_ticks > 0 and near.by_talent, next.stun_ticks, elite.stun_ticks, far.stun_ticks, behind.stun_ticks], [slipped, 0, 0, 0, 0],
+			"after a slip %s: the nearest ordinary one it can see" % slipped)
+	p.talents.slip()
+	a.spawn_heretic(at, HereticSim.BLOATED)
+	_swing(a, p, Talents.FANGS)
+	check(next.stun_ticks > 0, "one that stands still already is passed over")
+
+
 func _check_wide() -> void:
 	var d: WorldData = C.open_world(Vector2i(40, 20))
 	var lay: Dictionary[String, int] = {}
-	for how: String in ["bare", "wide", "beside", "broken", "at rest"] as Array[String]:
+	for how: String in ["bare", "wide", "beside", "off", "the saint's", "broken", "at rest"] as Array[String]:
 		var a: Arena = K.kind_arena(d)
 		var at: Vector2 = C.feet(Vector2i(12, 10))
-		a.add_pool(at, 22.0, 200, 30, 1)
-		var p: Player = _player(d, at + Vector2(60 if how == "beside" else 0, 0))
+		a.add_pool(at, 22.0, 200, 30, 1, how == "the saint's")
+		var p: Player = _player(d, at + Vector2(22.0 + Config.TALENT_POOL_PX + (-1.0 if how == "beside" else 2.0) if how in ["beside", "off"] else 0.0, 0))
 		if how != "bare":
 			p.inventory.wear(piece(&"armor_t2", Talents.WIDE, 0 if how == "broken" else -1))
 		if how == "at rest":
@@ -308,8 +378,9 @@ func _check_wide() -> void:
 			p.vitals.hp = 100
 			a.step([p] as Array[Player])
 			lay[how] = lay.get(how, 0) + 1
-	check(absi(lay["wide"] * 2 - lay["bare"]) <= 2, "it dries twice as fast (%d ticks, %d)" % [lay["wide"], lay["bare"]])
-	for how: String in ["beside", "broken", "at rest"] as Array[String]:
+	for how: String in ["wide", "beside"] as Array[String]:
+		check(absi(lay[how] * 2 - lay["bare"]) <= 2, "%s: it dries twice as fast (%d ticks, %d)" % [how, lay[how], lay["bare"]])
+	for how: String in ["off", "the saint's", "broken", "at rest"] as Array[String]:
 		check_eq(lay[how], lay["bare"], "%s: as ever" % how)
 
 
@@ -325,6 +396,14 @@ func _check_scattered() -> void:
 		check_eq(sees.call(p), [true, true], "%.1f of its sight, on dry ground: seen" % share)
 		a.add_pool(p.sim_position, 22.0, 200, 30, 1)
 		check_eq(sees.call(p), [share < 0.5, share < 0.5], "in a pool: only from half as far" )
+		a.pools.clear()
+		a.add_pool(p.sim_position + Vector2(0, 22.0 + Config.TALENT_POOL_PX - 1.0), 22.0, 200, 30, 1)
+		check_eq(sees.call(p), [share < 0.5, share < 0.5], "and so near one")
+		a.pools.clear()
+		a.add_pool(p.sim_position, 22.0, 200, 30, 1, true)
+		check_eq(sees.call(p), [true, true], "the saint's own hides nobody")
+		a.pools.clear()
+		a.add_pool(p.sim_position, 22.0, 200, 30, 1)
 		p.talents = null
 		check_eq(sees.call(p), [true, true], "his talents at rest: seen")
 	var struck: Player = _player(d, h.pos + Vector2(h.sight() * 0.8, 0))
@@ -577,8 +656,8 @@ func _check_light() -> void:
 	check(not HereticKindsView._drying(a.pools[0]), "a pool under him: as ever")
 	p.inventory.wear(piece(&"armor_t2", Talents.WIDE))
 	check(HereticKindsView._drying(a.pools[0]), "one that he dries has its rim")
-	p.sim_position += Vector2(60, 0)
-	check(not HereticKindsView._drying(a.pools[0]), "and not once he is out of it")
+	p.sim_position += Vector2(24.0 + Config.TALENT_POOL_PX, 0)
+	check(not HereticKindsView._drying(a.pools[0]), "and not once he is away from it")
 	HereticKindsView.watched = null
 
 

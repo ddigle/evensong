@@ -77,9 +77,26 @@ func step() -> void:
 	slipped = maxi(slipped - 1, 0)
 
 
-## A foe's blow passed through its dashing player (Player.take_hit).
+## A foe's blow passed through its dashing player (Player.take_hit), or he dashed while one was on its way to him (dashes).
 func slip() -> void:
 	slipped = Config.TALENT_SLIP_TICKS
+
+
+## Whether its player was dashing as the arena last looked (dashes).
+var _dashing: bool = false
+
+
+## Player `p` as arena `a` steps: a dash begun while a foe winds up a blow at him is a slip too, with FANGS in his hand. Most dashes are out of a blow's way, not
+## through it: an ordinary hand had 10 of these in 20 minutes of the second dungeon, and 2 foes stopped (docs/design/gear-late.md "가"). Not for a boss's blow (Talents).
+func dashes(a: Arena, p: Player) -> void:
+	var was: bool = _dashing
+	_dashing = p.vitals.dashing()
+	if was or not _dashing or not p.gear_on or working(p.inventory.selected_stack()) != FANGS:
+		return
+	if a.heretics.any(func(h: HereticSim) -> bool: return h.telegraphing() and h.has_target and h.target_id == p.get_instance_id()):
+		slip()
+		a.count("talent_slipped")
+		a.tell_slip(p)
 
 
 ## What of the weapon's `rune` goes with a basic attack let go now: FANGS only after a slip.
@@ -112,17 +129,28 @@ static func fought(h: HereticSim) -> void:
 
 
 ## Heretic `h` was killed in `a` (Arena._on_killed): `fought`, and killed by a blow with LEADER (Arena.striking_rune) the ordinary foes that see it fall
-## cower, each once in its life.
+## cower, each once in its life. By one with FANGS the nearest of them stands still in its place: a silver weapon fells most of them with one blow.
 static func fell(a: Arena, h: HereticSim) -> void:
 	fought(h)
+	if a.striking_rune == FANGS:
+		var near: HereticSim = null
+		for o: HereticSim in a.heretics:
+			if o != h and o.alive() and not o.elite and not o.stunned() and _sees(a, o, h) and (near == null or o.pos.distance_to(h.pos) < near.pos.distance_to(h.pos)):
+				near = o
+		if near != null:
+			bites(a, near)
 	if a.striking_rune != LEADER:
 		return
 	for o: HereticSim in a.heretics:
-		if o != h and o.alive() and not o.elite and not o.cowed and o.pos.distance_to(h.pos) <= Config.TALENT_COWER_PX \
-				and Combat.line_clear(a.data, Combat.body_point(h.pos), Combat.body_point(o.pos)) and a.stun_heretic(o, Config.TALENT_COWER_TICKS):
+		if o != h and o.alive() and not o.elite and not o.cowed and _sees(a, o, h) and a.stun_heretic(o, Config.TALENT_COWER_TICKS):
 			o.cowed = true
 			o.by_talent = true
 			a.count("talent_cowed")
+
+
+## Whether foe `o` is near enough to `h` as that falls, and nothing stands between.
+static func _sees(a: Arena, o: HereticSim, h: HereticSim) -> bool:
+	return o.pos.distance_to(h.pos) <= Config.TALENT_COWER_PX and Combat.line_clear(a.data, Combat.body_point(h.pos), Combat.body_point(o.pos))
 
 
 ## A blow of FANGS on heretic `h`, still alive: an ordinary one stands still, whatever it was at. Whether it does.
@@ -134,19 +162,19 @@ static func bites(a: Arena, h: HereticSim) -> bool:
 	return true
 
 
-## How far heretic `h` sees `p`: less far in a corruption pool with SCATTERED on.
+## How far heretic `h` sees `p`: less far by a corruption pool with SCATTERED on.
 static func sight(a: Arena, h: HereticSim, p: Player) -> float:
-	return h.sight() * (Config.TALENT_HIDDEN_PCT / 100.0 if not a.pools.is_empty() and p.talents != null and wears(p, SCATTERED) and a.pools.any(func(pool: Arena.Fire) -> bool: return _in(pool, p))
+	return h.sight() * (Config.TALENT_HIDDEN_PCT / 100.0 if not a.pools.is_empty() and p.talents != null and wears(p, SCATTERED) and a.pools.any(func(pool: Arena.Fire) -> bool: return _by(pool, p))
 		else 1.0)
 
 
-## How many ticks more corruption pool `pool` loses in this one: with WIDE on somebody who stands in it.
+## How many ticks more corruption pool `pool` loses in this one: with WIDE on somebody by it.
 static func dries(pool: Arena.Fire, players: Array[Player]) -> int:
 	return Config.TALENT_DRIES if players.any(func(p: Player) -> bool: return drying(pool, p)) else 0
 
 
 static func drying(pool: Arena.Fire, p: Player) -> bool:
-	return p.talents != null and _in(pool, p) and wears(p, WIDE)
+	return p.talents != null and _by(pool, p) and wears(p, WIDE)
 
 
 ## Whether foe's bolt `b` goes slowly this tick, TALENT_DRAG_PCT of its way: near somebody up with SPITS on (Arena's own bolts and spits: a boss's are
@@ -178,5 +206,7 @@ static func sunk(them: Array[HereticSim]) -> Array[Vector2i]:
 	return out
 
 
-static func _in(pool: Arena.Fire, p: Player) -> bool:
-	return not pool.rising() and p.vitals.alive() and p.sim_position.distance_to(pool.pos) <= pool.radius
+## Whether `p` is by corruption pool `pool`: in it, or so near its edge (nobody stays in one: an ordinary hand was in them for 2 seconds of 20 minutes). None
+## of the saint's: what clears those is not a talent's to say (● R77), and nothing of these works on a boss.
+static func _by(pool: Arena.Fire, p: Player) -> bool:
+	return not pool.saint and not pool.rising() and p.vitals.alive() and p.sim_position.distance_to(pool.pos) <= pool.radius + Config.TALENT_POOL_PX

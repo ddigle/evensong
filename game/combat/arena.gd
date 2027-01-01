@@ -987,6 +987,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	for p: Player in players:
 		if p.talents != null:
 			p.talents.step()
+			p.talents.dashes(self, p)
 	_step_zones(players)
 	if breath != null and spawning and not players.is_empty():
 		breath.step(self, players)  # before the ground's tick, as whatever else leaves a pool
@@ -1702,14 +1703,24 @@ func near_miss(p: Player) -> bool:
 		return false
 	count("near_misses")
 	_did(p.get_instance_id(), FightRecord.Did.NEAR)
+	_tell_near(p, false)
+	return true
+
+
+## Player `p`'s own machine is to know that his next blow bites, though nothing passed through him (Talents.dashes).
+func tell_slip(p: Player) -> void:
+	_tell_near(p, true)
+
+
+func _tell_near(p: Player, slipped: bool) -> void:
 	var slot: int = slot_of(p.get_instance_id())
 	if logging and slot != NetProtocol.NO_SLOT:
 		var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
 		e.kind = NetProtocol.ShotEvent.Kind.NEAR_MISS
 		e.owner = slot
+		e.sub = int(slipped)
 		e.tick = now
 		shot_events.append(e)
-	return true
 
 
 ## Whether the altar's light is what `h`, that charged along `way`, stands before (_charge ends there): for what shows and sounds it, on a guest's machine
