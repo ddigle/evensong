@@ -1,12 +1,14 @@
 extends SceneTree
-## --look=ma --test-room=ambush2: the footprints an ambush of the second dungeon leaves (MoreRing3D): with him on them as they come, whole, half gone and nearly gone, then stepped on and
-## waiting, and with the silver of the wave that was called on them.
-## OUT/<on | open | half | last | waits_1..3 | silver>.png.
+## --look=ma --test-room=ambush2 --test-ally=archer: the footprints an ambush of the second dungeon leaves (MoreRing3D): with him on them as they come, whole, half gone, then stepped on
+## with the friend outside the room (they stay as they were, and it is said why), nearly gone, stepped on with both inside: waiting till the elites have rested, the wave on its way, and
+## with the silver of the wave that was called on them. At the end a root's spit that bursts a bloated one, and what is said of it.
+## OUT/<on | open | half | apart | last | waits_1..3 | comes | silver | spit>.png.
 var _out: String = ""
 var _blind: bool = false
 var _kept: Dictionary[String, Image] = {}  # written at the end: writing one holds the game up, and the ticks it owes then run all at once
 var _main: Main
 var _stands: Vector2 = Vector2.INF
+var _friend: Vector2 = Vector2.INF
 
 
 func _initialize() -> void:
@@ -27,28 +29,57 @@ func _go() -> void:
 	var a: Arena = _main.arena_here()
 	var middle: Vector2 = Arena.spawn_feet(a.ambush.places[0].floor.get_center())
 	_stands = middle
+	_friend = middle + MapCam.now.on_map(Vector2(40.0, 24.0))
 	await _beat(a)
 	await _wait(a, 40)
 	await _shot("on", a)
-	_stands = middle + MapCam.now.on_map(Vector2(-44.0, 10.0))
-	for due: Array in [["open", 0.93], ["half", 0.5], ["last", 0.1]] as Array[Array]:
+	var aside: Vector2 = middle + MapCam.now.on_map(Vector2(-44.0, 10.0))
+	_stands = aside
+	for due: Array in [["open", 0.93], ["half", 0.5], ["apart", 0.4], ["last", 0.1]] as Array[Array]:
 		while a.ambush.ring == Ambush.Ring.OPEN and a.ambush.ring_left > Config.AMBUSH_MORE_TICKS * float(due[1]):
 			await _wait(a, 1)
+		if due[0] == "apart":
+			_friend = DungeonGen.arrival_point(a.data)
+			_stands = middle + Vector2(0.0, 4.0)
+			await _wait(a, 30)
 		await _shot(str(due[0]), a)
+		if due[0] == "apart":
+			_stands = aside
+			_friend = middle + MapCam.now.on_map(Vector2(40.0, 24.0))
 	a.elite_rest = Config.AMBUSH_WARN_TICKS + 120
 	_stands = middle + Vector2(0.0, 4.0)
 	await _wait(a, 30)
 	for i: int in 3:
 		await _shot("waits_%d" % (i + 1), a)
 		await _wait(a, 9)
+	while a.ambush.ring == Ambush.Ring.PROMISED:
+		await _wait(a, 1)
+	await _wait(a, 30)
+	await _shot("comes", a)
 	_stands = middle + MapCam.now.on_map(Vector2(-44.0, 10.0))
 	await _beat(a)
 	await _wait(a, 60)
 	await _shot("silver", a)
+	await _spit(a, middle)
 	for name: String in _kept:
 		_kept[name].save_png("%s/%s.png" % [_out, name])
 	print("FILM done")
 	quit()
+
+
+## A root spits at him with a bloated one between them.
+func _spit(a: Arena, middle: Vector2) -> void:
+	a.heretics.clear()
+	_stands = middle + MapCam.now.on_map(Vector2(60.0, 20.0))
+	var root_at: HereticSim = a.spawn_heretic(middle + MapCam.now.on_map(Vector2(-60.0, -20.0)), HereticSim.ROOT)
+	var belly: HereticSim = a.spawn_heretic((root_at.pos + _stands) / 2.0, HereticSim.BLOATED)
+	a.stun_heretic(belly, 100000)
+	for i: int in 600:
+		await _wait(a, 1)
+		if not belly.alive():
+			break
+	await _wait(a, 8)
+	await _shot("spit", a)
 
 
 ## Everybody who comes falls as he comes, till it is over.
@@ -72,6 +103,11 @@ func _wait(_a: Arena, ticks: int) -> void:
 		_main.player.vitals.invuln_ticks = 6
 		if _main.player.sim_position.distance_to(_stands) > 1.0:
 			_main.player.teleport(_stands)
+		for p: Player in _main.allies:
+			p.vitals.hp = Config.PLAYER_HP_MAX
+			p.vitals.invuln_ticks = 6
+			if p.sim_position.distance_to(_friend) > 1.0:
+				p.teleport(_friend)
 		await physics_frame
 
 

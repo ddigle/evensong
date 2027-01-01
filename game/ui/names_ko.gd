@@ -1489,7 +1489,8 @@ static func told(note: int, n: int, map: int, friend: String = "") -> String:
 	elif note == NetProtocol.Note.AMBUSHED and AMBUSHED_BY.has(map) and n >= 1 and n <= AMBUSHED_BY[map].size():
 		words = AMBUSHED_BY[map][n - 1]
 	elif note == NetProtocol.Note.AMBUSH_MORE:
-		return String(AMBUSH_MORE.get(Ambush.ring_of(n), "")).format({"n": Ambush.silver_of(map, n)})
+		words = AMBUSH_MORE.get(Ambush.ring_of(n), "")
+		n = Ambush.silver_of(map, n)
 	elif note == NetProtocol.Note.TOMB_WARNED and friend.is_empty() and Tomb.warned_of(n) in range(1, TOMB_INSIDE.size() + 1):
 		words = TOMB_INSIDE[Tomb.warned_of(n) - 1]
 	return words.format({"who": friend, "held": TOMB_HELD[clampi(Tomb.warned_of(n), 0, TOMB_HELD.size() - 1)], "boss": BOSS_NAMES[Config.CALL_SAINT if map == Config.MAP_DUNGEON2 else Config.CALL_LEADER],
@@ -1986,6 +1987,8 @@ const WALL_RINGS: String = "벽 안쪽이 울립니다"
 const GROUND_BREATHES: String = "땅이 숨을 쉽니다. 정화한 자리는 조용합니다"
 ## The first root that swallowed its spit (Gulp; 임시 글).
 const ROOT_GULPED: String = "침이 찬 입을 때리면 제 침을 삼킵니다 · 뱉는 때는 일정합니다"
+## The first bloated one that a root's spit burst (Config.SPIT_BURSTS_BLOATED; 임시 글).
+const SPIT_BURST: String = "뿌리의 침이 부푼 자를 터뜨립니다 · 그를 사이에 두고 서 보세요"
 ## What an arena has said to those on its map (Arena.told).
 const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetProtocol.Note.AMBUSH_BEATEN: AMBUSH_BEATEN,
 	NetProtocol.Note.TOMB_WARNED: TOMB_WARNED, NetProtocol.Note.TOMB_OPENED: TOMB_OPENED, NetProtocol.Note.TOMB_WON: TOMB_WON,

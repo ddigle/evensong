@@ -175,7 +175,8 @@ func _leave_ring(a: Arena, players: Array[Player]) -> void:
 	var silver: Array = Config.AMBUSH_MORE.get(a.map_id, [])
 	var at: Rect2i = _room()
 	if more > 0 and more <= silver.size():
-		a.drop_on(at.get_center(), &"ore_silver", silver[more - 1])
+		var n: int = silver[more - 1]
+		a.drop_on(at.get_center(), &"ore_silver", n)
 		a.count("ambush_more_won")
 	if more >= silver.size():
 		return

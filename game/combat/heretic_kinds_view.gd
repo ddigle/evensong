@@ -80,6 +80,8 @@ var fire_lights: Dictionary[int, Node2D] = {}
 var splashes: Dictionary[Node2D, int] = {}
 ## The bursts of Arena.BurstKind.GULP whose splash has begun, by id.
 var gulps: Dictionary[int, bool] = {}
+## Where a spit was last seen to end in a bloated one's belly (Config.SPIT_BURSTS_BLOATED; INF: nowhere yet): Main says once what that was.
+var belly_at: Vector2 = Vector2.INF
 var _drawn_any: bool = false
 var _fell: bool = false
 ## perf [4]: what the burning ground, the pools and the warnings' circles showed at the last redraw (_ground_key).
@@ -358,6 +360,8 @@ func _sync_spits() -> void:
 		var ended: BossFight.Bolt = spits[id].get_meta(&"spit")
 		if not seen.has(id) and ended.done and not unseen:
 			_splash("SpitHit_%d" % id, ended.pos)
+			if in_belly(ended):
+				belly_at = ended.pos
 	_drop_missing(spits, seen)
 	_sync_gulps(unseen)
 	for s: Node2D in splashes.keys():
@@ -368,6 +372,12 @@ func _sync_spits() -> void:
 		else:
 			splashes.erase(s)
 			_free(s)
+
+
+## Whether spit `b` ended in a bloated one. A guest is told that it came to its end (NetProtocol.foe_bolt_end_of), which it never does in one otherwise.
+func in_belly(b: BossFight.Bolt) -> bool:
+	return b.stopped_by == "foe" or b.stopped_by == "spent" and arena.heretics.any(func(h: HereticSim) -> bool:
+		return h.kind == HereticSim.BLOATED and Combat.body_point(h.pos).distance_to(b.pos) <= 2.0 * Config.BODY_HIT_RADIUS_PX)
 
 
 func _splash(node_name: String, at: Vector2) -> void:
