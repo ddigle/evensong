@@ -1,6 +1,6 @@
 extends "res://tests/base_test.gd"
 ## View only: the solids' and the built walls' sheets four times as fine (hd2d-dungeon/src/finer.py) in the turned look, whose picture is of whole dots; the old ones in
-## every other.
+## every other. The built walls and doors themselves are drawn anew there (fable-stations/src/walls_fine.py).
 
 const TIMES: int = 4
 const PAIRS: Dictionary[String, String] = {"res://art/hd2d/props.png": "res://art/hd2d/props_fine.png", "res://art/hd2d/dungeon.png": "res://art/hd2d/dungeon_fine.png",
@@ -10,6 +10,7 @@ const PAIRS: Dictionary[String, String] = {"res://art/hd2d/props.png": "res://ar
 func run() -> Array[String]:
 	for was: String in PAIRS:
 		_check_same(was, PAIRS[was])
+	_check_walls()
 	for look: MapCam in [MapCam.LAND, MapCam.MA, MapCam.CAVE] as Array[MapCam]:
 		MapCam.use(look)
 		Solids3D.dress()
@@ -35,7 +36,7 @@ func _check_same(was: String, now: String) -> void:
 	var odd: int = 0
 	var other: int = 0
 	var cut: int = 0
-	for y: int in range(1, a.get_height() - 1):
+	for y: int in range(BuildView.FLOORS_Y + 1 if was == BuildView.SHEET.resource_path else 1, a.get_height() - 1):
 		for x: int in range((y * 3) % 7 + 1, a.get_width() - 1, 7):
 			var own: Color = a.get_pixel(x, y)
 			for k: int in 4:
@@ -51,3 +52,58 @@ func _check_same(was: String, now: String) -> void:
 	check(odd == 0, "%s: %d dots of a colour from nowhere" % [now.get_file(), odd])
 	check(absi(cut) * 50 < other, "%s: as much of it is there (%d of %d)" % [now.get_file(), cut, other])
 	check(other > 100, "%s: it is no mere enlargement (%d)" % [now.get_file(), other])
+
+
+## The walls' rows: nothing of them is to be seen through but an open door, and their stones go on from tile to tile.
+func _check_walls() -> void:
+	var img: Image = LightGen.to_rgba8((load(Walls3D.FINE) as Texture2D).get_image())
+	var t: int = Config.TILE * TIMES
+	var tall: int = BuildView.FACE_SIZE.y * TIMES
+	for whole: Rect2i in [Rect2i(0, 0, 16 * t, 6 * t), Rect2i(0, BuildView.FABLE_FACES_Y * TIMES, 12 * t, tall), Rect2i(0, BuildView.DOORS_Y * TIMES, 4 * t, tall)] as Array[Rect2i]:
+		check(img.get_region(whole).detect_alpha() == Image.ALPHA_NONE, "%s is whole" % whole)
+	for i: int in 4:
+		check(img.get_region(Rect2i((4 + i) * t + t / 2, BuildView.DOORS_Y * TIMES, t / 4, tall)).is_invisible(), "door %d: open" % i)
+	var middle: int = BuildView.Face.MIDDLE * BuildView.FABLE_PHASES.x * t
+	var jump: float = 0.0
+	var usual: float = 0.0
+	for y: int in tall:
+		for k: int in BuildView.FABLE_PHASES.x:
+			var at: int = middle + k * t
+			var next: int = middle + (k + 1) % BuildView.FABLE_PHASES.x * t
+			jump += absf(img.get_pixel(at + t - 1, BuildView.FABLE_FACES_Y * TIMES + y).v - img.get_pixel(next, BuildView.FABLE_FACES_Y * TIMES + y).v)
+			usual += absf(img.get_pixel(at + t / 2, BuildView.FABLE_FACES_Y * TIMES + y).v - img.get_pixel(at + t / 2 + 1, BuildView.FABLE_FACES_Y * TIMES + y).v)
+	check(jump < usual * 2.0 + 3.0, "no seam between two tiles of a face (%.1f, within one %.1f)" % [jump, usual])
+	# a side in the turned look: a px of its sheet is a px of its length
+	MapCam.use(MapCam.MA)
+	for east: bool in [false, true]:
+		var w: Walls3D = Walls3D.new()
+		w._side(east, 1.0, Rect2(16.0, 44.0, 16.0, 36.0), Vector2(0.0, 1.5))
+		var long: float = 0.0
+		for i: int in range(0, w._pos.size(), 6):
+			var wide: float = absf(w._pos[i].z - w._pos[i + 1].z) / Ground3D.PX * Ground3D.A
+			long += wide
+			check(absf((w._uv[i + 1].x - w._uv[i].x) * BuildView.sheet().get_width() - wide) < 0.5, "a side's stones are as broad as the face's (%s)" % wide)
+			check((w._pos[i].z > w._pos[i + 1].z) == east, "and the right way round")
+		check(is_equal_approx(long, 36.0) and w._pos.size() == 18, "all along it, a piece for each tile (%s)" % long)
+		w.free()
+	# where grass grows before a wall it stands at its foot, in front of the stone and lit as the ground is; gone with it
+	var data: WorldData = WorldData.new(Vector2i(8, 8))
+	data.map_id = Config.MAP_SURFACE
+	var builds: BuildView = BuildView.new()
+	builds.data = data
+	var made: Walls3D = Walls3D.new()
+	made.builds = builds
+	made._grass(Vector2i(3, 5), 3, Vector3(3.0, 0.0, 5.0), Vector3(4.0, 0.0, 5.0), 0.0, Config.TILE)
+	check(made._lawn[Vector2i(3, 5)] and made._pos.size() == 6 and made._nrm[0] == Vector3.UP, "grass at its foot")
+	made.follow(1)
+	check(made._lawn.has(Vector2i(3, 5)), "it stays while it grows there")
+	data.set_value(WorldData.Layer.FLOOR, Vector2i(3, 5), Terrain.ASH)
+	made.follow(1)
+	check(made._lawn.has(Vector2i(3, 5)), "nobody looks while the world is the same")
+	made.follow(2)
+	check(not made._lawn.has(Vector2i(3, 5)), "burnt: the wall is made anew without it")
+	made._grass(Vector2i(3, 5), 3, Vector3(3.0, 0.0, 5.0), Vector3(4.0, 0.0, 5.0), 0.0, Config.TILE)
+	check(made._pos.size() <= 6 and not made._lawn[Vector2i(3, 5)], "none on burnt land")
+	made.free()
+	builds.free()
+	MapCam.use(MapCam.OLD)
