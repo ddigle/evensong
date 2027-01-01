@@ -161,6 +161,14 @@ func left() -> bool:
 	return TallSheet.looks_left(_side)
 
 
+## The middle of what shines of him in the frame that is seen (px from his feet, in the picture, wherever `put` has shifted him to); INF: nothing does.
+func shining() -> Vector2:
+	for l: StringName in _on:
+		if TallSheet.shines(l) and parts[l].visible:
+			return transform * (parts[l].position - _off + parts[l].region_rect.size / 2.0)
+	return Vector2.INF
+
+
 ## Whether anything of him shines in what he does now.
 func glows() -> bool:
 	return _on.any(TallSheet.shines)

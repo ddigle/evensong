@@ -128,6 +128,14 @@ func muzzle() -> Vector2:
 	return leaves(sheet.moves[ATTACK]) if sheet.moves.has(ATTACK) else Vector2.INF
 
 
+## Where he who shoots, spits or throws threatens from as he is seen now: what shines there (a root's open mouth, the burning bottle), for the muzzle is where
+## they will be only as he lets go; or the muzzle. INF: he lets nothing go, or his sheet does not say from where.
+func threatens() -> Vector2:
+	var from: Vector2 = muzzle()
+	var lit: Vector2 = shining() if from != Vector2.INF else Vector2.INF
+	return lit if lit != Vector2.INF else from
+
+
 ## His arm is up till the blow lands; an elite's next one begins as it lands. A bloated one has swollen as far as in that frame just before it bursts, of
 ## itself or killed: on the tick it does it is gone. A root's mouth that was struck too early stays a frame behind and is never full (Gulp).
 func _blow(h: HereticSim, m: TallSheet.Move, row: int) -> int:
