@@ -1,10 +1,10 @@
 class_name SwingArc
 extends Node2D
 ## View only (docs/design/combat-motion.md §5): the white band a blow of a class's own weapon leaves in the air, for a tall figure (TallFigure), whose pictures
-## have none: the small bodies' have it drawn in. From the tick the blow lands on, for STEPS steps, where the rules strike: a cut goes from over his head down
-## before him, a blow to the side level round him from his left to his right, a thrust leaves the two edges of a lance along its blade, a pickaxe comes from over
-## his head down before him; each to where his picture has it stop (TIPS). Its outer edge comes to where the tool's end belongs (§8), whatever the tool in his
-## hand is drawn like. Behind him where he strikes away from the picture's eye. Its two tones are whole dots: a card has nothing half clear (card.gdshader).
+## have none: the small bodies' have it drawn in. From the tick the blow lands on, for STEPS steps, where the rules strike: a cut goes aslant from over his
+## right shoulder down before him to his left, a blow to the side level round him from his left to his right, a thrust leaves the two edges of a lance along its
+## blade, a pickaxe comes from over his head down before him; each to where his picture has it stop (TIPS). Its outer edge comes to where the tool's end belongs
+## (§8), whatever the tool in his hand is drawn like. Behind him where he strikes away from the picture's eye. Its two tones are whole dots: a card has nothing half clear (card.gdshader).
 ## It goes by the way his picture looks, one of eight, and by the tick that is shown of him, so a hold and a friend's blow need nothing of their own.
 
 ## PROVISIONAL (by eye, over the pictures): how many ticks a step stays, and of each step where on its way the band begins and ends (0 .. 1) and how thick it is.
@@ -20,31 +20,32 @@ const CUT: StringName = &"cut"
 const SIDE: StringName = &"side"
 const THRUST: StringName = &"thrust"
 const FALL: StringName = &"fall"
-## Measured on the pictures of 2027-01-01, by weapon and blow, and by the way he looks in the picture (Aim.Sector): where the tool's end is as the blow lands,
+## Measured on the pictures of 2027-01-01 (the second of that day: three ways of striking, ●), by weapon and blow, and by the way he looks in the picture (Aim.Sector): where the tool's end is as the blow lands,
 ## dots to the right of his feet and up. For other pictures measure them again, and the bands end there.
 const TIPS: Dictionary[StringName, Dictionary] = {
 	&"sword": {
-		CUT: [Vector2(60, 0), Vector2(55, 2), Vector2(-52, -5), Vector2(-55, -4), Vector2(-55, -1), Vector2(-55, 5), Vector2(54, -3), Vector2(64, 0)],
-		SIDE: [Vector2(68, 31), Vector2(-61, 8), Vector2(-66, 46), Vector2(-60, 33), Vector2(-57, 56), Vector2(62, 57), Vector2(70, 42), Vector2(72, 57)],
-		THRUST: [Vector2(82, 51), Vector2(73, 1), Vector2(0, -22), Vector2(-71, 6), Vector2(-79, 50), Vector2(-48, 106), Vector2(15, 95), Vector2(64, 90)],
+		CUT: [Vector2(60, -1), Vector2(56, 2), Vector2(44, -9), Vector2(-56, -5), Vector2(-56, -2), Vector2(-56, 4), Vector2(-38, 5), Vector2(28, -1)],
+		SIDE: [Vector2(-46, -1), Vector2(-62, 7), Vector2(-68, 46), Vector2(-64, 86), Vector2(-36, 110), Vector2(58, 75), Vector2(72, 42), Vector2(62, 11)],
+		THRUST: [Vector2(82, 48), Vector2(68, 4), Vector2(-2, -24), Vector2(-66, 6), Vector2(-78, 53), Vector2(-66, 84), Vector2(14, 96), Vector2(60, 102)],
 	},
 	&"sickle": {
-		CUT: [Vector2(32, 13), Vector2(44, 5), Vector2(-44, 4), Vector2(-48, 14), Vector2(-43, 8), Vector2(-21, 7), Vector2(32, 5), Vector2(40, 14)],
-		SIDE: [Vector2(46, 44), Vector2(-56, 24), Vector2(-59, 55), Vector2(-57, 52), Vector2(-59, 54), Vector2(46, 50), Vector2(45, 54), Vector2(44, 6)],
+		CUT: [Vector2(32, 12), Vector2(28, 10), Vector2(30, 8), Vector2(-48, 12), Vector2(-44, 9), Vector2(-34, 10), Vector2(-20, 8), Vector2(30, 5)],
+		SIDE: [Vector2(-48, 24), Vector2(-56, 22), Vector2(-60, 56), Vector2(-58, 54), Vector2(-54, 73), Vector2(36, 87), Vector2(44, 55), Vector2(46, 8)],
 	},
 	&"pickaxe": {
-		FALL: [Vector2(53, 4), Vector2(50, 3), Vector2(-1, -16), Vector2(-39, 0), Vector2(-54, 12), Vector2(-44, 15), Vector2(-1, 72), Vector2(48, 12)],
+		FALL: [Vector2(56, 8), Vector2(50, 2), Vector2(-2, -18), Vector2(-40, -1), Vector2(-54, 11), Vector2(-46, 15), Vector2(-2, 72), Vector2(50, 15)],
 	},
 }
 ## Of a thrust, by the same: where its blade points (degrees over the picture's right).
-const POINTS: Array[float] = [0.0, -33.0, -90.0, -149.0, 179.0, 132.0, 90.0, 34.0]
-## PROVISIONAL (by eye, over those pictures). Of a cut and of a level blow: how high over his feet the middle of its round is (dots). A cut turns in the picture,
-## from so many degrees over level, past the top of his head, down to its tip. A level blow goes over the ground from so many degrees to his left of where he
-## strikes, or from nearer, so that all of it is no more than ROUND: it would come from behind him.
+const POINTS: Array[float] = [-2.0, -29.0, -93.0, -147.0, 173.0, 145.0, 90.0, 42.0]
+## PROVISIONAL (by eye, over those pictures). Of a cut and of a level blow: how high over his feet the middle of its round is (dots), and from where to about where
+## on it they go, before they come to their tip: a cut (● 2027-01-01: from over his right shoulder down to his left) so many degrees up from where he strikes, on a
+## round that stands SLANT degrees over level; a level blow so many to his right of there. From its edge a cut is seen no thinner than FLAT of itself.
 const CHEST: float = 46.0
-const RAISED: float = 105.0
-const LEVEL: float = 90.0
-const ROUND: float = 150.0
+const SLANT: float = 60.0
+const CUTS: Vector2 = Vector2(105.0, -40.0)
+const LEVELS: Vector2 = Vector2(-75.0, 90.0)
+const FLAT: float = 0.6
 ## Of a thrust: its steps (with the others' the last of them looked like an arrow's head); and, in dots, how far behind its tip its two edges begin and how far
 ## before it they meet, how far from the blade they are, nearer as they go, and how thick.
 const LUNGE: Array[Vector3] = [Vector3(0.0, 1.0, 1.0), Vector3(0.22, 1.0, 0.65), Vector3(0.45, 1.0, 0.35)]
@@ -178,19 +179,44 @@ static func _across(with: StringName, does: StringName, way: int, t: float, thic
 		var end: Vector2 = _falling(way, reach, t)
 		var goes: Vector2 = (_falling(way, reach, t + 0.01) - end).normalized()
 		return [end, end + goes.orthogonal() * thick * (1.0 if way in [Aim.Sector.SOUTH_WEST, Aim.Sector.WEST, Aim.Sector.NORTH_WEST] else -1.0)]
-	var tip: Vector2 = tip_of(with, does, way)
-	if does == CUT:
-		var over: float = lerpf(deg_to_rad(RAISED), atan2(tip.y - CHEST, absf(tip.x)), t)
-		var to: Vector2 = Vector2(cos(over) * signf(tip.x), -sin(over))
-		return [to * reach - Vector2(0.0, CHEST), to * (reach - thick) - Vector2(0.0, CHEST)]
-	var till: float = level_end(tip, way)
-	var on: Vector2 = Vector2.from_angle(way * PI / 4.0 + lerpf(-minf(deg_to_rad(LEVEL), deg_to_rad(ROUND) - till), till, t))
-	return [_seen(on * reach, CHEST), _seen(on * (reach - thick), CHEST)]
+	var end: Vector3 = end_of(with, does, way)
+	var on: Vector3 = _going(does, way, end, t)
+	var at: Vector2 = _about(on * reach)
+	if does == SIDE:
+		return [at, _about(on * (reach - thick))]
+	var inward: Vector2 = (_about(_going(does, way, end, t + 0.01) * reach) - at).normalized().orthogonal()
+	var flat: float = absf(round_at(CUT, way, 0.0).cross(round_at(CUT, way, 90.0)).dot(Vector3(0.0, sqrt(1.0 - MapCam.MA.sine * MapCam.MA.sine), MapCam.MA.sine)))
+	return [at, at + inward * signf(inward.dot(Vector2(0.0, -CHEST) - at)) * thick * maxf(flat, FLAT)]
 
 
-## How far to his right of where he strikes a level blow with its tip at `tip` stops (radians over the ground).
-static func level_end(tip: Vector2, way: int) -> float:
-	return Vector2.from_angle(way * PI / 4.0).angle_to(Vector2(tip.x, (CHEST - tip.y) / MapCam.MA.sine))
+## A way from the chest of one that strikes `way` (length 1: the picture's right, its near side, up): on the round of a cut, or of a level blow, so many degrees
+## from where he strikes, up or to his right.
+static func round_at(does: StringName, way: int, degrees: float) -> Vector3:
+	var ahead: Vector2 = Vector2.from_angle(way * PI / 4.0) * cos(deg_to_rad(degrees))
+	var leans: float = deg_to_rad(SLANT) if does == CUT else 0.0
+	var right: Vector2 = Vector2.from_angle(way * PI / 4.0 + PI / 2.0) * sin(deg_to_rad(degrees)) * cos(leans)
+	return Vector3(ahead.x + right.x, ahead.y + right.y, sin(deg_to_rad(degrees)) * sin(leans))
+
+
+## The same where such a blow is that ends at `end`, at `t` of its way: on that round, and the nearer its end the more of what is between the two is made up.
+static func _going(does: StringName, way: int, end: Vector3, t: float) -> Vector3:
+	var goes: Vector2 = CUTS if does == CUT else LEVELS
+	return Quaternion.IDENTITY.slerp(Quaternion(round_at(does, way, goes.y), end), clampf(t * t, 0.0, 1.0)) * round_at(does, way, lerpf(goes.x, goes.y, t))
+
+
+## The same of where a cut or a level blow ends: there its picture has its tip. Two places about him are seen there, one nearer than the other: the one more where
+## such a blow goes.
+static func end_of(with: StringName, does: StringName, way: int) -> Vector3:
+	var s: float = MapCam.MA.sine
+	var tip: Vector2 = (tip_of(with, does, way) - Vector2(0.0, CHEST)) * TallSheet.DOT / REACH[with]
+	var a: float = 1.0 + s * s
+	var left: float = s * s * tip.y * tip.y - a * (tip.length_squared() - 1.0)
+	var out: Array[Vector3] = []
+	for side: float in [1.0, -1.0] as Array[float]:
+		var near: float = (-s * tip.y + side * sqrt(maxf(left, 0.0))) / a
+		out.append(Vector3(tip.x, near, tip.y + near * s).normalized())
+	var meant: Vector3 = round_at(does, way, CUTS.y if does == CUT else LEVELS.y)
+	return out[0] if out[0].dot(meant) > out[1].dot(meant) else out[1]
 
 
 ## The same as _across() of an edge of the lance a thrust leaves (`hand`: 1 or -1), of which so much is left and which is there so thick (0 .. 1).
@@ -211,6 +237,11 @@ static func _falling(way: int, reach: float, t: float) -> Vector2:
 	var over: float = deg_to_rad(lerpf(FALLS.x, FALLS.y, t))
 	var aside: Vector2 = ASIDE.get(way, Vector2.ZERO)
 	return _seen(Vector2(reach * (ASLANT if way % 2 == 1 else 1.0) * cos(over), lerpf(aside.x, aside.y, t)).rotated(way * PI / 4.0), SHOULDER + UP * sin(over))
+
+
+## A place so far from his chest (round_at's).
+static func _about(at: Vector3) -> Vector2:
+	return _seen(Vector2(at.x, at.y), CHEST + at.z)
 
 
 ## A place `on` the ground (dots from his feet, as the picture's right and its near side have it), `high` over it.
