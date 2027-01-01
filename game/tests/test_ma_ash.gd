@@ -210,8 +210,16 @@ func _check_lamps(view: View3D, turned: bool) -> void:
 	view._mark_lamps()
 	view.flames.follow(view.cards)
 	var marks: int = view._marks.filter(func(m: MeshInstance3D) -> bool: return m.visible).size()
-	check_eq(marks, 0 if turned else 3, "a coarse mark for each that is not lit, in the flat game's dots alone")
-	check_eq(_lamp_cells(view), ([Flames3D.FAILS, Flames3D.SMOKE, Flames3D.ASKED] if turned else []) as Array[int], "one fails, one smokes, one is asked; the lit burn on the model")
+	var in_town: bool = view.town != null and view.town.altar_here  # a build with the village's own pictures: its altar has no nine
+	check_eq(marks, 0 if turned else 5 if in_town else 3, "a coarse mark for each that is not lit, in the flat game's dots alone")
+	var want: Array[int] = []
+	if turned:
+		for look: int in looks:
+			if in_town:
+				want.append(Flames3D.CUP if look == Altar.Look.LIT else Flames3D.CUP_OUT)
+			if look != Altar.Look.UNLIT and (in_town or look != Altar.Look.LIT):
+				want.append(Flames3D._cell(look))
+	check_eq(_lamp_cells(view), want, "one fails, one smokes, one is asked; the lit burn on the model, where it has the nine")
 	if turned:
 		view.flames.lamps = PackedVector3Array([Vector3.ZERO, Vector3.ONE, Vector3.UP])
 		view.flames.lamp_looks = PackedInt32Array([Altar.Look.LIT, Altar.Look.EMBER, Altar.Look.UNLIT])
