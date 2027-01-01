@@ -290,7 +290,8 @@ func _play(ev: StringName, at: Vector2, flat: bool, semitones: float, db: float 
 	v.ev = ev
 	v.weight = SfxTable.weight(ev)
 	v.from_ms = now
-	v.until_ms = now + ceili((m.w - m.z) / pitch * 1000.0)
+	var from: float = SfxTable.starts(file)
+	v.until_ms = now + ceili((m.w - from) / pitch * 1000.0)
 	v.distance = distance
 	_last[ev] = now
 	played[ev] = played.get(ev, 0) + 1
@@ -298,13 +299,13 @@ func _play(ev: StringName, at: Vector2, flat: bool, semitones: float, db: float 
 		v.flat.stream = _stream(file)
 		v.flat.volume_db = SfxTable.gain_db(ev, file)
 		v.flat.pitch_scale = pitch
-		v.flat.play(m.z)
+		v.flat.play(from)
 		return
 	v.world.global_position = _heard_at(at)
 	v.world.stream = _stream(file)
 	v.world.volume_db = SfxTable.gain_db(ev, file) + MIDDLE_DB + db
 	v.world.pitch_scale = pitch
-	v.world.play(m.z)
+	v.world.play(from)
 
 
 ## How far world point `at` is from the middle of the view (0 when nothing looks: tests, tools).

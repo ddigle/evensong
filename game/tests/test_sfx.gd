@@ -33,6 +33,7 @@ func run() -> Array[String]:
 	_check_actions()
 	_check_shown()
 	_check_strokes()
+	_check_at_once()
 	_check_bag()
 	_check_kinds()
 	_check_pack()
@@ -424,6 +425,29 @@ func _check_actions() -> void:
 		var row: Dictionary = Config.SKILLS[skill]
 		var anim: int = row["anim"]
 		check(Sfx.HEARD_WHERE_THEY_LAND.has(skill) != (not Sfx.action_event(anim, skill).is_empty()), "%s: heard once" % skill)
+
+
+## What a hand does is heard as it comes down: whatever file it has is at its loudest within BY_HAND_TICKS of where it is begun.
+const BY_HAND: Array[StringName] = [&"sword", &"sword_side", &"sword_thrust", &"sickle", &"pickaxe_swing", &"pickaxe", &"axe", &"hoe", &"bow", &"magic", &"throw", &"hit", &"hit_second"]
+const BY_HAND_TICKS: int = 4
+
+
+func _check_at_once() -> void:
+	for ev: StringName in BY_HAND:
+		for f: String in SfxTable.files(ev):
+			var s: AudioStreamPlayback = (load(Sfx.DIR + f + ".ogg") as AudioStream).instantiate_playback()
+			s.start(SfxTable.starts(f))
+			var loudest: int = 0
+			var most: float = 0.0
+			var n: int = int(AudioServer.get_mix_rate() / Config.NET_TICK_RATE)
+			for t: int in 40:
+				var sum: float = 0.0
+				for v: Vector2 in s.mix_audio(1.0, n):
+					sum += v.length_squared()
+				if sum > most:
+					most = sum
+					loudest = t
+			check(most > 0.0 and loudest <= BY_HAND_TICKS, "%s: %s is at its loudest %d ticks on" % [ev, f, loudest])
 
 
 ## A sword's three blows in turn are heard as what is seen of them: a sheet without one of them shows, and sounds, a cut, as a small body does.
