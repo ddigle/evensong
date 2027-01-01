@@ -34,11 +34,50 @@ func take(id: StringName, world_name: String) -> void:
 	taken = id
 	world = world_name
 	begun = false
+	if not id.is_empty():
+		again = &""
 
 
 ## It is over, kept or not.
 func drop() -> void:
 	take(&"", "")
+
+
+## The last boss's vow that broke, and the world it did in: once that boss lies dead it may be taken again on the spot, by the door of its room (lies_open; F,
+## FKey.Does.AGAIN), at the bench's price. Not in the file: who leaves the game goes to the bench. Another vow taken ends it.
+var again: StringName = &""
+var again_world: String = ""
+## How long its boss has lain dead (ticks).
+var _dead: int = 0
+
+
+## The taken one broke: over (drop), and it may be taken again.
+func broke() -> void:
+	var of: StringName = boss_of(taken)
+	if of == Config.CALL_LEADER or of == Config.CALL_SAINT:
+		again = taken
+		again_world = world
+		_dead = 0
+	drop()
+
+
+## Each tick of fight `f`, in world `world_name`.
+func rest(f: BossFight, world_name: String) -> void:
+	_dead = _dead + 1 if _is_of(f, world_name) and f.defeated() else 0
+
+
+## Whether player `p`, by the door of `f`'s room, may take it again now: a while after its boss fell, so that the press of a fight's last moment does not pay,
+## with nothing left lying in there, and outside (a pillar would stand up on him: BossFight.call_refusal).
+func lies_open(f: BossFight, p: Player, world_name: String) -> bool:
+	if not _is_of(f, world_name) or not f.defeated() or f.called or _dead < Config.VOW_AGAIN_TICKS or f.room.holds(p.sim_position):
+		return false
+	if not f.room.doors.any(func(c: Vector2i) -> bool: return (Vector2(c) + Vector2(0.5, 0.5)).distance_to(Combat.body_point(p.sim_position) / Config.TILE) <= Config.VOW_AGAIN_TILES):
+		return false
+	return not p.data.drops.values().any(func(drop: WorldData.Drop) -> bool: return f.room.holds(Vector2(drop.pos)))
+
+
+func _is_of(f: BossFight, world_name: String) -> bool:
+	return not again.is_empty() and again_world == world_name and f != null and f.room != null and boss_of(again) == (Config.CALL_SAINT if f.saint() else Config.CALL_LEADER)
 
 
 ## The taken one was kept: its name is the character's.

@@ -25,6 +25,7 @@ func run() -> Array[String]:
 	await _check_played()
 	await _check_saint()
 	await _check_marks()
+	await _check_again()
 	await _check_tomb()
 	SaveWorldTest._remove_dir(_dir)
 	return failures
@@ -577,6 +578,95 @@ func _check_saint() -> void:
 	main._watch_vow(f)
 	check(main.vow.taken.is_empty() and _said(main, NamesKo.VOW_WHY["drank"]), "a potion: broken")
 	_fell(main, f)
+	_quit(main)
+
+
+static func _broke(inv: Inventory) -> void:
+	for i: int in inv.size():
+		if inv.stack_at(i) != null and inv.stack_at(i).id == ItemDB.MONEY:
+			inv.slots[i] = null
+
+
+## A vow that broke, taken again by the door of its boss's room once he lies dead: when F is for it, what comes before it, and what the two presses do.
+func _check_again() -> void:
+	var main: Main = await _open("Again")
+	var p: Player = main.player
+	var inv: Inventory = p.inventory
+	var f: BossFight = main.arenas[Config.MAP_DUNGEON].boss
+	main.vow = Vow.new()
+	main.hud.vow = main.vow
+	main.world_progress().defeat_boss()
+	f.sim.state = BossSim.State.DEAD
+	_broke(inv)
+	_call(main, FEW)
+	main.travel(Config.MAP_DUNGEON)
+	var d: WorldData = p.data
+	var door: Vector2i = f.room.doors[0]
+	var out: Vector2i = door
+	for way: Vector2i in DungeonGen.STEPS:
+		if not f.room.walk.has_point(door + way) and not Arena.terrain_blocked(d, door + way):
+			out = door + way
+	check(out != door, "setup: a way in")
+	var by_door: Vector2 = Arena.spawn_feet(out)
+	var inside: Vector2 = Arena.spawn_feet(door)
+	var far: Vector2 = Arena.spawn_feet(f.room.home_tile)
+	var does: Callable = func() -> FKey.Does: return main._pressed(p, Aim.target_cell(p.sim_position, p.aim_sector))
+	_wake(main, f)
+	for blow: int in Vow.number(FEW, "blows", "paladin") + 1:
+		f.record.add(p.get_instance_id(), FightRecord.Did.BLOWS, 1)
+	main._watch_vow(f)
+	check([main.vow.taken, main.vow.again] == [&"", FEW], "broken, and known for it (%s)" % main.vow.again)
+	p.teleport(by_door)
+	check_ne(does.call(), FKey.Does.AGAIN, "while he lives: no")
+	_fell(main, f)
+	d.drops.clear()
+	check_ne(does.call(), FKey.Does.AGAIN, "the moment he falls: no")
+	for i: int in Config.VOW_AGAIN_TICKS:
+		main.vow.rest(f, main.world_name)
+	check_eq(does.call(), FKey.Does.AGAIN, "a while after, by the door: yes")
+	for at: Vector2 in [inside, far] as Array[Vector2]:
+		p.teleport(at)
+		check_ne(does.call(), FKey.Does.AGAIN, "within: no, a pillar would stand up on him")
+	p.teleport(by_door)
+	var left: WorldData.Drop = WorldData.Drop.new(9001, &"ore_iron", 1, 0, Vector2i(far))
+	d.drops[left.id] = left
+	check_ne(does.call(), FKey.Does.AGAIN, "something lies in there yet: no")
+	d.drops.erase(left.id)
+	var feet: WorldData.Drop = WorldData.Drop.new(9002, &"ore_iron", 1, 0, Vector2i(Vector2(out * Config.TILE) + Vector2.ONE * Config.TILE / 2.0))
+	d.drops[feet.id] = feet
+	check_eq(does.call(), FKey.Does.PICK_UP, "what lies at his feet first")
+	d.drops.erase(feet.id)
+	# The two presses, and short of money.
+	_broke(inv)
+	inv.add(ItemDB.MONEY, 39)
+	main.pick_up()
+	check(f.defeated() and not f.called and main._again_sure == 0 and inv.count_of(ItemDB.MONEY) == 39, "a coin short: nothing")
+	inv.add(ItemDB.MONEY, 1)
+	check_eq(main.prompt_for(p)[1], NamesKo.PROMPT_AGAIN[0].format({"row": NamesKo.VOW_ROWS[FEW], "price": 40}), "the prompt says what it costs")
+	main.hud._note_texts.clear()
+	main.pick_up()
+	check(not f.called and inv.count_of(ItemDB.MONEY) == 40 and _said(main, NamesKo.vow_asks(FEW, "paladin")), "the first says what is asked")
+	check_eq(main.prompt_for(p)[1], NamesKo.PROMPT_AGAIN[1].format({"price": 40}), "and the prompt that the next one pays")
+	main.pick_up()
+	check(not f.called, "held, or twice in a blink: one press")
+	main._again_sure = Config.TOMB_SURE_TICKS - Tomb.SURE_FROM_TICKS - 1
+	main.pick_up()
+	check(f.called and f.sim.alive() and inv.count_of(ItemDB.MONEY) == 0 and main.vow.taken == FEW and main.vow.again.is_empty(), "the second pays: he stands there again, and the vow is on him")
+	check_ne(does.call(), FKey.Does.AGAIN, "and no more of it")
+	# Kept this time: nothing to take again. Another world's is not this one's, and no file carries it.
+	_wake(main, f)
+	_fell(main, f)
+	check([main.vow.names, main.vow.again] == [[FEW] as Array[StringName], &""], "kept: no word of it (%s)" % [main.vow.names])
+	main.vow.take(ASIDE, "elsewhere")
+	main.vow.broke()
+	for i: int in Config.VOW_AGAIN_TICKS:
+		main.vow.rest(f, main.world_name)
+	p.teleport(by_door)
+	d.drops.clear()
+	check(main.vow.again == ASIDE and not main._vow_again() and main.vow.copy().again.is_empty(), "another world's: not here")
+	for id: StringName in [FEW, ASIDE, &"short_night", &"dry_flask", &"remembers_iron"] as Array[StringName]:
+		for text: String in [NamesKo.PROMPT_AGAIN[0].format({"row": NamesKo.VOW_ROWS[id], "price": 80}), NamesKo.PROMPT_AGAIN[1].format({"price": 80})]:
+			check(UiText.width(text) <= 240, "'%s' is no wider than the longest prompts (%d)" % [text, UiText.width(text)])
 	_quit(main)
 
 
