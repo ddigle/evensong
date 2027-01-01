@@ -318,6 +318,7 @@ func setup(entities: Node2D, p_ground: Ground3D, p_solids: Solids3D) -> void:
 	shades = FootShade3D.new(cave != null or deep != null)
 	add_child(shades)
 	under_plain = FootShade3D.new(cave != null or deep != null, FootShade3D.MOST_LYING)
+	(under_plain.material_override as ShaderMaterial).set_shader_parameter(&"in_sun", 1.0)  # the sun throws none of theirs
 	add_child(under_plain)
 	if cave == null and deep == null:
 		embers = Embers3D.new()
@@ -830,6 +831,7 @@ func _show_plain(c: Card) -> void:
 		c.rests = plant  # the bank's reeds under the jetty, not on it
 		var grows: bool = plant or s.name.begins_with("Gather_") and not finds or s.name.begins_with("Crop_")
 		c.mesh.material_override = material(FineFinds.sheet() if finds else FinePlants.sheet() if c.fine_plant else c.fallen if c.fallen != null else FineDrops.of(s.texture) if c.fine_drop else s.texture, PLANT_SWAY if grows else 0.0)
+		c.mesh.set_instance_shader_parameter(&"turns", Vector2(0.0, -1.0 if finds or c.fine_plant else 0.0))
 		c.mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if plant else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if s.modulate.a != c.there:  # a building or tree picture before someone behind it (VillageView.show_behind)
 		c.there = s.modulate.a
@@ -860,8 +862,8 @@ func _shows(c: Card, cell: Rect2) -> void:
 		_under_old = true
 
 
-## The dark under what grows and lies in the open: where the sun's own shadow of a thing so low begins, it was already a hand's breadth away, and all of it hung in
-## the air.
+## The dark under what grows and lies in the open, in the place of the sun's shadow: that of a thing so low began a hand's breadth away from it, and it hung in the
+## air.
 func _shade_plain() -> void:
 	_under_old = false
 	under_plain.begin()
