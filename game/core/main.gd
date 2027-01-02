@@ -1488,6 +1488,8 @@ func pick_up() -> bool:
 	if does == FKey.Does.PICK_UP:
 		cell = FKey.take_cell(player, cell)  # R82 (night-1): nothing on the aimed tile, the loot under the feet (a session's: attach_local_op)
 	lamp_night.his = lamp_night.his or does == FKey.Does.LANTERN
+	if does == FKey.Does.CHANNEL and _keeps_channel():
+		return true
 	if _in_session():
 		net.queue_op(request(NetProtocol.Op.PICKUP))
 		if does == FKey.Does.PICK_UP and hud != null:
@@ -9633,9 +9635,34 @@ func _downed_beside(p: Player) -> bool:
 	return false
 
 
+## "싸우면서 일으키기" (docs/design/combat.md): F pressed for a purification in the middle of what he does is kept till that is over, for so many ticks yet. A dash
+## or a blow he takes drops it. With the attack held down it is refused as ever: that gives way to nobody but a fallen friend (Player._fallen_beside).
+var _channel_kept: int = 0
+
+
+func _keeps_channel() -> bool:
+	_channel_kept = player._busy_left() + 2 if player.mid_action() and not player.vitals.staggered() and not Input.is_action_pressed(&"use_item") else 0
+	return _channel_kept > 0
+
+
+func _step_kept_channel() -> void:
+	if _channel_kept <= 0 or player == null or not is_instance_valid(player):
+		return
+	_channel_kept -= 1
+	if not player.vitals.alive() or player.vitals.dashing() or player.vitals.staggered() or player.ui_locked:
+		_channel_kept = 0
+	elif not player.mid_action():
+		_channel_kept = 0
+		if _pressed(player, Aim.target_cell(player.sim_position, player.aim_sector)) == FKey.Does.CHANNEL:
+			pick_up()
+	elif _channel_kept == 0:
+		say_refused(Skills.WHY_BUSY)  # he went on with something else
+
+
 ## Once a tick after the local player's frame: an F press still held counts its ticks (past Config.PRAYER_TAP_MAX_TICKS it is a
 ## hold, never a tap: the altar's lift, a revive, giving up); let go within them and taken by nothing it is the prayer's tap.
 func _track_f_tap() -> void:
+	_step_kept_channel()
 	if not _f_down or player == null or not is_instance_valid(player):
 		return
 	var held: bool = Input.is_action_pressed(&"interact") if _in_session() else player.interact_held
