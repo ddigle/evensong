@@ -142,6 +142,11 @@ static func won(d: WorldData, who: StringName) -> bool:
 	return boss3_dead(d) if who == BossSim.DEMON else boss2_dead(d) if who == BossSim.SAINT else boss_dead(d)
 
 
+## Whether boss `boss` of the BOSSES was defeated.
+func is_down(boss: int) -> bool:
+	return [boss_defeated, boss2_defeated, boss3_defeated][boss]
+
+
 ## Each boss's call, in the order of BOSSES (&"": the third's has none yet).
 const CALLS: Array[StringName] = [Config.CALL_LEADER, Config.CALL_SAINT, &""]
 
@@ -150,9 +155,9 @@ static func call_of(who: StringName) -> StringName:
 	return CALLS[boss_on(BossSim.map_of(who))]
 
 
-## The relic boss `boss` leaves, which raises the altar from tier RELIC_FROM[boss] (&"": what the third leaves, Config.DEMON_RELIC, raises nothing yet).
-const RELICS: Array[StringName] = [Config.BOSS_RELIC, Config.SAINT_RELIC, &""]
-const RELIC_FROM: Array[int] = [0, 1, -1]
+## The relic boss `boss` leaves, which raises the altar from tier RELIC_FROM[boss].
+const RELICS: Array[StringName] = [Config.BOSS_RELIC, Config.SAINT_RELIC, Config.DEMON_RELIC]
+const RELIC_FROM: Array[int] = [0, 1, 2]
 ## Where a relic is that is in nobody's bag (relic_places): on the ground of some map, in a storage chest of one.
 const RELIC_LIES: int = 1
 const RELIC_STORED: int = 2
@@ -165,7 +170,7 @@ func relic_places(maps: Array[WorldData]) -> int:
 	var bits: int = 0
 	for boss: int in BOSSES:
 		var relic: StringName = RELICS[boss]
-		if relic.is_empty() or altar_tier > RELIC_FROM[boss]:
+		if altar_tier > RELIC_FROM[boss]:
 			continue
 		for d: WorldData in maps:
 			for drop: WorldData.Drop in d.drops.values():
@@ -179,7 +184,7 @@ func relic_places(maps: Array[WorldData]) -> int:
 
 static func relic_at(places: int, relic: StringName) -> int:
 	var boss: int = RELICS.find(relic)
-	return 0 if boss < 0 or relic.is_empty() else places >> boss * RELIC_BITS & (RELIC_LIES | RELIC_STORED)
+	return 0 if boss < 0 else places >> boss * RELIC_BITS & (RELIC_LIES | RELIC_STORED)
 
 
 static func in_a_chest(d: WorldData, relic: StringName) -> bool:
@@ -214,14 +219,19 @@ static func radius_px(d: WorldData) -> float:
 	return Config.safe_radius_px_at(tier_of(d))
 
 
-## Whether the altar can go up a tier (below Config.ALTAR_TIER_MAX).
-func can_raise() -> bool:
-	return altar_tier < Config.ALTAR_TIER_MAX
+## The highest tier of the altar on surface `surface` (null: as one without the third way down): what raises it last lies under that way (docs/design/life-third.md 6).
+static func top_of(surface: WorldData) -> int:
+	return Config.ALTAR_TIER_MAX if surface != null and SurfaceGen.entrance3_rect(surface).has_area() else Config.ENTRANCE3_TIER
 
 
-## The altar goes up one tier (refused at the maximum: false, nothing changes).
+## Whether the altar can go up a tier, on `surface` (below top_of).
+func can_raise(surface: WorldData = null) -> bool:
+	return altar_tier < top_of(surface)
+
+
+## The altar goes up one tier (refused at the maximum of them all, Config.ALTAR_TIER_MAX: false, nothing changes).
 func raise_altar() -> bool:
-	if not can_raise():
+	if altar_tier >= Config.ALTAR_TIER_MAX:
 		return false
 	altar_tier += 1
 	revision += 1

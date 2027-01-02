@@ -1288,7 +1288,7 @@ func _dry_step() -> int:
 func _watch_relics(before: Dictionary[StringName, int], now: Dictionary[StringName, int]) -> void:
 	for id: StringName in NamesKo.RELIC_GOT:
 		if now.get(id, 0) > before.get(id, 0) and not _relic_told.has(id):
-			var which: int = WorldProgress.RELICS.find(id)  # the third's raises nothing yet
+			var which: int = WorldProgress.RELICS.find(id)
 			if which >= 0 and altar_tier > WorldProgress.RELIC_FROM[which]:  # a spare one, the raise is done
 				continue
 			_relic_told[id] = true

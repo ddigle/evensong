@@ -396,7 +396,7 @@ var _morning_waits: int = 0
 var _morning_look: bool = false
 var _herbs_at: Vector2 = Vector2.INF  # herbs came up by the first dungeon's entrance (Morning.herbs_at): told of once a run
 var _herbs_told: bool = false
-var _reclaimed_at: Vector2 = Vector2.INF  # something came up on ground taken back (Morning.reclaimed_at)
+var _reclaimed: Array[Vector2i] = []  # something came up on ground taken back (Morning.reclaimed)
 var _deer_told: int = -1  # the day he was told of the deer (DeerHerd)
 var _deer_at: Vector2 = Vector2.INF  # a session's guest: where the host said they are (NetProtocol.Note.DEER_PASS)
 var _ring_due: bool = false  # a morning has come since: they are told of as soon as he is on the surface
@@ -2422,7 +2422,7 @@ func take_morning(m: Morning) -> void:
 	_kept_at = m.kept_at
 	if m.herbs_at.is_finite() and not _herbs_told:
 		_herbs_at = m.herbs_at
-	_reclaimed_at = m.reclaimed_at
+	_reclaimed = m.reclaimed
 	_tales_new = m.tales
 	_tower_new = m.tower
 	if visit != null and m.tower > Belfry.STAGES and visit.tower_on < 0:
@@ -2450,7 +2450,7 @@ func _look_for_morning() -> void:
 		_stood_seen = VillageTales.standing(p)
 		_stage_seen = Belfry.stage(p)
 	if NoonFlock.is_time(day_clock.ticks):  # what came up at midday is none of the next morning's
-		for kin: StringName in NoonFlock.KEPT.keys() + [Reclaimed.GREW, Reclaimed.AT]:
+		for kin: StringName in NoonFlock.KEPT.keys() + [Reclaimed.GREW] + net.client.sprung.keys().filter(Reclaimed.is_at):
 			net.client.sprung.erase(kin)
 	if _morning_waits > 0 and net.client.hour.day >= p.day:  # the host's own dawn is here: what it brought came before that word
 		_morning_waits -= 1
@@ -2464,8 +2464,8 @@ func _look_for_morning() -> void:
 	if _morning_look and current_map == Config.MAP_SURFACE and player != null and player.data == world.data:
 		_morning_look = false
 		var by_entrance: Dictionary[StringName, int] = {Morning.BY_ENTRANCE: net.client.sprung.get(Morning.BY_ENTRANCE, 0)}
-		if net.client.sprung.has(Reclaimed.AT):
-			by_entrance[Reclaimed.AT] = net.client.sprung[Reclaimed.AT]
+		for by: Vector2i in Reclaimed.grew_by(net.client.sprung, world.data):
+			Reclaimed.note_grew(by_entrance, world.data, by)
 		take_morning(Morning.look(world.data, _morning_stood, by_entrance, _stage_stood))
 		_ring_due = true
 		net.client.sprung.clear()
@@ -3779,9 +3779,9 @@ func _note_ring() -> void:
 	if _herbs_at.is_finite():
 		_tell_of(_herbs_at, WildGrowth.entrance_herbs.bind(land), NamesKo.entrance_herbs)
 		_herbs_told = true
-	if _reclaimed_at.is_finite():
-		var by: Vector2i = Vector2i((_reclaimed_at / Config.TILE).floor())
-		_tell_of(_reclaimed_at, func() -> Array[Vector2i]: return Reclaimed.lying(land, by), func(way: Vector2) -> String: return NamesKo.reclaimed_grew(land, by, way))
+	if not _reclaimed.is_empty():
+		var all: Array[Vector2i] = _reclaimed
+		_tell_of(Morning.middle_px(all[0]), Reclaimed.lying_by.bind(land, all), func(way: Vector2) -> String: return NamesKo.reclaimed_grew(land, all, way))
 	for id: StringName in _tales_new:
 		var foot: Array[Vector2i] = [Aim.feet_cell(_tales_new[id])]
 		_tell_of(_tales_new[id], func() -> Array[Vector2i]: return foot, func(way: Vector2) -> String: return NamesKo.tale_new(id, way))
@@ -3793,7 +3793,7 @@ func _note_ring() -> void:
 	_ring_at = Vector2.INF
 	_kept_at = Vector2.INF
 	_herbs_at = Vector2.INF
-	_reclaimed_at = Vector2.INF
+	_reclaimed = []
 
 
 ## Has `words` said of what lies at `at` (px) when the rest has been read (Hud.note_while), with the way there from where he is by then (below: from where he
@@ -5982,7 +5982,7 @@ func _update_next_step() -> void:
 	var errand: Errand = null
 	var beyond: bool = false  # the line is the third way down's (docs/design/life-third.md 1): it asks for nothing of its own, so under it goes what else would stand alone
 	var map: int = player.data.map_id
-	if not _next_done and (map == Config.MAP_SURFACE or map == Config.MAP_DUNGEON or map == Config.MAP_DUNGEON2):
+	if not _next_done and [Config.MAP_SURFACE, Config.MAP_DUNGEON, Config.MAP_DUNGEON2, Config.MAP_DUNGEON3].has(map):
 		var at: Crafting.StationAt = Crafting.station_near(player.data, player.sim_position)
 		if at != null and not _next_met.has(at.kind):
 			_next_met.append(at.kind)  # a station stood at counts as made (a session: another's)
@@ -5993,15 +5993,17 @@ func _update_next_step() -> void:
 			errand.silver = &"" if _held_to_iron() else silver_wanted(inv, player.class_id())
 			if not _in_session():
 				errand.silver_in = _station_chests
-			step = tier2_step(inv, progress, map, _entrance2_way(), _relic_lies(inv, progress, Config.SAINT_RELIC),
-				_relic_stored(inv, progress, Config.SAINT_RELIC), _not_standing(gone), player.class_id() == Mining.MINER_CLASS,
-				Village.present(player.data) and not Village.has_open_ground(Village.kind_of(player.data)), _station_chests,
-				Village.has_green(Village.kind_of(player.data)), _digger_about(), errand)  # QA 12-15 (사람이 정함): past the first hour, on to the tier-2 raise
-			if step.is_empty() and progress.altar_tier >= NEXT_STEP_END_TIER:
-				beyond = WorldRules.third_waits(world.data)
-				_next_done = not beyond
-				if beyond and map == Config.MAP_SURFACE:
-					step = PackedStringArray(["", NamesKo.next_enter(Config.MAP_DUNGEON3, _way_down_to(Config.MAP_DUNGEON3))])
+			var third: bool = progress.altar_tier >= NEXT_STEP_END_TIER
+			var relic: StringName = Config.DEMON_RELIC if third else Config.SAINT_RELIC
+			_next_done = progress.altar_tier >= WorldProgress.top_of(world.data)
+			if not _next_done:
+				var lies: bool = _relic_lies(inv, progress, relic)
+				var stored: bool = _relic_stored(inv, progress, relic)
+				beyond = third and not lies and tier3_stage(inv, progress, map, stored) in [Tier3.ENTER, Tier3.DEMON]
+				var on: Callable = tier3_step if third else tier2_step  # QA 12-15 (사람이 정함): past the first hour, on to the tier-2 raise, and to the third
+				step = on.call(inv, progress, map, _way_down_to(Config.MAP_DUNGEON3 if third else Config.MAP_DUNGEON2), lies, stored, _not_standing(gone),
+					player.class_id() == Mining.MINER_CLASS, Village.present(player.data) and not Village.has_open_ground(Village.kind_of(player.data)),
+					_station_chests, Village.has_green(Village.kind_of(player.data)), _digger_about(), errand)
 		else:
 			var lies: bool = _relic_lies(inv, progress, Config.BOSS_RELIC)
 			var stored: bool = _relic_stored(inv, progress, Config.BOSS_RELIC)
@@ -6085,7 +6087,7 @@ func _ash_row() -> String:
 	var at: Vector2i = Reclaimed.broken_by(player.data, Aim.feet_cell(player.sim_position))
 	var left: int = Reclaimed.ash_left(player.data, at) if at != Walls.NO_CELL else 0
 	if left == 0 and at != Walls.NO_CELL and at == _ash_by:
-		hud.note(NamesKo.RECLAIMED)
+		hud.note(NamesKo.reclaimed(WorldProgress.tier_of(player.data) >= Reclaimed.ALL_TIER))
 		ash_back = at
 	_ash_by = at if left > 0 else Walls.NO_CELL
 	var arena: Arena = arena_here()
@@ -6562,11 +6564,28 @@ static func has_silver_gear(inv: Inventory) -> bool:
 enum Tier1 {NONE, ANVIL, LEADER, RELIC_BENCH, RAISE}
 ## The tier whose raise ends the first hour's steps (next_step; tier2_step leads on from it).
 const NEXT_STEP_LAST_TIER: int = 1
-## QA 12-15 (사람이 정함): the tier whose raise, with the saint's relic, ends the next step's line for good.
+## QA 12-15 (사람이 정함): the tier whose raise, with the saint's relic, ends the next step's line for good, but in a world with the third way down (Tier3).
 const NEXT_STEP_END_TIER: int = 2
 ## QA 12-15 (사람이 정함): the steps past the tier-1 raise, the documented way to the tier-2 raise (● R75: the second dungeon, the saint, the
 ## altar's second tier with the saint's relic).
 enum Tier2 {NONE, ENTER, SAINT, RAISE}
+
+
+## docs/design/life-third.md 1: the same past the tier-2 raise, in a world with the third way down.
+enum Tier3 {NONE, ENTER, DEMON, RAISE}
+
+
+## The tier-3 step bag `inv` is at, as tier2_stage (NONE but at tier 2): down the third way from the surface, what waits down there, the raise with its relic.
+static func tier3_stage(inv: Inventory, progress: WorldProgress, map: int, stored: bool = false) -> Tier3:
+	if progress == null or progress.altar_tier != NEXT_STEP_END_TIER:
+		return Tier3.NONE
+	if inv.count_of(Config.DEMON_RELIC) > 0 or stored:
+		return Tier3.RAISE
+	if progress.boss3_defeated:
+		return Tier3.NONE
+	if map == Config.MAP_DUNGEON3:
+		return Tier3.DEMON
+	return Tier3.ENTER if map == Config.MAP_SURFACE else Tier3.NONE
 
 
 ## The tier-2 step bag `inv` is at in world `progress` on map `map`: the saint's relic in the bag -> the raise (on any map); the saint alive ->
@@ -6604,14 +6623,36 @@ static func tier2_step(inv: Inventory, progress: WorldProgress, map: int, way: V
 				errand.aside = true
 			return PackedStringArray(["", NamesKo.NEXT_SAINT])
 		Tier2.RAISE:
-			if gone.has(Crafting.RELIC):  # taken up again, or never made in this world
-				if inv.count_of(Crafting.station_icon(Crafting.RELIC)) > 0:
-					return PackedStringArray(["", NamesKo.next_place(Crafting.station_icon(Crafting.RELIC), crowded, green)])
-				if gone.has(Crafting.ANVIL) and inv.count_of(Crafting.ANVIL) > 0:
-					return PackedStringArray(["", NamesKo.next_place(Crafting.ANVIL, crowded, green)])
-				return PackedStringArray(["", station_step(Crafting.ANVIL if gone.has(Crafting.ANVIL) else Crafting.station_icon(Crafting.RELIC), inv, miner, stores, digger, errand)])
-			return PackedStringArray(["", NamesKo.NEXT_RAISE2 if inv.count_of(Config.SAINT_RELIC) > 0 else NamesKo.NEXT_RELIC_STORED])
+			return _raise_step(inv, Config.SAINT_RELIC, NamesKo.NEXT_RAISE2, gone, miner, crowded, stores, green, digger, errand)
 	return PackedStringArray()
+
+
+## The same for tier3_stage (`way`: where the third way down lies).
+static func tier3_step(inv: Inventory, progress: WorldProgress, map: int, way: Vector2i = Vector2i.ZERO, relic_lies: bool = false,
+		relic_stored: bool = false, gone: Array[StringName] = [], miner: bool = false, crowded: bool = false,
+		stores: Dictionary[StringName, Array] = {}, green: bool = false, digger: bool = true, errand: Errand = null) -> PackedStringArray:
+	if relic_lies:
+		return relic_step(inv)
+	match tier3_stage(inv, progress, map, relic_stored):
+		Tier3.ENTER:
+			return PackedStringArray(["", NamesKo.next_enter(Config.MAP_DUNGEON3, way)])
+		Tier3.DEMON:
+			return PackedStringArray(["", NamesKo.next_demon()])
+		Tier3.RAISE:
+			return _raise_step(inv, Config.DEMON_RELIC, NamesKo.NEXT_RAISE3, gone, miner, crowded, stores, green, digger, errand)
+	return PackedStringArray()
+
+
+## With the relic `relic` in the bag or a chest: to the relic bench (`line`), which is made and put down first where it stands nowhere.
+static func _raise_step(inv: Inventory, relic: StringName, line: String, gone: Array[StringName], miner: bool, crowded: bool,
+		stores: Dictionary[StringName, Array], green: bool, digger: bool, errand: Errand) -> PackedStringArray:
+	if gone.has(Crafting.RELIC):  # taken up again, or never made in this world
+		if inv.count_of(Crafting.station_icon(Crafting.RELIC)) > 0:
+			return PackedStringArray(["", NamesKo.next_place(Crafting.station_icon(Crafting.RELIC), crowded, green)])
+		if gone.has(Crafting.ANVIL) and inv.count_of(Crafting.ANVIL) > 0:
+			return PackedStringArray(["", NamesKo.next_place(Crafting.ANVIL, crowded, green)])
+		return PackedStringArray(["", station_step(Crafting.ANVIL if gone.has(Crafting.ANVIL) else Crafting.station_icon(Crafting.RELIC), inv, miner, stores, digger, errand)])
+	return PackedStringArray(["", line if inv.count_of(relic) > 0 else NamesKo.NEXT_RELIC_STORED])
 
 
 ## The tier-1 step bag `inv` is at in world `progress` (NONE: none, or over), `met` as next_step's: no anvil made (or stood at) -> the
@@ -7300,8 +7341,8 @@ func _fell_with(ore: StringName, guest: bool) -> bool:
 ## loop 12-23: whether boss relic `relic`, which the bag does not hold, lies on the ground of a map this machine has (a session: the one it is
 ## on, and of the others what the host says: NetSession.relic_at), while the tier it raises is still to be raised. The first time it is seen there the HUD says so once.
 func _relic_lies(inv: Inventory, progress: WorldProgress, relic: StringName) -> bool:
-	var down: bool = progress != null and (progress.boss_defeated if relic == Config.BOSS_RELIC else progress.boss2_defeated)
-	if not down or progress.altar_tier >= NEXT_STEP_END_TIER or inv.count_of(relic) > 0:
+	var boss: int = WorldProgress.RELICS.find(relic)
+	if progress == null or not progress.is_down(boss) or progress.altar_tier > WorldProgress.RELIC_FROM[boss] or inv.count_of(relic) > 0:
 		return false
 	for d: WorldData in _maps_known():
 		for drop: WorldData.Drop in d.drops.values():
@@ -7427,11 +7468,11 @@ func _maps_known() -> Array[WorldData]:
 ## Whether boss relic `relic`, which the bag does not hold, lies in a storage chest of a map (as _relic_lies), while the altar is below the tier
 ## it raises. Without this the next step's line went blank for as long as the relic was put away.
 func _relic_stored(inv: Inventory, progress: WorldProgress, relic: StringName) -> bool:
-	var raises: int = NEXT_STEP_LAST_TIER if relic == Config.BOSS_RELIC else NEXT_STEP_END_TIER
-	if progress == null or progress.altar_tier >= raises or inv.count_of(relic) > 0:
+	var boss: int = WorldProgress.RELICS.find(relic)
+	if progress == null or progress.altar_tier > WorldProgress.RELIC_FROM[boss] or inv.count_of(relic) > 0:
 		_stored_what = &""  # looked for again as soon as it is out of the bag
 		return false
-	if not (progress.boss_defeated if relic == Config.BOSS_RELIC else progress.boss2_defeated):
+	if not progress.is_down(boss):
 		# Only one brought from another world (R56) can be there: the chests are looked through now and then.
 		if absi(_ticks_run - _stored_at) >= STATIONS_LOOK_TICKS or relic != _stored_what:
 			_stored_at = _ticks_run
@@ -9084,7 +9125,7 @@ func _on_altar_raised(tier: int, cleansed: int) -> void:
 	if cleansed > 0:
 		hud.note(NamesKo.altar_cleansed(cleansed))
 	hud.note(NamesKo.altar_raised(tier))
-	if tier >= Config.ALTAR_TIER_MAX and SurfaceGen.opened_by(world.data, tier).is_empty():  # no end with a way down that opens just then
+	if tier >= WorldProgress.top_of(world.data):
 		hud.note(NamesKo.ALTAR_TOP, Config.ALTAR_TOP_NOTE_MS)  # R83 (dungeon2-10): the slice's last goal, said once (the top tier is reached once)
 	_note_opened(tier)
 	if camera != null and camera.is_inside_tree() and current_map == Config.MAP_SURFACE and world.data.altar_rect.has_area():
@@ -9112,6 +9153,8 @@ func _note_opened(tier: int) -> void:
 			hud.note(NamesKo.entrance_open(map, way), Config.NOTE_GOAL_MS)
 		if map == Config.MAP_DUNGEON2:
 			hud.note_later(NamesKo.ENTRANCE2_HOLDS)
+		elif map == Config.MAP_DUNGEON3:
+			hud.note_later(NamesKo.ENTRANCE3_HOLDS)
 
 
 ## M6b: a CRAFT request (the map is set when it is put on a frame, SessionHost.attach_local_op).
