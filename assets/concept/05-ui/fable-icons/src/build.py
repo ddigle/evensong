@@ -41,7 +41,7 @@ ICONS = {
     "ore_copper": "hand", "ore_iron": "hand", "ore_silver": "d0",
     "torch": "hand", "holy_light": "hand",  # the cleric's staff: staffs.py, its tiers too
     "potion_healing": "a24", "potion_buff": "hand", "potion_poison": "hand",
-    "alchemy_table": "a32",
+    "alchemy_table": "hand",
     "seed_healing": "a27", "seed_buff": "a28", "seed_poison": "a29",
     "holy_water": "hand",
     "log": "a15", "planks": "hand", "ingot_copper": "b58", "ingot_iron": "b59",

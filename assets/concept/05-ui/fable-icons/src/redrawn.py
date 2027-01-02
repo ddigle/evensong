@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Icons that people who did not know them could not name, drawn anew by hand: no generation. armor_t1 (a face, a bug), wild_healing (a face), snare (the letter Q),
 hide_worn (planks, a stump), mushroom_d (a mallet, a small table), planks (one striped lump), stone_block (a lump of ore),
-holy_water (a dagger, point down), money (a camp fire, a brazier; then a drop, a sack), relic_bench (somebody at a desk), altar_upgrade and altar_upgrade2 (a till, a bell on
+holy_water (a dagger, point down), money (a camp fire, a brazier; then a drop, a sack), relic_bench (somebody at a desk), alchemy_table (broken glass), altar_upgrade and altar_upgrade2 (a till, a bell on
 a box: the rows of the relic bench that raise the altar, no items), stone_c (an iron ingot), stone_mould (a crystal, cotton); potion_buff and potion_poison had the bottle of
 potion_healing, and only their colours to tell them by, and ore_iron was ore_copper with fewer orange dots, unlike the grey iron in the rock; stone_a and stone_b, the ground's pictures, had no edge and no lit side: twelve
 in a slot looked switched off.
@@ -13,7 +13,8 @@ are the plants that stand in the world (04-env/fine-plants); the hide has the ou
 hide_fine's, with a bite out of one side and no hole (with one it is a stump); the holy water has square shoulders and blue water, as no potion has, and the four-pointed
 star of the holy light (no cross: an upside down one is the saint's); the potions keep their herbs' colours, and each has a bottle and a stopper
 of its own: round, tall, three-cornered with a froth; the money is two coins with a rim and a bar of light, in plain grey, for the silver ingot is blue; the relic bench
-is bare wood with a hammer at one end and has the ivory cloth under a halo at the other, as the goldsmith's bench that stands in the world (04-env/hd2d-props goldsmith.py); the altar is seen from the side, a slab on a foot with a red cloth and
+and the alchemy table are one and the same whole table, with two legs, and on each what stands on it in the world (04-env/hd2d-props): a hammer and a halo over an ivory
+cloth (goldsmith.py), a copper still that drips into a red flask (stations.py; four bottles in a row were a smear); the altar is seen from the side, a slab on a foot with a red cloth and
 three candles, with one arrow up or two; the torch is one to carry, aslant with a burning head (on its foot of stone, as it
 stands in the world, it was a candle or a chess pawn); the flat stone is a slab with one end up and a crack in it, as it lies
 in the world (04-env/hd2d-props). The two stones lie on the ground with the same picture (GROUND), as every stone does but stone_a: there it is the one it was. In a slot it is two stones,
@@ -28,8 +29,8 @@ from slots import OUT
 ROOT = Path(__file__).resolve().parents[5]
 GROUND = {"stone_c", "stone_mould"}
 GROUND_DIRS = ("assets/concept/04-env/fable-surface", "game/art/fable")
-# Beside the workbench, the anvil, the chest and the alchemy table (generated, their edge the dark of what it goes round) these three stood out by a black one: theirs is made so too.
-SOFT = ("relic_bench", "altar_upgrade", "altar_upgrade2")
+# Beside the workbench, the anvil and the chest (generated, their edge the dark of what it goes round) the others stood out by a black one: theirs is made so too.
+SOFT = ("alchemy_table", "relic_bench", "altar_upgrade", "altar_upgrade2")
 
 REDRAWN = {
     "armor_t1": ({"k": "1a1319", "n": "322d2d", "N": "6f7171", "i": "989a96", "I": "b7b9ba", "J": "e6e5e0", "y": "a87a08", "Y": "d09902", "W": "f6bd13", "b": "514d49"}, """
@@ -271,22 +272,39 @@ REDRAWN = {
 ..kkshhsskk.....
 ....kkkkk.......
 ................"""),
-    "relic_bench": ({"k": "1a1319", "o": "7f3907", "O": "a05f22", "p": "c07a35", "P": "bb6d25", "h": "d7904e", "G": "f6bd13", "g": "c98a10", "Y": "ffe9a8", "d": "b8926c", "D": "dcbd8a", "I": "f1ddb3", "w": "ffffff", "N": "8a8a90", "n": "5e5d66", "M": "c9ccd0"}, """
+    "alchemy_table": ({"k": "1a1319", "o": "6b3112", "O": "8a4f22", "p": "a05f22", "P": "bb6d25", "h": "d7904e", "w": "e6f0f4", "S": "7f8f98", "R": "dd1923", "r": "9c0812", "Q": "ff8a7a", "C": "c8703a", "c": "8a4022", "D": "f0a468"}, """
 ................
-..........G.....
-.......G.kkk.G..
-..kkk...kGYGk...
-.kMMNk.kGkkkGk..
-.kkMnkGkYkkkYkG.
-..kpkk.kGkkkgk..
-..kOk...kGYgk...
+....kkkkkkkk....
+...kDCCCCCCck...
+...kCkkkkkkCk...
+..kDCCk...kwSk..
+.kDDCCck..kwSk..
+.kDCCCck.kRQRrk.
+.kCCCcck.kRRRrk.
+.kkCcckk.kkrrkk.
 .kkkkkkkkkkkkkk.
-.khpPPOkIwwIIDk.
-.kkkkkkkIIIIIDk.
-.kok..kkDIDIDdk.
-.kok...kGdGdgdk.
-.kok...kkkokkkk.
-.kkk.....kkk....
+.khPPPPPPPPPPpk.
+.kkkkkkkkkkkkkk.
+.kOok......kOok.
+.kOok......kOok.
+.kkkk......kkkk.
+................"""),
+    "relic_bench": ({"k": "1a1319", "o": "6b3112", "O": "8a4f22", "p": "a05f22", "P": "bb6d25", "h": "d7904e", "l": "a05f22", "L": "7a4416", "G": "f6bd13", "g": "c98a10", "Y": "ffe9a8", "b": "3a2410", "D": "dcbd8a", "I": "f1ddb3", "w": "ffffff", "d": "b8926c", "N": "8a8a90", "n": "5e5d66", "M": "c9ccd0"}, """
+................
+........G..G....
+.kkkkkGkkkkkk.G.
+.kMMNk.kGYYGk...
+.kMNnkkGYkkYGk..
+.kklkkkYkbbkGk..
+..klkGkGGkkgGkG.
+..kLk..kGGggk...
+..klkkkkkkkkk...
+.kkkkkkkkkkkkkk.
+.khPPPPIIIIPPpk.
+.kkkkkkIwIDkkkk.
+.kOok.kIIDDkOok.
+.kOok.kGdGdkOok.
+.kkkk.kkkkkkkkk.
 ................"""),
     "altar_upgrade": ({"k": "1a1319", "q": "6a5544", "Q": "a08973", "P": "d9bd9a", "p": "c0a080", "r": "84705c", "Y": "f6bd13", "y": "c98a10", "H": "ffe48a", "W": "fff0b0", "R": "f8a102", "I": "f1ddb3", "c": "8f2a22", "C": "b0402e", "d": "6a1a1a"}, """
 ................
