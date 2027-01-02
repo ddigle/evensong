@@ -140,6 +140,7 @@ var data: WorldData  # the map shown (View3D)
 func follow(tier: int, solid: bool = true) -> void:
 	shown.visible = false
 	if altar.is_visible_in_tree() and altar.rect.has_area():
+		tier = mini(tier, Altar.TIER_ART.size() - 1)  # the third has no look of its own yet
 		var rows: Dictionary = Village.layout(Village.Kind.OAK).altars
 		var own: Array = _own_altar(tier)
 		if not own.is_empty():

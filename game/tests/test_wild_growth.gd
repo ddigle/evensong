@@ -660,10 +660,11 @@ func _check_guest_told() -> void:
 		var back: Array[EditLog.WorldEdit] = Reclaimed.grows(d, day)
 		main.net.client.sprung.clear()
 		if not back.is_empty():
-			main.net.client.sprung = {Reclaimed.GREW: back.size(), Reclaimed.AT: by.y * d.size.x + by.x}
+			main.net.client.sprung = {Reclaimed.GREW: back.size()}
+			Reclaimed.note_grew(main.net.client.sprung, d, by)
 		_apply(d, back)
 		wait.call()
-		var said: String = NamesKo.reclaimed_grew(d, by, Morning.middle_px(by) - main.player.sim_position)
+		var said: String = NamesKo.reclaimed_grew(d, [by] as Array[Vector2i], Morning.middle_px(by) - main.player.sim_position)
 		check_eq(_told(main).count(said), int(day == foggy + 6), "ground taken back, day %d: %s" % [day, _told(main)])
 	main.net.role = NetSession.Role.OFFLINE
 	main.net.client = null
