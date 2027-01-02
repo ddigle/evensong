@@ -121,6 +121,10 @@ func _check_put() -> void:
 	shades.put(Vector3.ZERO, Basis.IDENTITY, 0.4, 0.0)
 	shades.end()
 	check_eq(shades.multimesh.visible_instance_count, 1, "none for who is not there")
+	var stands: Vector2 = FootShade3D.half_of(0.4, 0.0)
+	check_eq(FootShade3D.half_of(0.4, 0.1), stands, "no flatter for who lies than for who stands")
+	var lies: Vector2 = FootShade3D.half_of(0.4, 2.0)
+	check(lies.x == stands.x and lies.y > 1.0 and stands.y < 0.5, "as deep as he lies there (%s, %s)" % [lies, stands])
 	shades.begin()
 	for i: int in FootShade3D.MOST + 5:
 		shades.put(Vector3(i, 0, 0), Basis.IDENTITY, 0.4, 1.0)
