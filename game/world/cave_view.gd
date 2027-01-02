@@ -38,6 +38,7 @@ const ORES: Dictionary[int, Array] = {
 	Walls.ORE_IRON: [TilesetBuilder.DUNGEON1_DIR + "tiles_ore_iron_a_f01.png", TilesetBuilder.DUNGEON1_DIR + "tiles_ore_iron_b_f01.png",
 		TilesetBuilder.DUNGEON1_DIR + "tiles_ore_iron_c_f01.png", TilesetBuilder.DUNGEON1_DIR + "tiles_ore_iron_d_f01.png"],
 	Walls.ORE_SILVER: SILVER,
+	Walls.ORE_THIRD: SILVER,  # until it has its own
 }
 ## 2-3: the corrupted floor: the overlay and its corners ("lower" = corrupted).
 const PATCH_PNG: String = TilesetBuilder.DUNGEON2_DIR + "tiles_corrupt_f01_overlay.png"
@@ -125,7 +126,7 @@ static var _patch_at: Dictionary[int, Vector2i] = {}
 
 ## The cliff tileset of dungeon `map` (each has its own).
 static func tileset_path(map: int) -> String:
-	return TilesetBuilder.DUNGEON2_FABLE_PATH if map == Config.MAP_DUNGEON2 else TilesetBuilder.DUNGEON1_FABLE_PATH
+	return TilesetBuilder.DUNGEON2_FABLE_PATH if Config.look_of(map) == Config.MAP_DUNGEON2 else TilesetBuilder.DUNGEON1_FABLE_PATH
 
 
 ## The tiles of dungeon `map`.
@@ -618,7 +619,7 @@ static func crack_texture(face: bool, stage: int, map: int = Config.MAP_DUNGEON)
 	var key: String = "%s%d_%d" % ["face" if face else "top", stage, map]
 	if not _crack_textures.has(key):
 		var a: AtlasTexture = AtlasTexture.new()
-		a.atlas = CRACK_FACES[map] if face else CRACK_TOPS[map]
+		a.atlas = CRACK_FACES[Config.look_of(map)] if face else CRACK_TOPS[Config.look_of(map)]
 		var h: int = Config.FACE_HEIGHT_PX if face else Config.TILE
 		a.region = Rect2((stage - 1) * Config.TILE, 0, Config.TILE, h)
 		_crack_textures[key] = a
@@ -689,7 +690,7 @@ func _update_overlays(c: Vector2i) -> void:
 			s.region_rect = Rect2(0, top, Config.TILE, rows - top)
 			s.offset.y = top  # every texture row stays where it was (the glint's spot too); only the cut rows are gone
 		ores[c] = s
-		if ore == Walls.ORE_SILVER:
+		if ORES[ore] == SILVER:
 			_add_glint(s, c, rows, top)
 	var stage: int = Walls.crack_stage(Walls.hits_at(data, c), Walls.max_hits(data, c))
 	if stage > 0:

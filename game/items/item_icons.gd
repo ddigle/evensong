@@ -143,9 +143,13 @@ const MAPS: Dictionary[StringName, Array] = {
 static var _cache: Dictionary[StringName, Texture2D] = {}
 
 
+## Whose picture an item has that has none of its own yet.
+const BORROWED: Dictionary[StringName, StringName] = {&"ore_third": &"ore_silver"}
+
+
 ## The icon file of `id` (exists for every item but the ones with an element, texture_for).
 static func fable_path(id: StringName) -> String:
-	return FABLE_DIR + "%s_f01.png" % id
+	return FABLE_DIR + "%s_f01.png" % BORROWED.get(id, id)
 
 
 ## Icon of an item or of a row that makes none (ROWS, MAPS); null for an unknown one.

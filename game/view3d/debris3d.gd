@@ -78,7 +78,7 @@ const SHRINES: Dictionary[int, int] = {WorldData.PLACEABLE_SHRINE: WorldData.PLA
 ## What a player puts down and takes up again.
 const THINGS: Array[int] = [WorldData.PLACEABLE_TORCH, WorldData.PLACEABLE_ALCHEMY, WorldData.PLACEABLE_WORKBENCH, WorldData.PLACEABLE_ANVIL,
 	WorldData.PLACEABLE_CHEST, WorldData.PLACEABLE_LANTERN, WorldData.PLACEABLE_LANTERN_OUT, WorldData.PLACEABLE_CIRCLE, WorldData.PLACEABLE_RELIC]
-const ORES: Array[Color] = [ROCK, Color(0.85, 0.42, 0.2), Color(0.62, 0.66, 0.74), Color(0.86, 0.88, 0.95)]  # by Walls.ORE_*
+const ORES: Array[Color] = [ROCK, Color(0.85, 0.42, 0.2), Color(0.62, 0.66, 0.74), Color(0.86, 0.88, 0.95), Color(0.86, 0.88, 0.95)]  # by Walls.ORE_*
 
 ## In a picture of whole dots a wall that breaks comes down in lumps (Burst3D.WALL), as light as newly broken stone is: a row of them for each stone. So many ticks
 ## (PROVISIONAL, by eye), and no sooner than the wall itself is gone from the picture: a wide dungeon is built anew on other threads (DeepWork: 7 or 8 ticks),
@@ -164,7 +164,7 @@ static func edited(w: GameWorld, e: EditLog.WorldEdit, was: int) -> void:
 		v.debris.burst(on_tile(e.cell), FIELD_BITS, field_colour(e, was), false, FIELD_UP, true)
 	elif e.layer == WorldData.Layer.WALL:
 		var built: bool = Walls.is_built_kind(was & Walls.KIND_MASK)
-		var stone: Color = BUILT if built else ROCK_2 if w.data.map_id == Config.MAP_DUNGEON2 else ROCK
+		var stone: Color = BUILT if built else ROCK_2 if Config.look_of(w.data.map_id) == Config.MAP_DUNGEON2 else ROCK
 		var depth: float = depth_of(w.data, not built and not Walls.is_built_kind(e.value & Walls.KIND_MASK))
 		before.y -= (2.0 - depth) * Config.TILE
 		match kind_of(was, e.value):
@@ -437,7 +437,7 @@ static func made_of(d: WorldData, c: Vector2i) -> Color:
 		k = Walls.kind_at(d, c + Vector2i.UP)  # its face
 	if Walls.is_built_kind(k):
 		return WOOD if k == Walls.KIND_DOOR else BUILT
-	return ROCK_2 if d.map_id == Config.MAP_DUNGEON2 else ROCK
+	return ROCK_2 if Config.look_of(d.map_id) == Config.MAP_DUNGEON2 else ROCK
 
 
 ## A bolt of light that flew along `way` ended at world px `at`, `up` px high: `walled`: on something, else its way was over.

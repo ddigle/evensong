@@ -327,7 +327,7 @@ func _check_states_codec() -> void:
 	states[1].carrying = true
 	check_eq(NetProtocol.encode_states(123456, states)[map_at], NetProtocol.CARRYING_FLAG | Config.MAP_DUNGEON, "v29: a carrier's map byte as written")
 	states[1].carrying = false
-	check(b.ok and b.states[1].map == Config.MAP_DUNGEON and b.states[2].map == Config.MAP_DUNGEON2 and b.states[3].map == Config.MAP_SURFACE,
+	check(b.ok and b.states[1].map == Config.MAP_DUNGEON and b.states[2].map == Config.MAP_DUNGEON2 and b.states[3].map == Config.MAP_DUNGEON3,
 		"M3b: the map round trips (2-4b: the second dungeon too)")
 	check(NetProtocol.decode_states(NetProtocol.encode_states(9, [] as Array[NetProtocol.PlayerState])).ok,
 		"an empty batch is valid")

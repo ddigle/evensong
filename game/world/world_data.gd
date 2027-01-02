@@ -107,12 +107,16 @@ const PLACEABLE_TOMB_EMPTY: int = 29
 const PLACEABLE_LANTERN_OUT: int = 30
 ## The load of a pilgrim who went before (combat/day_find.gd): what is in it lies on its tile as a bag's does, it is walked on, and F takes it all.
 const PLACEABLE_LOAD: int = 31
+## The third dungeon: its way in on the surface (as the second's; SurfaceGen.entrance3_spot, open_to) and the lava down there, which blocks
+## walking but not a shot or sight, as the stream does.
+const PLACEABLE_ENTRANCE3: int = 32
+const PLACEABLE_LAVA: int = 33
 ## What holds the drops on its tile (WorldItems.open_bag): they are not seen, and go to nobody but who takes them.
 const BAGS: Array[int] = [PLACEABLE_BAG, PLACEABLE_LOAD]
 const PLACEABLE_NAMES: PackedStringArray = ["none", "altar", "entrance", "torch", "exit", "shrine", "wall_torch", "bag",
 	"shrine_broken", "alchemy", "workbench", "anvil", "relic_bench", "chest", "tree", "stump", "lantern", "merchant", "village",
 	"village_floor", "village_water", "ash_shrine", "ash_shrine_broken", "entrance2",
-	"magic_circle", "ice", "burnt", "tomb_sealed", "tomb_open", "tomb_empty", "lantern_out", "load"]
+	"magic_circle", "ice", "burnt", "tomb_sealed", "tomb_open", "tomb_empty", "lantern_out", "load", "entrance3", "lava"]
 
 var size: Vector2i = Vector2i.ZERO
 var world_seed: int = 0
@@ -188,7 +192,7 @@ var _blocked: PackedByteArray = PackedByteArray()
 var _blocked_ok: bool = false
 
 ## BLOCK_WALK: Movement.is_blocked without the blockers (a blocking placeable, a wall or its face). BLOCK_LINE: Combat.blocks_line
-## without them (BLOCK_WALK, but not the village's stream). BLOCK_WATER: the stream (a line passes it whatever stands there).
+## without them (BLOCK_WALK, but not the village's stream or lava). BLOCK_WATER: those two (a line passes them whatever stands there).
 const BLOCK_WALK: int = 1
 const BLOCK_LINE: int = 2
 const BLOCK_WATER: int = 4
@@ -202,6 +206,16 @@ var fine: Dictionary[int, int] = {}
 ## 2-3 (● R75): whether the second entrance's seal is broken: the altar's tier is at least Config.ENTRANCE2_TIER.
 func entrance2_open() -> bool:
 	return WorldProgress.tier_of(self) >= Config.ENTRANCE2_TIER
+
+
+## Whether the way down to dungeon `map` is open, where this surface has one.
+func open_to(map: int) -> bool:
+	return WorldProgress.tier_of(self) >= Config.tier_to(map)
+
+
+## What stops a walk, but no shot and no look: the village's stream, the lava.
+static func lies_low(p: int) -> bool:
+	return p == PLACEABLE_VILLAGE_WATER or p == PLACEABLE_LAVA
 
 
 ## M7a: one storage chest's slots (Config.CHEST_SLOTS; null = empty). Stacks keep their durability (format-29: and what a piece's cell
@@ -332,9 +346,9 @@ func blocked_grid_fresh() -> bool:
 ## Perf [7]: the BLOCK_* bits of cell `c` (inside the map) by the rules themselves.
 func blocked_bits_at(c: Vector2i) -> int:
 	var p: int = get_value(Layer.PLACEABLE, c)
-	var bits: int = BLOCK_WATER if p == PLACEABLE_VILLAGE_WATER else 0
+	var bits: int = BLOCK_WATER if lies_low(p) else 0
 	if placeable_blocks(p) or Walls.blocks(self, c):
-		bits |= BLOCK_WALK if p == PLACEABLE_VILLAGE_WATER else BLOCK_WALK | BLOCK_LINE
+		bits |= BLOCK_WALK if lies_low(p) else BLOCK_WALK | BLOCK_LINE
 	if (p == PLACEABLE_VILLAGE or p == PLACEABLE_VILLAGE_WATER) and fine.has(index_of(c)):
 		bits |= BLOCK_FINE
 	return bits
@@ -350,9 +364,9 @@ func _build_blocked() -> void:
 	if _place_bits.is_empty():
 		_place_bits.resize(256)
 		for p: int in 256:
-			var bits: int = BLOCK_WATER if p == PLACEABLE_VILLAGE_WATER else 0
+			var bits: int = BLOCK_WATER if lies_low(p) else 0
 			if placeable_blocks(p):
-				bits |= BLOCK_WALK if p == PLACEABLE_VILLAGE_WATER else BLOCK_WALK | BLOCK_LINE
+				bits |= BLOCK_WALK if lies_low(p) else BLOCK_WALK | BLOCK_LINE
 			_place_bits[p] = bits
 	var n: int = size.x * size.y
 	var walls: PackedByteArray = layers[Layer.WALL]

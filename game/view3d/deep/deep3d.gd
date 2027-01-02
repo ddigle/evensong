@@ -24,7 +24,8 @@ const PAST_SHEET: float = 40.0
 ## Of the lit ore: how large its sparkle is (dots), from how far a lamp makes it (units).
 const GLINT: float = 5.0 * DeepCut.DOT
 const GLINT_LIT: float = 4.6
-const GLINTS: Dictionary[int, Color] = {Walls.ORE_COPPER: Color("#ffc890"), Walls.ORE_IRON: Color("#c8d0de"), Walls.ORE_SILVER: Color("#ecf6ff")}
+const GLINTS: Dictionary[int, Color] = {Walls.ORE_COPPER: Color("#ffc890"), Walls.ORE_IRON: Color("#c8d0de"), Walls.ORE_SILVER: Color("#ecf6ff"),
+	Walls.ORE_THIRD: Color("#ecf6ff")}
 ## So many people behind a rock or a thing have a round window in it (rock.gdshader, things.gdshader).
 const WINDOWS: int = 12
 const HALF: float = 0.62 / 2.0
@@ -88,7 +89,7 @@ static func made(d: WorldData, lair: BossRoom.Layout, buried: DeepPlan.Buried, r
 
 
 static func relief_of(d: WorldData) -> Image:
-	return DeepLook.new(d.map_id == Config.MAP_DUNGEON2).own("relief").get_image()
+	return DeepLook.new(Config.look_of(d.map_id) == Config.MAP_DUNGEON2).own("relief").get_image()
 
 
 ## Where the boss of `d` is. A session's guest who is not down there has no fight but still knows the place.

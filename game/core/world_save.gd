@@ -92,8 +92,10 @@ extends RefCounted
 ##         bears a crystal (bearer), bit 4 it carries the procession's torch (torch: no rule yet, kept as it is), bits 5-7 zero (set:
 ##         cleared with a note). Before 7: none of them. What else an ambush's wave knows (its march, how often it lost its prey) is
 ##         not saved: a wave read back stands where it stood and is a room's ordinary heretics.
-##   MAP3 ARN3 FRM3 FOR3, MAP4 ARN4 FRM4 FOR4  the places of two maps this game has not (SPARE_MAPS; Config.MAP_COUNT stays 3): MAPn one
-##         byte NO_MAP, the three others their "none" (one byte 0). Anything else in one refuses the file ("this game has no map n").
+##   MAP3 ARN3 FRM3 FOR3  the third dungeon's, as the second's; a world without one: MAP3 one byte NO_MAP, the three others their "none" (one byte 0),
+##         which is what every file had there before this game had that map.
+##   MAP4 ARN4 FRM4 FOR4  the place of a map this game has not (SPARE_MAPS): "none" in the same way. Anything else in one refuses the file ("this
+##         game has no map n").
 ##   BOS3  the third dungeon's boss, as BOS2: u8 1 = killed (WorldProgress.boss3_defeated) + its fight's record (Saved.boss3). No such
 ##         boss yet: both ride from the file that was opened to the next save (Live.boss3).
 ##   CALL  u8 the bosses it has a cell for (WorldProgress.BOSSES: 3; another number refuses the file) + a u16 each: the classes that
@@ -154,11 +156,11 @@ const FORMAT_LIFE: int = 7
 const NAMED_MAX: int = 255
 ## 2-3: the most spread sources a SPRD section may hold (the entrance + a shrine per ash zone, with room).
 const MAX_SPREAD_SOURCES: int = 32
-## The maps a world file holds. 2-3: the second dungeon may be missing (OPTIONAL_MAPS). format-29: and the places a version 7 file has
-## for maps this game has not (SPARE_MAPS: always "none"; the map that fills one moves it into MAPS and OPTIONAL_MAPS).
-const MAPS: Array[int] = [Config.MAP_SURFACE, Config.MAP_DUNGEON, Config.MAP_DUNGEON2]
-const OPTIONAL_MAPS: Array[int] = [Config.MAP_DUNGEON2]
-const SPARE_MAPS: Array[int] = [3, 4]
+## The maps a world file holds. 2-3: the second dungeon and the third may be missing (OPTIONAL_MAPS). format-29: and the place a version 7 file has
+## for a map this game has not (SPARE_MAPS: always "none"; the map that fills one moves it into MAPS and OPTIONAL_MAPS).
+const MAPS: Array[int] = [Config.MAP_SURFACE, Config.MAP_DUNGEON, Config.MAP_DUNGEON2, Config.MAP_DUNGEON3]
+const OPTIONAL_MAPS: Array[int] = [Config.MAP_DUNGEON2, Config.MAP_DUNGEON3]
+const SPARE_MAPS: Array[int] = [4]
 const NO_MAP: int = 255
 ## format-29: a heretic's marks byte in ARNn, and how often a root sinks at most (Arena._sink's two thirds).
 const HERETIC_SPENT: int = 0x01
@@ -971,7 +973,7 @@ static func read(bytes: PackedByteArray) -> Saved:
 			why = _read_map(sections["MAP%d" % m], m, s, version)
 	for m: int in MAPS:
 		if not s.maps.has(m):
-			continue  # 2-3: no second dungeon in this file (or a map refused: `why`)
+			continue  # 2-3: no second or third dungeon in this file (or a map refused: `why`)
 		if why.is_empty():
 			why = _read_arena(sections["ARN%d" % m], m, s, version)
 		if why.is_empty():
@@ -1305,7 +1307,7 @@ static func _read_items(bytes: PackedByteArray) -> String:
 ## no default (review): a caller that left it out would read an old file's bytes as this build's.
 static func _read_map(bytes: PackedByteArray, m: int, s: Saved, version: int) -> String:
 	if OPTIONAL_MAPS.has(m) and bytes.size() == 1 and bytes[0] == NO_MAP:
-		return ""  # 2-3: a world without a second dungeon
+		return ""  # 2-3: a world without a second dungeon, or a third
 	var r: Reader = Reader.new(bytes)
 	var map_id: int = r.u8()
 	var raw_size: int = r.u32()

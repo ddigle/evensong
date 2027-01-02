@@ -586,9 +586,11 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	var c: Content = Content.new(NamesKo.recipe(r), r.icon())
 	var does: String = NamesKo.recipe_does(r, class_id)
 	var does_short: String = NamesKo.element_does(r.output) if r.enchants() else ""
+	var onto: String = ""
 	if r.enchants() and not r.moves() and not r.for_him() and Gear.two_to_enchant(inv, r.inputs[0].items()):  # which of them, in the place of what becomes of it once broken
 		var held: ItemStack = inv.stack_at(inv.selected)
-		does_short += " " + (NamesKo.ENCHANTS_HELD if held != null and held == Gear.to_enchant(inv, r.inputs[0].items()) else NamesKo.ENCHANTS_HOLD)
+		onto = NamesKo.ENCHANTS_HELD if held != null and held == Gear.to_enchant(inv, r.inputs[0].items()) else NamesKo.ENCHANTS_HOLD
+		does_short += " " + onto
 		does = does_short
 	c.line(does)
 	if r.is_upgrade() and progress != null and progress.altar_tier > r.from_tier():
@@ -649,6 +651,8 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		c.reword(does, rest)
 		if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:
 			change.remove_at(0)  # what it is set beside
+		if not onto.is_empty() and height_of(c, rows_of(c).size()) > BESIDE_MAX_H:
+			c.reword(rest, onto)  # the longest name there is: which of two it goes on stays
 		_fit(c, BESIDE_MAX_H, [rest])
 	# Playtest 12-11 (craft-7): the item's own lines, as its card in the bag says them (who uses it or where it goes, dim; what a click with it
 	# does to its holder, rust), over the last line while the card stays BESIDE_MAX_H tall: the warning first. (dungeon2-10) An upgrade short of

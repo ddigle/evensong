@@ -59,7 +59,7 @@ static func pick(sort: StringName, x: int, y: int) -> Rect2:
 
 static func lump(ore: int, x: int, y: int) -> Rect2:
 	var r: Rect2 = LUMPS[int(DeepPlan.hash01(x, y) * LUMPS.size())]
-	return Rect2(r.position + Vector2((ore - Walls.ORE_COPPER) * LUMPS_APART, 0), r.size)
+	return Rect2(r.position + Vector2((mini(ore, Walls.ORE_SILVER) - Walls.ORE_COPPER) * LUMPS_APART, 0), r.size)
 
 
 static func uv(x: float, y: float) -> Vector2:

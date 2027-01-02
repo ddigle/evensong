@@ -8,7 +8,8 @@ extends RefCounted
 ## (Kind.SHRINE, WorldData.PLACEABLE_ASH_SHRINE, its land = the zone's id), active while it stands: attacks break it like the dungeon's shrine
 ## (Arena: a swing, a weapon skill's arc, a shot; Config.ASH_SHRINE_HP), and then that zone stops. 2-3 (● §7 R75): the second dungeon's
 ## entrance too (a second Kind.ENTRANCE source, its land ENTRANCE2_ZONE), from when its seal breaks (WorldData.entrance2_open) on until
-## the corrupted saint down there is dead (● §9 R77, WorldProgress.boss2_defeated).
+## the corrupted saint down there is dead (● §9 R77, WorldProgress.boss2_defeated). The third dungeon's, where there is one, the same with its own
+## (Config.ENTRANCE3_TIER, boss3_defeated).
 ##
 ## Every `interval` ticks of the game clock (Config.SPREAD_INTERVAL_TICKS; the offline game steps it every tick on either map, Main.step_spread)
 ## each active source takes one tile (spread_now): one of the clean tiles touching (4 ways) its own land or its footprint, within its reach
@@ -36,6 +37,8 @@ const KIND_NAMES: PackedStringArray = ["entrance", "shrine"]
 ## The entrance's land: the CORRUPTION value after the generator's ash zones (1..Config.ASH_ZONE_COUNT).
 const ENTRANCE_ZONE: int = Config.ASH_ZONE_COUNT + 1
 const ENTRANCE2_ZONE: int = Config.ASH_ZONE_COUNT + 2
+## The third's (the one between them is the procession's land, Procession.ZONE).
+const ENTRANCE3_ZONE: int = Config.ASH_ZONE_COUNT + 4
 const STEPS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 
@@ -112,6 +115,9 @@ func setup(p_data: WorldData, p_dungeon: WorldData, world_seed: int, zones: Arra
 	var way2: Rect2i = SurfaceGen.entrance2_rect(data)
 	if way2.has_area():
 		_add(Kind.ENTRANCE, ENTRANCE2_ZONE, way2, world_seed)  # R75: last, so the other sources keep their turns
+	var way3: Rect2i = SurfaceGen.entrance3_rect(data)
+	if way3.has_area():
+		_add(Kind.ENTRANCE, ENTRANCE3_ZONE, way3, world_seed)  # and this one after it
 
 
 ## The id of the zone of `zones` whose middle is nearest tile `c` (the first on a tie; 0 when there is none).
@@ -167,6 +173,8 @@ func active(s: Source) -> bool:
 	if s.kind == Kind.ENTRANCE:
 		if s.zone == ENTRANCE2_ZONE:
 			return data.entrance2_open() and not WorldProgress.boss2_dead(data)  # 2-3 (● R77): the saint's death stops it for good
+		if s.zone == ENTRANCE3_ZONE:
+			return data.open_to(Config.MAP_DUNGEON3) and not WorldProgress.boss3_dead(data)
 		return entrance_open()
 	return standing(s)
 

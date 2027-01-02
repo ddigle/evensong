@@ -14,6 +14,7 @@ var _was: Vector2 = Vector2.INF
 
 func _init(p_sheet: TallSheet) -> void:
 	super()
+	gait.used = Config.VILLAGER_SPEED
 	take(p_sheet)
 
 

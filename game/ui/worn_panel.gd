@@ -142,10 +142,16 @@ func goes_by(s: ItemStack) -> StringName:
 	return vow.goes_by(s.id, _who.class_id()) if s != null and _who != null else &""
 
 
-## The weapon's name in its row, by its deed; without its element, which the icon shows too, where both have no room.
+## The weapon's name in its row, by its deed; without its element, which the icon shows too, where both have no room, and the longest one
+## ("지도자를 꺾은 강화지팡이") as the circle's row writes it.
 func called(s: ItemStack) -> String:
-	var whole: String = NamesKo.item_of_deed(s.id, s.grade, goes_by(s), _who.class_id())
-	return whole if UiText.width(whole) <= NAME_ROOM or goes_by(s).is_empty() else NamesKo.item_of_deed(Element.plain(s.id), s.grade, goes_by(s), _who.class_id())
+	var by: StringName = goes_by(s)
+	var whole: String = NamesKo.item_of_deed(s.id, s.grade, by, _who.class_id())
+	if by.is_empty() or UiText.width(whole) <= NAME_ROOM:
+		return whole
+	var plain: String = NamesKo.item(Element.plain(s.id), s.grade)
+	whole = NamesKo.item_of_deed(Element.plain(s.id), s.grade, by, _who.class_id())
+	return whole if UiText.width(whole) <= NAME_ROOM else whole.trim_suffix(plain) + plain.replace(" ", "")
 
 
 ## The part whose slot is at view px `point` (&"": none).

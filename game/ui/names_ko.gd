@@ -11,10 +11,10 @@ extends RefCounted
 
 const ITEMS: Dictionary[StringName, String] = {
 	&"pickaxe": "곡괭이", &"hoe": "괭이", &"sickle": "낫", &"watering_can": "물뿌리개", &"sword": "검", &"bow": "활",
-	&"axe": "도끼", &"holy_light": "성광",
-	&"sword_t1": "철 검", &"bow_t1": "강화 활", &"holy_light_t1": "강화 성광", &"pickaxe_t1": "철 곡괭이", &"sickle_t1": "철 낫",
+	&"axe": "도끼", &"holy_light": "지팡이",
+	&"sword_t1": "철 검", &"bow_t1": "강화 활", &"holy_light_t1": "강화 지팡이", &"pickaxe_t1": "철 곡괭이", &"sickle_t1": "철 낫",
 	&"armor_t1": "철 갑옷", &"armor_rare": "희귀 갑옷",
-	&"sword_t2": "은 검", &"bow_t2": "은 활", &"holy_light_t2": "은 성광", &"pickaxe_t2": "은 곡괭이", &"sickle_t2": "은 낫",
+	&"sword_t2": "은 검", &"bow_t2": "은 활", &"holy_light_t2": "은 지팡이", &"pickaxe_t2": "은 곡괭이", &"sickle_t2": "은 낫",
 	&"armor_t2": "은 갑옷", &"ingot_silver": "은 주괴", &"axe_t2": "은 도끼",
 	&"hat_t1": "철 모자", &"hat_t2": "은 모자",
 	&"roast_meat": "구운 고기", &"mushroom_soup": "버섯 수프", &"pot_stew": "냄비 스튜",
@@ -25,7 +25,7 @@ const ITEMS: Dictionary[StringName, String] = {
 	# 2-3: the stones (R83: Config.STONES, every recipe takes any of them) told apart by their pictures.
 	&"stone_a": "돌", &"stone_b": "조약돌", &"stone_c": "납작돌", &"stone_mossy": "이끼 낀 돌", &"stone_veined": "줄무늬 돌",
 	&"stone_mould": "곰팡이 돌",
-	&"ore_copper": "구리 광석", &"ore_iron": "철광석", &"ore_silver": "은광석", &"ingot_copper": "구리 주괴", &"ingot_iron": "철 주괴",
+	&"ore_copper": "구리 광석", &"ore_iron": "철광석", &"ore_silver": "은광석", &"ore_third": "셋째 광석", &"ingot_copper": "구리 주괴", &"ingot_iron": "철 주괴",
 	&"log": "통나무", &"planks": "널빤지",
 	&"torch": "횃불", &"alchemy_table": "조제대", &"workbench": "작업대", &"anvil": "모루", &"relic_bench": "성물 제작대",
 	&"storage_chest": "창고 상자",
@@ -100,6 +100,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"ore_copper": ["‹모루에서 구리 주괴가 됩니다.›", "곡괭이로 던전 벽에서 캡니다. 상인도 조금 팝니다."],
 	&"ore_iron": ["‹모루에서 철 주괴가 됩니다.›", "던전 벽에서 {miner}만 캡니다. 상인도 조금 팔고, 그곳의 정예도 가끔 떨굽니다."],
 	&"ore_silver": ["‹은 장비를 만들 은이 들어 있습니다.›", "타락한 던전의 벽에서 캡니다. 성자가 쓰러지면 상인도 조금 팝니다."],
+	&"ore_third": ["‹가장 깊은 곳의 광석입니다.›", "갈라진 땅의 벽에서 캡니다."],  # 임시, and its name
 	&"ingot_copper": ["‹장비와 성물 제작대에 드는 주괴입니다.›", "모루에서 구리 광석을 녹입니다."],
 	&"ingot_iron": ["‹장비와 창고 상자에 드는 주괴입니다.›", "모루에서 철광석을 녹입니다."],
 	&"log": ["‹작업대와 널빤지를 만드는 나무입니다.›", "도끼로 나무를 베어 얻습니다."],
@@ -916,7 +917,8 @@ static func recipe(r: Crafting.Recipe) -> String:
 	return item(r.output, r.out_grade) + (" ×%d" % r.out_count if r.out_count > 1 else "")
 
 
-## IMPL (px): the widest a row of the circle may be with its panel clear of the bag grid (tests/test_text.gd); a wider one goes without its spaces.
+## IMPL (px): the widest a row of the circle may be with its panel clear of the bag grid (tests/test_text.gd); a wider one goes without the spaces
+## round its dot, and still wider without any ("강화지팡이·얼음", the one there is).
 const ENCHANT_ROW_W: int = 74
 
 
@@ -944,7 +946,10 @@ static func recipe_label(r: Crafting.Recipe) -> String:
 		return MOVE_ROW % ELEMENTS[Element.of(r.output)]
 	if r.enchants():  # R89: "은 검 · 불", with its tier: the bag may hold an iron one too, and both rows stand there
 		var whole: String = item(r.inputs[0].item) + " · " + ELEMENTS[Element.of(r.output)]
-		return whole if UiText.width(whole) <= ENCHANT_ROW_W else whole.replace(" · ", "·")
+		for spaced: String in [" · ", " "] as Array[String]:
+			if UiText.width(whole) > ENCHANT_ROW_W:
+				whole = whole.replace(spaced, spaced.strip_edges())
+		return whole
 	return item(r.output, r.out_grade)
 
 
@@ -1467,7 +1472,8 @@ const RARE_ZONE: String = "희귀 생물 구역 · {archer}만 사냥하거나 �
 ## Eight ways from east, clockwise on the screen (y grows south): the map's, which rules and messages count by, and the picture's, which is said (side).
 const COMPASS: PackedStringArray = ["동쪽", "남동쪽", "남쪽", "남서쪽", "서쪽", "북서쪽", "북쪽", "북동쪽"]
 ## Where a bag on another map than the respawn's lies.
-const BAG_MAPS: Dictionary[int, String] = {Config.MAP_SURFACE: "지상", Config.MAP_DUNGEON: "던전 안", Config.MAP_DUNGEON2: "타락한 던전 안"}
+const BAG_MAPS: Dictionary[int, String] = {Config.MAP_SURFACE: "지상", Config.MAP_DUNGEON: "던전 안", Config.MAP_DUNGEON2: "타락한 던전 안",
+	Config.MAP_DUNGEON3: "갈라진 땅 안"}
 const BAG_NEAR: String = "바로 곁"
 
 
@@ -1683,6 +1689,8 @@ static func room_line(name: String, class_id: String, me: bool, deed: StringName
 	if name.is_empty():
 		return rest
 	rest = " · " + rest
+	if ROOM_LINE_MAX_W - UiText.width(rest) < mini(UiText.width(name), ROOM_NAME_LEAST_W):
+		rest = rest.replace(" · ", "·")  # the longest deed and weapon there is: room for the name's first letters
 	return cut_to(name, mini(ROOM_NAME_MAX_W, ROOM_LINE_MAX_W - UiText.width(rest))) + rest  # R85
 
 
@@ -1704,6 +1712,8 @@ static func others_named(of: Array) -> String:
 ## R85 (사람이 정함: the room's list checked with three and more): a name in the pause menu's room list is cut to this width (px, UiText;
 ## 12 Hangul syllables) so nine long names stay beside the buttons on the 480 px screen (a 32-syllable one made a 384 px line).
 const ROOM_NAME_MAX_W: int = 120
+## IMPL (px): what a row leaves of a name at the least: four letters and CUT_MARK.
+const ROOM_NAME_LEAST_W: int = 50
 ## And the whole line to this one: with a name of deeds behind it a long name has less.
 const ROOM_LINE_MAX_W: int = 216
 const CUT_MARK: String = "…"
@@ -1759,14 +1769,18 @@ static func new_recipes(n: int) -> String:
 	return " · 새 제작법 %d" % n if n > 0 else ""
 
 
+## The dungeons by name (the third's: 임시, docs/design/life-third.md).
+const BELOW: Dictionary[int, String] = {Config.MAP_DUNGEON: "던전", Config.MAP_DUNGEON2: "타락한 던전", Config.MAP_DUNGEON3: "갈라진 땅"}
+
+
 ## The way to map `to`. `repairs`: as station_prompt's, told before a dungeon: gear is mended up here (docs/design/gear.md, ○). `bottle`: the healing potion he
 ## takes along as a rule and has none of (Loadout.out_of; empty: he has), said in place of them: both would reach into the skill row. It holds nobody back.
 static func way_prompt(to: int, repairs: int = 0, bottle: StringName = &"") -> String:
 	if to == Config.MAP_SURFACE:
 		return "지상으로"
 	if not bottle.is_empty():
-		return "%s · %s 없음" % ["타락한 던전" if to == Config.MAP_DUNGEON2 else "던전으로", item(bottle)]
-	return ("타락한 던전으로" if to == Config.MAP_DUNGEON2 else "던전으로") + to_mend(repairs)
+		return "%s · %s 없음" % ["던전으로" if to == Config.MAP_DUNGEON else BELOW[to], item(bottle)]
+	return BELOW[to] + "으로" + to_mend(repairs)
 
 
 const MEND: String = "모루 수리: "
@@ -2839,13 +2853,21 @@ static func gear_low(id: StringName) -> String:
 	return josa(item(Element.plain(id)), "이", "가") + " 곧 부서집니다"
 
 
+## IMPL (px): a longer note of what broke says it in fewer words ("강화 지팡이와 원소가 부서졌습니다 · …"): as wide as STEADY_ARMOR_NOTE (tests/test_gear.gd).
+const BROKE_W: int = 284
+
+
 ## `spare`: what he has to go on with (Gear.spare; empty: nothing), said in place of the anvil: in his bag, or in slot `slot` of the hotbar (from 0).
 ## Where it is comes last: with its name last they could not tell whether it was in his hand already.
 static func gear_broke(id: StringName, lost_element: bool, anvil: bool = true, spare: StringName = &"", slot: int = -1) -> String:
 	var then: String = _mend_it(anvil)
 	if not spare.is_empty():
 		then = " · %s %s" % [josa(item(Element.plain(spare)), "은", "는"), "가방에" if slot < 0 else "%d번 칸에" % (slot + 1)]
-	return josa(item(Element.plain(id)), "이", "가") + (" 원소와 함께 부서졌습니다" if lost_element else " 부서졌습니다") + then
+	var gone: String = item(Element.plain(id))
+	var says: String = josa(gone, "이", "가") + (" 원소와 함께 부서졌습니다" if lost_element else " 부서졌습니다") + then
+	if lost_element and not spare.is_empty() and UiText.width(says) > BROKE_W:
+		says = josa(gone, "과", "와") + " 원소가 부서졌습니다" + then
+	return says
 
 
 ## Several at once: how many `broke`, how many are `low`, whether an element went with them.

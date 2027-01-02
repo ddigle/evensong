@@ -3,7 +3,8 @@ extends RefCounted
 ## Ore in a wide dungeon's rock (Deep3D): the vein in a broken face, the lumps that stand out of it, where it sparkles, and the cracks of a tile that is
 ## being mined.
 
-const VEINS: Dictionary[int, StringName] = {Walls.ORE_COPPER: &"copper_vein", Walls.ORE_IRON: &"iron_vein", Walls.ORE_SILVER: &"silver_vein"}
+const VEINS: Dictionary[int, StringName] = {Walls.ORE_COPPER: &"copper_vein", Walls.ORE_IRON: &"iron_vein", Walls.ORE_SILVER: &"silver_vein",
+	Walls.ORE_THIRD: &"silver_vein"}
 const VEIN: float = 30.0
 const LUMP_OUT: float = 0.07  ## IMPL: how far (units) the lumps, the vein and the cracks lie before the rock
 const VEIN_OUT: float = 0.075
