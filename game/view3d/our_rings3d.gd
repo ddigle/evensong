@@ -17,7 +17,7 @@ enum Kind {BLESSING, MIST, RAIN, ROCKS, PRAYER, LIGHT, KEPT, SLAM, HEAVY, HOLY, 
 ## Arena.BurstKind -> what of it is drawn here.
 const BLOWS: Dictionary[int, Kind] = {Arena.BurstKind.SLAM: Kind.SLAM, Arena.BurstKind.HEAVY: Kind.HEAVY, Arena.BurstKind.HOLY: Kind.HOLY,
 	Arena.BurstKind.RAIN: Kind.RAIN_LANDS, Arena.BurstKind.ROCKS: Kind.ROCKS_LAND, Arena.BurstKind.OATH: Kind.OATH, Arena.BurstKind.TAUNT: Kind.TAUNT,
-	Arena.BurstKind.CAPTURE: Kind.TAKEN, Arena.BurstKind.BODY_BURST: Kind.SACK}
+	Arena.BurstKind.CAPTURE: Kind.TAKEN, Arena.BurstKind.BODY_BURST: Kind.SACK, Arena.BurstKind.BREATH: Kind.SAINT_SLAM}
 ## BossFight.Flash.what -> the same, for so many ticks as its strip had (SaintArt: eight frames, twenty in a second).
 const FLASHES: Dictionary[StringName, Kind] = {&"slam": Kind.SAINT_SLAM, &"land": Kind.SAINT_LANDS}
 const FLASH_TICKS: int = 24
