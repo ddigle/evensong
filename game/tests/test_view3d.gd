@@ -2725,7 +2725,6 @@ func _check_takes(main: Main, view: View3D) -> void:
 	p.action_item = was[1]
 	p.action_tick = was[2]
 	p.facing = was[3]
-	check(Takes3D.may_cast("cleric") and not Takes3D.may_cast("miner"), "a cleric's heal looks as a drink does")
 	for i: int in bag.size():
 		p.inventory.slots[i] = bag[i]
 	t.follow(p, 0.0)

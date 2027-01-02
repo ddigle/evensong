@@ -974,6 +974,24 @@ func _check_stood(feel: Feel, p: Player) -> void:
 			p.vitals.poison_ticks = 60
 			check_eq(pulse.call(true), [2, 0] as Array[int], "poison on him: its tick, in a pool or not")
 			p.vitals.poison_ticks = 0
+	# Through fire: in the third dungeon's coat as he walks, not while he does something (that is his hat's word), nor in silver.
+	var a: Arena = HereticKindsView.shown_arena()
+	var pools: Array[Arena.Fire] = a.pools
+	var fires: Array[Arena.Fire] = a.fires
+	var silver: ItemStack = p.inventory.armor
+	a.pools = [] as Array[Arena.Fire]
+	a._lay_fire(p.sim_position, 4)
+	for coat: StringName in [&"armor_t2", &"armor_t3"] as Array[StringName]:
+		p.inventory.armor = ItemStack.new(coat, 1, 0)
+		for does: bool in [false, true] as Array[bool]:
+			p.action_anim = RigData.Anim.BOW if does else -1
+			feel.played.erase(&"stood")
+			feel._stood_frame = -Feel.STOOD_FRAMES
+			check_eq(pulse.call(false), [1, 2] as Array[int] if coat == &"armor_t3" and not does else [0, 0] as Array[int], "%s in a fire, %s" % [coat, "doing something" if does else "walking"])
+	p.action_anim = -1
+	p.inventory.armor = silver
+	a.pools = pools
+	a.fires = fires
 	Arena.pulsing = false
 	cam.target = null
 	feel.played.erase(&"player_burn")

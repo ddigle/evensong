@@ -287,6 +287,7 @@ func _check_row(main: Main) -> void:
 		for id: StringName in Config.VOWS:
 			for named: bool in [false, true] as Array[bool]:
 				_fits(NamesKo.hint_name(weapon, Main.call_price(id), 0, named))
+				_fits(NamesKo.hint_name(weapon, Main.call_price(id), 0, named, 8))
 				_fits(NamesKo.hint_name(weapon, Main.call_price(id), maxi(Main.call_price(id) - 1, 0), named))
 	for kind: StringName in Talents.KINDS:
 		_fits(NamesKo.hint_talent(kind))
@@ -314,6 +315,10 @@ func _check_next(main: Main) -> void:
 	check_eq(row.call(), "은 검의 다음 이름 · 성물 제작대의 다짐 · 40닢", "the whole suit, a name, and nothing else to say: the next, in the words of the first")
 	check_eq(row.call(Main.TOWER_ROW_AFTER - 1), "", "the row is silent for a moment between two of its words: not yet")
 	_money(bag, 14)
+	check_eq(row.call(), "은 검의 다음 이름 · 성물 제작대 · 결정 2개", "short of it, with crystals: those will do")
+	for i: int in bag.size():
+		if bag.stack_at(i) != null and Element.CRYSTALS.has(bag.stack_at(i).id):
+			bag.remove(i, 99)
 	check_eq(row.call(), "은 검의 다음 이름 · 성물 제작대 · 14/40닢", "short of it: what to save for")
 	_money(bag, 50)
 	main.talents.felled[HereticSim.ROOT] = 1
@@ -762,12 +767,18 @@ func _check_again() -> void:
 	inv.add(ItemDB.MONEY, 39)
 	main.pick_up()
 	check(f.defeated() and not f.called and main._again_sure == 0 and inv.count_of(ItemDB.MONEY) == 39, "a coin short: nothing")
-	inv.add(ItemDB.MONEY, 1)
-	check_eq(main.prompt_for(p)[1], NamesKo.PROMPT_AGAIN[0].format({"row": NamesKo.VOW_ROWS[FEW], "price": 40}), "the prompt says what it costs")
+	inv.add(&"crystal_fire", 2)
+	check_eq(main.prompt_for(p)[1], NamesKo.PROMPT_AGAIN[0].format({"row": NamesKo.VOW_ROWS[FEW], "price": "결정 2개"}), "with two crystals: those")
+	main.pick_up()
+	check(main._again_sure > 0 and not f.called, "and the press is taken")
+	main._again_sure = 0
+	_broke(inv)
+	inv.add(ItemDB.MONEY, 40)
+	check_eq(main.prompt_for(p)[1], NamesKo.PROMPT_AGAIN[0].format({"row": NamesKo.VOW_ROWS[FEW], "price": "40닢"}), "the prompt says what it costs")
 	main.hud._note_texts.clear()
 	main.pick_up()
 	check(not f.called and inv.count_of(ItemDB.MONEY) == 40 and _said(main, NamesKo.vow_asks(FEW, "paladin")), "the first says what is asked")
-	check_eq(main.prompt_for(p)[1], NamesKo.PROMPT_AGAIN[1].format({"price": 40}), "and the prompt that the next one pays")
+	check_eq(main.prompt_for(p)[1], NamesKo.PROMPT_AGAIN[1].format({"price": "40닢"}), "and the prompt that the next one pays")
 	main.pick_up()
 	check(not f.called, "held, or twice in a blink: one press")
 	main._again_sure = Config.TOMB_SURE_TICKS - Tomb.SURE_FROM_TICKS - 1
@@ -787,7 +798,7 @@ func _check_again() -> void:
 	d.drops.clear()
 	check(main.vow.again == ASIDE and not main._vow_again() and main.vow.copy().again.is_empty(), "another world's: not here")
 	for id: StringName in [FEW, ASIDE, &"short_night", &"dry_flask", &"remembers_iron"] as Array[StringName]:
-		for text: String in [NamesKo.PROMPT_AGAIN[0].format({"row": NamesKo.VOW_ROWS[id], "price": 80}), NamesKo.PROMPT_AGAIN[1].format({"price": 80}), NamesKo.PROMPT_AGAIN[2].format({"price": 80})]:
+		for text: String in [NamesKo.PROMPT_AGAIN[0].format({"row": NamesKo.VOW_ROWS[id], "price": "결정 4개"}), NamesKo.PROMPT_AGAIN[1].format({"price": "결정 4개"}), NamesKo.PROMPT_AGAIN[2].format({"price": "결정 4개"})]:
 			check(UiText.width(text) <= 240, "'%s' is no wider than the longest prompts (%d)" % [text, UiText.width(text)])
 	_quit(main)
 

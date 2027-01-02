@@ -91,7 +91,7 @@ func _check_tables() -> void:
 		check_eq(BossSim.like(a), a, "%s is of its own kind" % BossSim.ATTACK_NAMES[a])
 	for who: StringName in BossSim.WHO:
 		check(BossSim.who_on(BossSim.map_of(who)) == who and BossSim.table_of(who).has("hp_base"), "%s has a map and numbers" % who)
-	check(WorldProgress.call_of(BossSim.DEMON).is_empty(), "nobody can call it back yet")
+		check(Config.CALL_CRYSTALS.has(WorldProgress.call_of(who)) and WorldProgress.map_of_call(WorldProgress.call_of(who)) == BossSim.map_of(who), "%s has a call" % who)
 
 
 ## In the room the third dungeon keeps for it, by the same rules as the others': the same twice, its pillars apart, nothing of it in the way of who comes in.

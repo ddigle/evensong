@@ -367,7 +367,7 @@ func _check_icons() -> void:
 		if ItemView.FABLE_WORLD.has(String(id)) and not HERBS.has(id) and id not in [&"mushroom_d", &"mushroom_ash", &"stone_a", &"stone_b"]:  # the grey mushroom is as the fine picture of it stands in the fields (FineFinds), the herbs are carried as a picked sprig, the long mushroom reads as a mallet in a slot, the stone and the pebbles as switched off
 			check_eq(FileAccess.get_md5(path), FileAccess.get_md5(RigData.ART_DIR + "item_%s_f01.png" % id), "the %s icon is its world picture" % id)
 	check(ItemIcons.texture_for(&"nothing") == null, "no icon for an unknown item")
-	for row_id: StringName in [Config.ALTAR_UPGRADE, Config.ALTAR_UPGRADE2, Config.TOMB_ROOT, Config.CALL_LEADER, Config.CALL_SAINT]:
+	for row_id: StringName in [Config.ALTAR_UPGRADE, Config.ALTAR_UPGRADE2, Config.TOMB_ROOT, Config.CALL_LEADER, Config.CALL_SAINT, Config.CALL_DEMON]:
 		check(not ItemDB.has(row_id) and ItemIcons.texture_for(row_id) != null, "%s: a picture that is no item" % row_id)
 	for row_id: StringName in ItemIcons.ROWS:
 		var file: String = ItemIcons.fable_path(row_id)

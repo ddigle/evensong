@@ -1,11 +1,16 @@
 class_name DeepGround
 extends RefCounted
 ## The two small pictures of a wide dungeon's grid that its floor's shader asks (ground.gdshader, small.gdshader), DeepWays.PER points to a tile:
-##   ask   earth between and over the paving, where people go, sickness, water
+##   ask   earth between and over the paving, where people go, sickness, water (in the third dungeon's own look: lava, 0.5 at its shore, half as much more a
+##         tile within and less a tile off)
 ##   more  nearness of rock, ash, moss, dug earth
 
 const PER: int = DeepWays.PER
 const NEAR: int = 2  ## what lies farther (tiles) changes nothing here
+## PROVISIONAL (by eye): how round a pool of lava's corners are, up to how far from its tiles' edge that counts, how far its shore wanders (tiles).
+const ROUND: float = 0.8
+const ROUND_TO: float = 0.55
+const WANDERS: float = 0.15
 
 var ask: PackedByteArray
 var more: PackedByteArray
@@ -50,9 +55,13 @@ func _tile(x: int, y: int) -> void:
 	var dugs: PackedVector2Array = []
 	var sick: PackedVector2Array = []
 	var well: PackedVector2Array = []
+	var melt: PackedVector2Array = []
+	var dry: PackedVector2Array = []
 	var by_floor: bool = false
 	for j: int in range(-NEAR, NEAR + 1):
 		for i: int in range(-NEAR, NEAR + 1):
+			if _plan.third:
+				(melt if _plan.lava.has(Vector2i(x + i, y + j)) else dry).append(Vector2(x + i, y + j))
 			var beside: bool = absi(i) <= 1 and absi(j) <= 1
 			if _plan.rock(x + i, y + j):
 				if beside:
@@ -72,7 +81,25 @@ func _tile(x: int, y: int) -> void:
 		for i: int in PER:
 			var p: Vector2 = Vector2(x + (i + 0.5) / PER, y + (j + 0.5) / PER)
 			_point((y * PER + j) * _plan.size.x * PER + x * PER + i, p, _off(p, rocks, 1.0), _off(p, dugs, 2.0), 0.0 if sick.is_empty() else _off(p, well, 1.5) - _off(p, sick, 1.5),
-				1.5 if sick.is_empty() else _off(p, sick, 1.5), not sick.is_empty(), DeepSpots.under(p, bare))
+				1.5 if sick.is_empty() else _off(p, sick, 1.5), not sick.is_empty(), DeepSpots.under(p, bare), _melts(p, melt, dry) if _plan.third else 0.0)
+
+
+## How far within the lava `p` lies (tiles, 1 at most; below 0: so far from it). It covers its tiles, whose outer corners are rounded, and its shore wanders a little.
+func _melts(p: Vector2, melt: PackedVector2Array, dry: PackedVector2Array) -> float:
+	if melt.is_empty():
+		return -1.0
+	var far: float = _off(p, dry, 1.0) - _off(p, melt, 1.0)
+	if absf(far) < ROUND_TO:
+		var much: float = 0.0  # of a wide soft spot about `p`: half along a side, a quarter at a corner
+		for c: Vector2 in melt:
+			much += _soft(p.x - c.x) * _soft(p.y - c.y)
+		far = lerpf((much - 0.5) * ROUND * 4.0 / 3.0, far, smoothstep(ROUND_TO * 0.4, ROUND_TO, absf(far)))
+	return clampf(far + WANDERS * _ways.lumps.get_noise_2d(p.x * 0.9, p.y * 0.9 + 30.0), -1.0, 1.0)
+
+
+## How much of a tile that begins at 0 a soft spot has whose middle is at `at`, along one way.
+static func _soft(at: float) -> float:
+	return smoothstep(-ROUND, ROUND, at) - smoothstep(-ROUND, ROUND, at - 1.0)
 
 
 ## How far `p` lies from the nearest of these tiles, `most` at most.
@@ -84,7 +111,7 @@ static func _off(p: Vector2, tiles: PackedVector2Array, most: float) -> float:
 
 ## Point `k` of the pictures: `rock`, `dug`, `sick` = how far these lie, `into` = how much nearer sick ground is than sound, `bare` = how much of the paving
 ## is lost here (DeepSpots). IMPL (the look the art was made for): all numbers here.
-func _point(k: int, p: Vector2, rock: float, dug: float, into: float, sick: float, any_sick: bool, bare: float) -> void:
+func _point(k: int, p: Vector2, rock: float, dug: float, into: float, sick: float, any_sick: bool, bare: float, melts: float) -> void:
 	var lumps: FastNoiseLite = _ways.lumps
 	var second: bool = _plan.second
 	var n1: float = lumps.get_noise_2d(p.x * 0.17, p.y * 0.17)  # lumps of about three tiles
@@ -103,6 +130,10 @@ func _point(k: int, p: Vector2, rock: float, dug: float, into: float, sick: floa
 	water *= 1.0 - 0.6 * bare  # in bare earth it looks like a hole
 	var ash: float = maxf(soot * 0.5 if second else soot * smoothstep(1.0, 0.25, rock), (0.40 if second else 0.62) * smoothstep(0.7, 0.05, rock) * smoothstep(0.10, 0.50, n3)) - 0.2 * way
 	var moss: float = clampf((0.58 if second else 0.52) * smoothstep(0.15, 0.60, n2 - n3 * 0.6) * smoothstep(1.0, 0.25, rock) - 0.3 * way, 0.0, 1.0) * (0.72 if dug <= 0.0 else 1.0)
+	if _plan.third:  # bare rock that never was wet
+		water = 0.5 + 0.5 * melts
+		earth -= 0.10
+		moss = 0.0
 	k *= 4
 	ask[k] = int(clampf(earth, 0.0, 1.0) * 255.0)
 	ask[k + 1] = int(way * 255.0)
