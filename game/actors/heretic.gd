@@ -303,6 +303,8 @@ func show_sim(h: HereticSim) -> void:
 			Sfx.play(Feel.struck_sound(h.hurt_by, h.hurt_how, Feel.poison_tick(_snd_poisoned or h.poisoned(), lost)), h.pos)
 		if lost > 0:
 			_fell = not h.alive() and h.kind not in Fall.STAYS
+			if _fell:
+				_falls = Vector2.ZERO  # a priest may have raised him
 			var poison: bool = Feel.poison_tick(_snd_poisoned or h.poisoned(), lost)
 			var guarded: bool = h.hurt_guarded and not poison and h.alive()
 			if not poison and not guarded and h.kind != HereticSim.ROOT and (h.alive() or h.kind not in Fall.STAYS):
@@ -363,7 +365,7 @@ func show_sim(h: HereticSim) -> void:
 	if tall != null:
 		_show_tall(h, pose)
 		if _fell:
-			_falls += Fall.room(data, h.pos + _falls, tall.lain())
+			_falls = Fall.room(data, h.pos, _falls, tall.lain())
 	_fell = false
 	var row: int = RigData.sheet_row(facing)
 	# perf [5]: what the rest of this shows; the same as at the last show: nothing to set (the sound and the hit pause ran above). A shield,

@@ -59,16 +59,18 @@ static func reach(data: WorldData, at: Vector2, dir: Vector2, how: HereticSim.St
 	return dir * gone
 
 
-## How far from `at` a body that `lies` there (TallView.lain) has to go till it lies on nothing that stands there, or on as little as can be: no farther than it must,
-## and to where its feet could stand.
-static func room(data: WorldData, at: Vector2, lies: PackedVector2Array) -> Vector2:
-	var least: int = _on_what_stands(data, at, lies) if data != null else 0
-	var best: Vector2 = Vector2.ZERO
+## How far in all one that fell at `at` slides, whose blow alone takes it `slid`, till its body (TallView.lain) lies on nothing that stands there, or on as little as
+## can be: no farther from there than it must, to where its feet could stand, and never a tile.
+static func room(data: WorldData, at: Vector2, slid: Vector2, lies: PackedVector2Array) -> Vector2:
+	var least: int = _on_what_stands(data, at + slid, lies) if data != null else 0
+	var best: Vector2 = slid
 	var far: float = ROOM_STEP
 	while least > 0 and far <= ROOM:
 		for k: int in ROOM_WAYS:
-			var to: Vector2 = Vector2.from_angle(TAU * k / ROOM_WAYS) * far
-			var n: int = _on_what_stands(data, at + to, lies) if Movement.can_stand(data, at + to) else least
+			var to: Vector2 = slid + Vector2.from_angle(TAU * k / ROOM_WAYS) * far
+			if to.length() >= Config.TILE or not Movement.can_stand(data, at + to):
+				continue
+			var n: int = _on_what_stands(data, at + to, lies)
 			if n < least:
 				least = n
 				best = to
@@ -79,7 +81,7 @@ static func room(data: WorldData, at: Vector2, lies: PackedVector2Array) -> Vect
 static func _on_what_stands(data: WorldData, at: Vector2, lies: PackedVector2Array) -> int:
 	var n: int = 0
 	for p: Vector2 in lies:
-		n += int(Movement.is_blocked(data, Vector2i(((at + p) / Config.TILE).floor())))
+		n += int(Movement.blocks_at(data, at + p))
 	return n
 
 

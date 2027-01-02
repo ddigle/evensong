@@ -124,19 +124,41 @@ static func _frame(v: Heretic, move: StringName) -> int:
 	return i % m.frames if i >= 0 else -1
 
 
-## Where a foe lies who fell by a wall: his picture goes off it, no farther than it must, and in the rules he lies where he fell.
+## Where a foe lies who fell by a wall: his picture goes off it, no farther than it must and never a tile, and in the rules he lies where he fell.
 func _check_room() -> void:
-	var of: Dictionary = foe()
-	var death: Dictionary = of["anims"]["death"]
-	var cells: Array = death["cells"]["body"]
-	var frames: int = int(str(death["frames"]))
-	for i: int in range(frames - 1, cells.size(), frames):  # 31 dots of him, to the left of where he stood, 20 dots up the picture and 10 down
-		var was: Array = cells[i]
-		cells[i] = [was[0], was[1], 31.0, 30.0, FOOT.x - 70.0, FOOT.y - 20.0]
-	TallSheet._known[FOE] = _made(of)
+	for rows: int in [1, 8] as Array[int]:
+		var of: Dictionary = foe()
+		var death: Dictionary = of["anims"]["death"]
+		if rows == 8:  # as the sheets have it: another picture for every way he looks
+			of = said({"idle": [1, 24.0, 0.0], "walk": [8, 0.0, 144.0], "attack": [3, 0.0, 0.0], "hurt": [2, 0.0, 0.0], "death": [5, 0.0, 0.0]}, 8)
+			of["anims"]["attack"]["lands"] = 1.0
+			death = of["anims"]["death"]
+		var cells: Array = death["cells"]["body"]
+		for row: int in rows:
+			var was: Array = cells[row * 5 + 4]
+			cells[row * 5 + 4] = [was[0], was[1], 31.0, 30.0, FOOT.x + _lies_at(row).x, FOOT.y + _lies_at(row).y]
+		TallSheet._known[FOE] = _made(of)
+		_check_rooms()
+	var shut: WorldData = WorldData.new(Vector2i(30, 20))
+	shut.layers[WorldData.Layer.WALL].fill(Walls.pack(Walls.KIND_ROCK, 0))
+	for y: int in [10, 11] as Array[int]:
+		shut.set_value(WorldData.Layer.WALL, Vector2i(10, y), 0)
+	var hole: Vector2 = Vector2(168, 186)
+	var still: Vector2 = Fall.room(shut, hole, Vector2(1, 0), PackedVector2Array([Vector2(-16, 0), Vector2(16, 0)]))
+	check(Movement.can_stand(shut, hole) and still == Vector2(1, 0), "no room anywhere: he lies where the blow took him (%s)" % still)
+	TallSheet._known[FOE] = null
+
+
+## The top left of the 31 x 30 dots that are seen of who lies there, in the sheet's row `row`, from his feet (dots).
+static func _lies_at(row: int) -> Vector2:
+	return Vector2(-70.0 if row % 2 == 0 else 39.0, -20.0 - 6.0 * (row % 3))
+
+
+func _check_rooms() -> void:
 	var rooms: Dictionary[String, Array] = {"nothing": [], "a wall behind": [Rect2i(0, 0, 30, 10)], "a wall before": [Rect2i(0, 11, 30, 9)], "one to the west": [Rect2i(0, 0, 10, 20)],
 		"one to the east": [Rect2i(11, 0, 10, 20)], "a corner": [Rect2i(0, 0, 30, 10), Rect2i(0, 0, 10, 20)], "the other corner": [Rect2i(0, 11, 30, 9), Rect2i(11, 0, 10, 20)]}
 	var moved: int = 0
+	var slid: int = 0
 	for what: String in rooms:
 		var d: WorldData = WorldData.new(Vector2i(30, 20))
 		for r: Rect2i in rooms[what]:
@@ -147,51 +169,77 @@ func _check_room() -> void:
 		while not Movement.can_stand(d, at) and at.y < 200.0:
 			at.y += 1.0
 		for facing: int in 4:
-			var v: Heretic = add_node(Heretic.new()) as Heretic
-			v.data = d
-			var h: HereticSim = _sim(HereticSim.KNIFE)
-			h.pos = at
-			h.facing = facing
-			h.hurt_by = 0
-			v.be_tall(true)
-			v.show_sim(h)
-			h.hp = 0
-			h.state = HereticSim.State.DEAD
-			v.show_sim(h)
-			var left: bool = TallSheet.looks_left(v.tall._side)
-			var here: int = _on_walls(d, at, left)
-			for t: int in Config.HITSTOP_TICKS + Fall.TICKS:
-				h.state_ticks = t + 1
+			for how: String in ["of poison", "struck", "raised, and of poison", "burst"]:
+				var v: Heretic = add_node(Heretic.new()) as Heretic
+				v.data = d
+				var h: HereticSim = _sim(HereticSim.KNIFE if how != "burst" else HereticSim.BLOATED)
+				if how == "burst":
+					TallSheet._known["foe_bloated"] = TallSheet._known[FOE]
+				h.pos = at
+				h.facing = facing
+				h.hurt_by = 0
+				v.be_tall(true)
 				v.show_sim(h)
-			var gone: Vector2 = v._falls
-			var name_: String = "%s, facing %d" % [what, facing]
-			check(_on_walls(d, at + gone, left) == 0, "%s: all of him is on the ground (%s from %s, %d of him)" % [name_, gone, at, here])
-			check(gone.length() <= Fall.ROOM + 0.01 and v.position == (at + gone).round() and h.pos == at and Movement.can_stand(d, at + gone), "%s: where he could stand, and only his picture" % name_)
-			check(here > 0 or gone == Vector2.ZERO, "%s: nothing under him, nothing moves (%s)" % [name_, gone])
-			moved += int(gone != Vector2.ZERO)
-			v.show_sim(h)
-			check_eq(v._falls, gone, "%s: once" % name_)
-			v.get_parent().remove_child(v)
-			v.free()
-	check(moved > 12, "setup: many of them lay on a wall (%d)" % moved)
-	var shut: WorldData = WorldData.new(Vector2i(30, 20))
-	shut.layers[WorldData.Layer.WALL].fill(Walls.pack(Walls.KIND_ROCK, 0))
-	for y: int in [10, 11] as Array[int]:
-		shut.set_value(WorldData.Layer.WALL, Vector2i(10, y), 0)
-	var hole: Vector2 = Vector2(168, 186)
-	var still: Vector2 = Fall.room(shut, hole, PackedVector2Array([Vector2(-16, 0), Vector2(16, 0)]))
-	check(Movement.can_stand(shut, hole) and still == Vector2.ZERO, "no room anywhere: he lies where he fell (%s)" % still)
-	TallSheet._known[FOE] = null
+				if how == "raised, and of poison":
+					_fell(v, h, 5)
+					h.state = HereticSim.State.CHASE
+					h.state_ticks = 0
+					h.hp = h.max_hp()
+					v.show_sim(h)
+					h.hurt_by = 0
+				_fell(v, h, 5 if how == "struck" else 0)
+				var gone: Vector2 = v._falls
+				var blow: Vector2 = Fall.reach(d, at, Fall.struck(at, 5, h.hurt_from, facing, h.hurt_how), h.hurt_how) if how == "struck" else Vector2.ZERO
+				var here: int = _on_walls(d, at + blow, v.tall)
+				var name_: String = "%s, facing %d, %s" % [what, facing, how]
+				if how == "burst":
+					check_eq(gone, Vector2.ZERO, "%s: it stays" % name_)
+				else:
+					check(_on_walls(d, at + gone, v.tall) == 0 or gone.length() > Config.TILE - Fall.ROOM_STEP - 0.01, "%s: all of him is on the ground (%s from %s, %d of him)" % [name_, gone, at, here])
+					check(gone.length() < Config.TILE and v.position == (at + gone).round() and h.pos == at and Movement.can_stand(d, at + gone), "%s: where he could stand, and only his picture (%s)" % [name_, gone])
+					for back: float in [0.25, 0.5, 0.75] as Array[float]:  # less of it is not enough
+						var less: Vector2 = blow.lerp(gone, back)
+						check(gone.distance_to(blow) < Fall.ROOM_STEP * 2.0 or _on_walls(d, at + less, v.tall) > 0 or not Movement.can_stand(d, at + less) or (gone - blow).length() * (1.0 - back) < Fall.ROOM_STEP * 2.0,
+							"%s: %s is enough, he goes %s" % [name_, less, gone])
+					check(here > 0 or gone == blow, "%s: nothing under him, no farther than the blow takes him (%s)" % [name_, gone])
+				moved += int(gone != blow)
+				slid += int(blow.length() > 1.0)
+				v.show_sim(h)
+				check_eq(v._falls, gone, "%s: once" % name_)
+				v.get_parent().remove_child(v)
+				v.free()
+	TallSheet._known["foe_bloated"] = null
+	check(moved > 20 and slid > 12, "setup: many of them lay on a wall (%d), and blows took many along (%d)" % [moved, slid])
 
 
-## How many points of what the test's figure shows of itself on the ground are over a wall, `left`: it looks there, mirrored. (Its upper edge is as high over the
-## ground as it is thick.)
-static func _on_walls(d: WorldData, at: Vector2, left: bool) -> int:
+## He dies of who has the id `by` (0: nobody's blow), and lies there.
+static func _fell(v: Heretic, h: HereticSim, by: int) -> void:
+	if by == 0:
+		h.poison_ticks = 60
+		h.hp = 1
+		v.show_sim(h)
+	h.hp = 0
+	h.hurt_by = by
+	h.hurt_from = h.pos + Vector2(-20.0, -6.0)
+	h.state = HereticSim.State.DEAD
+	for t: int in Config.HITSTOP_TICKS + Fall.TICKS + 1:
+		h.state_ticks = t
+		v.show_sim(h)
+	h.state_ticks = HereticSim.death_ticks() + 2
+	v.show_sim(h)
+
+
+## How many points of what the test's figure shows of itself on the ground are over a wall. (Its upper edge is as high over the ground as it is thick; his outline counts
+## for nothing, he is looked at by every SIEVEth dot.)
+static func _on_walls(d: WorldData, at: Vector2, t: TallView) -> int:
+	var m: TallSheet.Move = t.sheet.moves[&"death"]
+	var all: Array = m.src[TallSheet.BODY]
+	var from: Vector2 = _lies_at(all.find(t.body().region_rect) / m.frames)
 	var n: int = 0
-	for x: float in [-68.0, -62.0, -54.0, -47.0, -41.0] as Array[float]:
-		for y: float in [-20.0 + TallView.THICK + 1.0, 9.0] as Array[float]:
-			var on: Vector2 = at + Vector2(-x if left else x, y / MapCam.now.sine).rotated(-MapCam.now.yaw) * TallSheet.DOT
-			n += int(Movement.is_blocked(d, Vector2i((on / Config.TILE).floor())))
+	for x: float in [4.0, 9.0, 16.0, 22.0, 27.0] as Array[float]:
+		for y: float in [TallView.THICK + 3.0, 26.0] as Array[float]:
+			var on: Vector2 = Vector2((from.x + x) * (-1.0 if t.mirrored() else 1.0), (from.y + y) / MapCam.now.sine)
+			n += int(Movement.is_blocked(d, Vector2i(((at + on.rotated(-MapCam.now.yaw) * TallSheet.DOT) / Config.TILE).floor())))
 	return n
 
 
@@ -891,12 +939,15 @@ func _check_cells() -> void:
 	var dot: Vector2 = Vector2(other.mesh.scale.x / Cards3D.MIDDLE.x, other.mesh.scale.y * cos(look.angle) / Cards3D.MIDDLE.y) * cards.lens / other.as_far
 	check(dot.distance_to(Vector2.ONE) < 0.0002, "a dot of a foe's is one of the picture's (%s)" % dot)
 	# One falls: what keeps the sun off the ground lies there as he does, and stands again when he does, or is seen by his small body.
-	check_eq(other.mesh.get_instance_shader_parameter(&"laid"), 0.0, "he stands, and so does his shadow")
+	var told: Variant = other.mesh.get_instance_shader_parameter(&"laid")  # nothing, or the shader's own: nobody has told it anything yet
+	check(other.laid == 0.0 and (typeof(told) == TYPE_NIL or str(told) == "0.0"), "he stands, and so does his shadow (%s)" % told)
 	var fallen: HereticSim = all.filter(func(h: HereticSim) -> bool: return main.combat_views[main.current_map].heretics[h.id] == other.node)[0]
 	fallen.state = HereticSim.State.DEAD
 	fallen.state_ticks = HereticSim.death_ticks() + 1
 	await _both(3)
 	check_eq([other.laid, other.mesh.get_instance_shader_parameter(&"laid")], [1.0, 1.0], "he lies there, and so does his shadow")
+	other.shade.x = INF  # at once, and not by and by
+	await _both(2)
 	check(other.shade.y < -4.0, "and the dark under him goes up the picture to his middle (%s)" % other.shade)
 	TallSheet._known[FOE] = null
 	await _both(2)
