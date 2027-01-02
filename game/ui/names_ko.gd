@@ -2847,7 +2847,7 @@ const CHOICE_INFO: Dictionary[StringName, String] = {
 ## How each class meter fills, on its signature's card (Config "M9a 자원"; {per} = the miner's rate; the paladin's and the cleric's "만큼" is
 ## their rate of 1 a HP, which tests/test_text.gd holds them to; faith comes of the skill of key 1 alone, no other heal gives any). The herbalist's is the healing herb he carries.
 const RESOURCE_HOW: Dictionary[String, String] = {
-	"paladin": "신념 · 받은 피해만큼 차고, 도발하면 적 하나마다 {pull}(한 번에 {most}까지) 찹니다. {calm} 동안 맞지 않으면 빠집니다", "archer": "집중 · 멈춰 서면 차고 움직이면 빠집니다",
+	"paladin": "신념 · 받은 피해만큼 차고, 도발하면 적 하나마다 {pull}(한 번에 {most}까지) 찹니다. {calm} 동안 맞지 않으면 빠집니다", "archer": "집중 · 멈춰 서면 차고 걸으면 빠집니다. 대시로는 줄지 않습니다",
 	"cleric": "신앙 · 치유 스킬로 채운 체력만큼 차고, 성광 폭발로 적을 맞혀도 찹니다", "miner": "지구력 · 벽 한 칸을 캐면 {per}, 곡괭이로 적을 치면 {blow} 찹니다",
 	"herbalist": "회복 약초 · 들에서 캐거나 밭에서 기릅니다",
 }
