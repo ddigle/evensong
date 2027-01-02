@@ -74,6 +74,9 @@ var leaving: bool = false
 var hot: ItemStack = null
 var hot_recipe: Crafting.Recipe = null
 var hot_at: int = 0
+## And what it brewed last (Brew): the potions in that pot (0: none), which hot_recipe and hot_at go for too, and those stirred towards the next herb.
+var pot: int = 0
+var stirred: int = 0
 var combat: Dictionary[String, int] = {}
 ## Host (M9c): this member's client's copy of its skill state as the host works it out (the last skills message's state run on with
 ## its moving / up flags, SessionHost._tick_skills: what the client shows now) and how many skills messages it got

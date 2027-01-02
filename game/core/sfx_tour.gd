@@ -14,9 +14,9 @@ const SECOND_STEPS: PackedInt32Array = [-4, 0, -4]
 const SECOND_STEPS_3: PackedInt32Array = [-3, 0, -3]
 ## IMPL: what is heard up a scale (the prayer's nine lamps, the blows in time at the anvil; a foe struck three times in a row at the
 ## sword's beat) is played so, its notes this far apart (sec).
-const SCALES: Dictionary[StringName, PackedInt32Array] = {&"lamp_lit": SfxScene.LAMP_STEPS, &"hammer_hit": SfxScene.HAMMER_STEPS,
+const SCALES: Dictionary[StringName, PackedInt32Array] = {&"lamp_lit": SfxScene.LAMP_STEPS, &"hammer_hit": SfxScene.HAMMER_STEPS, &"stir": SfxScene.STIR_STEPS,
 	&"hit_second": SECOND_STEPS, &"hit_second_3": SECOND_STEPS_3}
-const NOTE_SEC: Dictionary[StringName, float] = {&"lamp_lit": 0.28, &"hammer_hit": 0.6, &"hit_second": 0.8, &"hit_second_3": 0.8}
+const NOTE_SEC: Dictionary[StringName, float] = {&"lamp_lit": 0.28, &"hammer_hit": 0.6, &"stir": 0.5, &"hit_second": 0.8, &"hit_second_3": 0.8}
 const ROWS: int = 13
 
 var events: Array[StringName] = []

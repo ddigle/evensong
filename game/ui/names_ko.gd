@@ -2881,6 +2881,23 @@ static func honing(id: StringName) -> String:
 	return HONE.format({"keeps": Config.HAMMER_KEEPS, "item": item(id)})
 
 
+## The pot at the alchemy table (Brew): the card's row; the header's words while it heats, at its brightest and once it was stirred (stir_done); the note of the
+## herb. PROVISIONAL words.
+const STIR_THEN: String = "빛날 때 또 누르면 약초 아낌"
+const STIR_WAIT: String = "끓는 중"
+const STIR_NOW: String = "지금 저어!"
+const STIR_LEFT: String = "약초가 남았다!"
+
+
+## `stirred`: how many there are of the potions that leave a herb (0: it has).
+static func stir_done(stirred: int) -> String:
+	return STIR_LEFT if stirred == 0 else "잘 저었다! %d/%d" % [mini(stirred, Config.STIR_POTIONS), Config.STIR_POTIONS]
+
+
+static func herb_left(herb: StringName) -> String:
+	return "잘 저어 %s 하나 남았습니다." % josa(item(herb), "이", "가")
+
+
 static func hammered(id: StringName) -> String:
 	return "%s: 앞으로 %d번은 닳지 않습니다." % [item(id), Config.HAMMER_KEEPS]
 
