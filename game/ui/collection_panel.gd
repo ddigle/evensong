@@ -124,10 +124,13 @@ func selected_row() -> Dictionary:
 	return Collection.row_at(rows_of(page)[selected])
 
 
-## 2-3: the move keys (Main): left / right = 1, on to the page before or after past its ends; up / down = COLUMNS, staying on the entries.
+## 2-3: the move keys (Main): left / right = 1, on to the page before or after past its ends; up / down = COLUMNS, staying on the entries (down onto a shorter row: its last).
 func move_selection(step: int) -> void:
 	pointed = &""
 	var to: int = selected + step
+	var last: int = rows_of(page).size() - 1
+	if step == COLUMNS and to > last and last / COLUMNS > selected / COLUMNS:
+		to = last  # a row under his that does not reach as far
 	if to >= 0 and to < rows_of(page).size():
 		selected = to
 		queue_redraw()

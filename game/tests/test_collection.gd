@@ -931,6 +931,18 @@ func _check_third_tier() -> void:
 		check(InfoCard.of_entry(row, col, 1).says(NamesKo.entry_shut(row)) and InfoCard.of_entry(row, col, 2).says(NamesKo.entry_how(row)), "%s: its card" % id)
 	check(NamesKo.entry_shut(Collection.row_of(&"archer_third")).contains("2단계"), "the captures': from when")
 	check(CollectionPanel.has_heading("miner") and not CollectionPanel.has_heading("miner", true), "no room for the heading over two rows of cells")
+	# Down from any cell of the first row, on a page whose second has but two.
+	var panel: CollectionPanel = CollectionPanel.new()
+	_nodes.append(panel)
+	panel.collection = col
+	for third: bool in [true, false]:
+		col.third = third
+		var to: Array[int] = []
+		for from: int in [0, 1, 2, 4]:
+			panel.turn_to("miner", from)
+			panel.move_selection(CollectionPanel.COLUMNS)
+			to.append(panel.selected)
+		check_eq(to, [5, 6, 6, 6] if third else [0, 1, 2, 4], "a third way down %s: down from the first row" % third)
 
 
 ## Everybody's page: whoever does it, and what the world itself shows was done.
