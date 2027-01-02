@@ -81,7 +81,7 @@ void vertex() {
 	box = many ? INSTANCE_CUSTOM : cell;
 	float hand = as_far < 0.0 && dot(MODEL_MATRIX[0].xz, look_turn) < 0.0 ? -1.0 : 1.0;    // one that is turned over leans with the wind all the same
 	bool still = many && INSTANCE_CUSTOM.x >= still_from;
-	VERTEX.x += hand * (still ? 0.0 : sway) * VERTEX.y * (sin(TIME * 1.6 - at.x * 0.5 - at.z * 0.3) * (1.0 + 0.8 * gale) + (look_dots > 1.5 ? bent(at.xz, TIME) * (1.6 + 0.4 * sin(TIME * 5.3 - at.x * 0.9)) : gale * (1.1 + 0.7 * sin(TIME * 5.3 - at.x * 0.9))));
+	VERTEX.x += hand * (still ? 0.0 : sway) * VERTEX.y * (sin(TIME * 1.6 - at.x * 0.5 - at.z * 0.3) * (1.0 + 0.8 * gale) + mix(gale * (1.1 + 0.7 * sin(TIME * 5.3 - at.x * 0.9)), bent(at.xz, TIME) * (1.6 + 0.4 * sin(TIME * 5.3 - at.x * 0.9)), windy()));
 	if (many) {
 		box.y = 0.0;
 		if (INSTANCE_CUSTOM.y > 0.0) {

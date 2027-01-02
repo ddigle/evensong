@@ -67,7 +67,10 @@ func _check_wind(w: Weather3D, fine: bool) -> void:
 	w.follow(air, Ground3D.new(), Vector3.ZERO, 0.0, 0.1)
 	check(w.leaves.emitting and w.gusts.visible != fine, "dotted %s: a wind: leaves, and lines %s" % [fine, w.gusts.visible])
 	check((w.leaves.draw_pass_1 as QuadMesh).material == View3D.bit_look(View3D.Bit.BLOWN) or not fine, "dotted %s: its own leaves" % fine)
+	var flies: ParticleProcessMaterial = w.leaves.process_material
+	check_eq([w.leaves.amount, w.leaves.lifetime, flies.emission_box_extents, flies.turbulence_enabled], [700, 3.0, Vector3(14.0, 0.5, 12.0), false] if fine else [150, 4.5, Vector3(18.0, 0.5, 17.0), true], "dotted %s: so many, for so long, from there; what would slow them down" % fine)
 	if not fine:
+		check_eq([flies.initial_velocity_min, flies.initial_velocity_max], [3.0, 6.0], "and as fast as they were")
 		return
 	var large: Image = ShotArt.sheet("bits").get_image().get_region(Rect2i(0, View3D.Bit.BLOWN * 15, 120, 15))
 	var small: Image = ShotArt.sheet("bits").get_image().get_region(Rect2i(0, View3D.Bit.LEAF * 15, 120, 15))
@@ -77,9 +80,23 @@ func _check_wind(w: Weather3D, fine: bool) -> void:
 			dots[0] += int(large.get_pixel(x, y).a > 0.5)
 			dots[1] += int(small.get_pixel(x, y).a > 0.5)
 	check(dots[0] > dots[1] * 2, "larger than those that fall on a still day (%s)" % [dots])
-	for file: String in ["card.gdshader", "solid.gdshaderinc", "town/plants.gdshader", "town/leaf.gdshader", "town/grain.gdshader"] as Array[String]:
+	for file: String in ["card.gdshader", "solid.gdshaderinc", "town/plants.gdshader", "town/leaf.gdshader", "town/grain.gdshader", "town/sprigs.gdshader", "town/bank.gdshader", "town/tuft.gdshader", "town/wood.gdshader"] as Array[String]:
 		var code: String = FileAccess.get_file_as_string("res://view3d/" + file)
-		check(code.contains("gale.gdshaderinc") and code.contains("bent(at.xz, "), "%s bends by the fronts" % file)
+		var bends: PackedStringArray = []
+		for line: String in code.split("\n"):
+			if line.contains("bent("):
+				bends.append(line)
+		check(code.contains("gale.gdshaderinc") and bends.size() == 1 and bends[0].contains("windy()") and not bends[0].strip_edges().begins_with("//"), "%s bends by the fronts, where it is windy and nowhere else" % file)
+	var gale: String = FileAccess.get_file_as_string("res://view3d/gale.gdshaderinc")
+	check(gale.contains("return look_dots > 1.5 ? smoothstep(%.1f, 0.8, gale) : 0.0;" % Weather3D.BLOWS_AT), "no other look has them, nor the little wind of rain")
+	var runs: RegExMatch = RegEx.create_from_string("now_ \\* ([0-9.]+) - at_\\.x \\* ([0-9.]+) .*now_ \\* ([0-9.]+)\\)").search(gale)
+	check(runs != null, "how the fronts run")
+	if runs != null:
+		check_between(runs.get_string(1).to_float() / runs.get_string(2).to_float(), flies.initial_velocity_min, flies.initial_velocity_max, "the leaves fly as fast as the fronts")
+		var hour: float = ProjectSettings.get_setting("rendering/limits/time/time_rollover_secs")
+		for k: int in [1, 3] as Array[int]:
+			var turns: float = runs.get_string(k).to_float() * hour / TAU
+			check(absf(turns - roundf(turns)) < 0.01, "and go on when the shaders' clock starts again (%.3f turns)" % turns)
 
 
 ## Puddles asks with the shaders' own numbers.

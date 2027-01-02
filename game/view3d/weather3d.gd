@@ -169,18 +169,20 @@ func _build_leaves() -> void:
 	var m: ParticleProcessMaterial = leaves.process_material
 	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	m.emission_box_extents = FRONT_BOX if fine else Vector3(18.0, 0.5, 17.0)
-	m.direction = Vector3(1.0, 0.12, 0.0)
+	m.direction = Vector3(1.0, 0.04 if fine else 0.12, 0.0)
 	m.spread = 9.0
 	m.initial_velocity_min = FRONT_SPEED.x if fine else 3.0
 	m.initial_velocity_max = FRONT_SPEED.y if fine else 6.0
 	m.gravity = Vector3(0.0, -0.1, 0.0)
-	m.turbulence_enabled = true
+	m.turbulence_enabled = not fine  # it slows them, thirty times a second, till they hang in the air and the fronts run over them
 	m.turbulence_noise_strength = 0.7
 	m.turbulence_noise_scale = 2.0
 	m.turbulence_influence_min = 0.02
 	m.turbulence_influence_max = 0.09
 	leaves.visibility_aabb = AABB(Vector3(-45, -5, -30), Vector3(90, 14, 60))
 	leaves.emitting = false
+	if fine:
+		leaves.process_mode = Node.PROCESS_MODE_ALWAYS  # as the fronts, which no pause stops
 	add_child(leaves)
 	View3D.hold("driven leaves", m)
 

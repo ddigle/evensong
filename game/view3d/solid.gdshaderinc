@@ -21,7 +21,7 @@ vec4 crisp(sampler2D tex, vec2 uv) {
 float sway(vec3 v, vec3 at, float give, float now) {
 	float t = now * 1.25 - at.x * 0.35 - at.z * 0.2 - v.x * 0.5;
 	float gust = 0.6 + 0.4 * sin(now * 0.31 - at.x * 0.06);
-	return give * gust * (sin(t) * (1.0 + 0.6 * gale) + 0.35 * sin(t * 2.7 + v.y) * (1.0 + gale)) + give * 1.2 * (look_dots > 1.5 ? bent(at.xz, now) : gust * gale);
+	return give * gust * (sin(t) * (1.0 + 0.6 * gale) + 0.35 * sin(t * 2.7 + v.y) * (1.0 + gale)) + give * 1.2 * mix(gust * gale, bent(at.xz, now), windy());
 }
 
 float grain_at(vec2 frag) {
