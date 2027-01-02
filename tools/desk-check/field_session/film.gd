@@ -56,7 +56,7 @@ func _go() -> void:
 		_main.net.local.player.inventory.add(FirstField.SEED, 1)
 		await _use(FirstField.SEED, _plots[2])
 	else:
-		await _until(func() -> bool: return _main.player.position.distance_to(Villagers.feet(_plots[1])) < 60.0)
+		await _until(func() -> bool: return _main.player.position.distance_to(Villagers.feet(_plots[1])) < 30.0)
 		await _wait(40)
 		await _shot("to_sow")
 		await _use(FirstField.SEED, _plots[0])
@@ -75,9 +75,13 @@ func _go() -> void:
 		await _until(func() -> bool: return FirstField.plots(d).z == 1)
 		await _use(Farming.SICKLE, _plots[0])
 	await _until(func() -> bool: return _at() == FirstField.At.OVER)
-	await _wait(60)
+	await _until(func() -> bool: return Array(_main.hud._note_texts).any(func(t: String) -> bool: return t.begins_with("첫 수확")))  # after the note before it
+	await _wait(20)
 	await _shot("cut")
-	await _wait(180)
+	if _who == "host":
+		_place(_farmer() + Vector2(0.0, 24.0))
+	await _until(func() -> bool: return _main.folk.views.any(func(v: VillagerView) -> bool: return v.bubble.talking() and v.bubble.words == NamesKo.FIELD_PRAISE))
+	await _wait(20)
 	await _shot("praised")
 	print("FILM %s done bad=%d" % [_who, _main.net.bad_messages])
 	await _wait(180)
@@ -107,15 +111,15 @@ func _place(at: Vector2) -> void:
 		m.player.teleport(at + Vector2(-10.0 if m == _main.net.local else 10.0, 0.0))
 
 
-## `item` in hand and clicked on tile `c`, as the player here does it.
+## To the tile below `c`, `item` in hand, and a click on it, as the player here does it.
 func _use(item: StringName, c: Vector2i) -> void:
 	var inv: Inventory = _main.player.inventory
 	for i: int in inv.hotbar_size:
 		if inv.stack_at(i) != null and inv.stack_at(i).id == item:
-			_main.net.bots.bot.parse("select:%d;aimat:%d,%d;wait:10;use:2;wait:99999" % [i + 1, c.x, c.y])
+			_main.net.bots.bot.parse("walkto:%d,%d;select:%d;aimat:%d,%d;wait:10;use:2;wait:99999" % [c.x, c.y + 1, i + 1, c.x, c.y])
 			break
-	await _wait(80)
-	print("FILM %s used %s on %s from %s: crops=%d bag=%s refused=%s" % [_who, item, c, _main.player.sim_position / 16.0, _crops(), range(inv.hotbar_size).map(func(i: int) -> String: return str(inv.stack_at(i).id) if inv.stack_at(i) != null else "-"), _main.net.local.ops_refused])
+	await _wait(130)
+	print("FILM %s used %s on %s: crops=%d refused=%s" % [_who, item, c, _crops(), _main.net.local.ops_refused])
 
 
 func _shot(what: String) -> void:
