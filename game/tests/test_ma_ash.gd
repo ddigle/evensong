@@ -440,5 +440,10 @@ func _check_candles(view: View3D, turned: bool) -> void:
 		var stone: Array[Cards3D.Card] = view.cards._plain.filter(func(c: Cards3D.Card) -> bool: return c.node == s)
 		if not check_eq(stone.size(), 1, "the stone's card"):
 			continue
+		var told: Variant = stone[0].mesh.get_instance_shader_parameter(&"brand")
+		var lit_at: Vector3 = told if typeof(told) == TYPE_VECTOR3 else Vector3.ZERO
+		var cell: Rect2 = FineFinds.cell_of(s)
+		var its: Image = FineFinds.sheet().get_image().get_region(Rect2i(cell))
+		check(lit_at.z == 1.0 and its.get_pixel(int(lit_at.x), int(lit_at.y) + 6).a > 0.5 and its.get_pixel(int(lit_at.x), int(lit_at.y) + 5).a < 0.5, "its candle lights it from right over its wick (%s)" % lit_at)
 		var at: Vector3 = view.ground.at(view.cards._stands(stone[0])) + MapCam.now.turned(Vector3.RIGHT) * over.x / 64.0 + Vector3(0.0, over.y / 64.0 / cos(MapCam.now.angle), 0.0)
 		check(view.flames.burning[lit[i]].origin.distance_to(at) < 1e-4, "and there it burns, on the stone where that is drawn (%s)" % view.flames.burning[lit[i]].origin)

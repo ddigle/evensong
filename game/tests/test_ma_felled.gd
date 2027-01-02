@@ -20,6 +20,7 @@ func run() -> Array[String]:
 		_check_fall(true)
 	Solids3D.crowned = false
 	_check_ahead()
+	_check_wood()
 	MapCam.use(MapCam.LAND)
 	_check_fall(false)
 	Solids3D.crowned = was
@@ -35,6 +36,24 @@ func _check_ahead() -> void:
 	s.setup(SolidStage.new(), Ground3D.new())
 	for i: int in SolidArt.TREES:
 		check(Felled._made.has(Solids3D.mesh(StringName("tree_%d" % i))), "tree %d is ready to go over" % i)
+
+
+## The bark of stems and roots and the rings where one was cut are told by where a point is in the model (bark.gdshaderinc).
+func _check_wood() -> void:
+	var bark: String = FileAccess.get_file_as_string("res://view3d/bark.gdshaderinc")
+	var solid: String = FileAccess.get_file_as_string("res://view3d/solid.gdshaderinc")
+	check(bark.contains("STEM = vec2(0.0, %.1f);" % Felled.STEM), "round where the stem stands")
+	var high: RegExMatch = RegEx.create_from_string("STEM_HIGH = ([0-9.]+);").search(bark)
+	check(high != null and solid.contains("const vec4 TRUNK = vec4(-0.5, 0.5, 1.7, %s);" % high.get_string(1)), "as high as the stem is for the window in it")
+	var cut: RegExMatch = RegEx.create_from_string("at\\.y > ([0-9.]+) && at\\.y < ([0-9.]+) \\? sawn").search(bark)
+	check(cut != null, "where it may be cut")
+	if cut != null:
+		var top: float = Solids3D.mesh(&"stump").get_aabb().end.y
+		check(top > cut.get_string(1).to_float() and top < cut.get_string(2).to_float(), "a stump's top (%.2f) is" % top)
+	for file: String in ["solid.gdshader", "burning.gdshader"] as Array[String]:
+		var code: String = FileAccess.get_file_as_string("res://view3d/" + file)
+		var gate: int = code.find("if (look_dots > 1.5%s && UV2.y <= 0.0) {" % (" && tree_tall != 0.0" if file == "solid.gdshader" else ""))  # no wall, no altar, no leaf
+		check(gate > 0 and code.find("wood_of(", gate) > gate and code.count("wood_of(") == 1, "%s: in whole dots and in no other look, on trees alone and not on their leaves" % file)
 
 
 func _felled(key: StringName) -> Felled:
@@ -78,8 +97,11 @@ func _check_leaves(key: StringName) -> void:
 	var off: int = 0
 	var more: int = 0
 	var bare: int = 0
+	var marks: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
+	var unmarked: int = 0
 	for i: int in at.size():
 		var kind: float = told[i * 4 + 3]
+		unmarked += int(Solids3D.crowned and kind > 0.0 and marks[i].y <= 0.0)
 		var seen: Vector3 = at[i] + right * told[i * 4] + up * told[i * 4 + 1] + back * told[i * 4 + 2]
 		clumps += int(kind == 1.0)
 		more += int(kind == 2.0)
@@ -87,6 +109,7 @@ func _check_leaves(key: StringName) -> void:
 			off += int(seen.distance_to(was[i]) > 0.002)
 		elif kind == 2.0:
 			bare += int(at[i].y < Felled.LEAVES_FROM - 0.2)
+	check_eq(unmarked, 0, "%s: a crown's leaves are marked, or bark comes on them (solid.gdshader)" % key)
 	check(clumps >= 4 * 60 and off == 0, "%s: %d clumps, %d corners not where they were" % [key, clumps / 4, off])
 	check(more >= 4 * 20 and bare == 0, "%s: %d more where none were, %d of them by the trunk" % [key, more / 4, bare])
 

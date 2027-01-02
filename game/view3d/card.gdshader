@@ -36,7 +36,7 @@ instance uniform float gone : instance_index(3) = 0.0;    // a corpse: how far i
 instance uniform vec2 own : instance_index(5) = vec2(0.0);    // how much its own colours shine: by the night, and by whatever light (4 is foot.gdshaderinc's)
 instance uniform float calm : instance_index(6) = 1.0;    // how much of the light that falls on it it takes: a player's and a heretic's less, by the lamps round him (View3D.calm)
 instance uniform vec3 body : instance_index(7) = vec3(0.0);    // the light it has of itself, the same all over it: a player's in a wide dungeon (View3D.bears)
-instance uniform vec3 brand : instance_index(8) = vec3(0.0);    // the red of the coal he carries at night (Embers3D): where on his picture (px of the cell), how much
+instance uniform vec3 brand : instance_index(8) = vec3(0.0);    // the red of the coal he carries at night (Embers3D): where on his picture (px of the cell), how much. Of a thing (no rim): the candle that burns on it (Cards3D._show_plain)
 instance uniform vec2 turns : instance_index(10) = vec2(0.0);    // who stands on feet (Cards3D._shade): x where on the card their middle is (-0.5 .. 0.5), y 1; y -1: it throws no shadow in the sun
 global uniform vec3 town_sun;    // where the sun or the moon stands, on every map; the shorter, the less they turn to it (View3D._light)
 const float LOW = 12.0;    // dots: what lies still and is no higher than this, a fallen leaf, is not trodden down
@@ -51,6 +51,8 @@ const int FEET = 16;    // Decor3D.FEET
 const vec3 ALIKE = vec3(7.0);    // PROVISIONAL (by eye, as EDGE): halves.gdshaderinc's `by`, of a clump's own colours
 const float EDGE = 0.22;    // so much lighter or darker, of itself, is a leaf's brink
 const float ON_FINE = 0.5;    // PROVISIONAL: so much of the coal's red falls on him where the picture is of whole dots (Embers3D.ON_FOLK): red all over, a plain one was an elite
+const vec3 CANDLE = vec3(2.6, 1.46, 0.57);    // PROVISIONAL (by eye), as CANDLE_FALLS: Cards3D.CANDLELIGHT
+const float CANDLE_FALLS = 400.0;    // dots, squared: half a tile from it nothing is left
 uniform vec4 feet[FEET];    // who walks through the grass: x and z in the world of where they are, and of where it has not risen yet behind them
 uniform int feet_n = 0;
 const int LIES = 16;    // Decor3D.PRESSED
@@ -249,6 +251,10 @@ void fragment() {
 		float red = much * exp(-dot(off, off) / 260.0);    // on his edge it goes farther than on his robe
 		EMISSION += mix(vec3(0.42, 0.48, 0.66), vec3(3.2, 0.30, 0.14), red) * min(open, 1.0) * rim * smoothstep(1.0, 1.9, shine);
 		EMISSION += vec3(0.60, 0.05, 0.03) * (0.06 + dot(c.rgb, vec3(0.3, 0.6, 0.1))) * much * exp(-dot(off, off) / 70.0) * smoothstep(1.0, 1.9, shine);
+	}
+	else if (brand.z > 0.0 && c.a >= 0.5) {    // it lights what it stands on and none of the ground: a bright round of that is a safe place
+		vec2 off = floor(px) + 0.5 - box.xy - brand.xy;
+		EMISSION += c.rgb * CANDLE * brand.z * exp(-dot(off, off) / CANDLE_FALLS) * smoothstep(0.4, 1.9, shine);
 	}
 #ifdef THROUGH
 	bool edge = outline(ivec2(bare), ivec4(box));

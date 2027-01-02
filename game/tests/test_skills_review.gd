@@ -186,6 +186,7 @@ func _check_input_buffer() -> void:
 			break
 	check(dashed, "Space late in the cooldown dashes as it ends")
 	_check_buffered_for_then()
+	_check_first_blow()
 	_check_waits_out()
 	_check_reeling()
 	_check_cooled_soon()
@@ -462,6 +463,58 @@ func _check_waits_out() -> void:
 
 ## A held press was for what the player held, where it stood: switching the hotbar or changing maps before it starts drops it (no potion
 ## drunk, no torch placed, no dash on the other map); a click after the switch is the new item's.
+## "바꾼 뒤의 첫 타": a click with the weapon he took up in the middle of a tool's work or of a drink is kept till that is over, once. Not with the same weapon,
+## and a dash, a blow or another slot drops it.
+func _check_first_blow() -> void:
+	var d: WorldData = _open_world()
+	var p: Player = _mk(d, "paladin", Vector2(160, 160))
+	p.inventory.slots[0] = ItemStack.new(&"sword", 1, 0)
+	p.inventory.slots[1] = ItemStack.new(&"axe", 1, 0)
+	p.inventory.slots[2] = ItemStack.new(HEALING, 9, 0)
+	p.inventory.slots[3] = ItemStack.new(&"bow", 1, 0)
+	var a: Arena = _arena(d)
+	p.arena_provider = func() -> Arena: return a
+	# Each row: the slot of what he does first; what comes in between; how often the sword swings after it; what it says.
+	for row: Array in [[1, &"", 1, "an axe"], [2, &"", 1, "a drink"], [0, &"", 0, "the same sword"], [1, &"dash", 0, "an axe, then a dash"],
+			[1, &"reel", 0, "an axe, then a blow"], [1, &"slot", 0, "an axe, and the axe again"], [1, &"bag", 0, "an axe, then the bag"],
+			[1, &"walk", 1, "an axe, and he walks on with nobody there"], [3, &"", 0, "a bow"]] as Array[Array]:
+		var first: int = row[0]
+		p.clear_input_buffer()
+		for i: int in 120:
+			_stand(p)
+		p.vitals.hp = 50
+		p.vitals.stamina = Config.STAMINA_MAX
+		p.inventory.select(first)
+		_click(p)
+		check(p.action_anim >= 0 and p.action_item == p.inventory.selected_stack().id, "setup: he does it (%s)" % row[3])
+		for i: int in 14 if row[1] == &"walk" else 1:  # so close after the axe's own click, and with so little to go, it was taken for the button held on
+			_stand_buffered(p)
+		p.inventory.select(0)
+		_click(p)
+		var long: int = PlayerSim.action_ticks(p.action_anim) - p.action_tick
+		check(long > Config.INPUT_BUFFER_TICKS + 1, "setup: longer than a press is kept (%s)" % row[3])
+		_stand_buffered(p)
+		match row[1]:
+			&"dash":
+				p.begin_tick()
+				p.step_frame(p.make_frame(Vector2i(1, 0), p.sim_position + Vector2(20, 0), true, false, false, true), 1.0 / 60.0)
+			&"reel":
+				p.take_hit(1)
+			&"slot":
+				p.inventory.select(1)
+			&"bag":
+				p.ui_locked = true
+				_stand_buffered(p)
+				p.ui_locked = false
+		var swings: int = 0
+		for i: int in 120:
+			p.begin_tick()
+			var way: Vector2i = Vector2i(1 if i / 20 % 2 == 0 else -1, 0) if row[1] == &"walk" else Vector2i.ZERO
+			var ev: int = p.step_frame(p.make_frame(way, p.sim_position + Vector2(20, 0), true, false, false), 1.0 / 60.0)
+			swings += int(ev & PlayerSim.STARTED != 0 and p.action_item == &"sword")
+		check_eq(swings, row[2], "%s: so many swings after it" % row[3])
+
+
 func _check_buffered_for_then() -> void:
 	var d: WorldData = _open_world()
 	var p: Player = _mk(d, "herbalist", Vector2(160, 160))

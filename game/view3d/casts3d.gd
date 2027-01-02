@@ -662,6 +662,7 @@ func _tree(at: Vector3) -> MeshInstance3D:
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # it stands for a moment
 	n.position = at
 	n.scale = Vector3.ONE * 0.02
+	n.set_instance_shader_parameter(&"tree_tall", -1.0)  # bark
 	put(n)
 	return n
 

@@ -64,11 +64,12 @@ var _way: Vector2i = Vector2i.ZERO
 var _stuck: int = 0  # ticks of walking `_way` since
 
 
-## A tick of his hand; `clicks`: the button went down in it. Whether the last click was the button held on, and that not long ago.
-func mashes(clicks: bool) -> bool:
+## A tick of his hand; `clicks`: the button went down in it. Whether the last click was the button held on, and that not long ago. `other`: with another thing
+## than the click before.
+func mashes(clicks: bool, other: bool = false) -> bool:
 	_since = mini(_since + 1, MASH_TICKS)
 	if clicks:
-		_mashes = _since < MASH_TICKS
+		_mashes = _since < MASH_TICKS and not other
 		_since = 0
 	return _mashes and _since < MASH_TICKS
 
