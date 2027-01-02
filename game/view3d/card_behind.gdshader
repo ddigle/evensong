@@ -6,6 +6,7 @@ stencil_mode read, compare_not_equal, 2;    // the sheet's cards leave a 2 (Card
 // A heretic's shape where a tree, a house or a rise of the ground hides him: only at night, dark with a red edge (Embers3D).
 global uniform float shine;
 uniform sampler2D sheet : source_color, filter_nearest, repeat_disable;
+uniform bool marked = false;    // his own lights and darks are left in the red: a mask is a mask (MapCam.dotted)
 instance uniform vec4 cell : instance_index(0);    // the same places as in card.gdshader: one mesh has them both
 instance uniform float there : instance_index(2) = 1.0;    // card.gdshader's
 instance uniform float gone : instance_index(3) = 0.0;    // too: below 0, so much is still wanting of who comes
@@ -33,6 +34,7 @@ void fragment() {
 	for (int i = 0; i < 4; i++) {
 		inside = min(inside, step(0.5, textureLod(sheet, (here + vec2(i < 2 ? float(i * 2 - 1) : 0.0, i < 2 ? 0.0 : float(i * 2 - 5))) / size, 0.0).a));
 	}
-	ALBEDO = mix(vec3(0.85, 0.07, 0.04), vec3(0.13, 0.012, 0.012), inside);
-	ALPHA = night * mix(0.75, 0.50, inside);
+	float light = marked ? clamp(1.35 * sqrt(dot(c.rgb, vec3(0.3, 0.5, 0.2))) - 0.12, 0.0, 1.0) : 0.0;    // the folds of dark cloth too
+	ALBEDO = mix(vec3(0.85, 0.07, 0.04), mix(vec3(0.13, 0.012, 0.012), vec3(0.95, 0.20, 0.13), light), inside);
+	ALPHA = night * mix(0.75, marked ? mix(0.44, 0.52, light) : 0.50, inside);
 }
