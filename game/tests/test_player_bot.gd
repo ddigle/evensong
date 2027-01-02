@@ -42,6 +42,8 @@ func run() -> Array[String]:
 		_check_line()
 	Combat.look_from(null)
 	_check_corners()
+	_check_tilt()
+	_check_lava()
 	_check_back()
 	_check_fire()
 	_check_torn()
@@ -83,6 +85,24 @@ func _check_screen(cam: MapCam) -> void:
 	MapCam.now = was
 
 
+## The pad's bot tilts the stick so that the game's own reading of it (Pad.aim_point) is where the mouse would be, for every skill as far as that goes.
+func _check_tilt() -> void:
+	var p: Player = Player.new()
+	p.setup(C.open_world(Vector2i(40, 40)), "paladin", Vector2(320, 320))
+	p.inventory.add(&"sword", 1)
+	PlayerBot.dress(p, "basic", {})
+	var was: Array = [Pad._aim, Pad._tilt]
+	Pad._aim = PadHands.pushed(Vector2.RIGHT)
+	for id: StringName in [&"", &"arrow_rain", &"rockfall", &"judgement", Skills.POTION_THROW] as Array[StringName]:
+		for px: float in [Pad.AIM_ARMED_PX, 60.0, 90.0] as Array[float]:
+			Pad._tilt = PadHands.tilt(px, Pad.AIM_ARMED_PX, id)
+			check(absf(Pad.aim_point(p, id).distance_to(Pad._aim_from(p)) - px) < 0.01, "'%s': the stick points %d px off" % [id, px])
+		check_eq(PadHands.tilt(Pad.far(id) + 50.0, Pad.AIM_ARMED_PX, id), 1.0, "'%s': farther than it goes is the whole tilt" % id)
+	Pad._aim = was[0]
+	Pad._tilt = was[1]
+	p.free()
+
+
 ## Sight is a line and the body is not: from every place round a block he gets to one on the other side of its corner.
 func _check_corners() -> void:
 	var d: WorldData = C.open_world(Vector2i(40, 40))
@@ -109,6 +129,25 @@ func _check_corners() -> void:
 			p.free()
 	check(tried > 40, "%d ways round the block" % tried)
 	check(hung.is_empty(), "he hangs on the corner: %s" % ", ".join(hung.slice(0, 6)))
+
+
+## Nor does an eye or a shot stop at lava, and a walk does: he goes round a long pool to one he sees over it, and does not turn back at the sight of it.
+func _check_lava() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 40))
+	d.put_placeable(Rect2i(18, 10, 3, 20), WorldData.PLACEABLE_LAVA)
+	var a: Arena = K.kind_arena(d)
+	var h: HereticSim = a.spawn_heretic(Vector2.ZERO, HereticSim.ROOT)
+	for y: int in [14, 20, 25] as Array[int]:
+		var p: Player = Player.new()
+		p.setup(d, "paladin", Arena.spawn_feet(Vector2i(16, y)))
+		h.pos = Arena.spawn_feet(Vector2i(23, y))
+		p.inventory.add(&"sword", 1)
+		PlayerBot.dress(p, "basic", {})
+		var bot: PlayerBot = PlayerBot.new(null, a, p, "novice", "basic", 1)
+		bot.way_tiles = 1600  # all of it, as who walks a dungeon (hour_bot.gd)
+		check(Combat.line_clear(d, Combat.body_point(p.sim_position), Combat.body_point(h.pos)), "he sees over the lava")
+		check(bot.walks_up(15 * Config.NET_TICK_RATE), "from row %d he gets round the lava to whom he sees over it" % y)
+		p.free()
 
 
 ## The line whose feet he takes a bolt to hurt lies in the middle of those it does hurt (Combat.shot_hits_body), and is as wide.
