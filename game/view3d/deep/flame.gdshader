@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled;
 // All fires of a wide dungeon (DeepAir). UV = corner, UV2 = size, phase; COLOR.r = 0 a torch, .5 a candle, 1 the shrine's red.
+#include "res://view3d/by_look.gdshaderinc"
 uniform float hot = 1.35;
 varying flat float ph;
 varying flat float big;
@@ -15,7 +16,7 @@ void vertex() {
 	vec2 half_ = sort > 0.25 && sort < 0.75 ? vec2(4.0, 10.0) : vec2(11.0, 34.0) * big;
 	at = vec2((UV.x - 0.5) * 2.0 * half_.x, (1.0 - UV.y) * half_.y - 1.0);
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	w += vec3(at.x, at.y, 0.0) / 32.0;
+	w += vec3(at.x * look_turn.x, at.y, at.x * look_turn.y) / 32.0;    // across the picture
 	w += normalize(CAMERA_POSITION_WORLD - w) * 0.06;
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(w, 1.0);
 }

@@ -14,6 +14,7 @@ varying vec3 at;
 varying vec3 wn;
 varying flat float phase;
 varying flat float whole;
+const vec3 HOT = vec3(6.0, 3.0, 1.2);    // what holds a fire is lit by it (DeepLot.BURNS), where the picture is of whole dots
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	whole = step(50.0, UV2.x);
@@ -44,13 +45,14 @@ void fragment() {
 	vec3 n = FRONT_FACING ? wn : -wn;
 	if (COLOR.a < 0.5) {    // the vertex normal only says which way the picture's right side points
 		n = textureLod(carved, UV, 0.0).xyz * 2.0 - 1.0;
-		n.x *= sign(wn.x);
+		vec3 before = vec3(-wn.z, 0.0, wn.x);
+		n = wn * n.x + vec3(0.0, n.y, 0.0) + before * sign(before.x + before.z) * n.z;
 	}
 	NORMAL = normalize(mat3(VIEW_MATRIX) * normalize(n));
 	ALBEDO = c.rgb * COLOR.rgb * 2.0 * tint;
 	float blink = 0.92 + 0.08 * sin(TIME * 7.0 + phase * 9.0) * sin(TIME * 3.1 + phase);
 	// above 4: only what burns in the picture itself (coals, the idol's eyes)
-	EMISSION = UV2.y > 4.0 ? c.rgb * 0.40 + c.rgb * (UV2.y - 4.0) * 1.6 * smoothstep(0.55, 0.8, c.r) * smoothstep(0.35, 0.6, c.r - c.b) * step(c.g, 0.62) * blink : UV2.y >= 0.0 ? c.rgb * UV2.y * blink : c.rgb * (0.16 - UV2.y * 1.2 * smoothstep(0.12, 0.35, c.g - c.b)) * (0.65 + 0.35 * sin(TIME * 1.3 + phase * 3.0));
+	EMISSION = UV2.y > 1.9 && UV2.y < 4.0 ? c.rgb * HOT * pow(max(UV2.y - 2.0, 0.0), 2.0) * blink * step(1.5, look_dots) : UV2.y > 4.0 ? c.rgb * 0.40 + c.rgb * (UV2.y - 4.0) * 1.6 * smoothstep(0.55, 0.8, c.r) * smoothstep(0.35, 0.6, c.r - c.b) * step(c.g, 0.62) * blink : UV2.y >= 0.0 ? c.rgb * UV2.y * blink : c.rgb * (0.16 - UV2.y * 1.2 * smoothstep(0.12, 0.35, c.g - c.b)) * (0.65 + 0.35 * sin(TIME * 1.3 + phase * 3.0));
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 }

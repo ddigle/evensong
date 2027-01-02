@@ -12,7 +12,13 @@ const ALL: int = 7
 ## On a post so thin nobody is hidden by it: where the picture is of whole dots no hole is cut in it (things.gdshader), which left a string of crumbs.
 const THIN: Array[StringName] = [&"torch0", &"torch1"]
 const WHOLE: Vector2 = Vector2(100, 0)  ## so much more in UV2, that it is known by
+## What holds a fire: how much that lights it, and how far down (units); BY_FIRE and more in UV2: it is known by that. PROVISIONAL (by eye): iron so dark that the
+## fire over it seemed cut off in the air, more so a bowl, which stands out in the room.
+const BURNS: Dictionary[StringName, float] = {&"brazier": 1.65, &"torch0": 1.0, &"torch1": 1.0}
+const HEATS: float = 1.5
+const BY_FIRE: float = 2.0
 
+var turned: bool = false  ## DeepPlan.turned
 var square: Vector2i
 var parts: int
 var cut: DeepCut
@@ -115,11 +121,17 @@ func put(key: StringName, at: Vector3, mirrored: bool = false, big: float = 1.0,
 	var piece: DeepPieces.Piece = DeepPieces.of(StringName("things/" + key))
 	var b: Basis = Basis.from_scale(Vector3(-big if mirrored else big, big, big))
 	var t: Transform3D = Transform3D(b, at)
+	if turned and BURNS.has(key) and not piece.at.is_empty():  # round, and its fire faces who looks: along the map's row its bowl was seen to tip over
+		var middle: Vector3 = Vector3(0.0, 0.0, piece.at[0].z)
+		b = Basis(Vector3.UP, MapCam.MA.yaw) * b
+		t = Transform3D(b, at + middle - Basis(Vector3.UP, MapCam.MA.yaw) * middle)
 	if body:
 		things.at.append_array(t * piece.at)
 		things.normal.append_array(Transform3D(b, Vector3.ZERO) * piece.normal)
 		things.uv.append_array(piece.uv)
 		things.uv2.append_array(piece.uv2 if key not in THIN else Transform2D(0.0, WHOLE) * piece.uv2)
+		if BURNS.has(key) and not piece.fires.is_empty():
+			_heat(piece, BURNS[key])
 		things.tint.append_array(piece.tint)
 	for f: DeepPieces.Fire in piece.fires:
 		var fire: Fire = Fire.new()
@@ -137,6 +149,13 @@ func put(key: StringName, at: Vector3, mirrored: bool = false, big: float = 1.0,
 		_glow(t * Vector3(piece.warm.x, piece.warm.y, piece.warm.z), piece.warm.w, DeepAir.CANDLE_LIGHT, DeepAir.CANDLE_FORCE, false)
 	if piece.sick.w > 0.0:
 		_glow(t * Vector3(piece.sick.x, piece.sick.y, piece.sick.z), piece.sick.w * DeepAir.SICK_REACH, DeepAir.SICK_LIGHT, DeepAir.SICK_FORCE, true)
+
+
+## `piece`, laid last, is lit by its own fire, the more the nearer that is: things.gdshader's HOT.
+func _heat(piece: DeepPieces.Piece, much: float) -> void:
+	var from: int = things.uv2.size() - piece.at.size()
+	for i: int in piece.at.size():
+		things.uv2[from + i].y = BY_FIRE + much * clampf(1.0 - (piece.fires[0].at.y - piece.at[i].y) / HEATS, 0.0, 1.0)
 
 
 func _glow(at: Vector3, reach: float, tint: Color, strength: float, in_air: bool) -> void:
