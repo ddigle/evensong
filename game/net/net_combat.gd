@@ -713,6 +713,7 @@ var fx_seen: Dictionary[String, int] = {}
 var foe_kinds: Dictionary[String, bool] = {}
 ## The shrine's HP by host tick ([tick, hp] pairs, oldest first) and the tick of its last drop.
 var shrine: Array[Vector2i] = []
+var _altar: Rect2i = Rect2i()  # where it stands, or stood
 var shrine_hit_tick: int = -1000000
 var local_slot: int = -1
 var last_tick: int = -1
@@ -829,8 +830,17 @@ class OwnBlow:
 		var up: float = off.dot(Combat.lifted(1.0))
 		return Vector2(maxf(absf(off.cross(Combat.lifted(1.0))) - wide, 0.0), up - clampf(up, 0.0, high)).length() <= reach
 
+	## Whether it could have hurt the shrine on `px` (px), which only hands and the shots that stop at it do (Arena.damage_shrine).
+	func meets_shrine(px: Rect2) -> bool:
+		var near: Vector2 = at.clamp(px.position, px.end)
+		if dir != Vector2.ZERO:
+			return meets(near)
+		return (flew != Vector2.ZERO or how == HereticSim.Struck.HAND_SKILL and cast == null) and at.distance_to(near) <= reach
+
 
 var _own_blows: Array[OwnBlow] = []
+## And his shots that stopped at a shrine: those met no foe.
+var _at_shrines: Array[OwnBlow] = []
 ## His swings that came down here and that the host has not told of yet, by frame (SessionClient's own), their ticks as they should be at the host's.
 var untold: Dictionary[int, OwnBlow] = {}
 var _boss_hp: int = -1
@@ -899,6 +909,7 @@ func reset(p_map: int, p_data: WorldData) -> void:
 	foes.clear()
 	shots.clear()
 	_own_blows.clear()
+	_at_shrines.clear()
 	_stopped_at.clear()
 	_boss_hp = -1
 	flasks.clear()
@@ -918,6 +929,7 @@ func reset(p_map: int, p_data: WorldData) -> void:
 	wards.clear()
 	shrine.clear()
 	shrine_hit_tick = -1000000
+	_altar = Rect2i()
 	last_tick = -1
 	last_body = PackedByteArray()
 	last_batch = null
@@ -1096,6 +1108,8 @@ func on_shots(s: NetProtocol.ShotEvents) -> bool:
 			shots[e.id].ended(e.tick, e.pos, NetProtocol.SHOT_STOPS[e.why])
 			if shots[e.id].owner == local_slot and OWN_STOPS.has(shots[e.id].why):
 				_own_blows.append(OwnBlow.by_shot(shots[e.id], e.tick, e.pos, OWN_BLOW_PX))
+			elif shots[e.id].owner == local_slot and shots[e.id].why == "shrine":
+				_at_shrines.append(OwnBlow.by_shot(shots[e.id], e.tick, e.pos, 2.0 * Config.SHOT_STEP_PX))
 	return true
 
 
@@ -1630,6 +1644,8 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 			_near.remove_at(i)
 	while not _own_blows.is_empty() and _own_blows[0].tick < t_draw - OWN_KEEP_TICKS:
 		_own_blows.pop_front()
+	while not _at_shrines.is_empty() and _at_shrines[0].tick < t_draw - OWN_KEEP_TICKS:
+		_at_shrines.pop_front()
 	_sample_creatures(t_draw, positions)  # M11c
 	arena.heretics.clear()
 	for id: int in foes.keys():
@@ -1717,8 +1733,7 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 		for i: int in arena.boss.pillars.size():
 			if arena.boss.pillars[i].flash_ticks > 0:
 				_tell_pillar(arena.boss.pillars[i], boss.pillars[i].flash_until - Config.HIT_FLASH_TICKS)
-	arena.shrine_hp = shrine_hp_at(t_draw)
-	arena.shrine_flash = maxi(Config.HIT_FLASH_TICKS - floori(t_draw - shrine_hit_tick), 0) if t_draw >= shrine_hit_tick else 0
+	_sample_altar(t_draw, t_fresh)
 
 
 ## 2-4a: what the heretics threw and left, and the small shrines' hits, as the mirror arena's at `t_fresh`; gone ones forgotten.
@@ -1763,10 +1778,8 @@ func _sample_foe_things(t_fresh: float, positions: Dictionary[int, Vector2]) -> 
 	if arena.spread == null:
 		return
 	for src: CorruptionSpread.Source in arena.spread.sources:
-		var c: Vector2i = src.rect.position
 		if src.kind == CorruptionSpread.Kind.SHRINE:
-			src.hp = ash_hp.get(c, src.hp)
-			src.flash = clampi(Config.HIT_FLASH_TICKS - (tick - ash_hit[c]), 0, Config.HIT_FLASH_TICKS) if ash_hit.has(c) else 0
+			_sample_small(src, tick)
 
 
 func _draw_shot(tr: ShotTrack, t: float) -> void:
@@ -1789,11 +1802,22 @@ func _draw_shot(tr: ShotTrack, t: float) -> void:
 	arena.shots.append(s)
 
 
-## How this player `p`, whose blow comes down now, strikes the boss where he sees it (HereticSim.Struck; by hand: BY_HAND, HAND_SKILL), or -1: for his own pose alone
-## (Feel.foreseen). Of the boss and, a miner's, its pillars only, which are large and go slowly or not at all: what runs or backs off was often no longer there at the host's (docs/design/combat.md, 화살 쳐 내기). Nor as it is about to
+func _shrines_up() -> Array[Rect2i]:
+	var out: Array[Rect2i] = []
+	if arena.shrine_rect().has_area():
+		out.append(arena.shrine_rect())
+	if arena.spread != null:
+		for i: int in arena.spread.standing_shrines():
+			out.append(arena.spread.sources[i].rect)
+	return out
+
+
+## How this player `p`, whose blow comes down now, strikes the boss or a shrine where he sees it (HereticSim.Struck; by hand: BY_HAND, HAND_SKILL), or -1: for his own pose alone
+## (Feel.foreseen). Of the boss and, a miner's, its pillars and of the shrines only, which are large and go slowly or not at all: what runs or backs off was often no longer there at the host's (docs/design/combat.md, 화살 쳐 내기). Nor as it is about to
 ## strike him: that cuts his blow short before the host, `trip` ticks there and back from host tick `t_fresh`, has it come down.
 func meets(p: Player, t_fresh: float, trip: int) -> int:
-	if boss == null or arena.boss == null or boss.strikes_soon(p.sim_position, t_fresh, trip):
+	var fights: bool = boss != null and arena.boss != null
+	if fights and boss.strikes_soon(p.sim_position, t_fresh, trip):
 		return -1
 	var item: StringName = p.action_item
 	var how: HereticSim.Struck = HereticSim.Struck.BY_HAND
@@ -1810,9 +1834,11 @@ func meets(p: Player, t_fresh: float, trip: int) -> int:
 		reach = a.reach
 		arc_deg = a.arc_deg
 	var dir: Vector2 = Combat.aim_vector(p.action_aim)
-	if arena.boss.in_arc(p.sim_position, dir, reach, arc_deg):
+	if fights and arena.boss.in_arc(p.sim_position, dir, reach, arc_deg):
 		return how
-	if not BossFight.miner_blow(p, &"" if how == HereticSim.Struck.HAND_SKILL else item):
+	if item != Skills.GROUND_SLAM and _shrines_up().any(func(r: Rect2i) -> bool: return Combat.melee_hits_rect(arena.data, p.sim_position, dir, r, reach, arc_deg, p.action_cell)):
+		return how
+	if not fights or not BossFight.miner_blow(p, &"" if how == HereticSim.Struck.HAND_SKILL else item):
 		return -1
 	var bites: Array[int] = arena.boss.pillars_in_circle(p.sim_position, reach) if item == Skills.GROUND_SLAM \
 			else arena.boss.pillars_in_arc(p.sim_position, dir, reach, arc_deg, p.action_cell)
@@ -1849,6 +1875,64 @@ func _tell_pillar(p: BossFight.Pillar, at: int) -> void:
 			his = o
 	p.struck_by = bodies.get(local_slot, -1) if his != null else -1
 	p.struck_how = his.how if his != null else HereticSim.Struck.AFAR
+
+
+static func _px(rect: Rect2i) -> Rect2:
+	return Rect2(Vector2(rect.position * Config.TILE), Vector2(rect.size * Config.TILE))
+
+
+## The heaviest of this player's blows that the shrine on `rect` can have taken after host tick `since` and by `state`; null: it was somebody else's.
+func _own_on_shrine(rect: Rect2i, since: int, state: int) -> OwnBlow:
+	var best: OwnBlow = null
+	for o: OwnBlow in _own_blows + _at_shrines:
+		if o.tick <= state + OWN_BLOW_TICKS and o.tick > since - OWN_BLOW_TICKS and o.meets_shrine(_px(rect)) \
+				and (best == null or Config.BLOW_WEIGHTS[o.how][0] > Config.BLOW_WEIGHTS[best.how][0]):
+			best = o
+	return best
+
+
+## The same of a blow whose word is drawn at once: at host tick `at`, `off` ticks early or late at most (_tell_pillar: `untold`).
+func _own_fresh_on_shrine(rect: Rect2i, at: int, off: int = OWN_BLOW_TICKS) -> OwnBlow:
+	var his: OwnBlow = _own_on_shrine(rect, at - off, at + off - OWN_BLOW_TICKS)
+	for o: OwnBlow in untold.values():
+		if his == null and absf(o.tick - at) <= STRUCK_TICKS and o.meets_shrine(_px(rect)):
+			his = o
+	return his
+
+
+## The heretics' altar as the batches have it at `t_draw`, and whose the blow was that it lost something to. It breaks as the world's edits say, which are here
+## before (`t_fresh`) and do not tell when.
+func _sample_altar(t_draw: float, t_fresh: float) -> void:
+	_altar = _altar if _altar.has_area() else arena.shrine_rect()
+	var gone: bool = _altar.has_area() and arena.shrine_rect() != _altar
+	var hp: int = 0 if gone else shrine_hp_at(t_draw)
+	if hp < arena.shrine_hp and _altar.has_area():
+		var since: int = -1  # the batches it was told by, before and now
+		var state: int = -1
+		for v: Vector2i in shrine:
+			if v.y > hp:
+				since = v.x
+				state = -1
+			elif state < 0:
+				state = v.x
+		var his: OwnBlow = _own_fresh_on_shrine(_altar, floori(t_fresh), STRUCK_TICKS) if gone else _own_on_shrine(_altar, since, state)
+		arena.shrine_by = bodies.get(local_slot, -1) if his != null else -1
+		arena.shrine_how = his.how if his != null else HereticSim.Struck.AFAR
+	arena.shrine_hp = hp
+	arena.shrine_flash = maxi(Config.HIT_FLASH_TICKS - floori(t_draw - shrine_hit_tick), 0) if t_draw >= shrine_hit_tick else 0
+
+
+## The small shrine of `src` at host tick `tick`: what the events left of it, and whose its last blow was. Of its breaking, as of the altar's.
+func _sample_small(src: CorruptionSpread.Source, tick: int) -> void:
+	var c: Vector2i = src.rect.position
+	var gone: bool = not arena.spread.tile_standing(src)
+	var flash: int = clampi(Config.HIT_FLASH_TICKS - (tick - ash_hit[c]), 0, Config.HIT_FLASH_TICKS) if ash_hit.has(c) else 0
+	if gone and src.hp > 0 or flash > src.flash:
+		var his: OwnBlow = _own_fresh_on_shrine(src.rect, tick, STRUCK_TICKS) if gone else _own_fresh_on_shrine(src.rect, ash_hit[c])
+		src.struck_by = bodies.get(local_slot, -1) if his != null else -1
+		src.struck_how = his.how if his != null else HereticSim.Struck.AFAR
+	src.flash = flash
+	src.hp = 0 if gone else ash_hp.get(c, src.hp)
 
 
 ## Whether this player has struck root `h` of track `tr` in its mouth before that was full, in the attack it is drawn in: as the host finds it (Gulp.takes), by
