@@ -322,6 +322,17 @@ func world_of(map_id: int) -> GameWorld:
 	return world if map_id == Config.MAP_SURFACE else null
 
 
+## Where boss relic `relic` is on the maps of a session (WorldProgress.RELIC_LIES, RELIC_STORED), by its host's look at all of them: a machine has the
+## present state of the map it is on alone. 0 alone, and until a guest has heard.
+func relic_at(relic: StringName) -> int:
+	var places: int = 0
+	if role == Role.HOST and host != null:
+		places = host.relic_places()
+	elif role == Role.CLIENT and client != null and client.hour != null:
+		places = client.hour.relics
+	return WorldProgress.relic_at(places, relic)
+
+
 ## The surface's weather as every machine of the session works it out; a guest that has not heard the hour yet: clear.
 func weather() -> Weather:
 	if options != null and options.weather >= 0:

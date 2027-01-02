@@ -370,9 +370,17 @@ var _deer_told: int = -1  # the day those on the surface were told of the deer (
 var _phase_sent: int = -1
 ## format-29: the bosses lying called back as the clients were last told (called_bits).
 var _calls_sent: int = 0
+## The same of where the relics are (relic_places), as last looked, and when.
+var _relics_sent: int = 0
+var _relics: int = 0
+var _relics_at: int = -RELICS_LOOK_TICKS
+## PROVISIONAL (not in the docs): how often the host looks through the maps for a relic. Half a second, as Main looks for the stations.
+const RELICS_LOOK_TICKS: int = 30
 var spread: CorruptionSpread = null
 ## The night's falling star: this machine puts down what it leaves.
 var star: FallingStar = FallingStar.new()
+## How the night goes for the lamps of the pilgrims' road: who was on the surface or not, every machine is told as the day breaks (_break_day).
+var lamp_night: LampNight = LampNight.new()
 ## And on the night many fall, all of them (Main shows its own player the same).
 var shower: StarShower = StarShower.new()
 var kinds_seen: Dictionary[String, int] = {}
@@ -2781,6 +2789,8 @@ func _step_day() -> void:
 		for e: EditLog.WorldEdit in NoonFlock.grows(w.data, before, day.ticks, bodies_on(Config.MAP_SURFACE), spread != null and not spread.entrance_open()):
 			apply_world_edit(e, Config.MAP_SURFACE)
 		s.lamps.step(w.data, s.sky_day(), day.ticks)
+		if sa != null and sa.snuffer != null and day.ticks >= Config.DAY_TICKS and s.tick % Main.ROAD_LOOK_TICKS == 0:
+			lamp_night.look(sa.snuffer.him, PilgrimRoad.relit(w.data).size())
 		s.pilgrim.follow(w.data, s.sky_day(), day.ticks)
 		for e: EditLog.WorldEdit in s.pilgrim.gift(w.data, day.ticks):
 			apply_world_edit(e, Config.MAP_SURFACE)
@@ -2824,6 +2834,9 @@ func _break_day(stood: Array[StringName]) -> void:
 	for p: Player in players_on(Config.MAP_SURFACE):
 		bodies.append(p.sim_position)
 	var farm: Farm = farm_of(Config.MAP_SURFACE)
+	var night: LampNight.End = lamp_night.ends(w.data)
+	if night != LampNight.End.NONE:
+		tell(NetProtocol.Note.LAMPS_NIGHT, Walls.NO_CELL, night, Config.MAP_SURFACE, true)
 	var before: int = s.log_for(Config.MAP_SURFACE).size()
 	var m: Morning = Morning.break_on(w.data, stood, bodies, func(e: EditLog.WorldEdit) -> void:
 		apply_world_edit(e, Config.MAP_SURFACE, true)
@@ -4297,6 +4310,20 @@ func called_bits() -> int:
 	return bits
 
 
+## Where the relics the altar still wants are, on every map of this world: what a guest's line of the next step, and the host's own below, cannot see.
+func relic_places() -> int:
+	if s.tick - _relics_at >= RELICS_LOOK_TICKS or s.tick < _relics_at:
+		_relics_at = s.tick
+		var maps: Array[WorldData] = []
+		for map: int in arenas:
+			var w: GameWorld = s.world_of(map)
+			if w != null and w.data != null:
+				maps.append(w.data)
+		var progress: WorldProgress = world_progress()
+		_relics = progress.relic_places(maps) if progress != null else 0
+	return _relics
+
+
 ## M12c: the world message to every client (on any map): the world's progress (the altar's tier, the boss defeated), sent when it changed.
 ## 2-4a: and the surface's clock, sent at each change of its phase (a client works out the hour between from the host's ticks). M11c: the
 ## collection went with it; format-29: it has its own message (_send_collection), so a change of the collection alone sends no hour.
@@ -4304,14 +4331,16 @@ func _send_world() -> void:
 	var progress: WorldProgress = world_progress()
 	var progress_rev: int = progress.revision if progress != null else -1
 	var calls: int = called_bits()
+	var relics: int = relic_places()
 	if progress_rev != _progress_sent or day.phase() != _phase_sent or calls != _calls_sent or s.pilgrim.set_out() != _set_out_sent \
-			or s.lamps.word() != _lamps_sent:
+			or s.lamps.word() != _lamps_sent or relics != _relics_sent:
 		_progress_sent = progress_rev
 		_phase_sent = day.phase()
 		_calls_sent = calls
 		_set_out_sent = s.pilgrim.set_out()
 		_lamps_sent = s.lamps.word()
-		var payload: PackedByteArray = NetProtocol.encode_world(progress, s.tick, day, calls, _set_out_sent, _lamps_sent)
+		_relics_sent = relics
+		var payload: PackedByteArray = NetProtocol.encode_world(progress, s.tick, day, calls, _set_out_sent, _lamps_sent, relics)
 		for peer: int in remote_peers():
 			s.send_tally(peer, payload)
 	_send_collection()
@@ -4346,7 +4375,7 @@ func _send_collection() -> void:
 func send_collection_snapshot(peer: int) -> void:
 	if collection() == null and world_progress() == null:
 		return
-	s.send_tally(peer, NetProtocol.encode_world(world_progress(), s.tick, day, called_bits(), s.pilgrim.set_out(), s.lamps.word()))
+	s.send_tally(peer, NetProtocol.encode_world(world_progress(), s.tick, day, called_bits(), s.pilgrim.set_out(), s.lamps.word(), relic_places()))
 	if collection() != null:
 		s.send_world_rows(peer, NetProtocol.encode_rows(collection(), Collection.all_rows()))
 		collection_msgs_sent += 1

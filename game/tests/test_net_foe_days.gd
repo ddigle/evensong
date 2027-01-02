@@ -94,8 +94,19 @@ func _check_snuffer() -> void:
 	_quiet_tick(r, a, 8)
 	check(s.lamps.has(his[2]), "another one calls him")
 	var him: HereticSim = s.him
+	var below: Client = _join(r, 443, "cleric")
+	r.host.move_to_map(hm(r, below), Config.MAP_DUNGEON)  # he sees no lamp from there
+	var heard: Array[Array] = [[], [], []]
+	var who: Array[NetSession] = [r.s, guest.s, below.s]
+	for i: int in who.size():
+		who[i].told.connect(func(note: int, _cell: Vector2i, n: int, _map: int) -> void:
+			if note == NetProtocol.Note.LAMPS_NIGHT:
+				heard[i].append(n))
+	_quiet_tick(r, a, Main.ROAD_LOOK_TICKS + 8)
+	var end: int = LampNight.End.RELIT if PilgrimRoad.relit(d).is_empty() else LampNight.End.DARK
 	r.host.day.set_ticks(DayClock.cycle() - 2)
 	_quiet_tick(r, a, 12)
+	check_eq(heard, [[end], [end], [end]] as Array[Array], "all three are told once how the night ended, who was below too")
 	check(r.host.day.phase() == DayClock.Phase.DAY and s.him == null and s.lamps.is_empty() and not him.devout and him.prayer == 0 and him.startled == 0,
 		"the day breaks on his way: he is done, and the lamps the dawn lights call nobody")
 	_quiet_tick(r, a, 30 * 60)
