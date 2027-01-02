@@ -13,8 +13,8 @@ const BURIED_NEAR: int = 4
 ## PROVISIONAL (○ 총괄): how far from the arrival (steps) the chapel is at the least where it is nearer than foes come up (_near_chapel): over 200 px as the
 ## crow flies, farther than one sees the prayer begin from (Config.CHAPEL_SEEN_PX).
 const CHAPEL_NEAR: int = 18
-## PROVISIONAL (○ docs/design/foes.md 8): in the third dungeon a room fewer tiles than this from the boss's, through the rock too, is none of them, if there is another: those who
-## come there are slow, and who went out to meet them stood in his door (8 of 180 fights, a bot's).
+## PROVISIONAL (○ docs/design/foes.md 8): in the third dungeon a room fewer tiles than this from the boss's, through the rock too, is none of them (6 of 60 worlds have no other):
+## those who come there are slow, and who went out to meet them stood in his door (8 of 180 fights, a bot's).
 const THIRD_OFF_BOSS: int = 12
 
 class Picks:
@@ -132,8 +132,7 @@ static func _pick(world_seed: int, size: Vector2i, map: int) -> Picks:
 	if map == Config.MAP_DUNGEON2:
 		out.roams = _joined(gen, rows, from_arrival, by, boss)
 	if map == Config.MAP_DUNGEON3:
-		var off: Array[Array] = rows.filter(func(row: Array) -> bool: return _off(boss, gen.rooms[row[3]]) >= THIRD_OFF_BOSS)
-		rows = rows.slice(0, 1) if off.is_empty() else off
+		rows = rows.filter(func(row: Array) -> bool: return _off(boss, gen.rooms[row[3]]) >= THIRD_OFF_BOSS)
 	var most: int = AMBUSHES.get(map, 0)
 	if map == Config.MAP_DUNGEON2 and rows.size() > most:
 		# A tomb lies deep in: where the ambushes would have every deep room, the last of those is its own.

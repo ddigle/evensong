@@ -316,7 +316,7 @@ func _check_ring() -> void:
 	check_eq(heard.call(), three.call([Ambush.told_of(Ambush.Ring.OPEN, 1)]), "won again: a ring once more")
 	for c: Client in [guest, late] as Array[Client]:
 		var there: Array = c.dungeon2.data.drops.values().filter(func(d: WorldData.Drop) -> bool:
-			return d.item == &"ore_silver" and Ambush._on_middle(room, Vector2i((Vector2(d.pos) / Config.TILE).floor())))
+			return d.item == &"ore_silver" and Ambush._on_middle(room.get_center(), Vector2i((Vector2(d.pos) / Config.TILE).floor())))
 		check(there.size() >= 1, "%s: the silver lies on the ring (%d)" % [c.s.local_class(), there.size()])
 	_free_rig(r)
 

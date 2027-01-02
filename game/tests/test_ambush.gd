@@ -14,6 +14,7 @@ func run() -> Array[String]:
 	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2, Config.MAP_DUNGEON3]:
 		_check_sprung(map, DungeonSet.OLD.sizes[map])
 		_check_sprung(map, DungeonSet.WIDE.sizes[map])
+	_check_lava_in_the_middle()
 	_check_shut_in()
 	_check_shut_out()
 	_check_gaps()
@@ -72,12 +73,12 @@ func _check_rooms() -> void:
 				var gen: DungeonGen.Layout = built[1]
 				var boss: BossRoom.Layout = BossRoom.for_saint(s, size) if map == Config.MAP_DUNGEON2 else BossRoom.for_demon(s, size) if map == Config.MAP_DUNGEON3 else BossRoom.for_seed(s, size)
 				var rooms: Array[Rect2i] = QuietRooms.ambushes(s, size, map)
-				var ok: bool = (rooms.size() == QuietRooms.AMBUSHES[map] or map == Config.MAP_DUNGEON3 and rooms.size() == 1) and rooms == QuietRooms._pick(s, size, map).ambushes
+				var ok: bool = (rooms.size() == QuietRooms.AMBUSHES[map] or map == Config.MAP_DUNGEON3) and rooms == QuietRooms._pick(s, size, map).ambushes
 				var middles: Array[Vector2i] = QuietRooms.middles(s, size, map)
 				for i: int in rooms.size():
 					var r: Rect2i = rooms[i]
 					check(r.has_point(middles[i]) and (map == Config.MAP_DUNGEON3 or middles[i] == r.get_center()), "map %d, %s seed %d: sprung in the room, on its middle where there is no lava" % [map, size, s])
-					check(map != Config.MAP_DUNGEON3 or rooms.size() == 1 or QuietRooms._off(gen.rooms[gen.boss_room], r) >= QuietRooms.THIRD_OFF_BOSS, "map %d, %s seed %d: off the boss's" % [map, size, s])
+					check(map != Config.MAP_DUNGEON3 or QuietRooms._off(gen.rooms[gen.boss_room], r) >= QuietRooms.THIRD_OFF_BOSS, "map %d, %s seed %d: off the boss's" % [map, size, s])
 					for k: int in 9:
 						check(not WorldData.is_lava(d.get_value(WorldData.Layer.PLACEABLE, middles[i] + Vector2i(k % 3 - 1, k / 3 - 1))), "map %d, %s seed %d: no lava where it is sprung" % [map, size, s])
 					ok = ok and not r.intersects(boss.room) and not r.intersects(gen.rooms[gen.arrival_room]) \
@@ -201,6 +202,27 @@ func _check_sprung(map: int, size: Vector2i) -> void:
 	a.spawning = true
 	K.ticks(a, ps, 5)
 	check(a.ambush.sprung == 1 and a.ambush.places[0].rest > 0, "%s: the room rests" % where)
+
+
+## A deep room of the third dungeon with lava on its middle is sprung beside it, and its last is an elite as in any other.
+func _check_lava_in_the_middle() -> void:
+	for s: int in range(1, 30):
+		var d: WorldData = DungeonGen.build(s, DungeonSet.WIDE.sizes[Config.MAP_DUNGEON3], Config.MAP_DUNGEON3)[0]
+		var a: Arena = _arena(d)
+		for place: Ambush.Place in a.ambush.places:
+			if not WorldData.is_lava(d.get_value(WorldData.Layer.PLACEABLE, place.floor.get_center())) or not a.deep_cells().has(place.middle):
+				continue
+			var p: Player = _player(d, Arena.spawn_feet(place.middle))
+			var ps: Array[Player] = [p]
+			for t: int in 30 * 60:
+				p.vitals.hp = Config.PLAYER_HP_MAX
+				a.spawn_timer = 0
+				K.ticks(a, ps, 1)
+				if t > 0 and not a.ambush.under_way():
+					break
+			check(a.ambush.sprung == 1 and a.ambush.came.size() == Ambush.wave(d.map_id, 100).size() and a.ambush.came[-1].elite, "seed %d: sprung beside the lava, its last an elite" % s)
+			return
+	check(false, "setup: no deep room with lava on its middle")
 
 
 ## What the last one leaves: a crystal, and an elite its money with it.
