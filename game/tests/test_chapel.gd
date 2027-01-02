@@ -624,6 +624,22 @@ func _check_shrine_name(main: Main, a: Arena) -> void:
 	for i: int in 60:
 		tag._process(1.0 / 60.0)
 	check_eq(tag.modulate.a, 1.0, "he stepped aside: it is back")
+	var number: Array[Rect2] = [Rect2(tag.place().get_center() - Vector2(0.0, 40.0), Vector2(8.0, 8.0))]
+	tag.numbers = func() -> Array[Rect2]: return number
+	tag._process(1.0 / 60.0)
+	check_eq(tag.modulate.a, 1.0, "a number over it: it stays")
+	tag._told = 0.0
+	number[0].position = tag.place().get_center()
+	tag._process(1.0 / 60.0)
+	check_eq(tag.modulate.a, 0.0, "a number behind it: that is seen from its first frame, read or not")
+	number.clear()
+	for i: int in 20:
+		tag._process(1.0 / 60.0)
+	check_eq(tag.modulate.a, 0.0, "between two blows it stays away")
+	for i: int in 40:
+		tag._process(1.0 / 60.0)
+	check_eq(tag.modulate.a, 1.0, "the blows over: it is back")
+	tag.numbers = Callable()
 	tag.him = Callable()
 	MapCam.now = MapCam.OLD
 	a.data.put_placeable(shrine, WorldData.PLACEABLE_SHRINE_BROKEN)

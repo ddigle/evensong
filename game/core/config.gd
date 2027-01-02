@@ -556,6 +556,8 @@ const SHRINE_BROKEN_INTERVAL_FACTOR: int = 2
 const BODY_HIT_RADIUS_PX: float = 8.0
 const SHOT_DRAW_LIFT_PX: int = 12
 const BODY_HIT_HEIGHT_PX: float = 28.0
+## PROVISIONAL (measured on the px of its picture, 29 wide on a tile of 16): a shot that passes a heretics' shrine within so many px strikes it too (Arena.shrine_beside).
+const SHRINE_SHOT_PX: float = 10.0
 ## PROVISIONAL (not in docs): how far inside the sides of that box the miner's aim must run to count as pointed at the figure and not at the
 ## wall behind it (Combat.points_at): a line that only grazes the box's edge still mines.
 const PICK_POINT_INSET_PX: float = 1.0

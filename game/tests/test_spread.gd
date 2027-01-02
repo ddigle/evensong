@@ -33,6 +33,7 @@ func run() -> Array[String]:
 	_check_streams()
 	_check_arena()
 	_check_real_blows()
+	_check_shot_beside()
 	_check_save()
 	_check_session_host()
 	await _check_main()
@@ -481,6 +482,88 @@ static func clear_south(d: WorldData, c: Vector2i) -> void:
 		d.set_value(WorldData.Layer.PLACEABLE, t, WorldData.PLACEABLE_NONE)
 		d.set_value(WorldData.Layer.VEGETATION, t, 0)
 		d.set_value(WorldData.Layer.WALL, t, 0)
+
+
+## A shot that passes a shrine's tile within Config.SHRINE_SHOT_PX strikes it, where it is nearest to it, unless it would meet somebody farther on; not past that, and not
+## what a wall keeps it from.
+func _check_shot_beside() -> void:
+	var sp: CorruptionSpread = spread_on(SEED)
+	var s: CorruptionSpread.Source = sp.sources[1]
+	var c: Vector2i = s.rect.position
+	for i: int in 17 * 17:
+		var t: Vector2i = c + Vector2i(i % 17 - 8, i / 17 - 8)
+		if t != c:
+			for l: WorldData.Layer in [WorldData.Layer.PLACEABLE, WorldData.Layer.VEGETATION, WorldData.Layer.WALL] as Array[WorldData.Layer]:
+				sp.data.set_value(l, t, 0)
+	var a: Arena = Arena.new()
+	a.setup(sp.data, SEED)
+	a.spread = sp
+	var px: Rect2 = Combat.tiles_px(s.rect)
+	var mid: Vector2 = px.get_center()
+	var p: Player = Player.new()
+	p.setup(sp.data, "archer", mid)
+	var wrong: PackedStringArray = []
+	var tries: Array[int] = [0, 0, 0]
+	for w: int in 32:
+		var aim: int = Combat.AIM_STEPS * w / 32
+		var dir: Vector2 = Combat.aim_vector(aim)
+		for off: float in [-26.0, -20.0, -16.0, -12.0, 0.0, 10.0, 14.0, 18.0, 23.0, 30.0]:
+			var near: Vector2 = mid + dir.orthogonal() * off  # its way's nearest point
+			var passes: Callable = func(wide: float) -> bool: return range(-30, 31).any(func(n: int) -> bool: return px.grow(wide).has_point(near + dir * n))
+			var onto: bool = passes.call(0.0)
+			var beside: bool = passes.call(Config.SHRINE_SHOT_PX)
+			if onto != passes.call(-1.0) or onto != passes.call(1.0) or beside != passes.call(Config.SHRINE_SHOT_PX - 1.0) or beside != passes.call(Config.SHRINE_SHOT_PX + 1.0):
+				continue  # on the very edge
+			for foe: bool in [false, true]:
+				tries[0 if onto else 1 if beside else 2] += 1
+				s.hp = Config.ASH_SHRINE_HP
+				a.heretics.clear()
+				var h: HereticSim = a.spawn_heretic(near + dir * 60.0 - Vector2(0, 2)) if foe else null
+				var had: int = h.hp if foe else 0
+				var shot: Arena.Shot = _flies(a, p, near - dir * 80.0, aim)
+				var hit: bool = s.hp < Config.ASH_SHRINE_HP
+				var want: bool = onto or beside and not foe
+				if hit != want or foe and (h.hp < had) == onto or hit and not onto and shot.pos.distance_to(near) > Config.SHRINE_SHOT_PX:
+					wrong.append("%d deg, %.0f px%s: %s at %s" % [w * 360 / 32, off, ", a foe beyond" if foe else "", shot.stopped_by, shot.pos - mid])
+	check(mini(mini(tries[0], tries[1]), tries[2]) > 40 and wrong.is_empty(), "a shot strikes the shrine it passes close by, a foe beyond it first (%s tried, %d wrong: %s)" % [tries, wrong.size(), ", ".join(wrong.slice(0, 6))])
+	a.heretics.clear()
+	s.hp = Config.ASH_SHRINE_HP
+	var east: int = Combat.aim_code(Vector2.RIGHT)
+	for wall: Vector2i in [Vector2i(-2, 1), Vector2i(3, 1)] as Array[Vector2i]:
+		sp.data.set_value(WorldData.Layer.WALL, c + wall, Walls.pack(Walls.KIND_ROCK, 0))
+		var h: HereticSim = a.spawn_heretic(Arena.spawn_feet(c + Vector2i(5, 1)))
+		_flies(a, p, mid + Vector2(-80, 12), east)
+		check_eq(s.hp < Config.ASH_SHRINE_HP, wall.x > 0, "a wall before it keeps it whole, one behind it keeps whoever stands there from being meant (%s)" % wall)
+		check_eq(h.hp, h.max_hp(), "and him from being hit")
+		a.heretics.clear()
+		s.hp = Config.ASH_SHRINE_HP
+		sp.data.set_value(WorldData.Layer.WALL, c + wall, 0)
+	for wall: Vector2i in [Vector2i(1, 0), Vector2i(0, 1)] as Array[Vector2i]:
+		sp.data.set_value(WorldData.Layer.WALL, c + wall, Walls.pack(Walls.KIND_ROCK, 0))
+	_flies(a, p, mid + Vector2(-40, 64), Combat.aim_code(Vector2(1, -1)))
+	check_eq(s.hp, Config.ASH_SHRINE_HP, "past the corner that two walls close: not struck through them")
+	for wall: Vector2i in [Vector2i(1, 0), Vector2i(0, 1)] as Array[Vector2i]:
+		sp.data.set_value(WorldData.Layer.WALL, c + wall, 0)
+	var first: HereticSim = a.spawn_heretic(mid + Vector2(-50, 10))
+	a.shots.clear()
+	p.sim_position = mid + Vector2(-80, 12) + Vector2(0, Config.FEET_HEIGHT / 2.0)
+	a.skill_shot(p, Skills.PIERCING_ARROW, east, 20, 400.0, 200.0, true)
+	for n: int in 60:
+		put(sp.data, a.step([] as Array[Player]))
+	check(first.hp < first.max_hp() and s.hp < Config.ASH_SHRINE_HP, "the piercing arrow: who stands before it, and the shrine too")
+	p.free()
+
+
+## A bow's arrow of `p`'s let go with its ground point at `from` along `aim`, till it is over.
+func _flies(a: Arena, p: Player, from: Vector2, aim: int) -> Arena.Shot:
+	var shot: Arena.Shot = a._let_go(p, Combat.Kind.ARROW, &"bow", aim, 10, 400.0, 60, 0)
+	shot.pos = from
+	shot.origin = from
+	for n: int in 80:
+		if not shot.done:
+			a._step_shot(shot, [] as Array[Player])
+	a.shots.clear()
+	return shot
 
 
 ## The real blows through Arena.player_attack: a paladin's sword swings break a shrine, an archer's arrow stops on one and hurts it.
