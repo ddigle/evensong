@@ -14,7 +14,7 @@ varying vec3 at;
 varying vec3 wn;
 varying flat float phase;
 varying flat float whole;
-const vec3 HOT = vec3(6.0, 3.0, 1.2);    // what holds a fire is lit by it (DeepLot.BURNS), where the picture is of whole dots
+const vec3 HOT = vec3(5.0, 2.1, 0.6);    // what holds a fire is lit by it (DeepLot.BURNS), where the picture is of whole dots
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	whole = step(50.0, UV2.x);
@@ -45,8 +45,9 @@ void fragment() {
 	vec3 n = FRONT_FACING ? wn : -wn;
 	if (COLOR.a < 0.5) {    // the vertex normal only says which way the picture's right side points
 		n = textureLod(carved, UV, 0.0).xyz * 2.0 - 1.0;
-		vec3 before = vec3(-wn.z, 0.0, wn.x);
-		n = wn * n.x + vec3(0.0, n.y, 0.0) + before * sign(before.x + before.z) * n.z;
+		vec3 along = normalize(vec3(wn.x, 0.0, wn.z));
+		vec3 before = vec3(-along.z, 0.0, along.x);
+		n = along * n.x + vec3(0.0, n.y, 0.0) + before * sign(before.x + before.z) * n.z;
 	}
 	NORMAL = normalize(mat3(VIEW_MATRIX) * normalize(n));
 	ALBEDO = c.rgb * COLOR.rgb * 2.0 * tint;

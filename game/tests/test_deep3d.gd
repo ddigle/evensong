@@ -175,13 +175,14 @@ func _check_by_fire() -> void:
 				continue
 			check(lit[0] >= lit[1] and lit[1] > lit[2] and lit[2] > lit[3] and lit[3] >= 2.0 and lit[0] < 4.0 and lit[1] > 2.7, "%s: the nearer the fire the more of its light, and within the shader's marks (%s)" % [key, lit])
 	DeepPieces._all.assign(kept)
+	check((load("res://view3d/deep/things.gdshader") as Shader).code.contains("HOT * pow(max(UV2.y - 2.0, 0.0), 2.0) * blink * step(1.5, look_dots)"), "its own fire's light is for whole dots alone")
 
 
-## With the ground turned what holds a fire stands across the picture, its middle where it was and its fire before it, mirrored too; the rest stands along the map's row.
+## With the ground turned what is round stands across the picture, its middle where it was and its fire before it, mirrored too; the rest stands along the map's row.
 func _check_faces() -> void:
 	var kept: Dictionary = DeepPieces._all.duplicate()
 	var right: Vector3 = Vector3(1, 0, -1).normalized()
-	for key: StringName in [&"brazier", &"torch1", &"pots1"] as Array[StringName]:
+	for key: StringName in [&"brazier", &"torch1", &"pots1", &"chain0"] as Array[StringName]:
 		var piece: DeepPieces.Piece = DeepPieces.Piece.new()
 		piece.at = PackedVector3Array([Vector3(-0.3, 1.4, 0.27), Vector3(0.3, 1.4, 0.27), Vector3(0.3, 0.0, 0.27)])
 		for i: int in 3:
@@ -192,6 +193,9 @@ func _check_faces() -> void:
 		var fire: DeepPieces.Fire = DeepPieces.Fire.new()
 		fire.at = Vector3(0.0, 1.16, 0.29)
 		piece.fires.append(fire)
+		var shade: DeepPieces.Shade = DeepPieces.Shade.new()
+		shade.at = Vector3(0.0, 0.0, 0.27)
+		piece.shades.append(shade)
 		DeepPieces._all[StringName("things/" + key)] = piece
 		for mirrored: bool in [false, true] as Array[bool]:
 			for turned: bool in [false, true] as Array[bool]:
@@ -199,13 +203,19 @@ func _check_faces() -> void:
 				lot.turned = turned
 				lot.put(key, Vector3(5.0, 0.25, 7.0), mirrored)
 				var at: PackedVector3Array = lot.things.at
-				var along: Vector3 = (right if turned and key != &"pots1" else Vector3.RIGHT) * (-1.0 if mirrored else 1.0)
+				var along: Vector3 = (right if turned and key != &"chain0" else Vector3.RIGHT) * (-1.0 if mirrored else 1.0)
 				var what: String = "%s, mirrored %s, turned %s" % [key, mirrored, turned]
 				check((at[1] - at[0]).is_equal_approx(along * 0.6) and lot.things.normal[0].is_equal_approx(along) and (at[1] - at[2]).is_equal_approx(Vector3.UP * 1.4), "%s: it stands as it is seen (%s)" % [what, at])
-				check(((at[0] + at[1]) / 2.0).is_equal_approx(Vector3(5.0, 1.65, 7.27)), "%s: where it stood (%s)" % [what, (at[0] + at[1]) / 2.0])
-				var ahead: Vector3 = lot.fires[0].at - Vector3(5.0, 1.41, 7.27)
+				var off: Vector3 = (at[0] + at[1]) / 2.0 - Vector3(5.0, 1.65, 7.27)  # toward the camera, which looks down by 30 degrees from the south-east
+				var nearer: float = off.length()
+				check(off.is_equal_approx(Vector3(0.61237, 0.5, 0.61237) * nearer) and nearer < 0.3 and (nearer > 0.2) == (turned and key != &"chain0"), "%s: it is seen where it stood (%s)" % [what, off])
+				check(lot.shades[0].at.is_equal_approx(Vector3(5.0, 0.25, 7.27)), "%s: its shade lies on the floor (%s)" % [what, lot.shades[0].at])
+				var ahead: Vector3 = lot.fires[0].at - Vector3(5.0, 1.41, 7.27) - off
 				check(is_equal_approx(ahead.length(), 0.02) and ahead.dot(Vector3(1, 0, 1)) > 0.0 and absf(ahead.dot(along)) < 0.001, "%s: its fire is before it (%s)" % [what, ahead])
 	DeepPieces._all.assign(kept)
+	var flame: String = (load("res://view3d/deep/flame.gdshader") as Shader).code
+	check(flame.contains("vec3(at.x * look_turn.x, at.y, at.x * look_turn.y) / 32.0"), "a flame stands across the picture too")
+	check(flame.contains("look_dots > 1.5 ? 0.35 + 0.75 * y : 0.5 + 1.1 * y") and flame.contains("float foot = look_dots > 1.5 ?"), "a flame is as it was in the older look")
 	var p: DeepPlan = DeepPlan.new(_dungeon(MAPS[0], 3), null, DeepPlan.Buried.new())
 	for turned: bool in [false, true] as Array[bool]:
 		p.turned = turned
