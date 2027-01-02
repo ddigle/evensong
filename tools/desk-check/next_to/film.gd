@@ -1,8 +1,8 @@
 extends SceneTree
 ## Shots of what is made first at the station beside the one in use (docs/design/gear.md "곁의 것도 먼저", Crafting.Beside): at the anvil with bars and logs and no
-## plank, without a workbench beside it and with one; the row just pressed; the relic bench of three raw materials; and the relic bench's torch. For list.txt:
+## plank, without a workbench beside it and with one; the row just pressed; the relic bench of three raw materials; what the next step's line says of it with the bars there and logs alone; and the relic bench's torch. For list.txt:
 ##   script|film.gd|--map=new --seed=9 --time=9000 --class=paladin --test-no-spawns --test-no-creatures --weather=clear
-## Pictures: OUT/<alone | beside | pressed_<ticks> | made | three | torch>.png.
+## Pictures: OUT/<alone | beside | pressed_<ticks> | made | three | line | torch>.png.
 const PRESSED: PackedInt32Array = [2, 10, 22, 34]
 var _out: String = OS.get_environment("OUT")
 var _blind: bool = DisplayServer.get_name() == "headless" or _out.is_empty()  # then only the course is run
@@ -56,12 +56,16 @@ func _go() -> void:
 	_main.close_crafting()
 	inv.add(&"ore_iron", 3)
 	inv.add(&"ore_copper", 5)
-	for s: int in inv.size():
-		if inv.slots[s] != null and (inv.slots[s].id == &"ingot_iron" or inv.slots[s].id == &"planks"):
-			inv.slots[s] = null
-	inv.changed.emit()
+	_take_out([&"ingot_iron", &"planks"])
 	await _look(Crafting.ANVIL, &"relic_bench", "three")
 	_main.close_crafting()
+	inv.add(&"ingot_copper", 2)
+	inv.add(&"ingot_iron", 1)
+	inv.add(Config.BOSS_RELIC, 1)
+	await _wait(2 * Main.STATIONS_LOOK_TICKS + 30)
+	print("FILM next_to line: %s" % [_main.hud.next_step])
+	await _shot("line")
+	_take_out([&"ingot_iron", &"ingot_copper"])
 	_put(WorldData.PLACEABLE_RELIC, here + Vector2i(1, 2))
 	await _wait(30)
 	await _look(Crafting.RELIC, &"torch", "torch")
@@ -83,6 +87,14 @@ func _look(kind: StringName, id: StringName, name: String) -> void:
 		Crafting.steps(r, _main.player.class_id(), inv, _main.world_progress(), panel.surface, panel.chests).map(func(by: Crafting.Recipe) -> String: return by.id)])
 	await _wait(4)
 	await _shot(name)
+
+
+func _take_out(ids: Array[StringName]) -> void:
+	var inv: Inventory = _main.player.inventory
+	for s: int in inv.size():
+		if inv.slots[s] != null and ids.has(inv.slots[s].id):
+			inv.slots[s] = null
+	inv.changed.emit()
 
 
 ## As an edit: put into the data alone it is there and not drawn.
