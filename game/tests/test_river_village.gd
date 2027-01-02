@@ -680,8 +680,10 @@ func _check_kept_kind() -> void:
 		await await_frames(1)
 		var d: WorldData = main.world.data
 		var set_of: DungeonSet = DungeonSet.OLD if world == "Kept" else DungeonSet.WIDE  # R112
+		check(not main.worlds.has(Config.MAP_DUNGEON3), "%s: the third dungeon is in no world without its flag" % world)
 		for map: int in set_of.sizes:
-			check_eq(main.worlds[map].data.size, set_of.sizes[map], "%s: dungeon %d's size" % [world, map])
+			if map != Config.MAP_DUNGEON3:
+				check_eq(main.worlds[map].data.size, set_of.sizes[map], "%s: dungeon %d's size" % [world, map])
 		if world == "Kept":
 			check(main.loaded != null and Village.kind_of(d) == Village.Kind.OAK and MapCam.of(d) == MapCam.OLD and MapCam.of(main.worlds[Config.MAP_DUNGEON].data) == MapCam.OLD, "--map=new on a saved world: its own village")
 			check(d.layers[WorldData.Layer.PLACEABLE] == cells, "cell for cell")
@@ -694,7 +696,8 @@ func _check_kept_kind() -> void:
 				check_eq(main.arenas[map].boss.room.describe(), by_seed.describe(), "and its boss's room")
 		else:
 			for map: int in DungeonSet.WIDE.sizes:
-				made[map] = main.worlds[map].data.content_hash()
+				if map != Config.MAP_DUNGEON3:
+					made[map] = main.worlds[map].data.content_hash()
 			check(main.loaded == null and Village.kind_of(d) == kind, "and a new one beside it gets the river's")
 		main.get_parent().remove_child(main)
 		main.free()
