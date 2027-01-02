@@ -1911,7 +1911,7 @@ func _start_return(why: String) -> void:
 	sim.target_id = 0
 	sim.stuck = 0
 	_quiet()
-	if saint():
+	if saintly():
 		count("adds_left", _clear_called())  # 2-3: its ground and those it called do not wait for it to get home
 	count("returns")
 	note("returns home: %s" % why)
@@ -2156,7 +2156,7 @@ func _leave_fire(c: Circle) -> void:
 		count("fires")
 
 
-## Whether rubble lies so near ground point `at` that the demon's fire does not catch there (Config.BOSS3 keeps_px).
+## Whether rubble lies so near `at`, the middle of a fire of the demon's, that it does not catch there (Config.BOSS3 keeps_px).
 func _kept_clear(at: Vector2) -> bool:
 	return pillars.any(func(p: Pillar) -> bool: return p.fallen and p.centre().distance_to(at) <= sim.own("keeps_px"))
 

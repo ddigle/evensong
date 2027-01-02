@@ -12,6 +12,9 @@ const LEANS: float = 6.0
 const THROWN: float = 8.0
 const FALL_STEP: float = PI / 12.0
 const LIES: float = 16.0
+## PROVISIONAL (by eye): the middle of the dark under who lies there, in parts of what is drawn of him from its top left, and how much of its breadth and height that has.
+const LAIN_MIDDLE: Vector2 = Vector2(0.5, 0.7)
+const LAIN: float = 1.0
 
 var sheet: TallSheet
 var gait: TallGait = TallGait.new()
@@ -239,4 +242,19 @@ func feet() -> Vector3:
 		return FootShade3D.UNKNOWN
 	var idle: TallSheet.Move = sheet.moves[TallSheet.IDLE]  # whatever rows the one he shows has
 	var f: Vector3 = sheet.feet[sheet.row_in(idle, _side)] * DOT
-	return Vector3((-f.x if sheet.mirrors(idle, _side) else f.x) + _aside, f.y, _high).lerp(Vector3(_aside, sheet.top * 0.7 * DOT, _high if _aside != 0.0 else 0.0), _lies)
+	var stands: Vector3 = Vector3((-f.x if sheet.mirrors(idle, _side) else f.x) + _aside, f.y, _high)
+	if _lies == 0.0:
+		return stands
+	var him: Rect2 = transform * Rect2(_body.position, _body.region_rect.size)
+	var middle: Vector2 = him.position + him.size * LAIN_MIDDLE
+	return stands.lerp(Vector3(middle.x, him.size.x * LAIN, -middle.y / MapCam.now.sine), _lies)
+
+
+## How far over he lies (0 .. 1).
+func lies() -> float:
+	return _lies
+
+
+## How deep the ground is that he lies on, as feet() has its breadth (px of the ground); 0: he stands.
+func deep() -> float:
+	return (transform * Rect2(_body.position, _body.region_rect.size)).size.y * LAIN / MapCam.now.sine * _lies if _lies > 0.0 else 0.0

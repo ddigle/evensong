@@ -261,7 +261,9 @@ func _check_call() -> void:
 		got[h.kind] = got.get(h.kind, 0) + 1
 	check(f.sim.phase == 2 and got == ({&"horned": 1, &"shadow": 1} as Dictionary[StringName, int]), "at half: one of each (%s)" % got)
 	check_eq(f.sim.adds.size(), 2, "its own, gone with it")
-	a.heretics.clear()
+	f._start_return("test")
+	check(a.heretics.is_empty() and f.sim.adds.is_empty() and f.sim.state == BossSim.State.RETURN, "as soon as it turns for home")
+	f.sim.state = BossSim.State.CHASE
 	B.run_world(a, party, 300)
 	check(a.heretics.is_empty(), "and never again")
 
@@ -297,6 +299,7 @@ func _check_kill() -> void:
 	check_eq(f.sim.hp_max, roundi(Config.BOSS3["hp_base"] * 1.8), "two players: more HP")
 	f.hit(99999, party[0].get_instance_id())
 	for p: Player in party:
+		check_eq(Main.relics_in(p.inventory), 1, "which a guest's own file is written for at once")
 		check(p.inventory.count_of(Config.DEMON_RELIC) == 1 and p.inventory.count_of(Config.SAINT_RELIC) + p.inventory.count_of(Config.BOSS_RELIC) == 0, "its relic for each, no other")
 	var g: WorldProgress = a.data.progress
 	check(g.boss3_defeated and not g.boss2_defeated and not g.boss_defeated and f.defeated(), "its own flag")

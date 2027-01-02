@@ -683,7 +683,7 @@ func capture(c: CreatureSim) -> void:
 	_leaves(c)
 	var col: Collection = Collection.of(data)
 	if col != null:
-		col.note_capture(c.kind)
+		col.note_capture(c.kind, WorldProgress.tier_of(data))
 
 
 ## M11c: the feet of the live creatures (bodies a blocking piece may not cover, M11a's rule: the host's and a client's mirror's).

@@ -117,7 +117,7 @@ func _check_busiest() -> void:
 		check_eq(Snuffer.busiest(burning), of[lamps], "lamps %s" % [lamps])
 
 
-## The raise that opens it: a note says where, and that is no end of the game; in a world without one it is.
+## The raise that opens it: the line says where from then on, a note to who is below; and that is no end of the game. In a world without one it is.
 func _check_opens() -> void:
 	for third: bool in [false, true]:
 		var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
@@ -128,14 +128,80 @@ func _check_opens() -> void:
 		var d: WorldData = main.world.data
 		check_eq(SurfaceGen.opened_by(d, Config.ENTRANCE2_TIER), [Config.MAP_DUNGEON2], "tier 1 opens the second")
 		check_eq(SurfaceGen.opened_by(d, Config.ENTRANCE3_TIER), [Config.MAP_DUNGEON3] if third else [], "tier 2 the third, where there is one")
+		_check_card(d, third)
 		main.world_progress().altar_tier = Config.ENTRANCE3_TIER
 		main.world.altar_tier_changed()
-		main.hud._note_texts.clear()
-		main.hud._note_until.clear()
-		main._on_altar_raised(Config.ENTRANCE3_TIER, 0)
-		var said: PackedStringArray = main.hud._note_texts
-		var where: String = NamesKo.entrance_open(Config.MAP_DUNGEON3, SurfaceGen.entrance3_rect(d).get_center() - Aim.feet_cell(main.player.sim_position))
+		var said: PackedStringArray = _raised(main)
+		main._update_next_step()
+		var way: Vector2i = SurfaceGen.entrance3_rect(d).get_center() - Aim.feet_cell(main.player.sim_position)
+		var line: PackedStringArray = PackedStringArray(["", NamesKo.next_enter(Config.MAP_DUNGEON3, way)])
 		check(said.has(NamesKo.altar_raised(Config.ENTRANCE3_TIER)) and said.has(NamesKo.ALTAR_TOP) != third, "third %s: the end is told of without one only: %s" % [third, said])
-		check(Array(said).any(func(t: String) -> bool: return t.ends_with("땅이 갈라졌습니다")) == third and (not third or said[0] == where), "third %s: where it opened, the newest: %s" % [third, said])
+		check((main.hud.next_step == line) == third and main._next_done != third and not said.has(NamesKo.entrance_open(Config.MAP_DUNGEON3, way)), "third %s: the line says where: %s" % [third, main.hud.next_step])
+		if third:
+			check(line[1].ends_with(" 먼 곳의 갈라진 땅에 들어가기"), line[1])
+			_check_row(main, line)
+		_check_villagers(d, third)
+		main.travel(Config.MAP_DUNGEON)
+		said = _raised(main)
+		check(Array(said).any(func(t: String) -> bool: return t.ends_with("땅이 갈라졌습니다")) == third and not main.hud.next_step.has(line[1]), "third %s: a note to who is below: %s" % [third, said])
+		if third:
+			main.world_progress().boss3_defeated = true
+			main.travel(Config.MAP_SURFACE)
+			main._update_next_step()
+			check(main._next_done and not main.hud.next_step.has(line[1]), "what waited there is down: over (%s)" % main.hud.next_step)
 		main.get_parent().remove_child(main)
 		main.free()
+
+
+## What is said as the altar reaches that tier.
+func _raised(main: Main) -> PackedStringArray:
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
+	main._on_altar_raised(Config.ENTRANCE3_TIER, 0)
+	return main.hud._note_texts
+
+
+## Under that line stands what stands alone in a world without it: the village's, then the silver he has not got.
+func _check_row(main: Main, line: PackedStringArray) -> void:
+	main._village_calls = &"smith"
+	main._update_next_step()
+	check(main.hud.next_step == line and main.hud.next_hint == Main.asks_row(&"smith"), "who asks for something: %s" % main.hud.next_hint)
+	main._village_calls = &""
+	main._aside_looked = -Main.ERRAND_LOOK_TICKS
+	main._update_next_step()
+	check(main.hud.next_step == line and main.hud.next_hint.contains("은광석 0/"), "nobody: the silver, and where it is: %s" % main.hud.next_hint)
+
+
+## The raise's card: a seal breaks with the first in every world, with the second where there is a third way down.
+func _check_card(d: WorldData, third: bool) -> void:
+	for r: Crafting.Recipe in Crafting.recipes():
+		if r.is_upgrade() and not r.inputs.is_empty() and r.from_tier() < Config.ALTAR_TIER_MAX:
+			var c: InfoCard.Content = InfoCard.of_recipe(r, "paladin", Inventory.new(), null, d)
+			var does: String = NamesKo.recipe_does(r, "paladin", third or r.from_tier() == 0)
+			check(c.says(does) and does.contains("봉인") == (third or r.from_tier() == 0), "third %s, from tier %d: %s: %s" % [third, r.from_tier(), does, c.blocks])
+			check(InfoCard.height_of(c, InfoCard.rows_of(c).size()) <= InfoCard.BESIDE_MAX_H, "third %s, from tier %d: it fits" % [third, r.from_tier()])
+
+
+## The four say their lines of it while it is open and what waits there stands, and the two the saint's fall left that no longer fit are not said then. The
+## innkeeper has hers before anything else, once, from the morning after.
+func _check_villagers(d: WorldData, third: bool) -> void:
+	var p: WorldProgress = d.progress
+	p.boss2_defeated = true
+	for down: bool in [false, true]:
+		p.boss3_defeated = down
+		var of: Array[String] = []
+		for id: StringName in VillagerTalk.IDS:
+			for row: Array in NamesKo.VILLAGER_LINES[id]:
+				var when: Dictionary = row[1]
+				if when.has("ground") and VillagerTalk._holds(when, DayClock.Phase.DAY, p, d, Weather.Kind.CLEAR):
+					of.append("%s %s" % [id, when["ground"]])
+		check_eq(of, ["farmer true", "innkeeper true", "smith true", "miller true"] if third and not down else ["farmer false", "miller false"], "third %s, its boss down %s" % [third, down])
+	p.boss3_defeated = false
+	var visit: VillagerTalk.Visit = VillagerTalk.Visit.new(d.world_seed, true, d)
+	p.day_tier = Config.ENTRANCE3_TIER - 1
+	check_eq(visit.tells_of_ground(&"innkeeper", p), "", "the day it opened: not yet")
+	p.day_tier = Config.ENTRANCE3_TIER
+	check_eq(visit.tells_of_ground(&"farmer", p), "", "the innkeeper's to say")
+	var inv: Inventory = Inventory.new()
+	check((visit.talk(&"innkeeper", p, inv, DayClock.Phase.DAY).text == NamesKo.GROUND_OPEN) == third, "third %s: the first she says" % third)
+	check(visit.talk(&"innkeeper", p, inv, DayClock.Phase.DAY).text != NamesKo.GROUND_OPEN, "once")
