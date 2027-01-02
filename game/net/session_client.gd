@@ -1192,6 +1192,7 @@ func tick(action: NetBot.Action) -> void:
 	_run_clock()  # 2-4a
 	_show_crept()
 	me.throws_far = action.far
+	me.strolls = action.strolls
 	me.held_blow.late = _behind()  # for this frame alone: who leaves and plays on by himself is not late
 	var f: NetProtocol.InputFrame = me.make_frame(action.dir, action.mouse, action.aiming, action.use_pressed,
 		action.use_held, action.dash, action.interact, action.skill, action.skill_slot, action.drink)  # M9c: the keys 2 3 R too
@@ -1205,6 +1206,7 @@ func tick(action: NetBot.Action) -> void:
 	if f.cuts:
 		me.owe()
 	var frame: NetProtocol.InputFrame = prediction.step_frame(f, me.dash_cost())
+	me.strolls = f.strolls  # as far as the host is told: his picture goes as he does
 	_select_again(frame)
 	if frame != null and frame.op == NetProtocol.Op.LEAVE:
 		leave_seq = frame.seq  # M13 review: the host's inventory message acknowledging this frame ends the leave (on_inventory)
@@ -1279,6 +1281,8 @@ func draw_others(now: float = Interpolation.RemoteClock.now_ticks()) -> void:
 			m.player.shown_casts = cast >= 0
 			m.player.shown_land = smp.action_tick + cast - floori(t) if cast >= 0 else -1
 			m.player.look_told(smp)
+			m.player.strolls = smp.strolls
+			m.player.told_drinks = smp.drinks
 			m.player.show_state(smp.pos, smp.facing, smp.walking, false, smp.action, smp.action_tick, smp.vitals, smp.channel)
 			if m.player.carrying_altar != smp.carrying:
 				m.player.set_carrying_altar(smp.carrying)  # M5c: the altar over its head
@@ -1409,7 +1413,7 @@ func on_shots(payload: PackedByteArray) -> void:
 	shot_msgs[e.map] = n + 1
 	combat.on_shots(e)
 	if combat.won != null and s.local != null:
-		s.fight_won.emit(FightRecord.told(combat.won, s.local.player.get_instance_id()), combat.won.sub == WorldProgress.BOSS_SAINT)
+		s.fight_won.emit(FightRecord.told(combat.won, s.local.player.get_instance_id()), BossSim.WHO[combat.won.sub])
 	combat.won = null
 	if combat.won_tomb != null and s.local != null:
 		s.tomb_won.emit(FightRecord.told(combat.won_tomb, s.local.player.get_instance_id()))
@@ -1630,7 +1634,7 @@ func on_tally(payload: PackedByteArray) -> void:
 		return
 	_keep_tales(c)
 	if c.third_defeated != progress.boss3_defeated:
-		progress.boss3_defeated = c.third_defeated  # format-29: no such boss yet, and nothing reads it
+		progress.boss3_defeated = c.third_defeated  # format-29
 		progress.revision += 1
 		s.log_event("progress", "boss3_defeated=%s" % c.third_defeated)
 	if c.defeated != progress.boss_defeated:

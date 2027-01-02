@@ -184,6 +184,16 @@ static func firm_against(inv: Inventory, how: Element.Hit, hands: bool) -> bool:
 	return hands and firm_hands(hat) or how == Element.Hit.SHOT and firm_shot(hat)
 
 
+## Whether piece `worn` is one that holds against burning ground (Config.FIRE_ARMOR, not broken).
+static func fire_piece(worn: ItemStack) -> bool:
+	return worn != null and not worn.broken() and Config.FIRE_ARMOR.has(Element.plain(worn.id))
+
+
+## Whether burning ground stops nothing of the wearer of `inv`: of who does something (`busy`, Player.busy) by his hat, of who walks by his coat.
+static func stands_fire(inv: Inventory, busy: bool) -> bool:
+	return inv != null and fire_piece(inv.piece(PART_HAT) if busy else inv.armor)
+
+
 ## The stamina a dash takes with `worn` on (● R116, Config.DASH_ARMOR; Config.DASH_STAMINA with none, another or a broken one).
 static func dash_cost(worn: ItemStack) -> int:
 	if worn == null or worn.broken():
@@ -378,7 +388,7 @@ static func is_silver(item: StringName) -> bool:
 
 ## Whether it is the third dungeon's (docs/design/gear-third.md).
 static func is_third(item: StringName) -> bool:
-	return Config.GEAR_REPAIR_THIRD.has(Element.plain(item))
+	return Config.GEAR_REPAIR_THIRD.has(like(item))
 
 
 ## Whether silver gear `item`, about to be made, is the first silver the holder of `inv` has (in the bag or on; what lies in a chest is not
@@ -408,6 +418,21 @@ static func due(inv: Inventory) -> Array[ItemStack]:
 			var at: int = out.find_custom(func(o: ItemStack) -> bool: return s.durability * o.max_durability() < o.durability * s.max_durability())
 			out.insert(at if at >= 0 else out.size(), s)
 	return out
+
+
+## The weapon of `class_id`'s own that lies broken in `inv` while no whole one that wears is there to go on with (spare: the first ones do no more than a
+## broken one): the best of several. Null: none.
+static func broken_weapon(inv: Inventory, class_id: String) -> ItemStack:
+	var own: StringName = Combat.class_weapon(class_id)
+	var best: ItemStack = null
+	for s: ItemStack in inv.slots:
+		if s == null or s.max_durability() <= 0 or base(s.id) != own:
+			continue
+		if not s.broken():
+			return null
+		if best == null or tier(s.id) > tier(best.id):
+			best = s
+	return best
 
 
 ## What `stack` would take the place of for the holder of `inv`, a player of `class_id` ("": not known): for an armour the piece worn on its part; for a weapon

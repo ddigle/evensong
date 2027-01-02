@@ -64,6 +64,8 @@ func _init(d: WorldData) -> void:
 				lair = BossRoom.for_seed(d.world_seed, d.size)
 			Config.MAP_DUNGEON2:
 				lair = BossRoom.for_saint(d.world_seed, d.size)
+			Config.MAP_DUNGEON3:
+				lair = BossRoom.for_demon(d.world_seed, d.size)
 	_thread.start(Deep3D.made.bind(data, lair, DeepPlan.Buried.of(d), Deep3D.relief_of(data), THREADS, false))
 
 

@@ -226,7 +226,7 @@ static func raw_bytes(data: WorldData, wire: bool = false) -> PackedByteArray:
 		out.append_array(PackedByteArray([1, data.progress.altar_tier, 1 if data.progress.boss_defeated else 0]))
 	else:
 		out.append(0)
-	var fight: BossFight = data.boss_fight if wire or data.map_id != Config.MAP_DUNGEON2 else null
+	var fight: BossFight = data.boss_fight if wire or data.map_id < Config.MAP_DUNGEON2 else null
 	out.append_array(site_bytes(fight.site() if fight != null and fight.sim != null else null))
 	return out
 
@@ -347,7 +347,7 @@ static func decode_raw(raw: PackedByteArray, wire: bool = false) -> WorldData:
 	if has_site == 1:
 		site = read_site(raw, site_at + 1, size, site_end)
 		var map: int = raw.decode_u8(21)
-		if site == null or (map != Config.MAP_DUNGEON and not (wire and map == Config.MAP_DUNGEON2)):
+		if site == null or (map != Config.MAP_DUNGEON and not (wire and BossSim.who_on(map) != &"")):
 			return null
 	if has_site > 1 or raw.size() != site_end[0]:
 		return null

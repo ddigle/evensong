@@ -161,7 +161,7 @@ signal choices_opened(from: int, to: int)
 ## Client: an elite of `kind` fell that the local player fought (the host's word): his character counts it.
 signal elite_counted(kind: StringName)
 ## A leader fell where this machine's player is: what they did in the fight (FightRecord).
-signal fight_won(record: FightRecord, saint: bool)
+signal fight_won(record: FightRecord, who: StringName)
 ## A client's: the tomb's root fell where he is, and what he did since it was opened (the host has that itself: Tomb.record).
 signal tomb_won(record: FightRecord)
 ## Words for this machine's player (NetProtocol.Note, Arena.told): of map `map`, not always the one the player is on.

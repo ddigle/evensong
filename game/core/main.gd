@@ -757,6 +757,14 @@ func _show_map(to: int) -> void:
 		ring.show_for(null)
 
 
+## The view of the fight on the map that is shown, whoever runs it: alone, as a session's host or as its guest. (combat_views has only the first.)
+func combat_view_here() -> CombatView:
+	if net != null and net.client != null:
+		var his: Variant = net.client.combat_view
+		return his if is_instance_valid(his) else null
+	return _combat_view_of(current_map)
+
+
 ## perf [2]: the CombatView that draws map `id` on this machine (offline Main's, a host's SessionHost's; a client's mirror is never hidden), or null.
 func _combat_view_of(id: int) -> CombatView:
 	var raw: Variant = null
@@ -1616,14 +1624,13 @@ func _vow_again() -> bool:
 ## asked for the plain call, as by the bench's row (craft_row), and his word that it was paid takes the vow (_call_paid).
 func _press_again() -> void:
 	var r: Crafting.Recipe = Crafting.recipe(vow.again)
-	var price: int = call_price(vow.again)
-	var money: int = Shop.money_in(player.inventory)
-	if money < price:
-		say_refused_text(NamesKo.AGAIN_SHORT.format({"price": price, "have": money}))
+	var due: Crafting.Ingredient = Crafting.as_paid(r, player.inventory).inputs[0]
+	if Crafting.have_input(player.inventory, due) < due.count:
+		say_refused_text(NamesKo.AGAIN_SHORT.format({"price": due.count, "crystals": Config.CALL_CRYSTALS[r.call], "have": Shop.money_in(player.inventory)}))
 		return
 	if _again_sure == 0:
 		_again_sure = Config.TOMB_SURE_TICKS
-		_again_says = (NamesKo.AGAIN_JOIN if boss_fight().called else NamesKo.AGAIN_OFFER).format({"asks": NamesKo.vow_asks(r.vow, player.class_id()), "price": price})
+		_again_says = (NamesKo.AGAIN_JOIN if boss_fight().called else NamesKo.AGAIN_OFFER).format({"asks": NamesKo.vow_asks(r.vow, player.class_id()), "price": NamesKo.call_cost(r, player.inventory)})
 		hud.note(_again_says, Config.NOTE_GOAL_MS)
 		return
 	if _again_sure > Config.TOMB_SURE_TICKS - Tomb.SURE_FROM_TICKS:
@@ -1650,7 +1657,7 @@ func _press_again() -> void:
 func _boss_called(r: Crafting.Recipe, o: Crafting.Outcome) -> void:
 	print("EVENSONG_CRAFT called recipe=%s first=%s" % [r.id, o.first])
 	_on_told(NetProtocol.Note.CALL_STANDS if o.first else NetProtocol.Note.CALL_PAID, Walls.NO_CELL, 0,
-		Config.MAP_DUNGEON2 if r.call == Config.CALL_SAINT else Config.MAP_DUNGEON)
+		WorldProgress.map_of_call(r.call))
 	_take_vow(r)
 
 
@@ -1928,7 +1935,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 				return PackedStringArray([f, NamesKo.PROMPT_TOMB_EMPTY[1 if _tomb_offer > 0 else 0]])
 			return PackedStringArray([f, NamesKo.PROMPT_TOMB[1 if _tomb_sure > 0 else 0]])
 		FKey.Does.AGAIN:
-			return PackedStringArray([f, NamesKo.PROMPT_AGAIN[0 if _again_sure == 0 else 2 if boss_fight().called else 1].format({"row": NamesKo.VOW_ROWS[vow.again], "price": call_price(vow.again)})])
+			return PackedStringArray([f, NamesKo.PROMPT_AGAIN[0 if _again_sure == 0 else 2 if boss_fight().called else 1].format({"row": NamesKo.VOW_ROWS[vow.again], "price": NamesKo.call_cost(Crafting.recipe(vow.again), player.inventory)})])
 		FKey.Does.PICK_UP:
 			cell = FKey.take_cell(p, cell)  # R82 (night-1)
 			var on: int = d.get_value(WorldData.Layer.PLACEABLE, cell)
@@ -2640,7 +2647,7 @@ var _belly_noted: bool = false
 func _note_belly() -> void:
 	if _belly_noted or current_map != Config.MAP_DUNGEON2 or arena_here() == null:
 		return
-	var v: CombatView = _combat_view_of(current_map) if net == null or net.client == null else net.client.combat_view
+	var v: CombatView = combat_view_here()
 	if v == null or v.kinds_view == null or v.kinds_view.belly_at == Vector2.INF:
 		return
 	if Breath.in_view(arena_here(), player, v.kinds_view.belly_at):
@@ -3700,7 +3707,7 @@ func _note_daylight(was: int, now: int) -> void:
 		return
 	if was < 0:
 		if net != null and net.role == NetSession.Role.CLIENT and now != DayClock.Phase.DAY:
-			hud.note(NamesKo.DUSK_SAFE)
+			hud.note(NamesKo.DUSK_SAFE if current_map == Config.MAP_SURFACE else NamesKo.DUSK_SAFE_BELOW)
 			match now:
 				DayClock.Phase.DUSK:
 					hud.warn(NamesKo.DUSK_FIRST)
@@ -3715,7 +3722,7 @@ func _note_daylight(was: int, now: int) -> void:
 	if now == DayClock.Phase.DUSK:
 		# once a run too: a session's client keeps no world age (world_ticks stays 0 there), so it would say it every evening
 		if world_ticks < DayClock.cycle() and not _first_dusk_said:
-			hud.note(NamesKo.DUSK_SAFE)
+			hud.note(NamesKo.DUSK_SAFE if current_map == Config.MAP_SURFACE else NamesKo.DUSK_SAFE_BELOW)
 			hud.warn(NamesKo.DUSK_FIRST)  # the newest stands on top
 		else:
 			hud.warn(NamesKo.TOWER_BELL if Belfry.stands(world_progress()) and current_map != Config.MAP_SURFACE else NamesKo.DUSK)
@@ -4093,7 +4100,7 @@ func world_progress() -> WorldProgress:
 ## 2-3: in the second dungeon (offline) the corrupted saint's. 2-4c: a session's too (a client: its mirror there).
 func boss_fight() -> BossFight:
 	if _in_session():
-		return net.bots.boss_here() if current_map == Config.MAP_DUNGEON or current_map == Config.MAP_DUNGEON2 else null
+		return net.bots.boss_here() if BossSim.who_on(current_map) != &"" else null
 	var map: int = Config.MAP_DUNGEON if current_map == Config.MAP_SURFACE else current_map
 	return arenas[map].boss if arenas.has(map) else null
 
@@ -4104,7 +4111,7 @@ static func _boss_hits(a: Arena) -> int:
 
 
 static func _boss_tag(f: BossFight) -> String:
-	return "EVENSONG_BOSS2" if f.saint() else "EVENSONG_BOSS"
+	return "EVENSONG_BOSS3" if f.id == BossSim.DEMON else "EVENSONG_BOSS2" if f.saint() else "EVENSONG_BOSS"
 
 
 ## Prints arena `a`'s boss events (EVENSONG_BOSS; 2-3: the saint's EVENSONG_BOSS2, its death noted on the HUD). Playtest 12-11
@@ -4124,13 +4131,13 @@ func _log_boss(a: Arena) -> void:
 				for of: int in a.boss.shares_left:
 					_on_told(NetProtocol.Note.CALL_SHARE_LEFT, Walls.NO_CELL, of, a.map_id)
 			else:
-				hud.note(NamesKo.SAINT_FELL if a.boss.saint() else NamesKo.BOSS_FELL)
+				hud.note(NamesKo.fell(a.boss.id))
 			if a.boss.record != null:
-				_on_fight_won(a.boss.record, a.boss.saint())
+				_on_fight_won(a.boss.record, a.boss.id)
 		# Playtest 12-11 (dungeon1-4): back home it is whole again: said when blows had landed since its last reset (one note a retreat:
 		# "returns home" comes first, the reset at home).
 		if e.begins_with("reset") and a.boss.stat("boss_hits") > _boss_hits_reset.get(a.boss.get_instance_id(), 0):
-			hud.note(NamesKo.boss_reset(a.boss.saint()))
+			hud.note(NamesKo.boss_reset(a.boss.id))
 		if e.begins_with("reset") or e.begins_with("killed"):
 			_boss_hits_reset[a.boss.get_instance_id()] = a.boss.stat("boss_hits")
 		if e.begins_with("reset") or e.begins_with("killed") or e.begins_with("woke"):
@@ -4382,7 +4389,7 @@ func _may_ask_call(r: Crafting.Recipe) -> bool:
 func _call_paid(map: int) -> void:
 	var r: Crafting.Recipe = _call_asked
 	_call_asked = null
-	if r != null and (r.call == Config.CALL_SAINT) == (map == Config.MAP_DUNGEON2):
+	if r != null and WorldProgress.map_of_call(r.call) == map:
 		_take_vow(r)
 
 
@@ -4688,7 +4695,7 @@ func _watch_vow_in_session(f: BossFight) -> void:
 	if net.role == NetSession.Role.CLIENT:
 		_forget_stale_vow()
 	if f == null or f.sim == null or f.sim.state == BossSim.State.DEAD or vow.taken.is_empty() or vow.world != _vow_world() \
-			or Vow.boss_of(vow.taken) != (Config.CALL_SAINT if f.saint() else Config.CALL_LEADER):
+			or Vow.boss_of(vow.taken) != f.call_id():
 		return
 	if net.client != null and net.client.combat != null and net.client.combat.last_tick < 0:
 		return  # just come: nothing heard yet of how the host's boss is
@@ -4707,7 +4714,7 @@ func _watch_vow_in_session(f: BossFight) -> void:
 		vow.begun = true
 		_vow_unsaved = true
 		_vow_bottles = player.bottles_used
-	var boss: int = WorldProgress.BOSS_SAINT if f.saint() else WorldProgress.BOSS_LEADER
+	var boss: int = f.number()
 	var r: FightRecord = _vow_record(f.record, boss)
 	var why: String = _vow_broken_by(r, what)
 	if not why.is_empty():
@@ -4737,7 +4744,7 @@ func _vow_line(r: FightRecord, boss: int) -> String:
 
 ## The called boss of dungeon `map` fell in a session: a vow still held on it was taken by one who was not at the fight (_vow_won has the others').
 func _vow_unfought(map: int) -> void:
-	if vow.world == _vow_world() and Vow.boss_of(vow.taken) == (Config.CALL_SAINT if map == Config.MAP_DUNGEON2 else Config.CALL_LEADER):
+	if vow.world == _vow_world() and Vow.boss_of(vow.taken) == WorldProgress.call_on(map):
 		_vow_broken("absent", null)
 
 
@@ -4758,7 +4765,7 @@ func _tell_vow() -> void:
 
 ## `f` still sleeps: what would break it told once as he comes to its dungeon and once as he comes to its room, there with what the vow asks, each time he goes there.
 func _tell_on_the_way(f: BossFight) -> void:
-	if current_map != (Config.MAP_DUNGEON2 if f.saint() else Config.MAP_DUNGEON):
+	if current_map != BossSim.map_of(f.id):
 		return
 	var now: int = 2 if f.room.floor_px().grow(Config.VOW_TELL_TILES * Config.TILE).has_point(player.sim_position) else 1
 	if now > _vow_told:
@@ -4772,7 +4779,7 @@ func _tell_on_the_way(f: BossFight) -> void:
 ## Each step of `f`'s arena, after its fight's word (_log_boss): whether the vow taken with its call still holds, and the line that says how it stands.
 func _watch_vow(f: BossFight) -> void:
 	if vow.taken.is_empty() or _in_session() or player == null or hud == null or vow.world != world_name \
-			or Vow.boss_of(vow.taken) != (Config.CALL_SAINT if f.saint() else Config.CALL_LEADER):
+			or Vow.boss_of(vow.taken) != f.call_id():
 		return
 	if not f.called:  # killed since in a build that only carried the key
 		vow.drop()
@@ -4834,15 +4841,15 @@ const VOW_HEARD_AFTER: Dictionary[StringName, float] = {Config.CALL_LEADER: 1.0,
 
 
 ## A called boss fell to the player: `r`, whole now, says whether the vow was kept (the blow of the last tick too).
-func _vow_won(r: FightRecord, saint: bool) -> void:
+func _vow_won(r: FightRecord, who: StringName) -> void:
 	if vow.taken.is_empty() or not r.called or vow.world != _vow_world() \
-			or Vow.boss_of(vow.taken) != (Config.CALL_SAINT if saint else Config.CALL_LEADER):
+			or Vow.boss_of(vow.taken) != WorldProgress.call_of(who):
 		return
 	var what: Array = _vow_held()
 	var why: String = "absent" if _in_session() and not (vow.begun and _vow_here) else _vow_broken_by(r, what)
 	if why.is_empty():
 		why = Vow.missed(vow.taken, r, player.get_instance_id(), player.class_id())
-	_vow_over(why, r, what, VOW_HEARD_AFTER[Config.CALL_SAINT if saint else Config.CALL_LEADER])
+	_vow_over(why, r, what, VOW_HEARD_AFTER[WorldProgress.call_of(who)])
 
 
 ## The fight `r` of the vow is over: broken by `why`, or kept ("").
@@ -4861,13 +4868,13 @@ func _vow_over(why: String, r: FightRecord, what: Array, after: float) -> void:
 
 
 ## A leader fell where the local player is (offline, or a session's word: NetSession.fight_won).
-func _on_fight_won(r: FightRecord, saint: bool) -> void:
+func _on_fight_won(r: FightRecord, who: StringName) -> void:
 	if player != null and hud != null:
-		_vow_won(r, saint)
-		if _in_session() and not saint and FirstDeed.won(boss_fight(), player.sim_position):
+		_vow_won(r, who)
+		if _in_session() and who == BossSim.LEADER and FirstDeed.won(boss_fight(), player.sim_position):
 			_done_first(FirstDeed.LEADER)
 	if player != null and hud != null:
-		hud.show_record(NamesKo.fight_record(r, saint, player.get_instance_id(), player.class_id(), r.remember(saint, player.class_id())))
+		hud.show_record(NamesKo.fight_record(r, who, player.get_instance_id(), player.class_id(), r.remember(who, player.class_id())))
 
 
 ## 2-4c: in a session the saint's death says itself as offline (_log_boss's note) on every machine, whatever map it is on: the host as its fight
@@ -4880,36 +4887,41 @@ func _say_saint_fell() -> void:
 		return
 	var dead: int = 1 if progress.boss2_defeated else 0
 	if _saint_fell_seen == 0 and dead == 1:
-		_say_fall(true)
+		_say_fall(BossSim.SAINT)
 	_saint_fell_seen = dead
 	var leader: int = 1 if progress.boss_defeated else 0
 	if _leader_fell_seen == 0 and leader == 1:
-		_say_fall(false)
+		_say_fall(BossSim.LEADER)
 	_leader_fell_seen = leader
+	var demon: int = 1 if progress.boss3_defeated else 0
+	if _demon_fell_seen == 0 and demon == 1:
+		_say_fall(BossSim.DEMON)
+	_demon_fell_seen = demon
 
 
 ## R85 (사람이 정함): a client watching a boss fall on its own map says it every time (the flags above only say the first; a boss that comes
 ## back, Config.BOSS_RESPAWNS, falls again). Offline and the host say each kill from the fight's events (_log_boss). The flag's own note
 ## and the watched fall each stay quiet when the fall was said within FELL_SAID_MS (the same fall, seen both ways, in either order).
 const FELL_SAID_MS: int = 5000
-## When the leader's [0] and the saint's [1] fall was last said (ms; far past: never).
-var _fell_said_ms: Array[int] = [-FELL_SAID_MS - 1, -FELL_SAID_MS - 1]
+## When each boss's fall (WorldProgress.BOSSES) was last said (ms; far past: never).
+var _fell_said_ms: Array[int] = [-FELL_SAID_MS - 1, -FELL_SAID_MS - 1, -FELL_SAID_MS - 1]
 
 
-func _say_fall(saint: bool) -> void:
-	var k: int = 1 if saint else 0
+func _say_fall(who: StringName) -> void:
+	var k: int = WorldProgress.boss_on(BossSim.map_of(who))
 	if Time.get_ticks_msec() - _fell_said_ms[k] <= FELL_SAID_MS:
 		return
 	_fell_said_ms[k] = Time.get_ticks_msec()
-	hud.note(NamesKo.SAINT_FELL if saint else NamesKo.BOSS_FELL)
+	hud.note(NamesKo.fell(who))
 
 
 func _say_watched_fall(f: BossFight, was_dead: bool) -> void:
 	if net.client != null and not was_dead and f.sim.state == BossSim.State.DEAD and not f.called:  # a called one's: the host's word (CALL_WON) is on its way
-		_say_fall(f.saint())
+		_say_fall(f.id)
 
 
 var _leader_fell_seen: int = -1
+var _demon_fell_seen: int = -1
 ## The fight _watch_boss last looked at, whether blows landed on its boss since it was last home whole, whether it was asleep, and each
 ## pillar's [hits, fallen] then.
 var _watched_fight: BossFight = null
@@ -4952,12 +4964,12 @@ func _watch_boss(f: BossFight) -> void:
 	if asleep != _watched_asleep:
 		_pillar_said = false  # it woke, went home or died (_log_boss: woke, reset, killed): the next fight's first pillar is said again
 	if people > _watched_people:
-		hud.note(NamesKo.boss_grown(f.saint(), people, float(b.hp_max) / b.own_hp_for(1)))
+		hud.note(NamesKo.boss_grown(f.id, people, float(b.hp_max) / b.own_hp_for(1)))
 	_watched_people = people
 	if b.awake() and b.hp < b.hp_max:
 		_watched_hurt = true
 	if b.state == BossSim.State.SLEEP and not _watched_asleep and _watched_hurt:
-		hud.note(NamesKo.boss_reset(f.saint()))
+		hud.note(NamesKo.boss_reset(f.id))
 	if asleep:
 		_watched_hurt = false
 	if not dead and not _pillar_said and pillars.size() == _watched_pillars.size():
@@ -4987,7 +4999,7 @@ static func boss_state_of(f: BossFight) -> String:
 ## time in a fight the saint stands on a pool, two notes say what that does and what to do.
 func _show_boss_bar() -> void:
 	var f: BossFight = boss_fight()
-	if f == null or f.sim == null or current_map != (Config.MAP_DUNGEON2 if f.saint() else Config.MAP_DUNGEON) or player == null \
+	if f == null or f.sim == null or current_map != BossSim.map_of(f.id) or player == null \
 			or not f.sim.awake() or not (f.room.holds(player.sim_position)
 				or player.sim_position.distance_to(f.sim.pos) <= f.sim.own("sight_px")):
 		hud.show_boss(-1.0, 0, false)
@@ -4999,7 +5011,7 @@ func _show_boss_bar() -> void:
 		_ward_said = true
 		hud.note(NamesKo.SAINT_WARDED_HOW)
 		hud.note(NamesKo.saint_warded_note())
-	hud.show_boss(float(f.sim.hp) / maxi(f.sim.hp_max, 1), f.sim.phase, f.sim.exposed(), f.saint(), warded)
+	hud.show_boss(float(f.sim.hp) / maxi(f.sim.hp_max, 1), f.sim.phase, f.sim.exposed(), f.id, warded)
 
 
 ## M12a: --test-boss: the local player in the dungeon next to the boss's room (outside its first doorway) or on the room's tile `at` from
@@ -5019,7 +5031,7 @@ func put_test_boss(options: CliOptions) -> void:
 	if not options.test_boss:
 		return
 	f.wakes_within = INF
-	var below: int = Config.MAP_DUNGEON2 if f.saint() else Config.MAP_DUNGEON
+	var below: int = BossSim.map_of(f.id)
 	if current_map != below:
 		travel(below)
 	var tile: Vector2i = f.room.home_tile
@@ -5727,7 +5739,7 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 				_call_asked = null
 			return
 		NetProtocol.Note.CALL_WON:
-			_fell_said_ms[1 if map == Config.MAP_DUNGEON2 else 0] = Time.get_ticks_msec()  # and not once more as one watched falling
+			_fell_said_ms[maxi(WorldProgress.boss_on(map), 0)] = Time.get_ticks_msec()  # and not once more as one watched falling
 	if note == NetProtocol.Note.CALL_STANDS and not friend.is_empty():
 		hud.note(NamesKo.CALL_EACH_HERE if _vow_again() else NamesKo.CALL_EACH, Config.NOTE_GOAL_MS)  # first: the newest line stands on top
 	if note == NetProtocol.Note.PACK_DEN:  # the way and how far, from him
@@ -5802,7 +5814,7 @@ var _named_elite: int = -1
 
 func _update_trick_names() -> void:
 	var a: Arena = arena_here()
-	var v: CombatView = _combat_view_of(current_map) if net.client == null else net.client.combat_view
+	var v: CombatView = combat_view_here()
 	if a == null or v == null or not is_instance_valid(v):
 		return
 	var praying: HereticSim = HereticKindsView.at_prayer(a)
@@ -6022,6 +6034,11 @@ func _update_next_step() -> void:
 	var ash: String = _ash_row() if map == Config.MAP_SURFACE else ""
 	var empty: int = 0
 	_tower_row = &""
+	if ash.is_empty():
+		var stores: Dictionary[StringName, Array] = {}
+		if not _in_session():
+			stores = _station_chests
+		ash = mend_way(inv, player.class_id(), stores, _standing.has(Crafting.ANVIL), vow.taken if vow.world == _vow_world() else &"")
 	if _next_done or beyond or step.size() != 2:
 		var village: PackedStringArray = _village_says() if ash.is_empty() and map == Config.MAP_SURFACE else PackedStringArray(["", ""])
 		var alone: String = ash if not ash.is_empty() else village[0]
@@ -6098,10 +6115,25 @@ var _tower_calls: StringName = &""
 var _potion_asked: StringName = &""
 
 
-## The row under the line: what `e` says of the thing the line asks for. Up on the surface with no foe about, what the village has for him today comes before
+## The row under the line, and by turns with it what the leader is to be beaten for, till he has been in his room (Errand.why; docs/design/life-first.md, ○):
+## nothing else says so before he is beaten, and a first-time reader of the first half hour asked it. Alone where the row has nothing to say.
+func _row_under(e: Errand) -> String:
+	var says: String = _row_of(e)
+	if not e.why or says.is_empty():
+		return NamesKo.HINT_WHY_LEADER if e.why else says
+	var turns: int = 2 if e.in_turn.is_empty() else 3
+	@warning_ignore("integer_division")
+	var now: bool = _ticks_run / HINT_TURN_TICKS % turns == 0
+	var other: String = says if now else NamesKo.HINT_WHY_LEADER
+	if UiText.width(other) > UiText.width(e.in_turn):
+		e.in_turn = other
+	return NamesKo.HINT_WHY_LEADER if now else says
+
+
+## What `e` says of the thing the line asks for. Up on the surface with no foe about, what the village has for him today comes before
 ## mere advice (Errand.advises), till he has heard of it there (docs/design/life-first.md, ○): the line itself never leads to the village. By the dungeon's
 ## way in the advice comes first again: what he goes down with is settled there.
-func _row_under(e: Errand) -> String:
+func _row_of(e: Errand) -> String:
 	var says: String = _errand_hint(e)
 	var own: String = _aside(false) if says.is_empty() and e.aside else says
 	if not e.up or not e.advises() or e.way.is_empty() and not says.is_empty():
@@ -6158,7 +6190,7 @@ func _after_silver(up: bool) -> String:
 			return NamesKo.hint_talent(kind)
 		if not _named_by_vow():
 			name_row = _name_row(false)
-			if not name_row.is_empty() and Shop.money_in(player.inventory) >= call_price(_next_silver()):
+			if not name_row.is_empty() and (Shop.money_in(player.inventory) >= call_price(_next_silver()) or _crystals_due(_next_silver()) > 0):
 				return name_row
 	elif player.data.map_id != Config.MAP_DUNGEON2:
 		return ""
@@ -6189,7 +6221,15 @@ func _name_row(named: bool) -> String:
 	var price: int = call_price(next)
 	if not Config.VOWS.has(next) or price > 0 and not world_progress().call_refusal(Vow.boss_of(next), player.class_id()).is_empty():
 		return ""
-	return NamesKo.hint_name(NamesKo.item(Vow.silver(player.class_id())), price, Shop.money_in(player.inventory), named)
+	return NamesKo.hint_name(NamesKo.item(Vow.silver(player.class_id())), price, Shop.money_in(player.inventory), named, _crystals_due(next))
+
+
+## How many crystals he would pay for vow `id`'s call, short of its money (0: none are paid, or he has not so many).
+func _crystals_due(id: StringName) -> int:
+	if call_price(id) == 0:
+		return 0
+	var due: Crafting.Ingredient = Crafting.as_paid(Crafting.recipe(id), player.inventory).inputs[0]
+	return due.count if due.item != ItemDB.MONEY else 0
 
 
 ## The last of all the row has to say (after _tower_says), to who has a name by a vow and the whole suit of silver: the next he has not got, till he has them all. Not
@@ -6661,6 +6701,7 @@ static func leader_step(inv: Inventory, there: bool, errand: Errand) -> String:
 			errand.tells = NamesKo.hint_herbs() if errand.wants.is_empty() else NamesKo.hint_herbs_too()
 			if errand.wants.is_empty():
 				return NamesKo.next_herbs(inv.count_of(Config.HERBALIST_MATERIAL_ITEM), errand.herbs)
+		errand.why = errand.up and not there and not errand.met
 	return NamesKo.next_leader(errand.way if errand != null else "", errand.deep if errand != null else "")
 
 
@@ -6700,6 +6741,22 @@ static func silver_with(inv: Inventory, item: StringName) -> Array[StringName]:
 ## Whether the vow he holds here is broken by silver (Config.VOWS' "iron", a day's too): then he is told of none.
 func _held_to_iron() -> bool:
 	return not vow.taken.is_empty() and vow.world == _vow_world() and Vow.number(vow.taken, "iron", player.class_id()) > 0
+
+
+## His class's weapon lies broken and he carries no other to go on with (Gear.broken_weapon): where it is mended, or what that takes while he is short of it.
+## Before all else the row has to say but the ash at his feet: what it sends him to (a dungeon, potions, a request) he does with it ("": whole, or the vow
+## he holds here, `held`, is broken by carrying it). `stores`: as silver_way's. `anvil`: one stands somewhere.
+static func mend_way(inv: Inventory, class_id: String, stores: Dictionary[StringName, Array], anvil: bool, held: StringName = &"") -> String:
+	var piece: ItemStack = Gear.broken_weapon(inv, class_id)
+	if piece == null or not Gear.repair_on or Vow.breaks_carried(held, class_id, piece):
+		return ""
+	var plain: StringName = Element.plain(piece.id)
+	var at: int = Crafting.recipes().find_custom(func(r: Crafting.Recipe) -> bool: return r.repair == plain)
+	if at < 0:
+		return ""
+	var of: Crafting.Ingredient = Crafting.recipes()[at].inputs[0]
+	var have: int = count_with(stores, plain, inv, of)
+	return NamesKo.hint_mend(plain, anvil, NamesKo.HOW_MORE.format({"of": NamesKo.ingredient(of), "have": have, "need": of.count}) if have < of.count else "")
 
 
 ## What is told of silver to who never had the piece `item` of it ("": he had, or up here not ore enough yet): down in its dungeon what its walls are good
@@ -6818,7 +6875,8 @@ func _watch_leader() -> void:
 	if not _earth_told and not hud.fighting and f != null and f.room != null and (f.sim == null or not f.sim.awake()) \
 			and f.room.floor_px().grow(Config.VOW_TELL_TILES * Config.TILE).has_point(player.sim_position) and wants_earth(player.inventory, player.class_id()):
 		_earth_told = true
-		hud.note(NamesKo.LEADER_EARTH, Config.NOTE_GOAL_MS)
+		_stations_gone()  # whether a circle stands
+		hud.note(NamesKo.leader_earth(_circle_stands or player.inventory.count_of(CIRCLE_ROW) > 0), Config.NOTE_GOAL_MS)
 	if player.vitals.alive():
 		if f != null and f.room != null and f.sim != null and f.sim.awake() and f.room.holds(player.sim_position):
 			if _ticks_run > _leader_until:
@@ -6974,8 +7032,10 @@ class Errand:
 	var brews: bool = false  # herbs for a healing potion in the bag: not a word of selling them
 	var silver: StringName = &""  # the piece of silver he never had of yet (silver_wanted)
 	var silver_in: Dictionary[StringName, Array] = {}  # the chests his silver may lie in (chests_by_station; none in a session)
+	var met: bool = false  # he has been in the leader's room with him up (Main._leader_met)
+	var why: bool = false  # the row says by turns what the leader is to be beaten for (Main._row_under)
 	var aside: bool = false  # under this line the row may speak of what it does not ask for, if it has nothing else to say (Main._aside)
-	## While the merchant's potions are out, or once he has them (`ready`): how he who has no armour comes by it (coat_way; "": he has some, or nothing
+	## While the merchant's potions are out, or once he has them (`ready`): the row on how he who has no armour comes by it (coat_row; "": he has some, or nothing
 	## towards it).
 	var coat: String = ""
 	var ready: bool = false  # to the leader, and nothing of the merchant's asked for: he is up, with his potions
@@ -7014,14 +7074,14 @@ class Errand:
 	func hint() -> String:
 		var potion: bool = wants == &"potion_healing"
 		if wants.is_empty() and ready and not coat.is_empty():
-			return NamesKo.HINT_COAT.format({"how": coat})
+			return coat
 		if wants.is_empty() or not up and not fell.has(wants):
 			return ""
 		if sold_out():
 			if fell.has(wants):
 				return NamesKo.HINT_FELL.format({"where": fell[wants]})
 			if potion and not coat.is_empty():
-				return NamesKo.HINT_COAT.format({"how": coat})
+				return coat
 			return NamesKo.HINT_POTIONS_OUT if potion else NamesKo.HINT_OUT if others else NamesKo.hint_back_in(back_in)
 		if not up:
 			return ""
@@ -7072,6 +7132,7 @@ func _errand() -> Errand:
 	var e: Errand = Errand.new()
 	e.up = player.data.map_id == Config.MAP_SURFACE
 	e.sent = _sent_down
+	e.met = _leader_met
 	e.herbs = herbs_for(player.class_id())
 	e.herbs_had = _herbs_had
 	e.shop = world_shop()  # a guest down there: as it was when he left
@@ -7136,7 +7197,8 @@ func _errand_hint(e: Errand) -> String:
 
 func _look_for_coat(e: Errand) -> void:
 	_count_money(e, &"armor_t1")
-	e.coat = coat_way(player.inventory, _station_chests, e.shop != null and e.shop.left_of(&"armor_t1") > 0, e.money, e.goods)
+	var iron: String = NamesKo.ORE_IRON_MINER if player.class_id() == Mining.MINER_CLASS else NamesKo.ORE_IRON if _digger_about() else NamesKo.ORE_SHOP
+	e.coat = coat_row(player.inventory, _station_chests, e.shop != null and e.shop.left_of(&"armor_t1") > 0, e.money, e.goods, iron)
 
 
 ## Into `e`: his money, and if it does not pay for `item`, what would bring more.
@@ -7157,9 +7219,10 @@ func _count_money(e: Errand, item: StringName) -> void:
 
 
 ## How who has no armour comes by the iron one with what he has now, the nearest way first: the anvil, the merchant (`sold`: he has it), what the bag brings, or
-## what of it is short yet ("": he wears or carries some, or has nothing at all towards it). An ore counts as its ingot, the same anvil smelts it.
+## what of it is short yet ("": he wears or carries some, or has nothing at all towards it). An ore counts as its ingot, the same anvil smelts it; it is the
+## ore that is named, and where it comes from (iron: `iron_from`), as on the line for a station: of an ingot nobody knew whether it is bought, dug or made.
 ## docs/design/life-days.md, ○: of five bots that had not beaten the leader four had none on the third day, while the row told them to go without.
-static func coat_way(inv: Inventory, stores: Dictionary[StringName, Array], sold: bool, money: int, goods: int) -> String:
+static func coat_row(inv: Inventory, stores: Dictionary[StringName, Array], sold: bool, money: int, goods: int, iron_from: String = NamesKo.ORE_SHOP) -> String:
 	var top: int = Gear.part_of(&"armor_t1")
 	if Gear.all_of(inv).any(func(s: ItemStack) -> bool: return s != null and Gear.part_of(s.id) == top):
 		return ""
@@ -7170,12 +7233,13 @@ static func coat_way(inv: Inventory, stores: Dictionary[StringName, Array], sold
 		var have: int = count_with(stores, &"armor_t1", inv, ing) + count_with(stores, ing.item, inv, ore)
 		any = any or have > 0
 		if have < ing.count and short.is_empty():
-			short = NamesKo.HOW_MORE.format({"of": NamesKo.ingredient(ing), "have": have, "need": ing.count})
+			var from: String = iron_from if ing.item == &"ingot_iron" else NamesKo.ORE_ANYONE if Mining.has_pick(inv) else NamesKo.ORE_SHOP
+			short = NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, &"armor_t1", NamesKo.ingredient(ore), have, ing.count, from)
 	if short.is_empty():
-		return NamesKo.HOW_ANVIL
+		return NamesKo.HINT_COAT.format({"how": NamesKo.HOW_ANVIL})
 	var price: int = Shop.price_of(&"armor_t1")
 	if sold and money + goods >= price:
-		return NamesKo.ore_bought(&"armor_t1") if money >= price else NamesKo.HOW_BAG.format({"n": goods})
+		return NamesKo.HINT_COAT.format({"how": NamesKo.ore_bought(&"armor_t1") if money >= price else NamesKo.HOW_BAG.format({"n": goods})})
 	return short if any else ""
 
 
@@ -11488,7 +11552,7 @@ func _on_net_ended(reason: String, code: int) -> void:
 	if playing_on:
 		var saved: bool = writes and save_now(why)
 		var kept: Dictionary[int, BossFight.Site] = {}
-		for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:  # 2-4c: the saint's too
+		for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2, Config.MAP_DUNGEON3]:  # 2-4c: the saint's too
 			var dungeon: GameWorld = _live_world(map)
 			var site: BossFight.Site = BossFight.dead_site_on(dungeon.data if dungeon != null else null)  # audit 2: before its mirror goes
 			if site != null:
@@ -11786,6 +11850,8 @@ func _apply_loaded() -> void:
 		WorldSave.apply_boss(arenas[Config.MAP_DUNGEON].boss, loaded.boss)
 	if arenas.has(Config.MAP_DUNGEON2):
 		WorldSave.apply_boss(arenas[Config.MAP_DUNGEON2].boss, loaded.boss2)  # 2-3 (a file from before it: asleep, its pillars whole)
+	if arenas.has(Config.MAP_DUNGEON3):
+		WorldSave.apply_boss(arenas[Config.MAP_DUNGEON3].boss, loaded.boss3)
 	for id: int in loaded.farms:
 		if farms.has(id):
 			WorldSave.apply_farm(farms[id], loaded.farms[id])
@@ -11898,7 +11964,7 @@ func capture_world() -> PackedByteArray:
 	live.clock = day_clock.ticks  # 2-3
 	live.spread = WorldSave.spread_record(spread)  # 2-3 (null: none)
 	live.boss2 = loaded.boss2 if loaded != null else null  # 2-3: only used when the second dungeon has no fight here
-	live.boss3 = loaded.boss3 if loaded != null else null  # format-29: nothing here runs a third boss: the file's as it was
+	live.boss3 = loaded.boss3 if loaded != null else null  # format-29: as boss2, when the third dungeon has no fight here (or there is none)
 	var land: Arena = arenas.get(Config.MAP_SURFACE, null)
 	live.procession = land.procession.record() if land != null and land.procession != null else loaded.procession if loaded != null else null
 	return WorldSave.capture(live)
@@ -12095,6 +12161,11 @@ func _tick_saves() -> void:
 		save_now("autosave")
 
 
+## How many relics `inv` has, whichever boss's.
+static func relics_in(inv: Inventory) -> int:
+	return inv.count_of(Config.BOSS_RELIC) + inv.count_of(Config.SAINT_RELIC) + inv.count_of(Config.DEMON_RELIC)
+
+
 ## M13 review: offline and on a host the world (and the character) is written as soon as the world's progress changes (Config.SAVE_ON_PROGRESS:
 ## the boss killed, the altar raised); a client writes its character as soon as the host's inventory raised its relics
 ## (Config.SAVE_CLIENT_ON_RELIC), and when it paid for a boss's call or was paid back. The first tick only takes the values (a loaded world's, a test's flags). A host's
@@ -12104,7 +12175,7 @@ func _tick_progress_saves() -> void:
 	if net.role == NetSession.Role.CLIENT:
 		if not Config.SAVE_CLIENT_ON_RELIC or not _character_live or character_name.is_empty() or player == null:
 			return
-		var relics: int = player.inventory.count_of(Config.BOSS_RELIC) + player.inventory.count_of(Config.SAINT_RELIC)  # 2-4c: either boss's
+		var relics: int = relics_in(player.inventory)
 		if _relics_seen >= 0 and relics > _relics_seen:
 			save_now("relic")
 		_relics_seen = relics
@@ -12126,7 +12197,7 @@ func _tick_progress_saves() -> void:
 	var progress: WorldProgress = world_progress()
 	if not Config.SAVE_ON_PROGRESS or progress == null or world_name.is_empty():
 		return
-	var now: int = progress.calls * 16 + progress.altar_tier * 4 + (2 if progress.boss2_defeated else 0) + (1 if progress.boss_defeated else 0)
+	var now: int = progress.calls * 32 + (16 if progress.boss3_defeated else 0) + progress.altar_tier * 4 + (2 if progress.boss2_defeated else 0) + (1 if progress.boss_defeated else 0)
 	if _progress_seen >= 0 and net.is_host() and progress.served.size() > _served_saved:
 		_favour_unsaved = true
 	if _progress_seen >= 0 and net.is_host() and Belfry.given_by(progress).size() > _shares_saved:

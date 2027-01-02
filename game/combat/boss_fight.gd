@@ -29,6 +29,8 @@ extends RefCounted
 ## 2-3 (● gameplay-design §9 R77, Config "boss 2"): the corrupted saint is this class too (`id` BossSim.SAINT: setup_saint, offline Main's second
 ## dungeon): its numbers (BossSim.own), its attacks (the scatter's circles that leave corruption pools, the cross's beams, the slam), its room
 ## (BossRoom.for_saint), its random stream (SAINT_SALT), its relic (SAINT_RELIC), its flag (WorldProgress.boss2_defeated) and its phase-2 call.
+## And so is the third dungeon's demon (BossSim.DEMON, docs/design/foes.md 8): saintly() is what it has of the saint, saint() what it has not: no pool is its
+## ward, it does not wait for a scatter to call, and where its circles land fire is left (_leave_fire).
 ## Every other rule above is shared. Its pools are the arena's (Arena.pools, marked `saint`: the cap, the clean-up), so whatever clears a pool
 ## clears them; standing on any pool it takes Config.BOSS2 pool_damage_pct of a blow (hit(), the one place every blow comes through). 2-4c: a
 ## session host runs it like the leader (setup_for): its events go on the wire (the scatter's circles, the call's RISE), its body in the
@@ -76,7 +78,7 @@ class Pillar:
 	## Display: the refused mark's ticks left, a hit's flash.
 	var refused_ticks: int = 0
 	var flash_ticks: int = 0
-	## R83: its fall circle's radius (BossFight.fall_radius_for: the leader's Config.BOSS_PILLARS, the saint's SAINT_FALL_RADIUS_PX).
+	## R83: its fall circle's radius (BossFight.fall_radius_for: the leader's Config.BOSS_PILLARS, the others' SAINT_FALL_RADIUS_PX).
 	var fall_radius: float = 32.0
 
 	## 0 intact, 1 cracked, 2 badly cracked, 3 broken (a stub and rubble; falling or fallen).
@@ -158,7 +160,7 @@ class Circle:
 		return maxi(telegraph - age, 0)
 
 
-## 2-3: a beam of the saint's cross: a line on the ground while the telegraph runs, then (struck) the light for `show` ticks.
+## 2-3: a beam of the saint's cross or the demon's fan: a line on the ground while the telegraph runs, then (struck) the light for `show` ticks.
 class Beam:
 	extends RefCounted
 	var id: int = 0
@@ -166,6 +168,8 @@ class Beam:
 	var from: Vector2 = Vector2.ZERO
 	var dir: Vector2 = Vector2.RIGHT
 	var length: float = 0.0
+	## How far it goes where nothing stops it.
+	var reach: float = 0.0
 	var half_width: float = 0.0
 	var age: int = 0
 	var telegraph: int = 0
@@ -224,7 +228,7 @@ const ROOT_GAP_PX: float = 24.0
 const ROOT_FEET_PX: float = 16.0
 const ROOT_RING_TILES: int = 2
 
-## 2-3: which boss this is (BossSim.LEADER, BossSim.SAINT).
+## 2-3: which boss this is (BossSim.LEADER, SAINT, DEMON).
 var id: StringName = BossSim.LEADER
 ## The arena that owns it (weak: the arena holds the fight, Arena.boss; a strong reference both ways would never be freed).
 var _arena: WeakRef = null
@@ -293,10 +297,13 @@ func setup(p_arena: Arena, world_seed: int) -> void:
 ## 2-4c: the fight of map `map` (BossSim.who_on: the leader in the first dungeon, the saint in the second) for world seed `world_seed` on
 ## `p_arena`: offline Main.ensure_combat and a session host's SessionHost._setup_boss make theirs here.
 func setup_for(p_arena: Arena, map: int, world_seed: int) -> void:
-	if BossSim.who_on(map) == BossSim.SAINT:
-		setup_saint(p_arena, world_seed)
-	else:
-		setup(p_arena, world_seed)
+	match BossSim.who_on(map):
+		BossSim.SAINT:
+			setup_saint(p_arena, world_seed)
+		BossSim.DEMON:
+			setup_demon_with(p_arena, BossRoom.for_demon(world_seed, p_arena.data.size), world_seed)
+		_:
+			setup(p_arena, world_seed)
 
 
 ## 2-3 (● R77): the corrupted saint for the second dungeon of world seed `world_seed` on `p_arena`. 2-4c: a session host's arena too.
@@ -309,8 +316,27 @@ func setup_saint_with(p_arena: Arena, p_room: BossRoom.Layout, world_seed: int) 
 	setup_with(p_arena, p_room, world_seed)
 
 
+func setup_demon_with(p_arena: Arena, p_room: BossRoom.Layout, world_seed: int) -> void:
+	id = BossSim.DEMON
+	setup_with(p_arena, p_room, world_seed)
+
+
 func saint() -> bool:
 	return id == BossSim.SAINT
+
+
+## It fights as the saint does (BossSim.like): thrown circles that leave something on the floor, beams, a circle round itself.
+func saintly() -> bool:
+	return id != BossSim.LEADER
+
+
+## Which of WorldProgress.BOSSES it is, and its call.
+func number() -> int:
+	return WorldProgress.boss_on(BossSim.map_of(id))
+
+
+func call_id() -> StringName:
+	return WorldProgress.call_of(id)
 
 
 ## For a given room (tests put one on a bare map).
@@ -319,10 +345,7 @@ func setup_with(p_arena: Arena, p_room: BossRoom.Layout, world_seed: int) -> voi
 	_arena = weakref(p_arena)
 	data = p_arena.data
 	data.boss_fight = self  # M12c: the dungeon's snapshot carries its site (2-4c: the saint's on the wire only, WorldSnapshot.raw_bytes)
-	if saint():
-		rng.seed = hash([world_seed, Config.MAP_DUNGEON2, Config.SAINT_SALT])
-	else:
-		rng.seed = hash([world_seed, Config.MAP_DUNGEON, Config.BOSS_SALT])
+	rng.seed = hash([world_seed, BossSim.map_of(id), Config.DEMON_SALT if id == BossSim.DEMON else Config.SAINT_SALT if saint() else Config.BOSS_SALT])
 	room = p_room
 	whole_room = DungeonSet.of(data.size).wide
 	stats.clear()
@@ -349,7 +372,7 @@ func setup_with(p_arena: Arena, p_room: BossRoom.Layout, world_seed: int) -> voi
 	wakes_within = sim.own("wake_px")
 	sim.hp_max = sim.own_hp_for(1)
 	sim.hp = sim.hp_max
-	if (WorldProgress.boss2_dead(data) if saint() else WorldProgress.boss_dead(data)) and not Config.BOSS_RESPAWNS:
+	if WorldProgress.won(data, id) and not Config.BOSS_RESPAWNS:
 		sim.state = BossSim.State.DEAD  # killed before (the flag): it lies there, its pillars as rubble
 		sim.state_ticks = sim.own_i("reset_ticks")
 		sim.hp = 0
@@ -357,7 +380,7 @@ func setup_with(p_arena: Arena, p_room: BossRoom.Layout, world_seed: int) -> voi
 			p.fallen = true
 			p.hits = Pillar.hits_per_state() * 3  # M12c-fix (review): rubble as after a live kill (the wire's broken count; hits 0 decoded as bad)
 	_block_standing()
-	if saint():
+	if saintly():
 		sim.home = _free_home()
 		sim.pos = sim.home
 
@@ -385,7 +408,7 @@ func _free_home() -> Vector2:
 ## map (BossSim.who_on: the saint on the second dungeon), its own HP and death; its home is the site's (the host's, wherever _free_home put it).
 ## R83: the fall circle's radius of boss `who`'s pillars (px).
 static func fall_radius_for(who: StringName) -> float:
-	return Config.SAINT_FALL_RADIUS_PX if who == BossSim.SAINT else Config.BOSS_PILLARS["fall_radius_px"]
+	return Config.SAINT_FALL_RADIUS_PX if who != BossSim.LEADER else Config.BOSS_PILLARS["fall_radius_px"]
 
 
 static func mirror(p_arena: Arena, site: Site, defeated: bool, who: StringName = BossSim.LEADER) -> BossFight:
@@ -424,7 +447,7 @@ func site() -> Site:
 		return out
 	out.room = room.room
 	out.home = room.home_tile
-	if saint() and sim != null:
+	if saintly() and sim != null:
 		out.home = Aim.cell_of(sim.home)  # 2-4c: _free_home may have moved it off a piece built on the room's home tile
 	for p: Pillar in pillars:
 		out.pillars.append(p.tile)
@@ -847,12 +870,17 @@ func _step_awake(players: Array[Player]) -> void:
 		_start_attack(t, players)
 		return
 	b.facing = RigData.facing_toward(b.pos, t.sim_position)
-	var stop: float = BossSim.attack_num(BossSim.Attack.SLAM if saint() else BossSim.Attack.CLEAVE, "trigger_px") * 0.75
-	var own: Combat.Attack = Combat.attack_for(Combat.class_weapon(t.class_id())) if saint() else null
+	var stop: float = BossSim.attack_num(_near_attack(), "trigger_px") * 0.75
+	var own: Combat.Attack = Combat.attack_for(Combat.class_weapon(t.class_id())) if saintly() else null
 	if own != null and own.kind == Combat.Kind.MELEE:
 		stop = Config.SAINT_STOP_PX  # quality 12-11: into a melee class's reach (its class weapon, not the slot in hand)
 	if d.length() > stop:
 		_move_toward(t.sim_position, b.speed())
+
+
+## The blow it has for who is near.
+func _near_attack() -> int:
+	return BossSim.Attack.CRUSH if id == BossSim.DEMON else BossSim.Attack.SLAM if saint() else BossSim.Attack.CLEAVE
 
 
 ## The ticks before its next attack: Config.BOSS recover_ticks (phase 2: x phase2_cadence_pct).
@@ -876,7 +904,7 @@ func _end_attack() -> void:
 ## The target its next attack goes at (pick_target), the attack drawn from Config.BOSS_ATTACKS' weights (near: within the cleave's
 ## trigger, else far) with its own stream.
 func _start_attack(t: Player, players: Array[Player]) -> void:
-	if saint():
+	if saintly():
 		_start_saint_attack(t, players)
 		return
 	var b: BossSim = sim
@@ -901,15 +929,16 @@ func _start_attack(t: Player, players: Array[Player]) -> void:
 
 
 ## 2-3: the saint's choice: Config.BOSS2_ATTACKS' weights (near: within the slam's trigger, else far; no cross at a target its beams do not
-## reach), one draw of its own stream.
+## reach), one draw of its own stream. The demon's the same way.
 func _start_saint_attack(t: Player, players: Array[Player]) -> void:
 	var d: float = t.sim_position.distance_to(sim.pos)
-	var key: String = "weight_near" if d <= BossSim.attack_num(BossSim.Attack.SLAM, "trigger_px") else "weight_far"
+	var key: String = "weight_near" if d <= BossSim.attack_num(_near_attack(), "trigger_px") else "weight_far"
+	var all: Array[int] = BossSim.attacks_of(id)
 	var weights: PackedInt32Array = []
 	var total: int = 0
-	for a: int in BossSim.SAINT_ATTACKS:
+	for a: int in all:
 		var w: int = BossSim.attack_int(a, key)
-		if a == BossSim.Attack.CROSS and d > BossSim.attack_num(a, "length_px"):
+		if BossSim.like(a) == BossSim.Attack.CROSS and d > BossSim.attack_num(a, "length_px"):
 			w = 0
 		weights.append(w)
 		total += w
@@ -919,13 +948,13 @@ func _start_saint_attack(t: Player, players: Array[Player]) -> void:
 		begin_attack(BossSim.Attack.SCATTER, t, players)  # ● R79: whatever the weights (and --test-boss-attack) say
 		return
 	var roll: int = rng.randi_range(1, total)
-	var pick: int = BossSim.Attack.SCATTER
+	var pick: int = all[0]
 	for i: int in weights.size():
 		roll -= weights[i]
 		if roll <= 0:
-			pick = BossSim.SAINT_ATTACKS[i]
+			pick = all[i]
 			break
-	if BossSim.SAINT_ATTACKS.has(test_attack):
+	if all.has(test_attack):
 		pick = test_attack
 	begin_attack(pick, t, players)
 
@@ -969,10 +998,14 @@ func begin_attack(a: int, t: Player, players: Array[Player]) -> void:
 		for q: Player in burn_targets(players):
 			placed.append(_circle_at(a, q.sim_position))
 			_minded[q.get_instance_id()] = b.fight_ticks
-	if a == BossSim.Attack.SCATTER:
-		placed = _place_scatter(t, players)  # 2-3; 2-4c: its circles go on the wire like the burn's
+	if BossSim.like(a) == BossSim.Attack.SCATTER:
+		placed = _place_scatter(a, t, players)  # 2-3; 2-4c: its circles go on the wire like the burn's
 	elif a == BossSim.Attack.CROSS:
 		_aim_cross()
+	elif a == BossSim.Attack.FAN:
+		beams = fan_beams(Combat.body_point(b.pos), b.attack_dir)
+		for m: Beam in beams:
+			m.id = _new_id()
 	_minded[t.get_instance_id()] = b.fight_ticks
 	_aimed_at = t.get_instance_id()
 	_aside_at = _aside_tick(a)
@@ -1004,10 +1037,9 @@ func targets_by_threat(players: Array[Player], most: int) -> Array[Player]:
 	return valid.slice(0, most)
 
 
-## 2-3: the scatter's circles (Config.BOSS2_ATTACKS scatter): one under each target, the others drawn round `t` on open floor of the room apart
+## 2-3: the circles of scatter `a` (Config.BOSS2_ATTACKS scatter, the demon's embers): one under each target, the others drawn round `t` on open floor of the room apart
 ## from each other, the last draws anywhere in the room (a target in a corner or outside it). Returns them.
-func _place_scatter(t: Player, players: Array[Player]) -> Array[Circle]:
-	var a: int = BossSim.Attack.SCATTER
+func _place_scatter(a: int, t: Player, players: Array[Player]) -> Array[Circle]:
 	var n: int = sim.own_i("phase2_circles") if sim.phase >= 2 else BossSim.attack_int(a, "circles")
 	var for_call: bool = call_waits()
 	var spots: Array[Vector2] = []
@@ -1037,7 +1069,7 @@ func _place_scatter(t: Player, players: Array[Player]) -> Array[Circle]:
 	return out
 
 
-## A circle of attack `a` (the leader's burn, the saint's scatter: that leaves a pool) comes up at `at`.
+## A circle of attack `a` (the leader's burn, the saint's scatter: that leaves a pool, the demon's embers: a fire) comes up at `at`.
 func _circle_at(a: int, at: Vector2) -> Circle:
 	var c: Circle = Circle.new()
 	c.id = _new_id()
@@ -1045,7 +1077,7 @@ func _circle_at(a: int, at: Vector2) -> Circle:
 	c.radius = BossSim.attack_num(a, "radius_px")
 	c.telegraph = BossSim.attack_int(a, "telegraph")
 	c.damage = BossSim.attack_int(a, "damage")
-	c.pool = a == BossSim.Attack.SCATTER
+	c.pool = BossSim.like(a) == BossSim.Attack.SCATTER
 	c.show = 0 if c.pool else BossSim.attack_int(a, "show_ticks")
 	c.born = _now()
 	circles.append(c)
@@ -1056,7 +1088,7 @@ func _circle_at(a: int, at: Vector2) -> Circle:
 
 ## Whose circles come up under the others (Config.BOSS_ASIDE).
 func _aside_attack() -> int:
-	return BossSim.Attack.SCATTER if saint() else BossSim.Attack.BURN
+	return BossSim.Attack.EMBERS if id == BossSim.DEMON else BossSim.Attack.SCATTER if saint() else BossSim.Attack.BURN
 
 
 ## The tick of attack `a` at which they do, so that they go off Config.BOSS_ASIDE apart_ticks after its blow (-1: an attack of circles, under as many as it can).
@@ -1099,13 +1131,27 @@ func _aim_cross() -> void:
 ## 2-4c: the cross's four beams from `from` (the saint's body point), + when `plus` else x, each cut where this map stops it (beam_reach), not
 ## yet aged, without ids (the host's fight gives them its own; a client's mirror draws the host's from a BOSS_ATTACK event, net/net_boss.gd).
 func cross_beams(from: Vector2, plus: bool) -> Array[Beam]:
-	var a: int = BossSim.Attack.CROSS
+	return _beams_of(BossSim.Attack.CROSS, from, CROSS_PLUS if plus else CROSS_X)
+
+
+## The demon's: Config.BOSS3_ATTACKS fan "lines" of them round `dir` (unit), spread_deg apart (on both sides, as cross_beams).
+func fan_beams(from: Vector2, dir: Vector2) -> Array[Beam]:
+	var a: int = BossSim.Attack.FAN
+	var n: int = BossSim.attack_int(a, "lines")
+	var ways: Array[Vector2] = []
+	for i: int in n:
+		ways.append(dir.rotated(deg_to_rad(BossSim.attack_num(a, "spread_deg")) * (float(i) - (n - 1) / 2.0)))
+	return _beams_of(a, from, ways)
+
+
+func _beams_of(a: int, from: Vector2, ways: Array[Vector2]) -> Array[Beam]:
 	var out: Array[Beam] = []
-	for dir: Vector2 in (CROSS_PLUS if plus else CROSS_X):
+	for dir: Vector2 in ways:
 		var m: Beam = Beam.new()
 		m.from = from
 		m.dir = dir
-		m.length = beam_reach(from, dir)
+		m.reach = BossSim.attack_num(a, "length_px")
+		m.length = beam_reach(from, dir, m.reach)
 		m.half_width = BossSim.attack_num(a, "half_width_px")
 		m.telegraph = BossSim.attack_int(a, "telegraph")
 		m.show = BossSim.attack_int(a, "show_ticks")
@@ -1113,7 +1159,7 @@ func cross_beams(from: Vector2, plus: bool) -> Array[Beam]:
 	return out
 
 
-## 2-3: how far a beam from `from` along unit `dir` goes: `reach` (Config.BOSS2_ATTACKS cross length_px), less where its line meets a tile that
+## 2-3: how far a beam from `from` along unit `dir` goes: `reach` (Config.BOSS2_ATTACKS cross length_px; its own, Beam.reach), less where its line meets a tile that
 ## stops a shot (walls, faces, blocking placeables, a standing pillar).
 func beam_reach(from: Vector2, dir: Vector2, reach: float = BossSim.attack_num(BossSim.Attack.CROSS, "length_px")) -> float:
 	for c: Vector2i in Combat.cells_on_line(from, from + dir * reach):
@@ -1145,7 +1191,7 @@ func _step_beams() -> void:
 		if m.struck:
 			m.shown += 1
 		else:
-			m.length = beam_reach(m.from, m.dir)
+			m.length = beam_reach(m.from, m.dir, m.reach)
 		if m.shown < m.show or not m.struck:
 			lasting.append(m)
 	beams = lasting
@@ -1163,7 +1209,7 @@ func _flash(what: StringName, at: Vector2, radius: float) -> void:
 ## The blow of the attack under way lands (its telegraph is over): the cleave hits, the volley's bolts fly.
 func _strike(players: Array[Player]) -> void:
 	var b: BossSim = sim
-	match b.attack:
+	match BossSim.like(b.attack):
 		BossSim.Attack.CLEAVE:
 			count("cleaves")
 			var reach: float = BossSim.attack_num(BossSim.Attack.CLEAVE, "reach_px")
@@ -1194,7 +1240,7 @@ func _strike(players: Array[Player]) -> void:
 		BossSim.Attack.CROSS:
 			count("crosses")
 			for m: Beam in beams:
-				m.length = beam_reach(m.from, m.dir)
+				m.length = beam_reach(m.from, m.dir, m.reach)
 				m.struck = true
 			for p: Player in players:
 				if not p.vitals.alive() or Combat.in_safe_light(data, arena().safe, p.sim_position):
@@ -1202,22 +1248,23 @@ func _strike(players: Array[Player]) -> void:
 				var body: Vector2 = Combat.body_point(p.sim_position)
 				for m: Beam in beams:
 					if m.covers(body) and Combat.line_clear(data, m.from, body):
-						_hurt_player(p, BossSim.attack_int(BossSim.Attack.CROSS, "damage"), "cross", b.pos)
+						_hurt_player(p, BossSim.attack_int(b.attack, "damage"), BossSim.ATTACK_NAMES[b.attack], b.pos)
 						break
 		BossSim.Attack.SLAM:
 			count("slams")
-			var radius: float = BossSim.attack_num(BossSim.Attack.SLAM, "radius_px")
+			var radius: float = BossSim.attack_num(b.attack, "radius_px")
 			_flash(&"slam", b.pos, radius)
 			for p: Player in players:
 				if not p.vitals.alive() or Combat.in_safe_light(data, arena().safe, p.sim_position):
 					continue
 				if p.sim_position.distance_to(b.pos) <= radius \
 						and Combat.line_clear(data, Combat.body_point(b.pos), Combat.body_point(p.sim_position)):
-					_hurt_player(p, BossSim.attack_int(BossSim.Attack.SLAM, "damage"), "slam", b.pos)
+					_hurt_player(p, BossSim.attack_int(b.attack, "damage"), BossSim.ATTACK_NAMES[b.attack], b.pos)
 
 
 ## R89: how each of its attacks comes to a player (the armour's element, Element.guard; one not named: neither, the ground's fire and the debris).
-const HITS: Dictionary[String, Element.Hit] = {"cleave": Element.Hit.BLOW, "slam": Element.Hit.BLOW, "cross": Element.Hit.SHOT, "bolt": Element.Hit.SHOT}
+const HITS: Dictionary[String, Element.Hit] = {"cleave": Element.Hit.BLOW, "slam": Element.Hit.BLOW, "cross": Element.Hit.SHOT, "bolt": Element.Hit.SHOT,
+	"fan": Element.Hit.SHOT, "crush": Element.Hit.BLOW}
 
 
 ## A boss blow on player `p` (Player.take_hit: armour counts, a dash or the hit's invulnerability avoids it). Returns whether it hurt, or met a thief's husk
@@ -1528,8 +1575,9 @@ func _enter_phase2() -> void:
 	var called: int = 0
 	if not sim.adds_called:
 		sim.adds_called = true
-		for at: Vector2 in _call_spots(sim.own_i("phase2_adds")):
-			var h: HereticSim = arena().spawn_heretic(at)
+		var kinds: Array[StringName] = Config.BOSS3_CALLS
+		for at: Vector2 in _call_spots(kinds.size() if id == BossSim.DEMON else sim.own_i("phase2_adds")):
+			var h: HereticSim = arena().spawn_heretic(at, kinds[called] if id == BossSim.DEMON else HereticSim.KNIFE)
 			sim.adds.append(h.id)
 			called += 1
 		count("adds", called)
@@ -1670,10 +1718,8 @@ func _die(by: int) -> void:
 	_block_standing()
 	count("killed")
 	var progress: WorldProgress = WorldProgress.of(data)
-	if progress != null and saint():
-		progress.defeat_boss2()  # 2-3: the second entrance's spread stops (CorruptionSpread.active)
-	elif progress != null:
-		progress.defeat_boss()
+	if progress != null:
+		progress.defeat(id)  # 2-3: the second entrance's spread stops (CorruptionSpread.active)
 	var here: Array[Player] = _players_here()  # M12c-fix: the map's players at the kill, not the last step's (a leaver is freed)
 	note("killed by=%s players=%d adds_left=%d seconds=%d%s" % [Creatures.class_of(by) if by != 0 else "?", here.size(), calmed,
 		sim.fight_ticks / Config.NET_TICK_RATE, " called" if called else ""])
@@ -1682,7 +1728,7 @@ func _die(by: int) -> void:
 		for p: Player in here:
 			var slot: int = arena().slot_of(p.get_instance_id())
 			if slot != NetProtocol.NO_SLOT:
-				_wire(record.event(p.get_instance_id(), slot, WorldProgress.BOSS_SAINT if saint() else WorldProgress.BOSS_LEADER))
+				_wire(record.event(p.get_instance_id(), slot, number()))
 	call_won = called
 	rewarded.clear()
 	shares_left.clear()
@@ -1719,7 +1765,7 @@ func _players_here() -> Array[Player]:
 
 ## The relic this boss leaves (2-3: the saint has its own).
 func relic() -> StringName:
-	return Config.SAINT_RELIC if saint() else Config.BOSS_RELIC
+	return Config.DEMON_RELIC if id == BossSim.DEMON else Config.SAINT_RELIC if saint() else Config.BOSS_RELIC
 
 
 ## ○ gameplay-design §5 "보스 드롭은 인원수만큼 분배": Config.BOSS_RELICS_PER_PLAYER relics to every player on the map at the kill, straight into
@@ -1764,7 +1810,7 @@ func _room_on_ground(what: String) -> bool:
 func _give_call_reward(on_map: Array[Player]) -> void:
 	var players: Array[Player] = on_map.filter(func(p: Player) -> bool: return not away.is_valid() or not away.call(p))
 	var progress: WorldProgress = WorldProgress.of(data)
-	var boss: int = WorldProgress.BOSS_SAINT if saint() else WorldProgress.BOSS_LEADER
+	var boss: int = number()
 	var paid: int = progress.paid_by(boss) if progress != null else 0
 	if paid == 0:
 		_give_share(players[0] if not players.is_empty() else null)
@@ -1782,7 +1828,7 @@ func _give_call_reward(on_map: Array[Player]) -> void:
 ## One reward into the bag of `p`, what does not fit at the feet; null: where the boss stood.
 func _give_share(p: Player) -> void:
 	var got: Array[Array] = []
-	for row: Array in Config.BOSS_CALL_REWARD[Config.CALL_SAINT if saint() else Config.CALL_LEADER]:
+	for row: Array in Config.BOSS_CALL_REWARD[call_id()]:
 		var item: StringName = row[0]
 		var count_of: int = row[1]
 		if item == Config.ANY_CRYSTAL:
@@ -1846,6 +1892,8 @@ func _quiet() -> void:
 	bolts.clear()
 	circles.clear()
 	beams.clear()
+	if id == BossSim.DEMON:
+		arena().clear_boss_fires()
 
 
 ## It walks home to reset (`why` for the log): no blow lands on it meanwhile.
@@ -1863,7 +1911,7 @@ func _start_return(why: String) -> void:
 	sim.target_id = 0
 	sim.stuck = 0
 	_quiet()
-	if saint():
+	if saintly():
 		count("adds_left", _clear_called())  # 2-3: its ground and those it called do not wait for it to get home
 	count("returns")
 	note("returns home: %s" % why)
@@ -2065,9 +2113,11 @@ func _step_circles(players: Array[Player]) -> void:
 			for p: Player in players:
 				if p.vitals.alive() and p.sim_position.distance_to(c.pos) <= c.radius \
 						and (Config.HERETIC_ENTERS_LIGHT or not Combat.in_safe_light(data, arena().safe, p.sim_position)):
-					if _hurt_player(p, c.damage, "scatter" if c.pool else "burn"):
+					if _hurt_player(p, c.damage, BossSim.ATTACK_NAMES[_aside_attack()]):
 						c.hits += 1
-			if c.pool:
+			if c.pool and id == BossSim.DEMON:
+				_leave_fire(c)
+			elif c.pool:
 				_leave_pool(c)
 		if c.age < c.telegraph + c.show:
 			lasting.append(c)
@@ -2079,14 +2129,36 @@ func _step_circles(players: Array[Player]) -> void:
 ## 2-3: scatter circle `c` landed: a corruption pool lies there (Arena.add_pool, marked the saint's: none past Config.BOSS2 pools_max).
 func _leave_pool(c: Circle) -> void:
 	var a: int = BossSim.Attack.SCATTER
-	_flash(&"land", c.pos, c.radius)
-	var landed: Flash = flashes[flashes.size() - 1]
-	landed.circle = c  # 2-4c: for a player entering the map while it shows
+	_landed(c)
 	if arena().add_pool(c.pos, c.radius, BossSim.attack_int(a, "pool_ticks"), BossSim.attack_int(a, "pool_interval"),
 			BossSim.attack_int(a, "pool_damage"), true):
 		count("pools")
 	else:
 		count("pools_capped")
+
+
+func _landed(c: Circle) -> void:
+	_flash(&"land", c.pos, c.radius)
+	var landed: Flash = flashes[flashes.size() - 1]
+	landed.circle = c  # 2-4c: for a player entering the map while it shows
+
+
+## The demon's embers landed: the floor burns there (Arena.Fire, a firebomb's with its own size and time), but not beside a fallen pillar's rubble and not past
+## Config.BOSS3 fires_max of them.
+func _leave_fire(c: Circle) -> void:
+	var a: int = BossSim.Attack.EMBERS
+	_landed(c)
+	if _kept_clear(c.pos):
+		count("fires_kept_off")
+	elif arena().boss_fires() >= sim.own_i("fires_max"):
+		count("fires_capped")
+	elif arena().lay_boss_fire(c.pos, c.radius, BossSim.attack_int(a, "fire_damage"), BossSim.attack_int(a, "fire_ticks"), BossSim.attack_int(a, "fire_interval")):
+		count("fires")
+
+
+## Whether rubble lies so near `at`, the middle of a fire of the demon's, that it does not catch there (Config.BOSS3 keeps_px).
+func _kept_clear(at: Vector2) -> bool:
+	return pillars.any(func(p: Pillar) -> bool: return p.fallen and p.centre().distance_to(at) <= sim.own("keeps_px"))
 
 
 # --- the pillars --------------------------------------------------------------------------------------------------------------
@@ -2215,6 +2287,8 @@ func _land_debris(i: int, players: Array[Player]) -> void:
 	d.radius = p.fall_radius
 	debris.append(d)
 	count("debris")
+	if id == BossSim.DEMON:
+		count("fires_smothered", arena().clear_boss_fires(d.pos, sim.own("keeps_px")))
 	if sim != null and sim.open_to_hits() and sim.pos.distance_to(d.pos) <= d.radius:
 		var amount: int = maxi(ceili(sim.hp_max * sim.own("debris_damage_pct") / 100.0), 1)
 		var was_exposed: int = sim.exposed_ticks

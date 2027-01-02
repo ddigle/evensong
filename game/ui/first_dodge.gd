@@ -26,7 +26,7 @@ func _init(saint: bool = false) -> void:
 
 ## A tick of fight `f` (null: none here) with player `p`.
 func step(f: BossFight, p: Player) -> void:
-	if f == null or f.sim == null or f.saint() != _saint or not p.vitals.alive():
+	if f == null or f.sim == null or f.saintly() != _saint or not p.vitals.alive():
 		_under = false
 		shown = false
 		return
@@ -53,9 +53,9 @@ static func _winding_up(b: BossSim) -> bool:
 ## Whether somebody whose feet are at `feet` is hit if he stays: the rules' own reach (BossFight._strike, _step_bolt, _step_circles). Of the saint's only by the slam and
 ## the beams, not by the circles that fall here and there.
 static func lies_under(f: BossFight, feet: Vector2) -> bool:
-	if f.saint():
+	if f.saintly():
 		return f.beams.any(func(m: BossFight.Beam) -> bool: return not m.struck and m.covers(Combat.body_point(feet))) \
-			or f.sim.attack == BossSim.Attack.SLAM and _winding_up(f.sim) and feet.distance_to(f.sim.pos) <= BossSim.attack_num(BossSim.Attack.SLAM, "radius_px")
+			or BossSim.like(f.sim.attack) == BossSim.Attack.SLAM and _winding_up(f.sim) and feet.distance_to(f.sim.pos) <= BossSim.attack_num(f.sim.attack, "radius_px")
 	for c: BossFight.Circle in f.circles:
 		if not c.erupted and feet.distance_to(c.pos) <= c.radius:
 			return true

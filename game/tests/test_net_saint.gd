@@ -434,8 +434,9 @@ class SaintWire:
 	var sounds: Dictionary[int, PackedStringArray] = {}
 	var _host_heard: Array[int] = [0]
 
-	func _init(pillars: Array[Vector2i], lag_ms: int = 0, loss: float = 0.0, p_seed: int = 1) -> void:
-		host = Boss2Test.saint_on(pillars)
+	## `p_host`: another's fight than the saint's (test_boss3).
+	func _init(pillars: Array[Vector2i], lag_ms: int = 0, loss: float = 0.0, p_seed: int = 1, p_host: Arena = null) -> void:
+		host = p_host if p_host != null else Boss2Test.saint_on(pillars)
 		host.logging = true
 		host.now = tick
 		fight = host.boss
@@ -445,7 +446,7 @@ class SaintWire:
 		ok = cd != null and cd.boss_site != null
 		if cd != null:
 			cd.progress = WorldProgress.new()
-			nc.reset(Config.MAP_DUNGEON2, cd)
+			nc.reset(host.map_id, cd)
 
 	func mirror() -> BossFight:
 		return nc.arena.boss if nc.arena != null else null
@@ -484,11 +485,16 @@ class SaintWire:
 		for c: BossFight.Circle in f.circles:
 			out.append("c%d@%s r%.1f a%d/%d e%s p%s" % [c.id, c.pos, c.radius, c.age, c.telegraph, c.erupted, c.pool])
 		for m: BossFight.Beam in f.beams:
+			if f.id == BossSim.DEMON:  # its go every way, and the wire's angle is of 65536
+				out.append("b%.2f,%.2f@%s l%.1f a%d s%s %d/%d" % [snappedf(m.dir.x, 0.01) + 0.0, snappedf(m.dir.y, 0.01) + 0.0, m.from, m.length, m.age, m.struck, m.shown, m.show])
+				continue
 			out.append("b%s@%s l%.2f a%d s%s %d/%d w%.1f" % [m.dir, m.from, m.length, m.age, m.struck, m.shown, m.show, m.half_width])
 		for fl: BossFight.Flash in f.flashes:
 			out.append("f%s@%s r%.1f a%d" % [fl.what, fl.pos, fl.radius, fl.age])
 		for pool: Arena.Fire in a.pools:
 			out.append("p%d@%s r%.1f a%d/%d" % [pool.id, pool.pos, pool.radius, pool.age, pool.ticks])
+		for fire: Arena.Fire in a.fires:
+			out.append("g%d@%s r%.1f a%d/%d" % [fire.id, fire.pos, fire.radius, fire.age, fire.ticks])
 		return out
 
 	## What SaintView.hear plays for fight `f` now, `last[0]` the last id it heard (moved on): the flashes' sounds by kind, the cross's light once.

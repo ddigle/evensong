@@ -59,7 +59,7 @@ var marks_yesterday: int = 0
 ## ROAD_NONE_AFTER - i, i the place counted from the dungeon's entrance from 0; 0 = none yet (road_place, set_road_place): what the
 ## pilgrim left a crystal for (PilgrimRoad.thank).
 var road: int = 0
-## The fights a dead boss can be called back to, by its call (Config.CALL_LEADER, CALL_SAINT): offline Main's and a host's (keep_fight). Held
+## The fights a dead boss can be called back to, by its call (CALLS): offline Main's and a host's (keep_fight). Held
 ## weakly: the arenas own them.
 var fights: Dictionary[StringName, WeakRef] = {}
 ## A guest's, which has no fights: the bosses called back, as the host's last world message says (bit i: BOSS_LEADER, BOSS_SAINT; -1: no host).
@@ -70,7 +70,7 @@ var calls: int = 0
 var revision: int = 0
 
 ## format-29: the bosses a world's cells have a place for (the world file's BOSS, BOS2 and BOS3, CALL's cells, the world message's): the
-## leader of the first dungeon, the saint of the second, the third dungeon's (no such map or boss yet).
+## leader of the first dungeon, the saint of the second, the demon of the third.
 const BOSSES: int = 3
 const BOSS_LEADER: int = 0
 const BOSS_SAINT: int = 1
@@ -132,10 +132,34 @@ static func boss_on(map: int) -> int:
 			return BOSS_LEADER
 		Config.MAP_DUNGEON2:
 			return BOSS_SAINT
+		Config.MAP_DUNGEON3:
+			return BOSS_THIRD
 	return -1
 
 
-## The relic boss `boss` leaves, which raises the altar from tier RELIC_FROM[boss] (&"": the third leaves none yet).
+## Whether boss `who` (BossSim.id) of the world `d` belongs to was defeated.
+static func won(d: WorldData, who: StringName) -> bool:
+	return boss3_dead(d) if who == BossSim.DEMON else boss2_dead(d) if who == BossSim.SAINT else boss_dead(d)
+
+
+## Each boss's call, in the order of BOSSES.
+const CALLS: Array[StringName] = [Config.CALL_LEADER, Config.CALL_SAINT, Config.CALL_DEMON]
+
+
+static func call_of(who: StringName) -> StringName:
+	return CALLS[boss_on(BossSim.map_of(who))]
+
+
+## The call of the boss of map `map` (the leader's where there is none), and the map of call `id`'s.
+static func call_on(map: int) -> StringName:
+	return CALLS[maxi(boss_on(map), BOSS_LEADER)]
+
+
+static func map_of_call(id: StringName) -> int:
+	return BossSim.map_of(BossSim.WHO[boss_of_call(id)])
+
+
+## The relic boss `boss` leaves, which raises the altar from tier RELIC_FROM[boss] (&"": what the third leaves, Config.DEMON_RELIC, raises nothing yet).
 const RELICS: Array[StringName] = [Config.BOSS_RELIC, Config.SAINT_RELIC, &""]
 const RELIC_FROM: Array[int] = [0, 1, -1]
 ## Where a relic is that is in nobody's bag (relic_places): on the ground of some map, in a storage chest of one.
@@ -227,6 +251,19 @@ func defeat_boss2() -> bool:
 	if boss2_defeated:
 		return false
 	boss2_defeated = true
+	revision += 1
+	return true
+
+
+## Boss `who` (BossSim.id) fell (once; false when it already had).
+func defeat(who: StringName) -> bool:
+	if who == BossSim.SAINT:
+		return defeat_boss2()
+	if who != BossSim.DEMON:
+		return defeat_boss()
+	if boss3_defeated:
+		return false
+	boss3_defeated = true
 	revision += 1
 	return true
 
@@ -323,11 +360,11 @@ func set_road_place(which: int, place: int) -> bool:
 
 
 static func boss_of_call(id: StringName) -> int:
-	return BOSS_SAINT if id == Config.CALL_SAINT else BOSS_LEADER
+	return maxi(CALLS.find(id), BOSS_LEADER)
 
 
 func _killed(id: StringName) -> bool:
-	return boss2_defeated if id == Config.CALL_SAINT else boss_defeated
+	return [boss_defeated, boss2_defeated, boss3_defeated][boss_of_call(id)]
 
 
 ## The vow this machine's player has taken here (Vow; &"" = none), for the word of its row at the relic bench (Main._vows_open). His own, not the world's:
@@ -338,7 +375,8 @@ var name_gleams: bool = false
 
 
 func keep_fight(f: BossFight) -> void:
-	fights[Config.CALL_SAINT if f.saint() else Config.CALL_LEADER] = weakref(f)
+	if not f.call_id().is_empty():
+		fights[f.call_id()] = weakref(f)
 
 
 ## Whether call `id` has a row at the relic bench: its boss was killed, and somebody here knows its fight.

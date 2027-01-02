@@ -549,6 +549,9 @@ static func bodies() -> Dictionary[Texture2D, Array]:
 		_prop(FixtureView.FABLE_ENTRANCE2_SEALED, &"entrance2_sealed", [&"Seal"])
 		_prop(FixtureView.FABLE_ENTRANCE2_OPEN, &"entrance2_open")
 		_prop(FixtureView.cleansed(FixtureView.FABLE_ENTRANCE2_OPEN), &"entrance2_clean")
+		if FixtureView.has_way3():
+			for k: int in FixtureView.WAY3_STATES.size():
+				_prop(FixtureView.way_texture(Config.MAP_DUNGEON3, k > 0, k == 2), StringName("entrance3_" + FixtureView.WAY3_STATES[k]), [&"Seal"], ON_GROUND, "way3")
 		_prop(FixtureView.ASH_SHRINE, &"ash_shrine", [&"Glow"])
 		_prop(FixtureView.ASH_SHRINE_CRACKED, &"ash_shrine_cracked", [&"Glow"])
 		_prop(FixtureView.ASH_SHRINE_BROKEN, &"ash_shrine_broken")
@@ -566,9 +569,9 @@ static func bodies() -> Dictionary[Texture2D, Array]:
 	return _bodies
 
 
-static func _prop(tex: Texture2D, key: StringName, hides: Array[StringName] = [], stands: int = ON_GROUND) -> void:
-	var px: Array = Solids3D.info("props")["origin"][String(key)]
-	_bodies[tex] = [key, Vector2(Village.real(px[0]), Village.real(px[1])), stands, "props", hides]
+static func _prop(tex: Texture2D, key: StringName, hides: Array[StringName] = [], stands: int = ON_GROUND, file: String = "props") -> void:
+	var px: Array = Solids3D.info(file)["origin"][String(key)]
+	_bodies[tex] = [key, Vector2(Village.real(px[0]), Village.real(px[1])), stands, file, hides]
 
 
 func _give_body(c: Card) -> void:
@@ -1770,7 +1773,7 @@ func pointed_at(from: Vector3, dir: Vector3, at: Vector2) -> Vector2:
 static func figure(n: Node2D) -> Vector2:
 	var row: Dictionary = {}
 	if n is BossView:
-		row = Config.BOSS2 if n is SaintView else Config.BOSS
+		row = BossSim.table_of((n as BossView).who())
 	elif n is CreatureView:
 		row = Config.CREATURES.get((n as CreatureView).kind, {})
 	if not row.is_empty():

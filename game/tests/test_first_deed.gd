@@ -101,7 +101,7 @@ func _check_words() -> void:
 		var asks: String = NamesKo.vow_asks(id, "paladin")
 		check_eq(UiText.wrap(NamesKo.FIRST_NEXT.format({"asks": asks}), InfoCard.row_width()).size(), 1, "%s: next, on one row" % id)
 		check(UiText.width(NamesKo.FIRST_MADE.format({"asks": asks})) <= Hud.note_room(Vector2i(480, 270)), "%s: as the weapon is made, one line" % id)
-	check(UiText.width(NamesKo.LEADER_EARTH) <= Hud.note_room(Vector2i(480, 270)), "the line at the leader's door too")
+	check(UiText.width(NamesKo.leader_earth(false)) <= Hud.note_room(Vector2i(480, 270)), "the line at the leader's door too")
 	for class_id: String in _classes():
 		ItemDB.set_trial(class_id == Thief.ID)
 		var iron: StringName = _iron(class_id)
@@ -509,9 +509,10 @@ func _check_last_blow() -> void:
 
 ## Near the sleeping leader's room, once, and only who has a weapon it could be put on and no earth.
 func _check_door() -> void:
-	for row: Array in [[[&"sword_t1"], 1], [[&"sword"], 0], [[&"sword_t1_earth"], 0], [[&"sword_t1_fire", &"sword_t1_earth"], 0], [[&"sword_t1_fire"], 1], [[&"bow_t1"], 0]]:
+	for row: Array in [[[&"sword_t1"], 1], [[&"sword"], 0], [[&"sword_t1_earth"], 0], [[&"sword_t1_fire", &"sword_t1_earth"], 0], [[&"sword_t1_fire"], 1], [[&"bow_t1"], 0], [[&"sword_t1", Main.CIRCLE_ROW], 1]]:
 		var things: Array = row[0]
 		var times: int = row[1]
+		var words: String = NamesKo.leader_earth(things.has(Main.CIRCLE_ROW))  # a circle made already: not told to make one
 		var main: Main = await _open()
 		var f: BossFight = main.arenas[Config.MAP_DUNGEON].boss
 		main.player.inventory.slots.fill(null)
@@ -524,25 +525,25 @@ func _check_door() -> void:
 		for id: StringName in Element.CRYSTALS:
 			main.player.inventory.seen.erase(id)
 		main._watch_leader()
-		check_eq(_said(main, NamesKo.LEADER_EARTH), 0, "%s: nor at his door who has never had a crystal" % [things])
+		check_eq(_said(main, words), 0, "%s: nor at his door who has never had a crystal" % [things])
 		main.player.teleport(f.sim.home + Vector2(0, 2000))
 		main.player.inventory.seen[&"crystal_ice"] = true
 		main._watch_leader()
-		check_eq(_said(main, NamesKo.LEADER_EARTH), 0, "%s: not on the way" % [things])
+		check_eq(_said(main, words), 0, "%s: not on the way" % [things])
 		main.player.teleport(f.sim.home + Vector2(0, 60))
 		main.hud.fighting = true
 		main._watch_leader()
-		check_eq(_said(main, NamesKo.LEADER_EARTH), 0, "%s: not with a foe after him" % [things])
+		check_eq(_said(main, words), 0, "%s: not with a foe after him" % [things])
 		for i: int in 3:
 			main._physics_process(TICK)
-		check_eq(_said(main, NamesKo.LEADER_EARTH), times, "%s: at his door" % [things])
+		check_eq(_said(main, words), times, "%s: at his door" % [things])
 		if times > 0:
 			main.hud._note_texts.clear()
 			main.player.teleport(f.sim.home + Vector2(0, 2000))
 			main._physics_process(TICK)
 			main.player.teleport(f.sim.home + Vector2(0, 60))
 			main._physics_process(TICK)
-			check_eq(_said(main, NamesKo.LEADER_EARTH), 0, "once")
+			check_eq(_said(main, words), 0, "once")
 			main.hud.calm(true)
 			main.hud.note_later("a word")
 			main.travel(Config.MAP_SURFACE)
@@ -614,11 +615,11 @@ func _check_session() -> void:
 	_hold(main, &"sword_t1")
 	combat.arena.boss = BossFight.mirror(combat.arena, site, false)
 	var f: BossFight = combat.arena.boss
-	for row: Array in [["near", 60.0, false, 1], ["too far off", FirstDeed.NEAR_PX + 1.0, false, 0], ["the saint", 60.0, true, 0]]:
+	for row: Array in [["near", 60.0, BossSim.LEADER, 1], ["too far off", FirstDeed.NEAR_PX + 1.0, BossSim.LEADER, 0], ["the saint", 60.0, BossSim.SAINT, 0]]:
 		var off: float = row[1]
-		var saint: bool = row[2]
+		var who: StringName = row[2]
 		f.sim.pos = p.sim_position + Vector2(off, 0.0)
-		var won: Array[StringName] = had.call(func() -> void: main._on_fight_won(FightRecord.new(), saint))
+		var won: Array[StringName] = had.call(func() -> void: main._on_fight_won(FightRecord.new(), who))
 		check_eq(won.size(), row[3], "the fight won, %s: %s" % [row[0], won])
 	go.call(land)
 	# The procession's end is told in the same words whatever ended it: he has it if its priest is seen to fall near him, now or a moment later.

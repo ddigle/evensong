@@ -190,7 +190,7 @@ func click_waits(a: Arena, p: Player, held: ItemStack, aim: int, cell: Vector2i,
 	if left <= 0 and not down or dir == Vector2i.ZERO or a == null or blow == null or blow.kind != Combat.Kind.MELEE or a.burns(p) or not waits(a, p, held, aim, cell):
 		return false
 	var to: Vector2 = Combat.aim_vector(aim)
-	var reach: float = NEAR_PX if down else blow.reach + minf(CLICK_PX, Config.WALK_SPEED * left / Config.NET_TICK_RATE)
+	var reach: float = NEAR_PX if down else blow.reach + minf(CLICK_PX, (Config.STROLL_SPEED if p.strolls else Config.WALK_SPEED) * left / Config.NET_TICK_RATE)
 	var at: PackedVector2Array = []
 	for h: HereticSim in a.heretics:
 		if h.open() and not (down and h.kind == HereticSim.HOUND):

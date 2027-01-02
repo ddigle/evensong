@@ -1588,7 +1588,7 @@ func _follow(delta: float) -> void:
 	glints.follow(delta)
 	glints.cast(cards.folk(), cave != null)
 	var fight: Arena = main.arena_here()
-	var shots: CombatView = main.combat_views.get(main.current_map)
+	var shots: CombatView = main.combat_view_here()
 	stuck.follow(fight, flat, delta, shots)
 	splash.follow(fight, ground)
 	for b: Burst3D in bursts:

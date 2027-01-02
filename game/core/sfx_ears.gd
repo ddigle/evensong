@@ -43,6 +43,7 @@ const SKILL_SHOTS: Dictionary[StringName, StringName] = {Skills.PIERCING_ARROW: 
 const BOSS_WARN: Dictionary[int, StringName] = {
 	BossSim.Attack.CLEAVE: &"boss_warn_cleave", BossSim.Attack.VOLLEY: &"boss_warn_fire", BossSim.Attack.BURN: &"boss_warn_fire",
 	BossSim.Attack.SCATTER: &"saint_warn_scatter", BossSim.Attack.CROSS: &"saint_warn_cross", BossSim.Attack.SLAM: &"saint_warn_slam",
+	BossSim.Attack.EMBERS: &"boss_warn_fire", BossSim.Attack.FAN: &"saint_warn_cross", BossSim.Attack.CRUSH: &"saint_warn_slam",
 }
 ## The placeables a player puts down (taking one away is heard as demolishing) -> the event of putting it down.
 const PUT: Dictionary[int, StringName] = {
@@ -115,6 +116,11 @@ func hear(a: Arena, aloud: bool) -> void:
 	_now.clear()
 	_hear_foes(a, play)
 	for b: Arena.Burst in a.bursts:
+		if b.kind == Arena.BurstKind.WORKED:  # its sound is the station's
+			_new(_key(Thing.BURST, b.id), &"", b.pos, false)
+			if play and not _seen.has(_key(Thing.BURST, b.id)):
+				BenchWork.hear(b)
+			continue
 		var pulse: bool = b.kind == Arena.BurstKind.HEAL and (_in_beat(a.zones, b) or _in_beat(_zones, b) or _in_window(a.casts, b))
 		_new(_key(Thing.BURST, b.id), &"heal_pulse" if pulse else _of(BURSTS, b.kind), b.pos, play)
 	_zones.assign(a.zones)

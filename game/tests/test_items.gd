@@ -63,6 +63,8 @@ const THIRD_ORES: Array[StringName] = [&"ore_third"]
 const RUNE_STONES: Array[StringName] = [&"rune_steady"]
 ## The third dungeon's bar and gear (docs/design/gear-third.md), after them; then those seven with each element on them.
 const THIRD_GEAR: Array[StringName] = [&"ingot_third", &"sword_t3", &"bow_t3", &"holy_light_t3", &"pickaxe_t3", &"sickle_t3", &"armor_t3", &"hat_t3"]
+## What the boss there leaves (docs/design/foes.md 8), after those.
+const THIRD_RELIC: Array[StringName] = [Config.DEMON_RELIC]
 ## The dishes (docs/design/life.md 7).
 const DISHES: Array[StringName] = [&"roast_meat", &"mushroom_soup", &"pot_stew"]
 ## The hats (docs/design/gear.md 1), after the rest with their elements.
@@ -100,15 +102,17 @@ func _check_table() -> void:
 	var r89: int = R89.size() + 3 * (M7_WEAPONS.size() + M7_ARMOR.size() + R79_WEAPONS.size() + 2) + Dust.ALL.size()  # armor_rare and armor_t2 too
 	var hats: int = HATS.size() * (1 + Element.ALL.size())
 	check_eq(ids.size(), TOOLS.size() + M4_TOOLS.size() + ART.size() + PLACEABLES.size() + POTIONS.size() + SEEDS.size()
-		+ CONSUMABLES.size() + m7 + m7b + m8 + m11 + m12 + r89 + hats + DISHES.size() + SILVER_TOOLS.size() + THIRD_ORES.size() + RUNE_STONES.size() + THIRD_GEAR.size() + 7 * Element.ALL.size(),
+		+ CONSUMABLES.size() + m7 + m7b + m8 + m11 + m12 + r89 + hats + DISHES.size() + SILVER_TOOLS.size() + THIRD_ORES.size() + RUNE_STONES.size() + THIRD_GEAR.size() + 7 * Element.ALL.size() + THIRD_RELIC.size(),
 		"item count = 6 tools (M4a: + holy_light) + 3 materials (M3a: 2 ores) + 15 gatherables + 1 placeable (M3a: the torch; M6a: + the alchemy table) + 3 potions (M6a) + 3 seeds (M5a) + holy water (M5b) + 14 (M7a) + 5 (M7b) + money (M8a) + 3 (M11a) + 3 (M11b) + the relic (M12a)")
-	var before_m7: int = ids.size() - m7 - m7b - m8 - m11 - m12 - r89 - hats - DISHES.size() - SILVER_TOOLS.size() - THIRD_ORES.size() - RUNE_STONES.size() - THIRD_GEAR.size() - 7 * Element.ALL.size()
+	var before_m7: int = ids.size() - m7 - m7b - m8 - m11 - m12 - r89 - hats - DISHES.size() - SILVER_TOOLS.size() - THIRD_ORES.size() - RUNE_STONES.size() - THIRD_GEAR.size() - 7 * Element.ALL.size() \
+		- THIRD_RELIC.size()
 	check_eq(ids.slice(124, 127), DISHES, "the dishes after the 124 there were")
 	check_eq(ids.slice(127, 128), SILVER_TOOLS, "the silver axe after the 127 there were")
 	check_eq(ids.slice(128, 129), THIRD_ORES, "the third ore after the 128 there were")
 	check_eq(ids.slice(129, 130), RUNE_STONES, "the rune stones after the 129")
 	check_eq(ids.slice(130, 138), THIRD_GEAR, "the third dungeon's bar and gear after the 130")
-	check(ids.slice(138).size() == 21 and ids.slice(138).all(func(id: StringName) -> bool: return THIRD_GEAR.has(Element.plain(id)) and not Element.of(id).is_empty()), "and then with an element on it: 159 (%s)" % [ids.slice(138)])
+	check(ids.slice(138, 159).all(func(id: StringName) -> bool: return THIRD_GEAR.has(Element.plain(id)) and not Element.of(id).is_empty()), "and then with an element on it: 159 (%s)" % [ids.slice(138, 159)])
+	check_eq(ids.slice(159), THIRD_RELIC, "the third relic after the 159")
 	check_eq(ids.slice(116, 124), [&"hat_t1", &"hat_t2", &"hat_t1_fire", &"hat_t1_ice", &"hat_t1_earth", &"hat_t2_fire", &"hat_t2_ice", &"hat_t2_earth"]
 		as Array[StringName], "the hats and theirs with an element after the 116 before them")
 	check_eq(ItemDB.index_of(&"armor_t1"), 47, "M7b: the M7a items keep their wire indices")
@@ -207,7 +211,7 @@ func _check_table() -> void:
 			check(def.kind == ItemDB.Kind.MATERIAL and def.stack_max == Config.STACK_MATERIAL and not def.graded and def.action == -1,
 				"R79: the silver ingot is a material")
 			continue
-		if M12_RELIC.has(id) or R77_RELIC.has(id):
+		if M12_RELIC.has(id) or R77_RELIC.has(id) or THIRD_RELIC.has(id):
 			check_eq(def.kind, ItemDB.Kind.RELIC, "M12a: %s is a relic" % id)
 			check(def.is_relic() and not def.is_tool() and def.action == -1 and def.place == WorldData.PLACEABLE_NONE,
 				"M12a: %s is neither used nor placed" % id)
@@ -363,7 +367,7 @@ func _check_icons() -> void:
 		if ItemView.FABLE_WORLD.has(String(id)) and not HERBS.has(id) and id not in [&"mushroom_d", &"mushroom_ash", &"stone_a", &"stone_b"]:  # the grey mushroom is as the fine picture of it stands in the fields (FineFinds), the herbs are carried as a picked sprig, the long mushroom reads as a mallet in a slot, the stone and the pebbles as switched off
 			check_eq(FileAccess.get_md5(path), FileAccess.get_md5(RigData.ART_DIR + "item_%s_f01.png" % id), "the %s icon is its world picture" % id)
 	check(ItemIcons.texture_for(&"nothing") == null, "no icon for an unknown item")
-	for row_id: StringName in [Config.ALTAR_UPGRADE, Config.ALTAR_UPGRADE2, Config.TOMB_ROOT, Config.CALL_LEADER, Config.CALL_SAINT]:
+	for row_id: StringName in [Config.ALTAR_UPGRADE, Config.ALTAR_UPGRADE2, Config.TOMB_ROOT, Config.CALL_LEADER, Config.CALL_SAINT, Config.CALL_DEMON]:
 		check(not ItemDB.has(row_id) and ItemIcons.texture_for(row_id) != null, "%s: a picture that is no item" % row_id)
 	for row_id: StringName in ItemIcons.ROWS:
 		var file: String = ItemIcons.fable_path(row_id)

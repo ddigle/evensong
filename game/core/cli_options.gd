@@ -176,8 +176,8 @@ extends RefCounted
 ##                                nothing wakes), or with dx,dy on the room's tile that far from the boss's home (inside: it wakes);
 ##                                --test-ally allies come along at their offsets
 ##   --test-boss-hp=<1..99999>    the boss's HP when it wakes (its max HP stays the players' scaling)
-##   --test-boss-attack=<cleave|volley|burn|scatter|cross|slam>   the boss uses only that attack (the telegraphs one at a time; 2-3: the last
-##                                three are the corrupted saint's; a boss without that attack draws its own)
+##   --test-boss-attack=<cleave|volley|burn|scatter|cross|slam|embers|fan|crush>   the boss uses only that attack (the telegraphs one at a time; three
+##                                each: the leader's, the corrupted saint's, the third dungeon's; a boss without that attack draws its own)
 ##   --test-pillar-hits=<i>:<hits>[,...]   pillar i (1 = the first) starts with that many miner hits (its crack state)
 ##   --test-altar-tier=<0..Config.ALTAR_TIER_MAX>   the world's altar starts at that tier (its light, its picture)
 ##   (M12c: --test-boss-hp, --test-boss-attack and --test-pillar-hits work for a session's host too; 2-4c: on both bosses, the pillar hits

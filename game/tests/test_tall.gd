@@ -1382,9 +1382,10 @@ func _check_told(ally: Player) -> void:
 		ally.character.class_id = cls
 		ally.action_anim = anim
 		ally._shown_item = hand
-		ally._held_before = hand
+		ally.told_drinks = cls == "miner"
 		check_eq(ally._seen_to_land(), lands, "%s with %s in hand, action %d: when it is seen to land" % [cls, hand, anim])
-	check(ally.sips(), "a miner's is a drink")
+	check(ally.sips(), "he is told to drink")
+	ally.told_drinks = false
 	for cls: String in Config.CLASSES:  # whichever it is, once what it does is told (a tick off, as that may be): on its own tick; till then none that lands sooner is taken for it
 		ally.character.class_id = cls
 		for id: StringName in Skills.of_class(cls):
@@ -1402,17 +1403,19 @@ func _check_told(ally: Player) -> void:
 	ally.action_anim = RigData.Anim.MAGIC
 	ally._shown_item = &"potion_healing"
 	ally.character.class_id = "cleric"
-	check(not ally.sips(), "a cleric's may be a prayer, with the bottle in the hand all along")
-	for row: Array in [[&"sword", &"potion_healing", true], [&"potion_healing", &"potion_healing", false], [&"holy_light", &"holy_light", false]]:
+	check(not ally.sips(), "a cleric's is a prayer, with the bottle in the hand all along")
+	for row: Array in [[&"sword", &"potion_healing", true], [&"potion_healing", &"potion_healing", true], [&"potion_healing", &"potion_healing", false], [&"holy_light", &"holy_light", false]]:
 		var at_rest: StringName = row[0]
 		var meanwhile: StringName = row[1]
 		var drinks: bool = row[2]
+		ally.told_drinks = false
 		ally.state_held = at_rest
 		ally.show_state(ally.sim_position, RigData.Dir.SOUTH, false)
 		for tick: int in 12:
 			ally.state_held = at_rest if tick < 2 else meanwhile  # what is held is told of a state late (Player.SHOWN_LATE_TICKS)
+			ally.told_drinks = drinks
 			ally.show_state(ally.sim_position, RigData.Dir.SOUTH, false, false, RigData.Anim.MAGIC, tick)
-		check_eq(ally.sips(), drinks, "a cleric with %s in the hand at rest and %s meanwhile: whether a drink" % [at_rest, meanwhile])
+		check_eq(ally.sips(), drinks, "a cleric with %s in the hand at rest and %s meanwhile, told to drink %s" % [at_rest, meanwhile, drinks])
 	ally.show_state(ally.sim_position, RigData.Dir.SOUTH, false)
 	check(not ally.sips(), "at rest again: no")
 	_check_his_weapon(ally)
@@ -1423,7 +1426,7 @@ func _check_told(ally: Player) -> void:
 	ally.action_anim = -1
 	ally.action_item = &""
 	ally._shown_item = &""
-	ally._held_before = &""
+	ally.told_drinks = false
 	ally.state_held = &""
 	ally.held_from_state = held
 	ally.character.class_id = was
@@ -1455,6 +1458,7 @@ func _check_his_weapon(ally: Player) -> void:
 	ally.character.class_id = "cleric"
 	for tick: int in 4:
 		ally.state_held = &"potion_healing" if tick > 1 else &"torch"
+		ally.told_drinks = true
 		ally.show_state(ally.sim_position, RigData.Dir.SOUTH, false, false, RigData.Anim.MAGIC, tick)
 	check_eq(ally.wielded_id(), &"potion_healing", "the bottle he drinks from by its key")
 	ally.held_from_state = false
@@ -1467,7 +1471,7 @@ func _check_his_weapon(ally: Player) -> void:
 
 
 ## With a bottle drawn in his hand there is none beside it. What he eats is drawn in no hand: he stands, and has it at his mouth, as fine as he is; from behind it
-## is not seen. A friend's the same, by what is seen in his hand.
+## is not seen. A friend's the same, by what is told of him.
 func _check_drinks(p: Player, view: View3D) -> void:
 	var cls: String = p.class_id()
 	var held: bool = p.held_from_state
@@ -1483,6 +1487,7 @@ func _check_drinks(p: Player, view: View3D) -> void:
 		for item: StringName in [&"potion_healing", &"roast_meat", &"meat"] as Array[StringName]:
 			p.action_item = item if not p.held_from_state else &""  # of a friend that is not told
 			p._shown_item = item if p.held_from_state else &""
+			p.told_drinks = p.held_from_state
 			p._sync_view()
 			check(p.empty_handed() and not TallSheet.KINDS.has(p.character.wields), "%s: his weapon is out of his hands (%s)" % [item, p.character.wields])
 			var bottle: bool = item == &"potion_healing" and with.moves.has(TallActs.DRINK)
@@ -1516,6 +1521,7 @@ func _check_drinks(p: Player, view: View3D) -> void:
 	p.action_tick = 0
 	p.action_item = &""
 	p._shown_item = &""
+	p.told_drinks = false
 	p.character.be_tall(false)
 	p._sync_view()
 
