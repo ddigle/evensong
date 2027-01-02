@@ -1288,15 +1288,16 @@ func _altar_ground() -> WorldData:
 	if world == null or net == null or net.role != NetSession.Role.CLIENT or player == null or player.data == null or player.data.map_id == Config.MAP_SURFACE:
 		return world.data if world != null else null
 	if _altar_known == null:
-		_altar_known = WorldData.new()
+		_altar_known = WorldData.new(Vector2i(8, 8))
 	_altar_known.altar_rect = Rect2i(0, 0, 3, 3)
+	_altar_known.set_value(WorldData.Layer.PLACEABLE, Vector2i(4, 0), WorldData.PLACEABLE_ENTRANCE3 if SurfaceGen.entrance3_rect(world.data).has_area() else WorldData.PLACEABLE_NONE)
 	for m: NetMember in net.members.values():
 		if m.player != null and is_instance_valid(m.player) and m.player.carrying_altar:
 			_altar_known.altar_rect = Rect2i()
 	return _altar_known
 
 
-var _altar_known: WorldData = null  # _altar_ground's answer: nothing but an altar that stands, or none
+var _altar_known: WorldData = null  # _altar_ground's answer: nothing but an altar that stands, or none, and whether there is a third way down (the raise's card)
 
 
 ## 2-3: whether F with nothing to pick up on tile `c` means something else for player `p` (let go it is the prayer's tap, held it lifts
@@ -2910,6 +2911,8 @@ func _step_hello(here: bool) -> void:
 		tonight = visit.tells_of_pilgrim(id, p)
 	if tonight.is_empty():
 		tonight = visit.tells_of_arms(id, p, player.inventory)
+	if tonight.is_empty():
+		tonight = visit.tells_of_ground(id, p)
 	if tonight.is_empty():
 		tonight = visit.tells_of_new_rare(id, p)
 	if tonight.is_empty():
@@ -5973,6 +5976,7 @@ func _update_next_step() -> void:
 			_ores_held[ore] = inv.count_of(ore)
 	var step: PackedStringArray = PackedStringArray()
 	var errand: Errand = null
+	var beyond: bool = false  # the line is the third way down's (docs/design/life-third.md 1): it asks for nothing of its own, so under it goes what else would stand alone
 	var map: int = player.data.map_id
 	if not _next_done and (map == Config.MAP_SURFACE or map == Config.MAP_DUNGEON or map == Config.MAP_DUNGEON2):
 		var at: Crafting.StationAt = Crafting.station_near(player.data, player.sim_position)
@@ -5989,7 +5993,11 @@ func _update_next_step() -> void:
 				_relic_stored(inv, progress, Config.SAINT_RELIC), _not_standing(gone), player.class_id() == Mining.MINER_CLASS,
 				Village.present(player.data) and not Village.has_open_ground(Village.kind_of(player.data)), _station_chests,
 				Village.has_green(Village.kind_of(player.data)), _digger_about(), errand)  # QA 12-15 (사람이 정함): past the first hour, on to the tier-2 raise
-			_next_done = step.is_empty() and progress.altar_tier >= NEXT_STEP_END_TIER
+			if step.is_empty() and progress.altar_tier >= NEXT_STEP_END_TIER:
+				beyond = WorldRules.third_waits(world.data)
+				_next_done = not beyond
+				if beyond and map == Config.MAP_SURFACE:
+					step = PackedStringArray(["", NamesKo.next_enter(Config.MAP_DUNGEON3, _way_down_to(Config.MAP_DUNGEON3))])
 		else:
 			var lies: bool = _relic_lies(inv, progress, Config.BOSS_RELIC)
 			var stored: bool = _relic_stored(inv, progress, Config.BOSS_RELIC)
@@ -6013,8 +6021,9 @@ func _update_next_step() -> void:
 	var ash: String = _ash_row() if map == Config.MAP_SURFACE else ""
 	var empty: int = 0
 	_tower_row = &""
-	if _next_done or step.size() != 2:
-		var alone: String = ash if not ash.is_empty() else _village_says()[0] if map == Config.MAP_SURFACE else ""
+	if _next_done or beyond or step.size() != 2:
+		var village: PackedStringArray = _village_says() if ash.is_empty() and map == Config.MAP_SURFACE else PackedStringArray(["", ""])
+		var alone: String = ash if not ash.is_empty() else village[0]
 		if alone.is_empty():
 			alone = _aside(true)
 		empty = _row_empty + 1 if alone.is_empty() else 0
@@ -6023,8 +6032,11 @@ func _update_next_step() -> void:
 		var of_name: bool = alone.is_empty()
 		if of_name:
 			alone = _next_name_says(map)
-		hud.show_next_step(alone)  # no step left to stand over it: that row is the line
-		if of_name and hud.next_step_shown():
+		if step.size() == 2:
+			hud.show_next_step(step[1], step[0], alone, village[1] if alone == village[0] else "")
+		else:
+			hud.show_next_step(alone)  # no step left to stand over it: that row is the line
+		if of_name and not alone.is_empty() and hud.next_step_shown():
 			_name_told += 1
 	elif not ash.is_empty():
 		hud.show_next_step(step[1], step[0], ash)
@@ -9059,7 +9071,7 @@ func _on_altar_raised(tier: int, cleansed: int) -> void:
 
 ## 2-3 (● R75): the tier that opens a way down says where it opened, from where the altar stands (carried: where it stood).
 ## The next step's line says it in the same words from now on: no note then, unless that line has nothing of it (who is down in the first dungeon as another
-## of the session raises it; the third's has none yet) or a vow's has its place.
+## of the session raises it) or a vow's has its place.
 ## Playtest 12-11 (dungeon1-8): and what waits there, for Config.NOTE_GOAL_MS, when the raise's own note has been read. In a session too (2-4b opens it there;
 ## a client's world keeps where the altar last stood as the edits come).
 func _note_opened(tier: int) -> void:
@@ -9069,7 +9081,7 @@ func _note_opened(tier: int) -> void:
 		if player != null and player.data != null:
 			_update_next_step()
 		var way: Vector2i = _way_down_to(map)
-		if map != Config.MAP_DUNGEON2 or hud.next_step != PackedStringArray(["", NamesKo.next_enter2(way)]) or not hud.tomb_line.is_empty():
+		if hud.next_step != PackedStringArray(["", NamesKo.next_enter(map, way)]) or not hud.tomb_line.is_empty():
 			hud.note(NamesKo.entrance_open(map, way), Config.NOTE_GOAL_MS)
 		if map == Config.MAP_DUNGEON2:
 			hud.note_later(NamesKo.ENTRANCE2_HOLDS)

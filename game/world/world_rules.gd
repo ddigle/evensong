@@ -44,6 +44,11 @@ static func has_third(surface: WorldData, saved: WorldSave.Saved, flags: CliOpti
 	return flags.third_dungeon or saved != null and saved.maps.has(Config.MAP_DUNGEON3) or surface != null and SurfaceGen.entrance3_rect(surface).has_area()
 
 
+## Whether the third way down on `surface` is open and what waits under it still stands.
+static func third_waits(surface: WorldData) -> bool:
+	return surface != null and surface.open_to(Config.MAP_DUNGEON3) and not WorldProgress.boss3_dead(surface) and SurfaceGen.entrance3_rect(surface).has_area()
+
+
 ## Puts the sealed tomb (Tomb) down in the second dungeon's world `w` if it has none yet (a new world, a file from before it), off whoever the file
 ## opened has there. Alone and on a host (a guest gets the host's map). Returns the log's line ("": it was there).
 static func place_tomb(w: GameWorld, saved: WorldSave.Saved) -> String:
