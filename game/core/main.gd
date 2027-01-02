@@ -5592,8 +5592,9 @@ var _next_done: bool = false
 ## playtest2 dungeon1-2: the station kinds the local player has stood at (Main.next_step's `met`).
 var _next_met: Array[StringName] = []
 var _relic_told: Dictionary[StringName, bool] = {}
-var _way2: Vector2i = Vector2i.ZERO  # _entrance2_way
-var _way2_from: Vector2i = Vector2i(-1, -1)
+## By dungeon, the way to it as last told and from where (_way_down_to).
+var _ways_told: Dictionary[int, Vector2i] = {}
+var _ways_from: Dictionary[int, Vector2i] = {}
 ## The stations' rows that are new to the local player (_note_new_recipes).
 var fresh_rows: FreshRows = FreshRows.new()
 var _zone_noted: bool = false
@@ -6527,8 +6528,8 @@ static func has_silver_gear(inv: Inventory) -> bool:
 enum Tier1 {NONE, ANVIL, LEADER, RELIC_BENCH, RAISE}
 ## The tier whose raise ends the first hour's steps (next_step; tier2_step leads on from it).
 const NEXT_STEP_LAST_TIER: int = 1
-## QA 12-15 (사람이 정함): the tier whose raise ends the next step's line for good.
-const NEXT_STEP_END_TIER: int = Config.ALTAR_TIER_MAX
+## QA 12-15 (사람이 정함): the tier whose raise, with the saint's relic, ends the next step's line for good.
+const NEXT_STEP_END_TIER: int = 2
 ## QA 12-15 (사람이 정함): the steps past the tier-1 raise, the documented way to the tier-2 raise (● R75: the second dungeon, the saint, the
 ## altar's second tier with the saint's relic).
 enum Tier2 {NONE, ENTER, SAINT, RAISE}
@@ -7403,9 +7404,9 @@ func _in_a_chest(relic: StringName) -> bool:
 		or _maps_known().any(func(d: WorldData) -> bool: return WorldProgress.in_a_chest(d, relic))
 
 
-## The way to the second entrance (tiles; as _note_entrance2 says it) from where the player stands, or for who is below from the altar. Looked up again as
+## The way to dungeon `map`'s way down (tiles; as _note_opened says it) from where the player stands, or for who is below from the altar. Looked up again as
 ## that place changes; the side once told stays as _way_to_leader's does.
-func _entrance2_way() -> Vector2i:
+func _way_down_to(map: int) -> Vector2i:
 	if world == null or world.data == null:
 		return Vector2i.ZERO
 	var from: Vector2i
@@ -7416,15 +7417,21 @@ func _entrance2_way() -> Vector2i:
 		if not altar.has_area():  # carried by someone when this machine got the surface: from its home, or the map's middle
 			altar = Village.altar_home(world.data) if Village.present(world.data) else Rect2i(world.data.size / 2, Vector2i.ONE)
 		from = altar.get_center()
-	if _way2_from != from:
-		_way2_from = from
-		var way_in: Rect2i = SurfaceGen.entrance2_rect(world.data)
+	var last: Vector2i = _ways_told.get(map, Vector2i.ZERO)
+	if not _ways_from.has(map) or _ways_from[map] != from:
+		_ways_from[map] = from
+		var way_in: Rect2i = SurfaceGen.way_to(world.data, map)
 		var way: Vector2i = way_in.get_center() - from if way_in.has_area() else Vector2i.ZERO
-		var told: float = Procession.compass(_way2) * PI / 4.0
-		if _way2 == Vector2i.ZERO or way == Vector2i.ZERO or NamesKo.is_near2(way) != NamesKo.is_near2(_way2) \
+		var told: float = Procession.compass(last) * PI / 4.0
+		if last == Vector2i.ZERO or way == Vector2i.ZERO or NamesKo.is_near2(way) != NamesKo.is_near2(last) \
 				or absf(angle_difference(told, Vector2(way).angle())) > PI / 8.0 + SIDE_KEPT:
-			_way2 = way
-	return _way2
+			last = way
+			_ways_told[map] = way
+	return last
+
+
+func _entrance2_way() -> Vector2i:
+	return _way_down_to(Config.MAP_DUNGEON2)
 
 
 ## playtest2 dungeon1-2: the input holding item `item` of the station recipe that makes `output` (Config.STATION_RECIPES); none: one of
@@ -9028,16 +9035,16 @@ func _altar_raised(r: Crafting.Recipe, o: Crafting.Outcome) -> void:
 
 
 ## 2-3 (GameWorld.altar_raised): someone raised the altar just now, here or in the session: the HUD says it, and the panel it was raised from
-## closes so the moment is seen. Playtest 12-11: then where the second entrance opened, newest (_note_entrance2).
+## closes so the moment is seen. Playtest 12-11: then where the way down it opens lies, newest (_note_opened).
 func _on_altar_raised(tier: int, cleansed: int) -> void:
 	if hud == null:
 		return
 	if cleansed > 0:
 		hud.note(NamesKo.altar_cleansed(cleansed))
 	hud.note(NamesKo.altar_raised(tier))
-	if tier >= Config.ALTAR_TIER_MAX:
+	if tier >= Config.ALTAR_TIER_MAX and SurfaceGen.opened_by(world.data, tier).is_empty():  # no end with a way down that opens just then
 		hud.note(NamesKo.ALTAR_TOP, Config.ALTAR_TOP_NOTE_MS)  # R83 (dungeon2-10): the slice's last goal, said once (the top tier is reached once)
-	_note_entrance2(tier)
+	_note_opened(tier)
 	if camera != null and camera.is_inside_tree() and current_map == Config.MAP_SURFACE and world.data.altar_rect.has_area():
 		world.hold_altar_raise(ceili(camera.glance(world.data.altar_center_px(), Config.ALTAR_RAISE_GLANCE_SEC) * Config.NET_TICK_RATE))
 	if crafting_open() and hud.crafting.selected >= 0 and hud.crafting.selected < hud.crafting.recipes.size() \
@@ -9047,21 +9054,22 @@ func _on_altar_raised(tier: int, cleansed: int) -> void:
 		close_crafting()
 
 
-## 2-3 (● R75): the tier that opens the second entrance says where it opened, from where the altar stands (carried: where it stood).
+## 2-3 (● R75): the tier that opens a way down says where it opened, from where the altar stands (carried: where it stood).
 ## The next step's line says it in the same words from now on: no note then, unless that line has nothing of it (who is down in the first dungeon as another
-## of the session raises it) or a vow's has its place.
+## of the session raises it; the third's has none yet) or a vow's has its place.
 ## Playtest 12-11 (dungeon1-8): and what waits there, for Config.NOTE_GOAL_MS, when the raise's own note has been read. In a session too (2-4b opens it there;
 ## a client's world keeps where the altar last stood as the edits come).
-func _note_entrance2(tier: int) -> void:
-	if tier != Config.ENTRANCE2_TIER or world == null or world.data == null:
+func _note_opened(tier: int) -> void:
+	if world == null or world.data == null:
 		return
-	var way2: Rect2i = SurfaceGen.entrance2_rect(world.data)
-	if way2.has_area():
+	for map: int in SurfaceGen.opened_by(world.data, tier):
 		if player != null and player.data != null:
 			_update_next_step()
-		if hud.next_step != PackedStringArray(["", NamesKo.next_enter2(_entrance2_way())]) or not hud.tomb_line.is_empty():
-			hud.note(NamesKo.entrance2_open(_entrance2_way()), Config.NOTE_GOAL_MS)
-		hud.note_later(NamesKo.ENTRANCE2_HOLDS)
+		var way: Vector2i = _way_down_to(map)
+		if map != Config.MAP_DUNGEON2 or hud.next_step != PackedStringArray(["", NamesKo.next_enter2(way)]) or not hud.tomb_line.is_empty():
+			hud.note(NamesKo.entrance_open(map, way), Config.NOTE_GOAL_MS)
+		if map == Config.MAP_DUNGEON2:
+			hud.note_later(NamesKo.ENTRANCE2_HOLDS)
 
 
 ## M6b: a CRAFT request (the map is set when it is put on a frame, SessionHost.attach_local_op).

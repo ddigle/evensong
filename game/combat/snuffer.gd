@@ -156,24 +156,22 @@ func _notice(foot: Vector2, players: Array[Player]) -> void:
 	him.startled = STARTLED_TICKS
 
 
-## Out of the way down of the road with the most lamps lit (of two alike the second: by the river nobody gets round to the first in time), once nobody stands on its very step (Config.PROCESSION_HOLD_PX), or after
+## Out of the way down of the road with the most lamps lit (of two alike the later: by the river nobody gets round to the first in time), once nobody stands on its very step (Config.PROCESSION_HOLD_PX), or after
 ## PROCESSION_HOLD_LOOKS even so.
 func _set_out(a: Arena, players: Array[Player]) -> void:
-	var by_road: Array[Array] = [[], []]
-	for p: PilgrimRoad.Post in PilgrimRoad.posts(a.data):
-		if p.lamp.x >= 0:
-			by_road[p.road].push_front(p.lamp)
-	if by_road[0].size() + by_road[1].size() < LAMPS_LEAST:
+	var burning: Array[PilgrimRoad.Post] = PilgrimRoad.posts(a.data).filter(func(p: PilgrimRoad.Post) -> bool: return p.lamp.x >= 0)
+	if burning.size() < LAMPS_LEAST:
 		_over()
 		return
-	var road: int = int(by_road[1].size() >= by_road[0].size())
-	var from: Vector2 = DungeonGen.arrival_below(SurfaceGen.entrance2_rect(a.data) if road == 1 else SurfaceGen.entrance_rect(a.data))
+	var road: int = busiest(burning)
+	var from: Vector2 = DungeonGen.arrival_below(PilgrimRoad.way_down(a.data, road))
 	if not Movement.can_stand(a.data, from):
 		return
 	if _held < Config.PROCESSION_HOLD_LOOKS and players.any(func(p: Player) -> bool: return p.sim_position.distance_to(from) < Config.PROCESSION_HOLD_PX):
 		_held += 1
 		return
-	lamps.assign(by_road[road])
+	lamps.assign(burning.filter(func(p: PilgrimRoad.Post) -> bool: return p.road == road).map(func(p: PilgrimRoad.Post) -> Vector2i: return p.lamp))
+	lamps.reverse()  # the outermost first
 	him = a.spawn_heretic(from, KINDS[posmod(hash([a.data.world_seed, SALT, _day]), KINDS.size())], true)
 	him.devout = true
 	id = him.id
@@ -181,6 +179,18 @@ func _set_out(a: Arena, players: Array[Player]) -> void:
 	a.elite_rest = Config.HERETIC_ELITE_REST_TICKS
 	a.count("snuffers")
 	_go_on(a)
+
+
+## The road with the most of the lamps `burning`, of two alike the later.
+static func busiest(burning: Array[PilgrimRoad.Post]) -> int:
+	var of: Dictionary[int, int] = {}
+	for p: PilgrimRoad.Post in burning:
+		of[p.road] = of.get(p.road, 0) + 1
+	var best: int = 0
+	for road: int in PilgrimRoad.FROM.size():
+		if of.get(road, 0) >= of.get(best, 0):
+			best = road
+	return best
 
 
 ## By the next lamp he stands till it is out; one that is dark or gone, or that no way leads to, he passes by.

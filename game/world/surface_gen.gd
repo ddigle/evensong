@@ -354,6 +354,15 @@ static func way_to(data: WorldData, map: int) -> Rect2i:
 	return entrance_rect(data)
 
 
+## The dungeons whose way down on surface `data` the altar opens as it reaches tier `tier`.
+static func opened_by(data: WorldData, tier: int) -> Array[int]:
+	var out: Array[int] = []
+	for map: int in [Config.MAP_DUNGEON2, Config.MAP_DUNGEON3] as Array[int]:
+		if data != null and Config.tier_to(map) == tier and way_to(data, map).has_area():
+			out.append(map)
+	return out
+
+
 ## 2-3 (● gameplay-design §7 R75 "지상 먼 쪽의 둘째 입구"): where the second entrance goes on surface `data` as it is now (a new world, or one
 ## saved before it: no random numbers, not part of generate(), so every seed's generated world stays as it was): near the side farther from
 ## the altar, in its row (Config.ENTRANCE2_EDGE_TILES; an altar about the middle, ENTRANCE2_SIDE_SLACK_TILES: the side away from the first

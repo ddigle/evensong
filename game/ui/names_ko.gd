@@ -2029,8 +2029,9 @@ static func hat_note(id: StringName) -> String:
 
 # --- playtest: milestones (12-11: the boss, the relics, the altar's lead and the prayer said in words) ---------------------------
 ## The altar reached the tier that opens the second entrance (● R75): where it is from the altar (for whom the next step's line does not say it), and what
-## waits there, said by itself a little later (Main._note_entrance2).
+## waits there, said by itself a little later (Main._note_opened). The third's is a PROVISIONAL word.
 const ENTRANCE2_OPEN: String = "{side}에 타락한 던전이 열렸습니다"
+const ENTRANCE3_OPEN: String = "{side}의 땅이 갈라졌습니다"
 const ENTRANCE2_HOLDS: String = "성자의 성유물이 타락한 던전에 있습니다"
 const VILLAGE_UNDRAWN: String = "이 버전에는 이 마을의 그림이 없어 집이 보이지 않습니다"
 ## Named elites (temporary names, 사람에게 물을 것): each kind's first trick and its other one (Config.HERETIC_TRICKS), at most 8 syllables (HeadName).
@@ -2305,6 +2306,10 @@ const PRAYER_NOBODY_ENDED: String = "아무도 참여하지 않아 기도가 끝
 ## Where the second entrance is from the altar (`way`: tiles), as a note.
 static func entrance2_open(way: Vector2i) -> String:
 	return ENTRANCE2_OPEN.format({"side": entrance2_side(way)})
+
+
+static func entrance_open(map: int, way: Vector2i) -> String:
+	return ENTRANCE3_OPEN.format({"side": entrance2_side(way)}) if map == Config.MAP_DUNGEON3 else entrance2_open(way)
 
 
 ## PROVISIONAL: up to this many tiles away it is near by (somewhat more than the picture shows).

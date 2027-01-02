@@ -3779,7 +3779,7 @@ func lamps_hold(feet: Vector2) -> bool:
 
 
 func _ways_down() -> Array[Rect2i]:
-	return [SurfaceGen.entrance_rect(data), SurfaceGen.entrance2_rect(data)]
+	return [SurfaceGen.entrance_rect(data), SurfaceGen.entrance2_rect(data), SurfaceGen.entrance3_rect(data)]
 
 
 ## The feet point a heretic spawns at on tile `c` (low in the tile, like an arrival point).
