@@ -3872,7 +3872,7 @@ func _tick_skills() -> void:
 		var m: NetMember = s.members[slot]
 		var p: Player = m.player
 		if p.skills_on and p.skills_clock_external:
-			p.skills.tick(m.class_id, p.walking or p.vitals.dashing(), p.vitals.alive())
+			p.skills.tick(m.class_id, p.on_foot(), p.vitals.alive())
 			p.pay_owed()
 			m.skills_copy.tick(m.class_id, m.skills_copy_moving, m.skills_copy_alive)  # its client's copy runs alike
 
@@ -4020,7 +4020,7 @@ func _send_skills() -> void:
 		var p: Player = m.player
 		if m.gate == null or not peers.has(m.peer_id) or not p.skills_on:
 			continue
-		var moving: bool = p.walking or p.vitals.dashing()
+		var moving: bool = p.on_foot()
 		var alive: bool = p.vitals.alive()
 		# The first one goes out once the client is in (its copy starts from it, not from the hello: the world took time to send).
 		# An archer who starts or stops moving leaves the copy on his first tick of it (SkillState.was_moving), so the flags need
