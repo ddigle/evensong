@@ -533,6 +533,7 @@ func body(solid: StringName) -> ArrayMesh:
 			_bodies[key].surface_set_material(1, _mats[&"stands_cut"])
 	if not _bodies.has(key):
 		var lot: DeepLot = DeepLot.new(Vector2i.ZERO)
+		lot.turned = plan.turned
 		lot.put(key, Vector3.ZERO)
 		_bodies[key] = lot.things.mesh()
 		_bodies[key].surface_set_material(0, _mats[&"things"])

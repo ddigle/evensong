@@ -39,6 +39,7 @@ var roots: DeepRoots
 func _init(p_plan: DeepPlan, p_lot: DeepLot) -> void:
 	plan = p_plan
 	lot = p_lot
+	lot.turned = plan.turned
 	roots = DeepRoots.new(plan, lot)
 
 
