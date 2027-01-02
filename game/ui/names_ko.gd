@@ -632,7 +632,7 @@ const PROMPT_PURIFY_WIDE: String = "넓게 정화"
 ## Everywhere else. It names the ground: "정화" alone, a shrine in sight, read as something done to the shrine.
 const PROMPT_PURIFY: String = "오염된 땅 정화"
 ## The note the two bring once where it is so (Purify.comes_back). PROVISIONAL words.
-const PURIFY_IN_VAIN: String = "이단 사당이 서 있으면 다시 번집니다"
+const PURIFY_IN_VAIN: String = "이단 사당이 서 있으면 오염이 다시 번집니다"
 ## The same while the ring on the ground shows how far (Main._tells_reach): alone, nothing said that the ring was F's.
 const PROMPT_IN_RING: Dictionary[String, String] = {PROMPT_PURIFY: "원 안의 오염된 땅 정화", PROMPT_PURIFY_WIDE: "원 안을 넓게 정화"}
 ## Quality 12-11: the note a prompt brings the first time it shows (by its words).
@@ -1270,7 +1270,7 @@ const HINT_BUY: String = "상인에게 하나 {price}닢 · 가진 돈 {money}�
 const HINT_SHORT: String = "하나 {price}닢 · 가진 돈 {money}닢 · {how}"
 const HINT_BESIDES: String = "상인에게 하나 {price}닢 · {how}"  # under a line that does not name him; with the money too it would be too wide
 const HOW_BAG: String = "가방에 팔 것 {n}닢"
-const HOW_TREE: String = "나무 한 그루에 {n}닢"
+const HOW_TREE: String = "한 그루 베어 팔면 {n}닢"
 const HOW_HERB: String = "약초를 팔면 하나 {n}닢"
 const HOW_WITHOUT: String = "없이 가도 됩니다"
 ## The same row where that is only advice, or nothing: what the village has today that he was not told of yet (VillagerTalk.Visit.calls).
@@ -1296,7 +1296,7 @@ const HINT_BREW: String = "조제대에서 {herb} 둘로 {potion}을 만듭니�
 const HINT_BREW_PLACE: String = "조제대를 놓으면 약초가 물약이 됩니다"
 const HINT_BREW_TABLE: String = "작업대에서 조제대를 만들면 약초가 물약이 됩니다"
 const HINT_POTIONS_OUT: String = "상인의 물약이 다 팔렸습니다 · 없이 가도 됩니다"
-## Instead of that, to who has no armour and something towards it (Main.coat_way). PROVISIONAL words, as the two ways after it.
+## Instead of that, to who has no armour and something towards it (Main.coat_row; what is short of it is said as a station's is, NEXT_INPUT_ORE). PROVISIONAL words.
 const HINT_COAT: String = "철 갑옷이면 덜 아픕니다 · {how}"  # shorter than LACKS_ARMOR: what the bag brings may have three figures
 ## Under the saint's line down there, and under the way to her: what silver is for, to who never had a silver weapon of his own (Main.silver_way). PROVISIONAL words.
 const HINT_SILVER: String = "이곳 벽의 은광석으로 은 장비를 만듭니다 · {have}/{need}"
@@ -1399,6 +1399,7 @@ const DUSK_FIRST: String = "해가 집니다 · 밤에는 이단이 늘어납니
 const NIGHT_JOINED: String = "밤입니다 · 이단이 늘어나 있습니다"
 const DAWN_JOINED: String = "새벽입니다 · 아직 이단이 늘어나 있습니다"
 const DUSK_SAFE: String = "제단 빛 안은 안전합니다"
+const DUSK_SAFE_BELOW: String = "지상의 제단 빛 안은 밤에도 안전합니다"  # in a dungeon: there "제단" alone is the heretics' too. PROVISIONAL words
 const DUSK: String = "해가 집니다"
 const DAWN: String = "날이 밝았습니다"
 ## The morning's note, by what grew again outside (WildGrowth).
