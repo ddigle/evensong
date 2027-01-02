@@ -16,6 +16,7 @@ const FLAMES: Array[Vector3] = [Vector3(1, 0.0, 44), Vector3(4, 0.42, 38), Vecto
 const HOT: Vector3 = Vector3(1.3, 1.3, 1.3)
 const HOT_ABOVE: Vector3 = Vector3(2.0, 1.3, 0.9)
 const COMES: float = 6.0  ## ticks till it is all there
+const LOW: float = 0.25  ## of their height above the least: how the flames of one burn that a third dungeon's weapon struck (Arena._quell). PROVISIONAL (by eye)
 const GOES: float = 60.0  ## ticks before its end from which its flames sink; the rim stays: it hurts to the last
 
 var earth: Node3D
@@ -102,7 +103,7 @@ func follow(a: Arena, flat: Flat3D) -> void:
 	var tongues: Array[Vector4] = []  # x, y: where (world px); z: its phase; w: how high (dots)
 	for f: Arena.Fire in fires:
 		var there: float = clampf((f.age + 1.0) / COMES, 0.0, 1.0)
-		var left: float = clampf((f.ticks - f.age) / GOES, 0.0, 1.0)
+		var left: float = minf(clampf((f.ticks - f.age) / GOES, 0.0, 1.0), LOW if f.quelled else 1.0)
 		if not _cloths.has(f.id):
 			_cloths[f.id] = cloth(_ground, f.pos, f.radius + LIGHT_PX, _look)
 			earth.add_child(_cloths[f.id])

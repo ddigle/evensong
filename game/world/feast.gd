@@ -37,8 +37,11 @@ static func on(world_seed: int, day: int) -> bool:
 
 
 static func _is_on(world_seed: int, day: int) -> bool:
-	if int(Weather.chance(world_seed, day, 0, "feast") * 100.0) >= CHANCE:
-		return false
+	return int(Weather.chance(world_seed, day, 0, "feast") * 100.0) < CHANCE and clear(world_seed, day)
+
+
+## Neither rain nor fog from the time they set out till they go home.
+static func clear(world_seed: int, day: int) -> bool:
 	for t: int in range(TOLD_AT, UNTIL + 1, 600):
 		var w: Weather = Weather.at(world_seed, day, t)
 		if w.rain > 0.0 or w.fog > 0.0:

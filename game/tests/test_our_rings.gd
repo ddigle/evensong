@@ -140,6 +140,11 @@ func _check_saint(rings: OurRings3D, a: Arena, flat: Flat3D, ground: Ground3D) -
 			off = maxf(off, (m.position + at[i] - Vector3(0.0, OurRings3D.UP, 0.0)).distance_to(ground.at(b.from + b.dir * uv[i].x + b.dir.rotated(PI / 2.0) * uv[i].y)))
 		check_eq(size, Rect2(0.0, -b.half_width - OurRings3D.OVER_PX, b.length, (b.half_width + OurRings3D.OVER_PX) * 2.0), "and its strip")
 		check(off < 1e-4, "which lies along it on the ground (%.4f off)" % off)
+	for who: StringName in [BossSim.DEMON, BossSim.SAINT] as Array[StringName]:
+		a.boss.id = who
+		rings.follow(a, flat)
+		for key: int in rings._rings:
+			check_eq(rings._rings[key].get_instance_shader_parameter(&"fiery"), who == BossSim.DEMON, "%s: of fire, or of what is in the corrupted" % who)
 	a.boss.flashes[0].age = OurRings3D.FLASH_TICKS
 	a.boss.beams.clear()
 	rings.follow(a, flat)

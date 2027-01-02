@@ -26,6 +26,7 @@ func run() -> Array[String]:
 	_check_great_beside()
 	_check_great_way()
 	_check_great_walking()
+	_check_great_strolling()
 	_check_great_digging()
 	_check_great_many()
 	_check_great_guest()
@@ -453,6 +454,33 @@ func _check_great_walking() -> void:
 		check(beside > 20, "going %s: it lies elsewhere (%d)" % [way, beside])
 		a.breath._was_at.clear()
 		a.breath._saw[p.get_instance_id()] = true
+
+
+## So is who goes at half that speed (#1462): the one under him comes up behind him.
+func _check_great_strolling() -> void:
+	var made: Array = _great_field(_round(AT, 12), Breath.middle(AT))
+	var a: Arena = made[0]
+	var p: Player = made[1]
+	var ps: Array[Player] = made[2]
+	var n: int = 0
+	for way: Vector2i in Aim.SECTOR_OFFSETS:
+		for from: float in [-24.0, -12.0, 0.0, 12.0]:
+			p.teleport(Breath.middle(AT) + Vector2(way).normalized() * from)
+			a.pools.clear()
+			a.breath._saw[p.get_instance_id()] = true
+			a.breath.wait = Breath.MARK_TICKS + 2
+			for t: int in Breath.MARK_TICKS + 2:
+				p.teleport(Movement.step(a.data, p.sim_position, way, 0.5 / Config.NET_TICK_RATE))
+				_tick(a, ps)
+			var goes: Vector2 = a.breath.goes_to(p)
+			p.vitals.hp = Config.PLAYER_HP_MAX
+			n += a.pools.size()
+			for t: int in Config.BREATH_RISE_TICKS:
+				p.teleport(Movement.step(a.data, p.sim_position, way, 0.5 / Config.NET_TICK_RATE))
+				_tick(a, ps)
+			check(goes.distance_to(p.sim_position) <= 3.0, "strolling %s: he is where it thinks he will be (%.1f px off)" % [way, goes.distance_to(p.sim_position)])
+			check_eq(p.vitals.hp, Config.PLAYER_HP_MAX, "strolling %s from %.0f: out of it" % [way, from])
+	check(n > 8, "setup: circles came up (%d)" % n)
 
 
 ## Who digs is held by his swing, and is out of it all the same: wherever in the swing it begins, a dash (it cuts a swing) takes him out with half its time left.

@@ -122,12 +122,13 @@ func _is_fair(a: Arena, spot: Vector2, players: Array[Player]) -> bool:
 	return true
 
 
-## Where `p` is when a circle that begins now is full, if he goes on as he went since the last mark; where he stands, if he does not walk.
+## Where `p` is when a circle that begins now is full, if he goes on as he went since the last mark, as fast (one who walks is half as fast as one who runs; a
+## dash is over by then); where he stands, if he did not go.
 func goes_to(p: Player) -> Vector2:
 	var went: Vector2 = p.sim_position - _was_at.get(p.get_instance_id(), p.sim_position)
 	if went.length() < GOES_PX:
 		return p.sim_position
-	return p.sim_position + went.normalized() * Config.WALK_SPEED * Config.BREATH_RISE_TICKS / Config.NET_TICK_RATE
+	return p.sim_position + went.limit_length(Config.WALK_SPEED * MARK_TICKS / Config.NET_TICK_RATE) * Config.BREATH_RISE_TICKS / MARK_TICKS
 
 
 ## Whether the straight way from `feet` off the middle `spot` of a great circle is open to beyond its rim, no longer than from NEAR on, and leads to nobody.

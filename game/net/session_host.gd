@@ -1083,7 +1083,7 @@ func _attack(m: NetMember, item: StringName) -> void:
 	var stack: ItemStack = Gear.playing_stack(p.inventory, p.action_slot, item)
 	var damage: int = Gear.attack_damage(stack, Combat.attack_for(item).damage) if p.gear_on else -1
 	var edits: Array[EditLog.WorldEdit] = a.player_attack(p, item, p.action_aim, players_on(m.map_id), m.slot, damage,
-		Element.working(stack) if p.gear_on else &"", Talents.working(stack) if p.gear_on else Talents.NONE)
+		Element.working(stack) if p.gear_on else &"", Talents.working(stack) if p.gear_on else Talents.NONE, p.gear_on and Gear.quells(stack))
 	if p.gear_on and stack != null and stack.max_durability() > 0:
 		var was_broken: bool = stack.broken()
 		Gear.wear_weapon(p.inventory, p.action_slot, item)
@@ -2119,6 +2119,9 @@ func tick(action: NetBot.Action, now: int) -> void:
 	_step_farms()  # M5c: after the players and the arenas, like offline (Main: players, combat, farms)
 	_step_forests()  # M7c: then the stumps grow back (offline Main: farms, forests)
 	_step_dusts()  # R89
+	for slot: int in s.slots():
+		var on: Arena = arenas.get(s.members[slot].map_id, null)
+		BenchWork.broke(on, s.members[slot].player)
 	_step_shop()  # M8b: then the shop's clock (offline Main: forests, shop)
 	if s.tick % Village.RAISE_RETRY_TICKS == 0 and not s.bots.finishing:
 		raise_village(true)  # R92
@@ -2830,6 +2833,9 @@ func _mark_the_day(progress: WorldProgress) -> void:
 	if a != null and a.hauler != null:
 		a.hauler.give(progress)
 		a.first_visit.give(progress)
+	var second: Arena = arenas.get(Config.MAP_DUNGEON2, null)
+	if second != null and second.roamers != null:
+		second.roamers.first = progress
 	var w: GameWorld = s.world_of(Config.MAP_SURFACE)
 	if w == null or w.data == null:
 		return

@@ -101,12 +101,15 @@ func follow(a: Arena, flat: Flat3D, cards: Cards3D = null, prayer: PrayerView = 
 			if BLOWS.has(b.kind):
 				_show(BLOW | b.id, BLOWS[b.kind], SkillVfx.lands(b), b.radius, (b.age + 0.5) / maxi(Config.SKILL_BURST_TICKS, 1), 1.0, seen)
 		if a.boss != null:
+			var fiery: bool = a.boss.id == BossSim.DEMON  # the saint's blows in his colours
 			for f: BossFight.Flash in a.boss.flashes:
 				if FLASHES.has(f.what) and f.age < FLASH_TICKS:
 					_show(FLASH | f.id, FLASHES[f.what], f.pos, f.radius, (f.age + 0.5) / FLASH_TICKS, 1.0, seen)
+					_rings[FLASH | f.id].set_instance_shader_parameter(&"fiery", fiery)
 			for m: BossFight.Beam in a.boss.beams:
 				if m.struck:
 					_show_beam(m, seen)
+					_rings[BEAM | m.id].set_instance_shader_parameter(&"fiery", fiery)
 			for c: BossFight.Circle in a.boss.circles:
 				if c.erupted and not c.pool:
 					_show(BLAZE | c.id, Kind.BLAZE, c.pos, c.radius, (c.age - c.telegraph + 0.5) / maxi(c.show, 1), 1.0, seen)

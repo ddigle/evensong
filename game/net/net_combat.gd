@@ -374,6 +374,7 @@ class GroundTrack:
 	var ticks: int = 0
 	## The tick it went early (put out, cleansed, cleared; -1 = it did not).
 	var end_tick: int = -1
+	var quelled: bool = false
 
 	func over(t: int) -> bool:
 		return t >= tick + ticks - 1 or (end_tick >= 0 and t >= end_tick)
@@ -388,6 +389,7 @@ class GroundTrack:
 		g.born = tick
 		g.age = t - tick + 1 + pool
 		g.ticks = ticks + pool
+		g.quelled = quelled
 		g.rise = Config.BREATH_RISE_TICKS if sub == NetProtocol.Ground.BREATH else 0
 		return g
 
@@ -833,6 +835,9 @@ var _stopped_at: Array[Array] = []
 var _t_draw: float = 0.0
 ## 2-4a: the tick of the first batch since this client came to the map (-1 = none yet).
 var _entered: int = -1
+## Whether `arena` shows what the host has said of this map. Until then it is an empty one with its boss asleep and whole, which nobody is to be shown or to go
+## by: who came back to a fight saw it wake, fall to the health it had and turn on him, all in one frame and all heard.
+var known: bool = false
 ## M12c: the boss fight's tracks (null on a map without a boss site); boss blocks on a map without one (malformed, skipped).
 var boss: NetBoss = null
 var boss_missing: int = 0
@@ -855,6 +860,7 @@ func reset(p_map: int, p_data: WorldData) -> void:
 	grounds.clear()
 	clear_pools()
 	_entered = -1
+	known = false
 	if p_map == Config.MAP_SURFACE:
 		arena.herd = Creatures.mirror(p_data)  # M11c: filled from the host's batches, never stepped
 		ash_hp.clear()
@@ -1276,6 +1282,7 @@ func _on_foe_event(e: NetProtocol.ShotEvent) -> void:
 			g.pos = e.pos
 			g.radius = e.radius
 			g.ticks = e.ticks
+			g.quelled = e.sub == NetProtocol.Ground.FIRE and grounds.has(e.id) and e.ticks < grounds[e.id].ticks  # told again: a part of it was taken (Arena._quell)
 			grounds[e.id] = g
 			_note_pools()
 		NetProtocol.ShotEvent.Kind.GROUND_END:
@@ -1596,6 +1603,7 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 	_own_now = maxf(_own_now, t_fresh if mine == INF else mine)
 	_t_fresh = t_fresh
 	_t_draw = t_draw
+	known = _entered >= 0
 	arena.now = maxi(floori(t_fresh), 0)  # 2-4a: what the kinds' things are aged by (HereticKindsView)
 	if arena.roof != null:
 		arena.roof.as_at(arena.now)
