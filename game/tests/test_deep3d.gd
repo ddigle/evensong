@@ -16,6 +16,8 @@ func run() -> Array[String]:
 		check(DeepFloor.RELICS.has(number), "picture %d of the buried room is something here" % number)
 	_check_last_dug()
 	_check_before()
+	for map: int in MAPS:
+		_check_climbs(map)
 	if not DeepLook.is_there():
 		check(true, "no art here: nothing else of it is asked")
 		return failures
@@ -312,6 +314,71 @@ func _check_teeth(map: int) -> void:
 	check_eq(over_nothing, 0, "map %d: no stone hangs where no rock is" % map)
 	check_eq(far, 0, "map %d: none reaches into the ore" % map)
 	check_eq([straight, above, too_high], [0, 0, 0], "map %d: walls beside high broken rock whose stones all end short, stones over the top of it, and rock that would hold them" % map)
+
+
+## A hewn wall whose height changes is stone all over, right up to its coping, and none is past it. Where one climbs away from who looks there was a black hole between its last whole
+## row and the slope, and in the second dungeon one a stone wide where a wall goes up by a course. Asked of a point every other dot of a face, of the stones that
+## stand before the rock itself (DeepMason._behind).
+func _check_climbs(map: int) -> void:
+	var plan: DeepPlan = DeepPlan.new(_dungeon(map, SEEDS[2]), null, DeepPlan.Buried.new())
+	plan.turned = true
+	var shape: DeepShape = DeepShape.new(plan, Image.create_empty(256, 256, false, Image.FORMAT_RGBA8))
+	shape.lay(Rect2i(Vector2i.ZERO, plan.size), false)
+	var climbs: int = 0
+	var bare: Dictionary[Vector3i, int] = {}
+	var past: Dictionary[Vector3i, int] = {}
+	var faces_: int = 0
+	for y: int in plan.size.y:
+		for x: int in plan.size.x:
+			for side: DeepCut.Facing in [DeepCut.Facing.EAST, DeepCut.Facing.SOUTH] as Array[DeepCut.Facing]:
+				var cut: DeepCut = DeepCut.new(plan, shape)
+				if not cut.hewn(x, y, side) or plan.by_the_arch(x, y) or cut.over_stairs(x, y):
+					continue
+				var l: Vector2 = cut.edge(x, y, side)
+				var way: Vector2i = DeepCut.along(side)
+				var level: bool = true
+				for by: int in [-1, 0, 1] as Array[int]:
+					var c: Vector2i = Vector2i(x, y) + way * by
+					level = level and (not cut.hewn(c.x, c.y, side) or cut.edge(c.x, c.y, side).is_equal_approx(Vector2.ONE * l.x))
+				if level:
+					continue  # as high as those beside it
+				faces_ += 1
+				climbs += int(absf(l.x - l.y) > 0.1)
+				var mason: DeepMason = DeepMason.new(cut)
+				var s0: int = x if DeepCut.across(side) else y
+				for by: int in range(-4, 2):  # a stone is laid with the tile it begins in, and some are three tiles long
+					var c: Vector2i = Vector2i(x, y) + way * by
+					if cut.hewn(c.x, c.y, side):
+						mason.wall(c.x, c.y, side, DeepCut.plane_of(x, y, side), s0 + by, 0.0)
+				var before: float = DeepCut.plane_of(x, y, side) + DeepMason.DOT * 0.5
+				var faces: Array[PackedVector2Array] = []
+				for q: int in range(0, cut.solid.at.size(), 4):
+					var face: PackedVector2Array = []
+					for k: int in 4:
+						var p: Vector3 = cut.solid.at[q + k]
+						if (p.z if DeepCut.across(side) else p.x) < before:
+							break
+						face.append(Vector2((p.x if DeepCut.across(side) else p.z) - s0, p.y))
+					if face.size() == 4 and absf(face[0].x - face[2].x) > 0.001:
+						faces.append(face)
+				for i: int in range(1, 32, 2):
+					var along: float = (i + 0.37) * DeepMason.DOT
+					var top: float = lerpf(l.x, l.y, along)
+					for j: int in range(1, int(top / DeepMason.DOT), 2):
+						if not _covered(faces, Vector2(along, (j + 0.41) * DeepMason.DOT)):
+							bare[Vector3i(x, y, side)] = bare.get(Vector3i(x, y, side), 0) + 1
+					if absf(l.x - l.y) > 0.1 and _covered(faces, Vector2(along, top + 6.0 * DeepMason.DOT)):
+						past[Vector3i(x, y, side)] = past.get(Vector3i(x, y, side), 0) + 1
+	check(climbs > 8 and faces_ > climbs + 8, "map %d: there are walls that climb (%d of %d)" % [map, climbs, faces_])
+	check(bare.is_empty(), "map %d: walls with places that have no stone, and how many: %s" % [map, bare])
+	check(past.is_empty(), "map %d: walls that climb with stones past their coping: %s" % [map, past])
+
+
+static func _covered(faces: Array[PackedVector2Array], p: Vector2) -> bool:
+	for face: PackedVector2Array in faces:
+		if Geometry2D.point_is_inside_triangle(p, face[0], face[1], face[2]) or Geometry2D.point_is_inside_triangle(p, face[0], face[2], face[3]):
+			return true
+	return false
 
 
 ## Two strips of a broken face share the column between them: what the one's ends at, the other's begins with, point for point. Else the void shows through.
