@@ -58,7 +58,7 @@ func _check_follow(w: Weather3D) -> void:
 	check(absf(img.get_pixelv(px).r - ground.bed(Ground3D.px_of(there))) < 0.001, "as high as the land is there")
 
 
-## Lines run with it, but for the picture of whole dots: there larger leaves do, and all that grows, in the village as in the fields, bends by the same fronts.
+## Lines run with it, but for the picture of whole dots: there larger leaves do, and all that grows or burns, in the village as in the fields, bends by the same fronts.
 func _check_wind(w: Weather3D, fine: bool) -> void:
 	var air: Weather = Weather.new()
 	w.follow(air, Ground3D.new(), Vector3.ZERO, 0.0, 0.1)
@@ -87,6 +87,9 @@ func _check_wind(w: Weather3D, fine: bool) -> void:
 			if line.contains("bent("):
 				bends.append(line)
 		check(code.contains("gale.gdshaderinc") and bends.size() == 1 and bends[0].contains("windy()") and not bends[0].strip_edges().begins_with("//"), "%s bends by the fronts, where it is windy and nowhere else" % file)
+	for file: String in ["fine_arrow.gdshaderinc", "town/flame.gdshader"] as Array[String]:
+		check(FileAccess.get_file_as_string("res://view3d/" + file).contains("windy() * bent("), "%s: a flame bends too" % file)
+	check(FileAccess.get_file_as_string("res://view3d/fine_arrow.gdshaderinc").contains("const float WICK = %.1f;" % (Flames3D.FOOT * MapCam.DOTS_PX)), "and from its wick up")
 	var gale: String = FileAccess.get_file_as_string("res://view3d/gale.gdshaderinc")
 	check(gale.contains("return look_dots > 1.5 ? smoothstep(%.1f, 0.8, gale) : 0.0;" % Weather3D.BLOWS_AT), "no other look has them, nor the little wind of rain")
 	var runs: RegExMatch = RegEx.create_from_string("now_ \\* ([0-9.]+) - at_\\.x \\* ([0-9.]+) .*now_ \\* ([0-9.]+)\\)").search(gale)
