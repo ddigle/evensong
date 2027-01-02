@@ -247,6 +247,7 @@ func run() -> Array[String]:
 	await _check_two_fight_one()
 	await _check_late_blow()
 	await _check_hand_known()
+	await _check_cast_known()
 	await _check_dug()
 	await _check_arrow_kill()
 	await _check_revives()
@@ -1010,6 +1011,52 @@ func _drawn_foe(r: Rig, c: Client, id: int, fallback: Vector2) -> Vector2:
 		if hh.id == id:
 			return hh.pos
 	return fallback
+
+
+## What a guest's third skill brings down he knows for his own as the host does: how it struck, and which way it threw him. What poison does is nobody's.
+func _check_cast_known() -> void:
+	for row: Array in [["miner", Skills.UPHEAVAL, 3], ["cleric", Skills.EVENING_BELL, 0], ["cleric", Skills.EVENING_BELL, 8], ["archer", Skills.SPIRIT_HERD, 3],
+			["herbalist", Skills.NIGHT_FOREST, 3], ["herbalist", Skills.MOON_CAPS, 3]]:
+		var class_id: String = row[0]
+		var id: StringName = row[1]
+		var delay: int = row[2]
+		var what: String = "%s, %d ticks away" % [id, delay]
+		var r: Rig = _rig("paladin")
+		r.delay = delay
+		await await_frames(1)
+		var f: Vector2 = spot(r)
+		var c: Client = _join(r, 101, class_id, f)
+		r.s.local.player.teleport(f + Vector2(90, 60))
+		var h: HereticSim = r.host.arenas[Config.MAP_SURFACE].spawn_heretic(f + Vector2(-24, 0))
+		var nc: NetCombat = c.s.client.combat
+		var ids: Array[int] = [hm(r, c).player.get_instance_id(), c.s.local.player.get_instance_id()]
+		var told: Array[Array] = [[], []]  # the host's, the guest's: how (-1: not his), which way it was thrown
+		var had: Array[int] = [h.hp, h.hp]
+		for t: int in 260:
+			h.cooldown = 60
+			for p: Player in [hm(r, c).player, c.s.local.player] as Array[Player]:
+				p.vitals.hp = Config.PLAYER_HP_MAX
+				p.skills.door = -1
+				p.skills.choice = id
+			c.action = NetBot.Action.new()
+			c.action.aiming = true
+			c.action.mouse = h.pos
+			if t == 30 + 2 * delay:
+				c.action.skill_slot = Skills.Slot.CHOICE
+			_tick(r)
+			nc.bodies[nc.local_slot] = ids[1]
+			nc.sample(float(r.s.tick - delay), SessionClient.interp_delay_ticks())
+			for k: int in 2:
+				for seen: HereticSim in [h] as Array[HereticSim] if k == 0 else nc.arena.heretics:
+					if seen.id == h.id and seen.hp < had[k]:
+						var his: bool = seen.hurt_by == ids[k]
+						told[k].append([seen.hurt_how if his else -1, Fall.way(seen.pos, seen.hurt_by, seen.hurt_from, seen.facing).round() if his else Vector2.ZERO])
+					if seen.id == h.id:
+						had[k] = seen.hp
+		check(not told[0].is_empty() and told[1] == told[0], "%s: each blow as the host has it (%s, there %s)" % [what, told[1], told[0]])
+		var none: bool = id == Skills.MOON_CAPS
+		check(told[1].all(func(v: Array) -> bool: return (v[0] == -1) == none), "%s: his, all of them: %s (%s)" % [what, not none, told[1]])
+		_free_rig(r)
 
 
 ## What a guest strikes by hand he knows for his own, and from where, however long the way and however unevenly his frames come (`bunch`: that many ticks' at once); what

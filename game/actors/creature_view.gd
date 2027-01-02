@@ -165,6 +165,7 @@ var _snd_hp: int = 0
 var _snd_alive: bool = true
 ## 2-1a (Feel): poisoned at the last look, and the syncs left of the hit pause's shake.
 var _snd_poisoned: bool = false
+var _snd_refused: int = 0
 var _hitstop: int = 0
 ## What is shown (tests read it): the kind, the sheet row (0 south, 1 east, 2 north), the frame (CreatureSim.STAND or a walk frame).
 var kind: StringName = &""
@@ -351,6 +352,8 @@ func show_sim(c: CreatureSim, once: bool = false) -> void:
 		var lost: int = _snd_hp - c.hp
 		if _snd_alive and not c.alive():
 			Sfx.play(&"death", c.pos)
+		elif lost <= 0 and c.refused_ticks > _snd_refused and c.refused_by != 0:
+			Sfx.play(&"clink", c.pos)  # as on a pillar: this hand does nothing to it
 		elif lost > 0:
 			Sfx.play(&"hit" if c.rare() else Feel.struck_sound(c.hurt_by, c.hurt_how, Feel.poison_tick(_snd_poisoned or c.poisoned(), lost)), c.pos)
 		if lost > 0:
@@ -374,6 +377,7 @@ func show_sim(c: CreatureSim, once: bool = false) -> void:
 	_snd_hp = c.hp
 	_snd_alive = c.alive()
 	_snd_poisoned = c.poisoned()
+	_snd_refused = c.refused_ticks
 	if once:
 		_hitstop = maxi(_hitstop - CombatView.steps, 0)
 		_rocks_left = maxi(_rocks_left - CombatView.steps, 0)

@@ -13,6 +13,8 @@ const CELL_PX: float = 4.0  ## how fine the black earth follows the ground (Grou
 const FLAMES: Array[Vector3] = [Vector3(1, 0.0, 44), Vector3(4, 0.42, 38), Vector3(7, 0.8, 29)]
 ## The flames' light in a wide dungeon, and on the surface: there the trees' shade is laid over the whole picture (town/pools.gdshader: 0.55, 0.78, 0.92 of it
 ## at the most), and made a grey ghost of a flame.
+## The same where the lava ran over: the first are of how far it is from the pool's shore to the rim.
+const FLAMES_ASHORE: Array[Vector3] = [Vector3(9, 0.3, 40), Vector3(13, 0.78, 31)]
 const HOT: Vector3 = Vector3(1.3, 1.3, 1.3)
 const HOT_ABOVE: Vector3 = Vector3(2.0, 1.3, 0.9)
 const COMES: float = 6.0  ## ticks till it is all there
@@ -25,11 +27,14 @@ var _ground: Ground3D
 var _data: WorldData
 var _look: ShaderMaterial  # the earth's
 var _cloths: Dictionary[int, MeshInstance3D] = {}  # by the fire's id: it does not move
+var _lava: Array[Vector3] = []  # the map's pools of it
 
 
 func setup(data: WorldData, ground: Ground3D) -> void:
 	_data = data
 	_ground = ground
+	if data.map_id == Config.MAP_DUNGEON3:
+		_lava = DungeonGen.lava_pools(data)
 	earth = Node3D.new()
 	add_child(earth)
 	_look = ShaderMaterial.new()
@@ -38,7 +43,7 @@ func setup(data: WorldData, ground: Ground3D) -> void:
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
 	mm.mesh = QuadMesh.new()
-	mm.instance_count = MOST * spots(0, 1.0).size()
+	mm.instance_count = MOST * maxi(spots(0, 1.0).size(), spots(0, 1.0, 0.5).size())
 	mm.visible_instance_count = 0
 	flames = MultiMeshInstance3D.new()
 	flames.multimesh = mm
@@ -106,9 +111,10 @@ func follow(a: Arena, flat: Flat3D) -> void:
 		var left: float = minf(clampf((f.ticks - f.age) / GOES, 0.0, 1.0), LOW if f.quelled else 1.0)
 		if not _cloths.has(f.id):
 			_cloths[f.id] = cloth(_ground, f.pos, f.radius + LIGHT_PX, _look)
+			_cloths[f.id].set_instance_shader_parameter(&"hole", lava_in(f))
 			earth.add_child(_cloths[f.id])
 		_cloths[f.id].set_instance_shader_parameter(&"own", Vector4(phase(f.id), f.radius, there * lerpf(0.55, 1.0, left), 1.0 if HereticKindsView._under_feet(f) else 0.0))
-		for s: Vector4 in spots(f.id, f.radius):
+		for s: Vector4 in spots(f.id, f.radius, lava_in(f)):
 			var at: Vector2 = f.pos + Vector2(s.x, s.y)
 			var c: Vector2i = Aim.cell_of(at)
 			if _data.in_bounds(c) and not Walls.blocks(_data, c):
@@ -130,13 +136,22 @@ static func phase(id: int) -> float:
 	return fposmod(id * 0.61803, 1.0)
 
 
-## Where the flames of fire `id` stand, of `radius` px: x, y from its middle, z a phase, w how high (dots). None of them the like of another's.
-static func spots(id: int, radius: float) -> Array[Vector4]:
+## How far from its middle fire `f` is lava (px; 0: it is none that ran over).
+func lava_in(f: Arena.Fire) -> float:
+	for p: Vector3 in _lava:
+		if f.pos.distance_squared_to(Vector2(p.x, p.y)) < 1.0:
+			return p.z
+	return 0.0
+
+
+## Where the flames of fire `id` stand, of `radius` px: x, y from its middle, z a phase, w how high (dots). None of them the like of another's. `hole`: so far
+## from its middle none (lava_in).
+static func spots(id: int, radius: float, hole: float = 0.0) -> Array[Vector4]:
 	var out: Array[Vector4] = []
-	for ring: Vector3 in FLAMES:
+	for ring: Vector3 in FLAMES if hole <= 0.0 else FLAMES_ASHORE:
 		for i: int in int(ring.x):
 			var odd: float = fposmod(sin(id * 12.9898 + i * 78.233 + ring.y * 37.719) * 43758.5453, 1.0)
 			var a: float = TAU * (i + 0.5 * odd) / ring.x + phase(id) * TAU
-			var p: Vector2 = Vector2.from_angle(a) * radius * (ring.y + 0.08 * (odd - 0.5))
+			var p: Vector2 = Vector2.from_angle(a) * (hole + (radius - hole) * (ring.y + 0.08 * (odd - 0.5)))
 			out.append(Vector4(p.x, p.y, odd, roundf(ring.z * lerpf(0.8, 1.15, fposmod(odd * 7.0, 1.0)))))
 	return out

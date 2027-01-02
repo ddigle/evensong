@@ -2626,11 +2626,24 @@ var _breath_noted: bool = false
 
 
 func _note_breath() -> void:
+	_note_spill()
 	var a: Arena = arena_here() if not _breath_noted and current_map == Config.MAP_DUNGEON2 else null
 	if a == null or not a.pools.any(func(pool: Arena.Fire) -> bool: return pool.rising() and Breath.in_view(a, player, pool.pos)):
 		return
 	_breath_noted = true
 	hud.note(NamesKo.GROUND_BREATHES, Config.NOTE_GOAL_MS)
+
+
+## The same of the third dungeon's lava (LavaSpill).
+var _spill_noted: bool = false
+
+
+func _note_spill() -> void:
+	var a: Arena = arena_here() if not _spill_noted and current_map == Config.MAP_DUNGEON3 else null
+	if a == null or not a.pools.any(func(pool: Arena.Fire) -> bool: return pool.rising() and LavaSpill.seen_by(a, player, Vector3(pool.pos.x, pool.pos.y, 0.0))):
+		return
+	_spill_noted = true
+	hud.note(NamesKo.LAVA_SPILLS, Config.NOTE_GOAL_MS)
 
 
 ## The first time a root swallows its spit by this player's blow (Gulp), once a game: what did that, and how one who shoots from afar comes to it. Nothing else
@@ -5330,7 +5343,7 @@ func _on_capture_refused(why: String, c: CreatureSim) -> void:
 	print("EVENSONG_CAPTURE refused: %s" % why)
 	say_refused(why, "capture")
 	if c != null:
-		c.refused_ticks = Config.CREATURE_REFUSED_SHOW_TICKS
+		c.show_refused()
 		if _in_session() and net.client != null and net.client.combat != null:
 			net.client.combat.mark_refused(c.id)  # M11c: `c` is the mirror's: it is made anew each frame
 

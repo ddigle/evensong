@@ -48,6 +48,7 @@ func run() -> Array[String]:
 	await _check_two_archers()
 	await _check_full_inventory()
 	await _check_whose_blow()
+	await _check_refused_blow()
 	await _check_killing_blow()
 	await _check_rare_refused()
 	await _check_view_and_quiet()
@@ -1108,6 +1109,44 @@ func _check_whose_blow() -> void:
 	check(told[his.id].size() >= 1 and told[his.id][0] == HereticSim.Struck.BY_HAND, "his blow on the deer is his (%s)" % told[his.id])
 	check_eq(told[other.id], PackedInt32Array([-1]), "the host's on the other is not")
 	_free_rig(r)
+
+
+## A rare one's refused mark on a guest's machine: after his own blow it is for a blow, after the host's and after a snare that may not be thrown it is for none that he knows of.
+func _check_refused_blow() -> void:
+	for delay: int in [0, 3, 8]:
+		var r: Rig = _rig(PALADIN)
+		r.delay = delay
+		await await_frames(1)
+		var herd: Creatures = r.host.herd_on(Config.MAP_SURFACE)
+		var f: Vector2 = spot(r)
+		r.s.local.player.teleport(f + Vector2(0, 200))
+		var c: Client = _join(r, 101, PALADIN, f)
+		var at: Array[Vector2] = [f + Vector2(16, 0), f + Vector2(-16, 0), f + Vector2(0, -30)]
+		var foxes: Array[CreatureSim] = []
+		for v: Vector2 in at:
+			foxes.append(herd.spawn(FOX, v))
+		var nc: NetCombat = c.s.client.combat
+		var me: int = c.s.local.player.get_instance_id()
+		var was: Dictionary[int, bool] = {}
+		var told: Dictionary[int, PackedInt32Array] = {foxes[0].id: [], foxes[1].id: [], foxes[2].id: []}
+		for t: int in 110:
+			for i: int in 3:
+				foxes[i].pos = at[i]
+			c.action = swing_at(at[0]) if t < 30 else null
+			if t == 20:
+				r.host.arenas[Config.MAP_SURFACE].creature_open(foxes[1], r.s.local.player.get_instance_id())
+				foxes[2].show_refused()
+			_tick(r)
+			nc.bodies[nc.local_slot] = me
+			nc.sample(float(r.s.tick - delay), SessionClient.interp_delay_ticks())
+			for d: CreatureSim in nc.arena.herd.list:
+				if d.refused_ticks > 0 and not was.get(d.id, false):
+					told[d.id].append(1 if d.refused_by == me else d.refused_by)
+				was[d.id] = d.refused_ticks > 0
+		check_eq(told.values(), [PackedInt32Array([1]), PackedInt32Array([0]), PackedInt32Array([0])] as Array[PackedInt32Array],
+			"%d ticks away: a mark each, his own blow's, the host's and the snare's" % delay)
+		check(foxes.all(func(d: CreatureSim) -> bool: return d.hp == d.hp_max()), "%d ticks away: none is hurt" % delay)
+		_free_rig(r)
 
 
 func _check_killing_blow() -> void:

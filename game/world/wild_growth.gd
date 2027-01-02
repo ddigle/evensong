@@ -8,7 +8,7 @@ extends RefCounted
 ## Pure: from the map as it is and the day, so nothing is stored; the host's to call (Morning.break_on), its edits go the way every edit goes.
 ## Nothing grows in the altar's light or by the village, under a tree, on or before what was built, or where somebody would see it appear (`bodies`);
 ## and nothing at all on a morning the altar is carried: it would come up on the altar's own place, and nobody could set it down there again.
-## A share of the herbs and mushrooms waits for midday from the fifth day on (NoonFlock).
+## A share of the herbs and mushrooms waits for midday from the third day on (NoonFlock).
 
 ## PROVISIONAL (by count): how many tiles are tried for each thing, and how far two that grow on one morning keep apart at the least (tiles).
 const TRIES: int = 60

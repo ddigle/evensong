@@ -8,6 +8,7 @@ global uniform float past_roof;    // > 0: so much nearer (units) is drawn what 
 // BurningGround3D: what lies where a firebomb burns. Its cloth follows the ground (BurningGround3D.cloth).
 const float PAST = 6.0;    // BurningGround3D.LIGHT_PX
 instance uniform vec4 own;    // phase, how far it hurts (px), how hot (0..1), whether the player stands in it
+instance uniform float hole = 0.0;    // so far from its middle (px) lies the lava it came out of (BurningGround3D.lava_in): nothing burnt there
 varying vec2 at;    // px from its middle
 varying vec2 map;
 
@@ -46,7 +47,7 @@ void fragment() {
 	light = mix(light, mix(vec3(0.62, 0.07, 0.01), vec3(1.35, 0.42, 0.06), step(far - 0.7, r)) * mix(0.55, 1.0, whole), rim);
 	light += (1.0 - in_) * vec3(0.55, 0.09, 0.015) * exp(-(r - far) / 2.2) * breath * 0.55 * own.z * smoothstep(far + PAST, far + PAST - 2.0, r);
 	light = mix(light, r > far - 0.75 ? vec3(1.9, 0.95, 0.35) : vec3(1.2, 0.10, 0.02), own.w * in_ * step(far - 1.5, r));    // step out: as HereticKindsView's ring
-	float shown = 1.0 - warned(map);
+	float shown = (1.0 - warned(map)) * step(hole, r);
 	ALBEDO = (earth * black * (1.0 - rim) + light) * shown;
 	ALPHA = max(black, rim) * shown;
 }

@@ -215,6 +215,9 @@ var burst_in: int = 0
 var swelled: float = 0.0
 ## Who killed it (a player's node instance id; 0: nobody, it burst by itself): the burst of its body is theirs.
 var killer: int = 0
+## The arena's tick a player last struck or poisoned it, and whether what killed it was lava nobody led it into (Arena._scald): it leaves nothing.
+var struck_at: int = -1000000
+var unearned: bool = false
 ## R75 (display, not saved): its last attack was a charge that ran to its end (not one a stun or an emptied map cut off): the hound's bite
 ## and landing show (HereticArt.pose).
 var lunged: bool = false

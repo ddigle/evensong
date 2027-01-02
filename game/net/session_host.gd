@@ -4250,7 +4250,7 @@ func _capture(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		why = WHY_BUSY
 	if not why.is_empty():
 		if c != null:
-			c.refused_ticks = Config.CREATURE_REFUSED_SHOW_TICKS
+			c.show_refused()
 		_refuse_capture(m, frame, why)
 		return
 	frame.anim = Config.CAPTURE_ANIM
