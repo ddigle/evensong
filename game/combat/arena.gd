@@ -4611,8 +4611,11 @@ func drop_spits(ids: Array[int]) -> void:
 	spits.assign(spits.filter(func(b: BossFight.Bolt) -> bool: return not ids.has(b.shooter)))
 
 
-## R75: the map's data says where the pools lie (WorldData.pools: the purification's reach, Purify).
+## R75: the map's data says where the pools lie (WorldData.pools: the purification's reach, Purify), and the fires (the ice dust's, Dust.douses).
 func _sync_pools() -> void:
+	data.fires.clear()
+	for fire: Fire in fires:
+		data.fires.append(Vector3(fire.pos.x, fire.pos.y, fire.radius))
 	data.pools.clear()
 	for pool: Fire in pools:
 		data.pools.append(Vector3(pool.pos.x, pool.pos.y, pool.radius))
@@ -4972,21 +4975,31 @@ func rocks_daze(h: HereticSim) -> bool:
 ## `radius` round `at` with nothing blocking a shot between the two middles (Config.HOLY_DOUSES_FIRE; audit 1211: Combat.ground_clear).
 ## Returns how many.
 func douse_fires(at: Vector2, radius: float, owner: int = 0) -> int:
-	if not Config.HOLY_DOUSES_FIRE or fires.is_empty():
+	if not Config.HOLY_DOUSES_FIRE:
 		return 0
+	return _put_out(func(fire: Fire) -> bool: return fire.pos.distance_to(at) <= radius + fire.radius and Combat.ground_clear(data, at, fire.pos), owner)
+
+
+## The same for the ice dust thrown over tiles `cells` (Dust.Result.douses): every fire lying on one of them, whole.
+func douse_on(cells: Array[Vector2i], owner: int = 0) -> int:
+	return _put_out(func(fire: Fire) -> bool: return Purify.pool_on(Vector3(fire.pos.x, fire.pos.y, fire.radius), cells), owner)
+
+
+func _put_out(goes: Callable, owner: int) -> int:
 	var left: Array[Fire] = []
-	var n: int = 0
 	for fire: Fire in fires:
-		if fire.pos.distance_to(at) <= radius + fire.radius and Combat.ground_clear(data, at, fire.pos):
+		if goes.call(fire):
 			add_burst(BurstKind.FIRE_OUT, fire.pos, fire.radius, 0, owner)
 			if logging:
 				shot_events.append(NetProtocol.ground_end_of(fire, now))  # 2-4a
-			n += 1
 		else:
 			left.append(fire)
-	fires = left
-	count("fires_doused", n)
-	Collection.deed_by(owner, &"douse", n)
+	var n: int = fires.size() - left.size()
+	if n > 0:
+		fires = left
+		_sync_pools()
+		count("fires_doused", n)
+		Collection.deed_by(owner, &"douse", n)
 	return n
 
 
@@ -5014,7 +5027,9 @@ func _step_kind_fx(players: Array[Player]) -> void:
 		fire.age += 1
 		if fire.age < fire.ticks:
 			burning.append(fire)
-	fires = burning
+	if burning.size() != fires.size():
+		fires = burning
+		_sync_pools()
 	var lying: Array[Fire] = []  # R75: the corruption pools, the same way
 	for pool: Fire in pools:
 		if not pool.rising() and (pool.age - pool.rise) % maxi(pool.interval, 1) == 0:
@@ -5241,6 +5256,7 @@ func _lay_fire(feet: Vector2, damage: int, ticks: int = 0) -> void:
 	fire.damage = damage
 	fire.born = now
 	fires.append(fire)
+	_sync_pools()
 	if logging:
 		shot_events.append(NetProtocol.ground_of(fire, NetProtocol.Ground.FIRE))  # 2-4a
 	count("fires")

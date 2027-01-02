@@ -429,6 +429,8 @@ func apply_edit(edit: EditLog.WorldEdit) -> bool:
 					cave.redraw_placeable(edit.cell)  # the decor in the walls' faces keeps clear of torches
 				fixtures.update_cell(edit.cell)
 				dust_view.update_cell(edit.cell, was)
+				if lava_view != null:
+					lava_view.update_cell(edit.cell)
 				items.update_bag_cell(edit.cell)
 				decor.update_cell(edit.cell)
 				village.update_cell(edit.cell)  # R92: a plot of the oak village that stands now

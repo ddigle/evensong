@@ -1285,19 +1285,22 @@ func _on_foe_event(e: NetProtocol.ShotEvent) -> void:
 				ash_hit[e.cell] = e.tick
 
 
-## 2-4a: the map's data says where the pools lie (WorldData.pools, as the host's Arena._sync_pools: this client's purify checks ask it).
+## 2-4a: the map's data says where the pools and the fires lie (WorldData.pools, fires, as the host's Arena._sync_pools: this client's purify and dust
+## checks ask it).
 func _note_pools() -> void:
 	data.pools.clear()
+	data.fires.clear()
 	for id: int in grounds:
 		var g: GroundTrack = grounds[id]
-		if g.sub != NetProtocol.Ground.FIRE and g.end_tick < 0 and not g.over(floori(_t_fresh)):
-			data.pools.append(Vector3(g.pos.x, g.pos.y, g.radius))
+		if g.end_tick < 0 and not g.over(floori(_t_fresh)):
+			(data.fires if g.sub == NetProtocol.Ground.FIRE else data.pools).append(Vector3(g.pos.x, g.pos.y, g.radius))
 
 
 ## 2-4a: no pool lies on the map's data any more (this client leaves the map, or the host is gone).
 func clear_pools() -> void:
 	if data != null:
 		data.pools.clear()
+		data.fires.clear()
 
 
 ## M6b: a thrown potion's event: thrown (a track and its path), broke (its end; a track of its own when the
