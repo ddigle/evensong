@@ -3,13 +3,17 @@
 const vec2 STEM = vec2(0.0, -0.5);
 const float STEM_WIDE = 0.42;    // beyond it are the roots
 const float STEM_HIGH = 3.1;     // no higher: solid.gdshaderinc's TRUNK.w
-float bark_hash(vec2 i) {
-	return fract(sin(dot(i, vec2(12.9898, 78.233))) * 43758.5453);
+// 0 .. 1, out of whole numbers, as town/cam.gdshaderinc's corner_: by the fraction of a great sine the same corner came out otherwise from the cell beside it, and not the same on every chip.
+float bark_hash(ivec2 i) {
+	uint x = uint(i.x + 32768) * 374761393u + uint(i.y + 32768) * 668265263u;
+	x = (x ^ (x >> 13u)) * 1274126177u;
+	return float((x ^ (x >> 16u)) & 0xffffffu) / 16777215.0;
 }
 float bark_soft(vec2 p) {
-	vec2 i = floor(p), f = fract(p);
+	ivec2 i = ivec2(floor(p));
+	vec2 f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(bark_hash(i), bark_hash(i + vec2(1.0, 0.0)), f.x), mix(bark_hash(i + vec2(0.0, 1.0)), bark_hash(i + 1.0), f.x), f.y);
+	return mix(mix(bark_hash(i), bark_hash(i + ivec2(1, 0)), f.x), mix(bark_hash(i + ivec2(0, 1)), bark_hash(i + 1), f.x), f.y);
 }
 // The rings of a sawn top, and three cracks from its middle.
 vec3 sawn(vec3 c, vec2 q) {
@@ -34,15 +38,15 @@ vec3 barked(vec3 c, vec3 at) {
 	float up = (at.y + out_) * 64.0;    // dots
 	float many_ = out_ > 0.0 ? 40.0 : 17.0;
 	float col = turn * many_ + 0.38 * sin(up * 0.085 + 2.0 * sin(up * 0.031)) + 0.25 * bark_soft(vec2(up * 0.12, 7.0));
-	float which = mod(floor(col), many_);
+	int which = int(mod(floor(col), many_) + 0.5);
 	float across = fract(col);
-	float long_ = 24.0 + 30.0 * bark_hash(vec2(which, 1.0));
-	float row = up / long_ + 9.0 * bark_hash(vec2(which, 2.0));
-	float tone = 0.92 + 0.22 * bark_hash(vec2(which, floor(row)));
+	float long_ = 24.0 + 30.0 * bark_hash(ivec2(which, 1));
+	float row = up / long_ + 9.0 * bark_hash(ivec2(which, 2));
+	float tone = 0.92 + 0.22 * bark_hash(ivec2(which, int(floor(row)) + 3));
 	tone *= across < 0.36 ? 1.22 : across > 0.84 ? 0.80 : 1.0;
 	tone *= fract(row) * long_ < 1.5 ? 0.78 : 1.0;
 	tone = across < 0.17 ? 0.50 : tone;
-	tone *= bark_hash(floor(vec2(turn * 140.0, up))) < 0.07 ? 0.80 : 1.0;
+	tone *= bark_hash(ivec2(floor(vec2(turn * 140.0, up)))) < 0.07 ? 0.80 : 1.0;
 	return mix(c, vec3(0.150, 0.074, 0.044), out_ > 0.0 ? 0.8 : 0.65) * tone;
 }
 // What the colour `c` of a tree or its stump becomes at `at`, `n` the way it looks (both the model's own): its leaves, which may be as brown, keep theirs.
