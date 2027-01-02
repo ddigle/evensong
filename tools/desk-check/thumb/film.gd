@@ -1,8 +1,8 @@
 extends SceneTree
 ## Films a controller's hand whose thumb leaves the right stick to press a skill while he walks another way (docs/design/combat.md "엄지를 떼고 누르는 스킬").
 ## For list.txt, twice: --class=cleric (Y, the burst, somebody 90 px off) and --class=archer (RB, the rain of arrows, 155 px off: a whole tilt).
-## Pictures, OUT/<class>_<moment>.png: aimed (one gold tip, that way), let_go (the gold tip the way he walks, a hollow one where he aimed), lands (the skill on
-## the one he aimed at), gone (half a second after he let go again: the gold tip alone). Without a window only the course is run, and its words say what was hit.
+## Pictures, OUT/<class>_<moment>.png: aimed (one gold tip, that way), let_go (the same ring, its tip hollow, where he aimed; he walks another way), lands (the skill on
+## the one he aimed at), gone (half a second after he let go again: no ring). Without a window only the course is run, and its words say what was hit.
 const ROOM: Rect2i = Rect2i(-14, -12, 28, 24)
 var _out: String = ""
 var _blind: bool = false
@@ -114,6 +114,9 @@ func _shot(what: String, p: Player, foe: HereticSim) -> void:
 		Pad.kept_way().snappedf(0.01), Combat.aim_vector(p.aims()).snappedf(0.01)])
 	if not _blind:
 		await RenderingServer.frame_post_draw
+		var mark: AimMark3D = View3D.live.aim_mark
+		if mark != null:
+			print("FILM   the ring: %s, whole tip %d, hollow tip %d" % [mark.ring.visible, mark.way, mark.kept])
 		_kept[what] = root.get_texture().get_image()
 
 

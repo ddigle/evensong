@@ -117,11 +117,12 @@ func follow(p: Player, hero: Vector2, target: TargetMarker, top: Vector3, a: Are
 	if puts:
 		shown = What.TILE
 	way = seen_way(Combat.aim_vector(code(p))) if shown == What.WAY else -1
-	var also_to: Vector2 = Pad.kept_way() if shown == What.WAY else Vector2.ZERO
-	kept = seen_way(also_to) if also_to != Vector2.ZERO else -1
+	# He walks with the stick let go, so his mark is off (TargetMarker): the hollow tip is there all the same, alone. In the skill itself the whole one goes there.
+	var skills_go: Vector2 = Pad.kept_way() if here and p.action_skill.is_empty() else Vector2.ZERO
+	kept = seen_way(skills_go) if skills_go != Vector2.ZERO else -1
 	kept = -1 if kept == way else kept
-	ring.visible = here and (deep or shown == What.WAY)
-	ring_behind.visible = way >= 0
+	ring.visible = here and (deep or shown == What.WAY or kept >= 0)
+	ring_behind.visible = way >= 0 or kept >= 0
 	tile.visible = shown == What.TILE
 	tile_behind.visible = tile.visible
 	if ring.visible:

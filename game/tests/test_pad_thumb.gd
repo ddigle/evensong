@@ -21,6 +21,7 @@ func run() -> Array[String]:
 	_check_over()
 	_check_waits()
 	_check_ring()
+	_check_mark()
 	Pad.on = was
 	return failures
 
@@ -206,6 +207,45 @@ func _check_waits() -> void:
 	check(c.action_skill == Skills.HOLY_BURST and c.action_target.distance_to(shown) < 3.0, "and there it goes (%s, shown %s)" % [c.action_target, shown])
 	_away(c)
 	SkillAim.on = on
+
+
+## And it is seen: round his feet a ring with the hollow tip, while he walks with the stick let go (his mark is off then, as ever) and while he strikes (the whole
+## tip is the blow's), till it is over; none in the skill itself, where the whole one goes there.
+func _check_mark() -> void:
+	MapCam.use(MapCam.MA)
+	var p: Player = _man("archer", &"bow")
+	p.controls = true
+	var target: TargetMarker = add_node(TargetMarker.new()) as TargetMarker
+	target.player = p
+	var mark: AimMark3D = add_node(AimMark3D.new()) as AimMark3D
+	mark.setup(Ground3D.new())
+	var flat: Flat3D = Flat3D.new()
+	var see: Callable = func() -> Array:
+		target.refresh()
+		mark.follow(p, p.sim_position, target, Vector3.INF, null, false, 0.0, flat)
+		return [target.visible, mark.ring.visible, mark.ring_behind.visible, mark.way, mark.kept]
+	for i: int in 20:
+		_tick(p, Vector2.LEFT, Vector2.UP)
+	check_eq(see.call(), [true, true, true, 12, -1], "aimed: one whole tip, up")
+	var shown: int = 0
+	for i: int in 45:
+		_tick(p, Vector2.LEFT, Vector2.UP * SPRING[mini(i, 2)])
+		var kept: bool = Pad.kept_way() != Vector2.ZERO
+		if i >= 3:
+			check_eq(see.call(), [false, kept, kept, -1, 12 if kept else -1], "%d ticks after: the hollow one alone, for as long as a skill goes there" % i)
+		shown += int(mark.ring.visible)
+	check(shown == 31, "half a second of it (%d ticks)" % shown)
+	_aim_and_leave(p, Vector2.UP, Vector2.LEFT, 6)
+	_tick(p, Vector2.LEFT, Vector2.ZERO, -1, true)
+	check_eq(see.call(), [true, true, true, 8, 12], "he strikes as he walks: the blow's whole tip and the hollow one")
+	while p.action_anim >= 0:
+		_tick(p, Vector2.ZERO, Vector2.ZERO)
+	_aim_and_leave(p, Vector2.UP, Vector2.LEFT, 6)
+	_tick(p, Vector2.LEFT, Vector2.ZERO, Skills.Slot.IDENTITY)
+	check_eq([p.action_skill, see.call()], [Skills.PIERCING_ARROW, [true, true, true, 12, -1]], "the skill: the whole one, where it goes")
+	flat.free()
+	_away(p)
+	MapCam.use(MapCam.OLD)
 
 
 ## The ring under the friend a heal would go to says the same as the press.
