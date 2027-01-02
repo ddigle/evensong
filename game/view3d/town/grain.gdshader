@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode ambient_light_disabled, cull_disabled, specular_disabled;
 #include "cam.gdshaderinc"
+#include "res://view3d/gale.gdshaderinc"
 uniform vec3 sky_a = vec3(0.0);
 uniform vec3 sky_b = vec3(0.0);
 uniform vec3 sky_c = vec3(0.0);
@@ -18,7 +19,8 @@ void vertex() {
 	vec3 at = MODEL_MATRIX[3].xyz;
 	float up = VERTEX.y;
 	float w = sin(town_clock * 1.35 - at.x * 0.85 - at.z * 0.5) + 0.35 * sin(town_clock * 3.1 - at.x * 2.1 + at.z);
-	wave = w;
+	wave = w;    // the gloss that runs over it: no brighter for being bent
+	w += 2.0 * windy() * bent(at.xz, TIME);
 	VERTEX.x += w * 0.075 * up * up + INSTANCE_CUSTOM.z * up * up * 0.8;
 	VERTEX.y -= abs(INSTANCE_CUSTOM.z) * 0.22 * up * up;
 	NORMAL = vec3(0.0, 1.0, 0.0);

@@ -47,7 +47,7 @@ func _check_bits() -> void:
 		else:
 			check(thrown.all(func(m: Mesh) -> bool: return m is BoxMesh), "what a skill throws: cubes elsewhere")
 	var bits: Vector2i = Vector2i(ShotArt.sheet("bits").get_size())
-	check_eq(bits, Vector2i(8, View3D.Bit.EMBER + View3D.ROWS[View3D.Bit.EMBER]) * 15, "a row for each, by speck.gdshader's cells")
+	check_eq(bits, Vector2i(8, View3D.Bit.BLOWN + View3D.ROWS[View3D.Bit.BLOWN]) * 15, "a row for each, by speck.gdshader's cells")
 	MapCam.use(MapCam.OLD)
 
 

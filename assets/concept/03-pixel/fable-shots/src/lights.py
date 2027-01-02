@@ -4,7 +4,7 @@
 #                    (꺼지며 흔들림, 꺼진 심지의 연기), 그 등잔 둘(켜진 것, 꺼진 것)과 빈 칸 열넷 (view3d/flames3d.gd)
 #   ../star_f01.png  칸 41x41 × 5: 재능의 별, 살이 긴 것부터 (actors/talent_light.gd)
 #   ../call_f01.png  칸 192x192 × 8: 도발하는 칼끝의 빛 (actors/tall/tall_figure.gd)
-#   ../bits_f01.png  칸 15x15 × 8 × 15줄: 도는 잎, 십자, 빛 알, 작은 별, 회복하는 자리의 십자, 반딧불이, 먼지, 재, 흙먼지, 돌 셋, 빛 조각 셋. 밝기만 있고 색은 게임이 준다 (view3d/speck.gdshader)
+#   ../bits_f01.png  칸 15x15 × 8 × 17줄: 도는 잎, 십자, 빛 알, 작은 별, 회복하는 자리의 십자, 반딧불이, 먼지, 재, 흙먼지, 돌 셋, 빛 조각 셋, 바람이 모는 잎 둘. 밝기만 있고 색은 게임이 준다 (view3d/speck.gdshader)
 #   ../lamp_f01.png  12x22: 순례자가 든 등불 (world/pilgrim_view.gd)
 # 게임이 밤에 빛나는 것의 색을 거의 두 배로 올린다. 그래서 불의 색은 보이려는 것보다 어둡다.
 """What shines, at four dots to a px: a torch's flame and a torch in the air, the talents' star, the light at the end of a blade held up, loose bits, a lamp."""
@@ -357,6 +357,28 @@ def bit(rows):
     return im
 
 
+def blown(k, long, wide):
+    """A leaf the wind drives, at eighth `k` of its roll: half so `long`, half so `wide` (dots). It turns over once: its back is dull, its edge thin."""
+    im, m = blank(BIT_CELL, BIT_CELL), BIT_CELL / 2
+    roll, turn = math.tau * (k + 0.5) / FRAMES, 0.5 + 0.75 * math.sin(math.tau * k / FRAMES)
+    c, s, flat = math.cos(turn), math.sin(turn), max(abs(math.cos(roll)), 0.3)
+    back = math.cos(roll) < 0
+    for y in range(BIT_CELL):
+        for x in range(BIT_CELL):
+            dx, dy = x + 0.5 - m, y + 0.5 - m
+            u = (dx * c + dy * s) / long
+            v = (-dx * s + dy * c) / wide + 0.35 * (u * u - 0.3) * math.sin(roll)    # it is bent
+            half = (1 - abs(u) ** 1.8) * flat if abs(u) < 1 else 0
+            if abs(v) >= half:
+                if -1.5 < u < -0.7 and abs(v) * wide < 0.55:
+                    im.putpixel((x, y), (TONES["3"],) * 3 + (255,))
+                continue
+            rib = flat > 0.5 and abs(v) * wide < 0.5 and u < 0.7
+            ch = "P" if rib and not back else "3" if v > half - 0.9 / wide and half * wide > 1.2 else "P" if back else "7" if v < 0 else "5"
+            im.putpixel((x, y), (TONES[ch],) * 3 + (255,))
+    return im
+
+
 # ---- the nine lamps of a prayer: eight dots from one to the next, so none is wider than seven
 CUP = ["kmmmmmk", "konnnnk", "kommnnk", ".komnk.", "..kkk.."]
 CUP_LIT = {"k": INK, "o": (236, 178, 84), "m": (190, 126, 52), "n": (126, 78, 34)}
@@ -463,6 +485,7 @@ def sheets():
         "call_f01": [[call(k) for k in range(FRAMES)]],
         "bits_f01": [[bit(r) for r in rows] for rows in (LEAF, CROSS, GRAIN, SPARK, PLUS, FLY, MOTE, ASH)]
                     + [[puff(k, 11, 0.45, 3) for k in range(FRAMES)]]
-                    + [[bit(r) for r in rows] for rows in (CHIP, SPLINTER, LUMP, EMBER, GLEED, STREAK)],
+                    + [[bit(r) for r in rows] for rows in (CHIP, SPLINTER, LUMP, EMBER, GLEED, STREAK)]
+                    + [[blown(k, 5.0, 2.9) for k in range(FRAMES)], [blown(k, 3.9, 2.3) for k in range(FRAMES)]],
         "lamp_f01": [[lamp()]],
     }
