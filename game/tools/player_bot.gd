@@ -685,7 +685,7 @@ func _best_dir(threats: Array[Threat], sees: bool) -> Vector2i:
 			_way_to = to
 			_way = _way_there(to)
 			_way_again = _tick + WAY_TICKS
-			if _way.is_empty() and _foe != null and not lifts and not waits:
+			if _way.is_empty() and _foe != null and not lifts and not waits and not (sees and _in_reach()):
 				_no_way[_foe.id] = _tick + NO_WAY_TICKS
 			if not _way.is_empty() and (_tick - _was_at > HUNG_TICKS or not _walks_to(_way[0])):  # by the middle of his own tile first
 				_way.insert(0, (Vector2(Vector2i((_p.sim_position / Config.TILE).floor())) + Vector2(0.5, 0.5)) * Config.TILE)

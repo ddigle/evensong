@@ -1,5 +1,5 @@
 extends "res://tools/fight_bot.gd"
-## What an hour of fighting costs one player alone, in the first dungeon, the second or above ground at night: he goes from one foe to the nearest next, whoever
+## What an hour of fighting costs one player alone, in the first dungeon, the second, the third or above ground at night: he goes from one foe to the nearest next, whoever
 ## the game sends (its own cap, pace and elites). Fallen, he starts again whole and with his potions where he came in, as one does who walks back from the
 ## village (that walk takes no time here; at night the middle of the ash); with --stays where he fell, amid those who felled him, who then do it again: the tables up to 2026-12-30. Nobody digs, picks up or rests in between, so an
 ## hour here holds more fights than a person's: what each foe costs is the number to take along.

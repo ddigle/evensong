@@ -182,7 +182,9 @@ static func walked(dir: Vector2i, answers: bool) -> Vector2:
 	return (Vector2(dir) if answers else MapCam.now.in_picture(Vector2(dir))).normalized()
 
 
-## How far (0..1) it is tilted that points `px` off, from `near` on, for skill `id`: the whole tilt is as far as that goes.
+## How far (0..1) it is tilted that points `px` off, from `near` on, for skill `id`: the whole tilt is as far as that goes. Who goes from a whole tilt to a skill of a
+## longer reach lets the stick back a little, and where that is Pad.SPRING_FALL or more in SPRING_TICKS the game takes it for a stick let go and keeps the whole tilt:
+## an arrow rain on one 104 to 116 px off comes down at its far end.
 static func tilt(px: float, near: float, id: StringName) -> float:
 	return clampf((px - near) / (Pad.far(id) - near), 0.0, 1.0)
 

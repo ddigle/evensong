@@ -87,10 +87,20 @@ func _check_screen(cam: MapCam) -> void:
 
 ## The pad's bot tilts the stick so that the game's own reading of it (Pad.aim_point) is where the mouse would be, for every skill as far as that goes.
 func _check_tilt() -> void:
+	var p: Player = Player.new()
+	p.setup(C.open_world(Vector2i(40, 40)), "paladin", Vector2(320, 320))
+	p.inventory.add(&"sword", 1)
+	PlayerBot.dress(p, "basic", {})
+	var was: Array = [Pad._aim, Pad._tilt]
+	Pad._aim = PadHands.pushed(Vector2.RIGHT)
 	for id: StringName in [&"", &"arrow_rain", &"rockfall", &"judgement", Skills.POTION_THROW] as Array[StringName]:
 		for px: float in [Pad.AIM_ARMED_PX, 60.0, 90.0] as Array[float]:
-			check(absf(lerpf(Pad.AIM_ARMED_PX, Pad.far(id), PadHands.tilt(px, Pad.AIM_ARMED_PX, id)) - px) < 0.01, "'%s': the stick points %d px off" % [id, px])
+			Pad._tilt = PadHands.tilt(px, Pad.AIM_ARMED_PX, id)
+			check(absf(Pad.aim_point(p, id).distance_to(Pad._aim_from(p)) - px) < 0.01, "'%s': the stick points %d px off" % [id, px])
 		check_eq(PadHands.tilt(Pad.far(id) + 50.0, Pad.AIM_ARMED_PX, id), 1.0, "'%s': farther than it goes is the whole tilt" % id)
+	Pad._aim = was[0]
+	Pad._tilt = was[1]
+	p.free()
 
 
 ## Sight is a line and the body is not: from every place round a block he gets to one on the other side of its corner.
