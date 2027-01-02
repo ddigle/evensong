@@ -27,6 +27,8 @@ const GONE_TIME: float = 0.6
 const SINKS: float = 1.6
 ## PROVISIONAL (by eye): what stands so near to where a crown lies is hidden by it, in px of the picture's ground: to either side, behind, before.
 const CROWN_HIDES: Vector3 = Vector3(26.0, 64.0, 6.0)
+## PROVISIONAL (by eye): how high over the ground the middle of a fallen crown comes to lie there, in parts of how wide it is.
+const CROWN_LIES: float = 0.27
 ## How long a tree burns (the fire dust, R89). PROVISIONAL (by eye): seconds.
 const BURN_TIME: float = 1.5
 ## How fast the mill's sails turn when no wind blows and when it blows its most (radians a second). PROVISIONAL (by eye).
@@ -94,8 +96,9 @@ class Falling:
 	var top: Vector3  # where its crown comes to lie
 	var leaf: Color
 	var down: bool = false
-	var lies: float = INF  # how high its foot is when it has lain (INF: not yet), and how deep it goes then
-	var deep: float = 0.0
+	var foot: Vector3
+	var hinge: Vector3  # from there: what it goes over on (through a camera of whole dots the rim of its stump; else its foot)
+	var deep: float = -1.0  # how deep it goes when it has lain (under 0: not yet)
 
 
 class Burning:
@@ -239,6 +242,8 @@ func setup(p_stage: SolidStage, p_ground: Ground3D) -> void:
 	ground = p_ground
 	_rev = -1
 	stage.struck.clear()  # rung with nobody to see it
+	for i: int in SolidArt.TREES if MapCam.now.dotted else 0:
+		Felled.of(mesh(StringName("tree_%d" % i)), mesh(&"stump"))  # now, not as the first goes over: a model is read back, and the picture waits for that
 
 
 ## Follows the list (at once when it changed) and, a part of it a frame, whether each still shows.
@@ -435,6 +440,7 @@ func _fell(m: MeshInstance3D, foot: Vector2, leaf: Color) -> void:
 	f.mesh = m
 	f.leaf = leaf
 	f.at = m.basis
+	f.foot = m.position
 	var who: Vector2 = foot + Vector2.LEFT
 	var near: float = INF
 	for p: Vector2 in (players.call() if players.is_valid() else []):  # the nearest one felled it: nobody tells
@@ -449,6 +455,11 @@ func _fell(m: MeshInstance3D, foot: Vector2, leaf: Color) -> void:
 	var to: Vector3 = goes(foot, who, far / Ground3D.PX, them)
 	f.axis = Vector3.UP.cross(to)
 	f.to = PI / 2.0 - atan2(box.size.x * 0.36, far)
+	if MapCam.now.dotted:
+		var cut: Felled = Felled.of(m.mesh, mesh(&"stump"))
+		m.mesh = cut.mesh
+		f.hinge = Vector3(0.0, cut.high, Felled.STEM) + to * cut.half
+		f.to = acos(clampf((box.size.x * CROWN_LIES - cut.high) / (far - cut.high), 0.0, 0.9))
 	f.top = m.position + to * far + Vector3(0.0, 0.8, 0.0)
 	falling.append(f)
 
@@ -459,7 +470,9 @@ func _fall(delta: float) -> void:
 		f.age += delta
 		var k: float = f.age / FALL_TIME
 		var turn: float = pow(k, 2.4) if k < 1.0 else 1.0 - 0.05 * maxf(sin((k - 1.0) * 9.0), 0.0) * exp(-(k - 1.0) * 6.0)  # it springs once
-		f.mesh.basis = Basis(f.axis, f.to * turn) * f.at
+		var over: Basis = Basis(f.axis, f.to * turn)
+		f.mesh.basis = over * f.at
+		f.mesh.position = f.foot + f.hinge - over * f.hinge
 		if k >= 1.0 and not f.down:
 			f.down = true
 			var leaves: GPUParticles3D = burst(lerpf(1.0, 0.3, View3D.live._hour) if View3D.live != null else 1.0, f.leaf)
@@ -469,10 +482,9 @@ func _fall(delta: float) -> void:
 			leaves.restart()
 		var left: float = 1.0 - (f.age - FALL_TIME - LIE_TIME) / GONE_TIME
 		if left < 1.0 and MapCam.now.dotted:
-			if f.lies == INF:
-				f.lies = f.mesh.position.y
-				f.deep = (f.mesh.transform * f.mesh.get_aabb()).end.y - f.lies + 0.1
-			f.mesh.position.y = f.lies - f.deep * pow(1.0 - maxf(left, 0.0), SINKS)
+			if f.deep < 0.0:
+				f.deep = (f.mesh.transform * f.mesh.get_aabb()).end.y - f.foot.y + 0.1
+			f.mesh.position.y -= f.deep * pow(1.0 - maxf(left, 0.0), SINKS)
 		elif left < 1.0:
 			f.mesh.set_instance_shader_parameter(&"risen", maxf(left, 0.0))
 		if left <= 0.0:

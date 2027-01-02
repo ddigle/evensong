@@ -39,6 +39,8 @@ func _check_kinds() -> void:
 	rite.ground = ground
 	var strip: MeshInstance3D = Star3D.strip(0.0)
 	var cloth: MeshInstance3D = BurningGround3D.cloth(ground, Vector2(64, 64), 20.0, ShaderMaterial.new())
+	var over: ArrayMesh = Felled.of(Solids3D.mesh(&"tree_3"), Solids3D.mesh(&"stump")).mesh
+	check_eq(_kind(Ready3D.mesh(Ready3D.On.SOLID) as ArrayMesh), _kind(over, 1), "what its cut end has of each corner")
 	var real: Dictionary[String, Array] = {
 		"a rite's sheet": [Ready3D.On.PLACE, rite._sheet(Vector2(64, 64), 20.0)],
 		"fire on the ground": [Ready3D.On.CLOTH, cloth.mesh],
@@ -47,6 +49,7 @@ func _check_kinds() -> void:
 		"a shield": [Ready3D.On.BUILT, CastScenes.shield_mesh()],
 		"a bell": [Ready3D.On.BUILT, CastScenes.bell_mesh()],
 		"a tree": [Ready3D.On.SOLID, Solids3D.mesh(&"tree_3")],
+		"a tree that goes over": [Ready3D.On.FELLED, over],
 	}
 	for what: String in real:
 		var on: Ready3D.On = real[what][0]
@@ -57,8 +60,8 @@ func _check_kinds() -> void:
 
 
 ## What `m` has of each corner. How they are strung together is no matter.
-static func _kind(m: ArrayMesh) -> int:
-	return m.surface_get_format(0) & ~Mesh.ARRAY_FORMAT_INDEX
+static func _kind(m: ArrayMesh, surface: int = 0) -> int:
+	return m.surface_get_format(surface) & ~Mesh.ARRAY_FORMAT_INDEX
 
 
 func _check_made() -> void:
