@@ -12,6 +12,8 @@ const HE_WIDE: float = 26.0
 var eye: Callable = Callable()
 ## Where the local player's feet are (world px; INF: he is gone); not set: it makes way for nobody.
 var him: Callable = Callable()
+## Where the numbers and words of blows are in the picture (View3D.numbers); not set: it lies on them.
+var numbers: Callable = Callable()
 ## The middle of the thing's near edge and of the thing (world px), how far over that edge the flat game's drawing of it ends (px of the picture), and how high
 ## the solid is (px).
 var at: Vector2 = Vector2.INF
@@ -34,12 +36,28 @@ func _process(delta: float) -> void:
 			var foot: Vector2 = eye.call(middle, 0.0)
 			if get_viewport_rect().has_point(foot):  # a high one far up the picture has its top out of it: its name stays, under the lines there
 				position.y = maxf(position.y, float((get_parent() as Hud).step_end() + Hud.PLATE_UP) - TOP_Y)
+			if _on_number():
+				return
 			if him.is_valid():
 				var feet: Vector2 = him.call()
 				make_way(feet.is_finite() and _over(feet), delta)
 			return
 		var on: Vector2 = eye.call(at)
 		position = (on - Vector2(0.0, high + TOP_Y + UiText.LINE)).round()
+
+
+## A number it lies on is seen from its first frame: the name is gone at once, for who strikes the thing knows it by now, and is back a while after the last one.
+func _on_number() -> bool:
+	if not numbers.is_valid():
+		return false
+	var all: Array[Rect2] = numbers.call()
+	var its: Rect2 = place()
+	if not all.any(func(r: Rect2) -> bool: return r.intersects(its)):
+		return false
+	modulate.a = _least()
+	_told = maxf(_told, READ_S)
+	_off_him = 0.0
+	return true
 
 
 ## Whether it lies on who has his feet at `feet`: right behind the thing his face is where its name is.
