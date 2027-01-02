@@ -1649,6 +1649,15 @@ func _check_work_told() -> void:
 	press(r, null, a, blow)
 	_tick(r, 2)
 	check(_told_work(host, foot).contains("STRUCK craft_anvil"), "the blow in time (%s, %s)" % [_told_work(host, foot), ma.ops_refused])
+	# What he wears gives out at a hit: told where he stands, once.
+	_tick(r, Config.SKILL_BURST_TICKS)
+	ma.player.inventory.armor = ItemStack.new(&"armor_t1", 1, 0, 1)
+	check(ma.player.take_hit(3, true) != 0, "setup: hit")
+	_tick(r, 1)
+	check_eq(_told_work(host, ma.player.sim_position), "BROKE gear_break", "his armour broke")
+	_tick(r, 3)
+	var broke: Array = b.s.client.combat.bursts.values().filter(func(t: NetCombat.BurstTrack) -> bool: return t.kind == Arena.BurstKind.WORKED and roundi(t.radius) == BenchWork.Did.BROKE)
+	check(broke.size() == 1 and broke[0].owner == ma.slot, "the other's machine has that too (%d)" % broke.size())
 
 
 ## What is told of the work at the station with its foot at `foot` in arena `a` now.
