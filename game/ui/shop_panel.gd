@@ -8,7 +8,9 @@ extends Node2D
 ##     when sold out and the icon dimmed), then a small silver coin and its price (both dim when the player's money is short). The
 ##     keyboard's entry has a gold frame.
 ##     A small green arrow up on the frame at the left: better than the gear the player fights with or wears, and for their class.
-##   - A bright strip at the bottom, right over the bag: a click there sells, for the price in the slot. How a new player comes by his first money.
+##   - A bright strip at the bottom, right over the bag: a click there sells, for the price in the slot. How a new player comes by his first money. Under it
+##     the key that sells all that was picked up (Sweep, Main.shop_sweep) and what it brings; pressed once (`armed`) the strip says what goes, and the slots
+##     it goes from have gold corners. Any other press and it is as before.
 ##   - Sell marks over the inventory grid: a stack the merchant buys shows what one fetches (gold digits, top right of its
 ##     slot); a stack he does not buy is dimmed, and one he buys no more of today too, its price still there, dim (`day`).
 ##   - A refused click flashes the entry or the slot (a red frame, and its reason's mark: a struck coin = not enough money, a
@@ -19,6 +21,9 @@ extends Node2D
 
 signal buy_requested(index: int)
 signal sell_requested(slot: int, whole: bool)
+## A right click on a bag slot: what lies there is to stay when the key sells (Main.shop_stay); a Shift+click on armour, which sells nothing.
+signal stay_requested(slot: int)
+signal armor_kept
 
 ## IMPL layout (px): padding, header, gap above the inventory grid's top row (the chest panel's), entries a row, an entry's
 ## width and the gap between entries, the coin's size, frames a refusal shows.
@@ -30,11 +35,14 @@ const ENTRY_W: int = 38
 const ENTRY_GAP: int = 2
 const COIN_SIZE: int = 7
 const FLASH_FRAMES: int = 40
+## IMPL (px): how long a corner of a slot about to be emptied is, and how far left of its place in the chest the ribbon hangs (over the price there).
+const CORNER: int = 6
+const RIBBON_LEFT: int = 12
 const TITLE: String = "순례 상인"
 ## PROVISIONAL (playtest 12-11, together-12; art.md: a dim line under the header was the last thing read): the strip right over the bag, always: how to
 ## sell him something and how much goes at a click, for the gold digits over its slot (_sell_marks). "금빛 값" was read as paid in gold coins; with no word of the price nobody was sure what the digits are. BUYS_H px with the 2 px between it and the entries.
 const BUYS_TOO: String = "가방을 눌러 노란 값에 하나 팔기"
-const BUYS_H: int = 15
+const BUYS_H: int = 27
 const BUYS_FILL: Color = Color(Color8(0x9c, 0x6a, 0x1f), 0.62)
 const REFUSE: Color = Color8(0xb8, 0x2e, 0x24)
 const SHORT: Color = Color8(0xb8, 0x43, 0x2f)
@@ -73,6 +81,11 @@ var class_id: String = ""
 var day: WorldProgress = null
 ## As ChestPanel's.
 var needs: Callable
+## What the key that sells all at once would sell now (Main._sweep_look), whether a stack is of what it sells and is to stay, and what it was asked for
+## once already (null: it was not): the next press sells that.
+var sweeps: Callable = func() -> Sweep: return null
+var stays: Callable = func(_s: ItemStack) -> bool: return false
+var armed: Sweep = null
 ## The last refusal (Shop.WHY_*) and what it flashes: an entry (>= 0) or an inventory slot (>= 0), frames left.
 var refused_why: String = ""
 var flash_entry: int = -1
@@ -103,6 +116,7 @@ func open_for(p_shop: Shop, inv: Inventory, p_tile: Vector2i, p_map: int) -> voi
 
 func close() -> void:
 	visible = false
+	disarm()
 	shop = null
 	tile = Walls.NO_CELL
 	_clear_flash()
@@ -170,9 +184,31 @@ func inventory_slot_at(point: Vector2) -> int:
 	return -1
 
 
+## The key was pressed once: `what` is shown, and sold on the next press of it.
+func arm(what: Sweep) -> void:
+	armed = what
+	queue_redraw()
+
+
+func disarm() -> void:
+	if armed != null:
+		armed = null
+		queue_redraw()
+
+
+## The strip's two lines: how to sell one and the key that sells all that was picked up, or, pressed once, what goes and the key again. The second is ""
+## where there is nothing of it (or the controller's button closes the window).
+func strip_told() -> PackedStringArray:
+	var now: Sweep = armed if armed != null else sweeps.call()
+	if now == null or now.empty() or Pad.on and not Pad.can_stow():
+		return [BUYS_TOO, ""]
+	return [NamesKo.sweep_takes(now) if armed != null else BUYS_TOO, NamesKo.sweep_key(now, armed != null)]
+
+
 ## A click at viewport point `point` (`shift` held: a whole stack): an entry asks to buy one, an inventory slot to sell. Returns
 ## whether it was one of them.
 func click_at(point: Vector2, shift: bool = false) -> bool:
+	disarm()
 	var e: int = entry_at(point)
 	if e >= 0:
 		var sees: bool = e == selected or point != _rests
@@ -186,6 +222,7 @@ func click_at(point: Vector2, shift: bool = false) -> bool:
 	if s >= 0:
 		var stack: ItemStack = inventory.stack_at(s)
 		if shift and stack != null and Gear.is_armor(stack.id):
+			armor_kept.emit()
 			return true  # that click puts it on in the bag alone (Hud.wear_clicked): here by habit it would sell what was just bought
 		sell_requested.emit(s, shift)
 		return true
@@ -234,9 +271,15 @@ func _input(event: InputEvent) -> void:
 		if e >= 0 and e != selected:
 			selected = e
 			queue_redraw()
+	if visible and event.is_pressed() and (event is InputEventKey or event is InputEventMouseButton) and not event.is_action(&"drop"):
+		disarm()
 	if not visible or not (event is InputEventMouseButton):
 		return
 	var mb: InputEventMouseButton = event as InputEventMouseButton
+	var at: int = inventory_slot_at((make_input_local(event) as InputEventMouseButton).position)
+	if mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT and at >= 0:
+		stay_requested.emit(at)
+		get_viewport().set_input_as_handled()
 	if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and click_at(get_local_mouse_position(), mb.shift_pressed):
 		get_viewport().set_input_as_handled()
 
@@ -261,7 +304,10 @@ func _draw() -> void:
 	draw_rect(Rect2(p.position.x + PAD, p.position.y + PAD + HEADER - 1, p.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
 	var strip: Rect2i = Rect2i(p.position.x + PAD, p.end.y - PAD - BUYS_H + 2, p.size.x - 2 * PAD, BUYS_H - 2)
 	draw_rect(Rect2(strip), BUYS_FILL)
-	UiText.draw(self, Vector2i(strip.get_center().x, strip.position.y + 2), BUYS_TOO, UiText.INK, 1)
+	var told: PackedStringArray = strip_told()
+	var gold: Color = UiText.GOLD if armed != null else UiText.INK
+	UiText.draw(self, Vector2i(strip.get_center().x, strip.position.y + (2 if not told[1].is_empty() else 8)), told[0], gold, 1)
+	UiText.draw(self, Vector2i(strip.get_center().x, strip.position.y + 2 + UiText.LINE), told[1], gold, 1)
 	var all: Array[Shop.Offer] = Shop.offers()
 	var marked: Array[int] = needed()
 	for i: int in entries():
@@ -362,9 +408,27 @@ func _sell_marks() -> void:
 						draw_rect(Rect2(Vector2(at), Vector2.ONE), VEIL)  # the arrow (Hud's) stands out of its slot: dimmed as one
 			if each > 0 and not buys:
 				Hud.draw_digits(self, each, o + Vector2i(Hud.SLOT - 3, 6), UiText.DIM, true)
+			if stays.call(st):
+				Hud.draw_ribbon(self, o - Vector2i(RIBBON_LEFT, 0))
+		if armed != null and armed.slots.has(slot):
+			for r: Rect2i in corners(sq):
+				draw_rect(Rect2(r), Hud.SELECT)
 		if flash_slot == slot and flash_left > 0:
 			_frame(sq, REFUSE)
 			_strike(sq.grow(-2))
+
+
+## The gold corners on a slot `sq` that the key is about to empty: two px thick, over its frame.
+static func corners(sq: Rect2i) -> Array[Rect2i]:
+	var out: Array[Rect2i] = []
+	var r: Rect2i = sq.grow(1)
+	for x: int in [r.position.x, r.end.x - CORNER]:
+		for y: int in [r.position.y, r.end.y - 2]:
+			out.append(Rect2i(x, y, CORNER, 2))
+	for x: int in [r.position.x, r.end.x - 2]:
+		for y: int in [r.position.y, r.end.y - CORNER]:
+			out.append(Rect2i(x, y, 2, CORNER))
+	return out
 
 
 ## A red diagonal from the top-left to the bottom-right of `r`, 1 px.

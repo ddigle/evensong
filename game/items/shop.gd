@@ -30,6 +30,9 @@ const WHY_WORN_OUT: String = "다 닳아 값이 없다"
 const WHY_EMPTY: String = "빈 칸"
 ## The day's money for the item's lane is spent (still_buys).
 const WHY_DAY: String = "오늘은 더 사지 않는 것"
+## Said by the panel alone: what the key that sells all at once (Sweep) leaves anyway, and why a Shift+click on armour sells nothing (ShopPanel.click_at).
+const WHY_KEPT_ANYWAY: String = "not sold at once anyway"
+const WHY_ARMOR_WHOLE: String = "armour goes by a plain click"
 const WHY_NOT_SOLD: String = "상인이 팔지 않는 것"
 ## M8b (the host's BUY / SELL): the request's tile is not where the merchant stands on that map (or he stands nowhere).
 const WHY_NO_MERCHANT: String = "no merchant there"
