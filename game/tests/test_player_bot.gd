@@ -54,6 +54,7 @@ func run() -> Array[String]:
 	_check_corners()
 	_check_tilt()
 	_check_lava()
+	_check_brew()
 	_check_back()
 	_check_fire()
 	_check_torn()
@@ -111,6 +112,18 @@ func _check_tilt() -> void:
 	Pad._aim = was[0]
 	Pad._tilt = was[1]
 	p.free()
+
+
+## A herbalist has his own brew with him, another what the merchant sells.
+func _check_brew() -> void:
+	for c: String in ["herbalist", "paladin"] as Array[String]:
+		var p: Player = Player.new()
+		p.setup(C.open_world(Vector2i(40, 40)), c, Vector2(320, 320))
+		p.inventory.add(Combat.class_weapon(c), 1)
+		check_eq(PlayerBot.dress(p, "basic", {&"potion_healing": 3}), "", "%s: three potions fit" % c)
+		var at: int = PlayerBot.slot_of(p.inventory, &"potion_healing")
+		check(at >= 0 and p.inventory.stack_at(at).grade == (ItemDB.Grade.FINE if c == "herbalist" else ItemDB.Grade.COMMON), "%s: the potions' grade" % c)
+		p.free()
 
 
 ## Sight is a line and the body is not: from every place round a block he gets to one on the other side of its corner.
