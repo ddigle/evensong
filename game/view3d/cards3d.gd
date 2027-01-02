@@ -237,7 +237,7 @@ const VEIL: float = 0.7
 const ROOF_NEAR: float = 7.0 * Config.TILE
 const FOE_EDGE: Color = Color(0.85, 0.10, 0.06)    # card_behind.gdshader's: a foe's by night
 const ROOF_KEEPS: float = 1.15    # so much farther for who does already, or one on the brink blinked
-const PILLAR_NEAR: Vector2 = Vector2(40.0, 64.0)    # IMPL: so far behind a pillar (px aside, a boss is broad, and away from the camera) it may hide some of who stands there
+const PILLAR_NEAR: Vector2 = Vector2(40.0, 80.0)    # IMPL: so far behind a pillar (px aside, a boss is broad, and away from the camera) it may hide some of who stands there
 const SHOWN: Vector2 = Vector2(10.0, 20.0)    # IMPL: who shows through a roof is drawn so much later (units nearer), the player the last: over the pools and what burns under him
 const HIDES_FROM: float = 0.8    # units nearer than he is: what is before him by less, grass and flowers, is no roof
 ## Whoever is see-through in this frame and was in the last one: a boss, or a foe (_veil).
@@ -676,9 +676,9 @@ func _show_body(c: Card) -> void:
 			c.body.mesh = own
 			c.body.scale = Vector3.ONE
 			c.body.position = deep.body_at(key, Vector2i((c.node.position / Config.TILE).floor()))
-			if String(key).begins_with("pillar"):
-				c.opens = 0.0
-				c.body.set_instance_shader_parameter(&"veils", 0.0)
+			var whole: bool = String(key).begins_with("pillar")
+			c.opens = 0.0 if whole else c.opens
+			c.body.set_instance_shader_parameter(&"veils", 0.0 if whole else 1.0)  # the rest of its things have a hole however low they are (things.gdshader)
 		if key == &"sack":
 			_on_top(c)
 		_light_wicks(c, key)

@@ -581,6 +581,22 @@ func _check_whole(view: View3D, map: int) -> void:
 				seen[Vector2i((c.node.position / Config.TILE).floor())] = c.opens == 0.0 and c.body.get_instance_shader_parameter(&"veils") == 0.0
 	check_eq(seen.size(), view.delve.plan.pillars.size(), "map %d: every pillar was looked at (%s, %s)" % [map, seen, view.delve.plan.pillars])
 	check(not seen.values().has(false), "map %d: none has a hole" % map)
+	var broken: Array[Texture2D] = []
+	for tex: Texture2D in Cards3D.bodies():
+		if str(Cards3D.bodies()[tex][0]) == "shrine_broken":
+			broken.append(tex)
+	var low: int = 0
+	for c: Cards3D.Card in view.cards._alive:
+		if low == 0 and not broken.is_empty() and c.body != null and seen.has(Vector2i((c.node.position / Config.TILE).floor())):
+			var was: Texture2D = c.of.texture
+			c.of.texture = broken[0]
+			view.cards._show_body(c)
+			low += 1
+			check_eq(c.body.get_instance_shader_parameter(&"veils"), 1.0, "what is left of a shrine has a hole, low as it is")
+			c.of.texture = was
+			view.cards._show_body(c)
+			check_eq(c.body.get_instance_shader_parameter(&"veils"), 0.0, "setup: a pillar again")
+	check_eq(low, 1, "setup: one was tried")
 	var code: String = FileAccess.get_file_as_string("res://view3d/deep/things.gdshader")
 	check_has(code, "instance uniform float veils = 1.0;", "what is given none has its hole")
 	check_has(code, "(whole < 0.5 && veils > 0.5 || look_dots < 1.5)", "and in any other picture a pillar has it too")

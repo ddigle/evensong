@@ -259,7 +259,7 @@ func _check_pillar(cards: Cards3D, his: Cards3D.Card, foes: Array[Cards3D.Card])
 	var me: Vector2i = Aim.cell_of(cards.hero_at)
 	cards.deep = Deep3D.new()
 	cards.deep.plan = DeepPlan.new(DungeonGen.generate(3, DungeonSet.WIDE.sizes[Config.MAP_DUNGEON]), null, DeepPlan.Buried.new())
-	var rows: Dictionary[Vector2i, bool] = {Vector2i(1, 1): true, Vector2i(2, 2): true, Vector2i(2, 1): true, Vector2i(4, 4): false, Vector2i(-1, -1): false, Vector2i(5, 0): false, Vector2i(0, 5): false}
+	var rows: Dictionary[Vector2i, bool] = {Vector2i(1, 1): true, Vector2i(2, 2): true, Vector2i(2, 1): true, Vector2i(3, 3): true, Vector2i(4, 4): false, Vector2i(-1, -1): false, Vector2i(5, 0): false, Vector2i(0, 5): false}
 	for off: Vector2i in rows:
 		cards.deep.plan.pillars = [me + Vector2i(40, 0), me + off] as Array[Vector2i]
 		_stand(cards, foes, [Vector2(5, -3), far, far])
@@ -286,6 +286,13 @@ func _check_pillar(cards: Cards3D, his: Cards3D.Card, foes: Array[Cards3D.Card])
 		check_eq([(there._roofed_mats[i].next_pass as ShaderMaterial).get_shader_parameter(&"by_stone"), (cards._roofed_mats[i].next_pass as ShaderMaterial).get_shader_parameter(&"by_stone")], [1.0, 0.0],
 			"dark behind a pillar, himself behind a trunk")
 	there.free()
+	MapCam.now.dotted = false
+	there = Cards3D.new()
+	there.deep = cards.deep
+	there.setup(add_node(Node2D.new()) as Node2D, cards.ground, cards.solids)
+	check_ne(there._sheet_mat.shader, Cards3D.marking(), "in any other picture of it they leave none, as they never did")
+	there.free()
+	MapCam.now.dotted = true
 	cards.deep.free()
 	cards.deep = null
 
