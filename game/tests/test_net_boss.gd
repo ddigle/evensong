@@ -621,9 +621,9 @@ func _check_world_bosses(plain: PackedByteArray) -> void:
 			var bad: PackedByteArray = plain.duplicate()
 			bad[at] = call
 			var read: NetProtocol.WorldState = NetProtocol.decode_world(bad)
-			check_eq(read.ok, call < 8 and i != WorldProgress.BOSS_THIRD, "boss %d's first byte %d: its call and where its relic is; a bit more, or a relic of the third's, is refused" % [i, call])
+			check_eq(read.ok, call < 8, "boss %d's first byte %d: its call and where its relic is; a bit more is refused" % [i, call])
 			if read.ok:
-				check_eq([read.called, WorldProgress.relic_at(read.relics, WorldProgress.RELICS[i]), WorldProgress.relic_at(read.relics, WorldProgress.RELICS[1 - i])],
+				check_eq([read.called, WorldProgress.relic_at(read.relics, WorldProgress.RELICS[i]), WorldProgress.relic_at(read.relics, WorldProgress.RELICS[(i + 1) % WorldProgress.BOSSES])],
 					[(call & 1) << i, call >> 1, 0], "boss %d's %d read as that, and nothing of the other's" % [i, call])
 				check_eq(NetProtocol.encode_world(null, 0, hour, read.called, 0, 0, read.relics)[at], call, "and written as that")
 		for bit: int in [Config.CLASSES.size(), 8, 15]:
@@ -1481,7 +1481,7 @@ func _check_called_boss() -> void:
 ## Where the relic the altar still wants is, on a map a guest is not on: the host says so, as it changes, and to who comes late.
 func _check_relic_told() -> void:
 	for id: StringName in Config.ALTAR_UPGRADE_FROM:
-		var r_id: StringName = Config.BOSS_RELIC if id == Config.ALTAR_UPGRADE else Config.SAINT_RELIC
+		var r_id: StringName = Crafting.recipe(id).inputs[0].item
 		check_eq(WorldProgress.RELIC_FROM[WorldProgress.RELICS.find(r_id)], Config.ALTAR_UPGRADE_FROM[id], "%s raises from the tier of its upgrade" % r_id)
 	var r: Rig = _boss_rig(MINER)
 	var below: Client = _join(r, 101, PALADIN)

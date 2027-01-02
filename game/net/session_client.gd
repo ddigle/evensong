@@ -708,8 +708,7 @@ func on_edit(payload: PackedByteArray) -> void:
 				kin = Morning.BY_ENTRANCE
 			elif Reclaimed.is_kind(WorldItems.gatherable_for(edit.value)) and Reclaimed.ground_of(w.data, edit.cell) != Walls.NO_CELL:
 				kin = Reclaimed.GREW
-				var by: Vector2i = Reclaimed.ground_of(w.data, edit.cell)
-				sprung[Reclaimed.AT] = by.y * w.data.size.x + by.x
+				Reclaimed.note_grew(sprung, w.data, Reclaimed.ground_of(w.data, edit.cell))
 			sprung[kin] = sprung.get(kin, 0) + 1
 		if creeps:
 			crept.append(edit.cell)  # 2-4a: the spread's: shown with the tick's others (_show_crept)

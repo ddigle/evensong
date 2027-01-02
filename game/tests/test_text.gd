@@ -398,7 +398,7 @@ func _check_fits() -> void:
 	no_relic.seen[Config.BOSS_RELIC] = true  # known from before (a character's knowledge goes from world to world), not held
 	no_relic.seen[Config.SAINT_RELIC] = true
 	for r: Crafting.Recipe in Crafting.recipes():
-		if not r.is_upgrade():
+		if not r.is_upgrade() or r.from_tier() >= Config.ENTRANCE3_TIER:  # (the third's: test_altar2.gd)
 			continue
 		var done: InfoCard.Content = InfoCard.of_recipe(r, "paladin", no_relic, raised)
 		var rust: bool = done.blocks.any(func(b: Array) -> bool: return b.any(func(seg: Array) -> bool: return seg[1] == InfoCard.BAD))
@@ -548,7 +548,7 @@ func _check_milestone_fits() -> void:
 	stowed_lines.append(NamesKo.stowed(stowed))
 	stowed.full = false
 	stowed_lines.append(NamesKo.stowed(stowed))
-	var lines: PackedStringArray = [NamesKo.entrance2_open(Vector2i(-9, 9)), NamesKo.entrance2_open(Vector2i(9, -9)), NamesKo.ENTRANCE2_HOLDS, NamesKo.VILLAGE_UNDRAWN, NamesKo.BOSS_FELL,
+	var lines: PackedStringArray = [NamesKo.entrance2_open(Vector2i(-9, 9)), NamesKo.entrance2_open(Vector2i(9, -9)), NamesKo.ENTRANCE2_HOLDS, NamesKo.ENTRANCE3_HOLDS, NamesKo.VILLAGE_UNDRAWN, NamesKo.BOSS_FELL,
 		NamesKo.SAINT_FELL, NamesKo.DEMON_FELL, NamesKo.RELIC_GOT[Config.DEMON_RELIC], NamesKo.boss_reset(BossSim.DEMON), NamesKo.boss_reset(BossSim.LEADER), NamesKo.boss_reset(BossSim.SAINT), NamesKo.PILLAR_DEBRIS, NamesKo.saint_warded_note(),
 		NamesKo.SAINT_WARDED_HOW, NamesKo.RELIC_USE, NamesKo.AMBUSHED, NamesKo.AMBUSH_BEATEN, NamesKo.GROUND_BREATHES,
 		NamesKo.ROOT_GULPED, NamesKo.SPIT_BURST]
@@ -567,7 +567,7 @@ func _check_milestone_fits() -> void:
 				lines.append(NamesKo.told(note, i, map))
 			lines.append(NamesKo.told(note, 0, map, NamesKo.friend_name("가".repeat(40), "archer")))
 	lines.append(NamesKo.SEAL_HERE)
-	lines.append_array([NamesKo.ASH_LEFT.format({"n": 13}), NamesKo.RECLAIMED])
+	lines.append_array([NamesKo.ASH_LEFT.format({"n": 13}), NamesKo.RECLAIMED, NamesKo.RECLAIMED_EVERY])
 	var nine: WorldProgress = WorldProgress.new()
 	nine.people = Config.MAX_PLAYERS
 	nine.tales[Belfry.KEY] = Belfry.STAGES * Belfry.SIXTEEN
@@ -583,6 +583,7 @@ func _check_milestone_fits() -> void:
 	lines.append(NamesKo.TOWER_BELL)
 	for turn: int in NamesKo.COMPASS.size():
 		lines.append(NamesKo.RECLAIMED_GREW.format({"what": "약초와 버섯이", "way": NamesKo.COMPASS[turn]}))
+		lines.append(NamesKo.RECLAIMED_GREW_ON.format({"n": 3, "what": "약초와 버섯이", "way": ", ".join([NamesKo.COMPASS[turn], NamesKo.COMPASS[turn - 1], NamesKo.COMPASS[turn - 2]])}))
 		for ore: StringName in [&"ore_copper", &"ore_iron", &"ore_silver"] as Array[StringName]:
 			lines.append_array([NamesKo.sensed(99, 98, ore, turn, 12), NamesKo.sensed(99, 99, ore, turn, 12)])
 	lines.append(NamesKo.CALL_EACH)
@@ -605,7 +606,7 @@ func _check_milestone_fits() -> void:
 	lines.append_array([NamesKo.PURIFY_IN_VAIN, NamesKo.field_done(true), NamesKo.field_done(false)])
 	var wants: Dictionary[StringName, Array] = {}  # who may all ask for the same thing one day, and how much
 	for who: StringName in Config.VILLAGER_REQUESTS:
-		for row: Array in Config.VILLAGER_REQUESTS[who]:
+		for row: Array in VillagerTalk.every_row(who):
 			var what: StringName = row[0]
 			var most: int = row[3]
 			lines.append(NamesKo.errand([who] as Array[StringName], what, most, most))
@@ -869,6 +870,15 @@ func _check_hud() -> void:
 	hud._watch_relics({}, {Config.SAINT_RELIC: 1})
 	check_eq(hud._note_texts, PackedStringArray([NamesKo.RELIC_GOT[Config.SAINT_RELIC]]), "the saint's: the goal alone where the bench stands")
 	hud.relic_bench = stood
+	# A world whose altar never gets so far: one brought from another world asks for nothing.
+	hud._note_texts.clear()
+	hud._note_until.clear()
+	hud._relic_told.clear()
+	hud.altar_tier = 2
+	for top: int in [2, 3] as Array[int]:
+		hud.altar_top = top
+		hud._watch_relics({}, {Config.DEMON_RELIC: 1})
+		check_eq(hud._note_texts.has(NamesKo.RELIC_GOT[Config.DEMON_RELIC]), top == 3, "the third relic, in a world whose last tier is %d" % top)
 	# An altar past that tier already: a spare relic asks for nothing.
 	hud._note_texts.clear()
 	hud._note_until.clear()

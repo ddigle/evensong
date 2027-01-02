@@ -832,7 +832,7 @@ static func lines_for(id: StringName, phase: int, p: WorldProgress, data: WorldD
 
 
 ## Whether a line's conditions hold: `phase` one of `at` (DayClock.Phase), the weather one of `sky` (Weather.Kind), the altar's tier `tier` or more / under `below`, the leader and the saint
-## fallen or not (`leader`, `saint`), the third way down open with what waits there alive or not (`ground`); in `data`'s village plot `plot` stands (it may wait past its tier) and the altar is `home` on the plaza.
+## and the third dungeon's boss fallen or not (`leader`, `saint`, `demon`), the third way down open with what waits there alive or not (`ground`); in `data`'s village plot `plot` stands (it may wait past its tier) and the altar is `home` on the plaza.
 static func _holds(when: Dictionary, phase: int, p: WorldProgress, data: WorldData, sky: int) -> bool:
 	var skies: Array = when.get("sky", [sky])
 	if not skies.has(sky):
@@ -850,7 +850,9 @@ static func _holds(when: Dictionary, phase: int, p: WorldProgress, data: WorldDa
 	var below: int = when.get("below", 99)
 	var leader: bool = p != null and p.boss_defeated
 	var saint: bool = p != null and p.boss2_defeated
-	return at.has(phase) and tier >= least and tier < below and when.get("leader", leader) == leader and when.get("saint", saint) == saint
+	var demon: bool = p != null and p.boss3_defeated
+	return at.has(phase) and tier >= least and tier < below and when.get("leader", leader) == leader and when.get("saint", saint) == saint \
+		and when.get("demon", demon) == demon
 
 
 static func _begun_at(list: PackedStringArray, n: int) -> PackedStringArray:
@@ -877,7 +879,8 @@ static func request(id: StringName, world_seed: int, day: int, tier: int) -> Req
 	var rows: Array[Array] = rows_at(id, tier)
 	if rows.is_empty():
 		return null
-	var row: Array = _row_on(id, rows, _first_turn(id, world_seed) + day, day, tier)
+	var turn: int = _first_turn(id, world_seed) + day
+	var row: Array = _by_turns(id, _row_on(id, rows, turn, day, tier), turn, tier)
 	var least: int = row[2]
 	var most: int = row[3]
 	var each: int = row[4]
@@ -886,6 +889,24 @@ static func request(id: StringName, world_seed: int, day: int, tier: int) -> Req
 	r.count = least + _mix("%d %s %d" % [world_seed, id, day]) % (most - least + 1)
 	r.reward = r.count * each
 	return r
+
+
+## What `id` asks for when the turn `turn` is its row `row`'s: that, and from the other's tier on every second time Config.VILLAGER_REQUESTS_BY_TURNS's.
+static func _by_turns(id: StringName, row: Array, turn: int, tier: int) -> Array:
+	var others: Dictionary = Config.VILLAGER_REQUESTS_BY_TURNS.get(id, {})
+	var other: Array = others.get(row[0], row)
+	var from: int = other[1]
+	var n: int = Config.VILLAGER_REQUESTS[id].size()
+	return other if tier >= from and turn / n % 2 == 1 else row
+
+
+## Every row `id` ever asks from.
+static func every_row(id: StringName) -> Array[Array]:
+	var out: Array[Array] = []
+	var others: Dictionary = Config.VILLAGER_REQUESTS_BY_TURNS.get(id, {})
+	var rows: Array = Config.VILLAGER_REQUESTS.get(id, [])
+	out.assign(rows + others.values())
+	return out
 
 
 ## `id`'s row on day `day`, whose turn is `turn`: a new world's first day has Config.VILLAGER_FIRST_REQUEST's, and the second another than that, than

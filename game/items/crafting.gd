@@ -50,7 +50,8 @@ extends RefCounted
 ## maximum tier (WHY_TIER_MAX) and where there is no world progress to raise (WHY_NO_ALTAR: a session's host until M12c, a test's bare
 ## inventory). Unlocked like any recipe: once the relic has been in the inventory (Inventory.seen).
 ## 2-3 (● gameplay-design §7 R79): the silver ingot, the silver gear and its repairs (Config.SILVER_RECIPES, GEAR_REPAIR_SILVER: the anvil's,
-## anyone's, whatever the altar's tier), then the second altar upgrade (Config.ALTAR_UPGRADE2: the saint's relic), appended after everything else.
+## anyone's, whatever the altar's tier), then the second altar upgrade (Config.ALTAR_UPGRADE2: the saint's relic), appended after everything else;
+## the third (ALTAR_UPGRADE3) after the third boss's call.
 ## Each upgrade raises from one tier only (Config.ALTAR_UPGRADE_FROM): a relic on another tier is refused and kept (WHY_TIER_LOW, WHY_TIER_PAST;
 ## relics follow a character between worlds, so both happen). The raise to Config.ALTAR_CLEANSE_TIER also cleans the new light's land: it needs
 ## the surface (`surface`) with the altar standing on it (WHY_ALTAR_CARRIED) and gives the edits with the outcome (Outcome.edits, `cleansed`: the
@@ -108,6 +109,9 @@ const WHY_VOW_HELD: String = "that vow is taken"
 const CALL_WHYS: Array[String] = [WHY_ROOM_TAKEN, WHY_ROOM_BUILT, WHY_CALL_AWAKE, WHY_CALLED, WHY_CALL_PAID]
 const WHY_TIER_LOW: String = "the altar is below this relic's tier"
 const WHY_TIER_PAST: String = "the altar is past this relic's tier"
+## The same with the altar at tier 1 and at tier 2: another relic is named as the next.
+const WHY_TIER_LOW1: String = "the altar is below this relic's tier, at tier 1"
+const WHY_TIER_PAST2: String = "the altar is past this relic's tier, at tier 2"
 const WHY_ALTAR_CARRIED: String = "the altar is carried"
 
 
@@ -206,7 +210,7 @@ class Recipe:
 
 	## 2-3 (● R79): an upgrade that also cleans the land of the new light.
 	func cleanses() -> bool:
-		return is_upgrade() and from_tier() + 1 == Config.ALTAR_CLEANSE_TIER
+		return is_upgrade() and from_tier() + 1 >= Config.ALTAR_CLEANSE_TIER
 
 	## M6-fix: why another class may not craft it ("<class>[/<class>...] only"; WHY_CLASS for the herbalist's).
 	func class_refusal() -> String:
@@ -350,6 +354,7 @@ static func _build_chain() -> void:
 	_add_stones(Element.gear().filter(func(id: StringName) -> bool: return not Config.THIEF_GEAR.has(id) and not Gear.is_third(id)))
 	_build_third()
 	_add_calls(Config.CALL_RECIPES.slice(2))  # the third boss's: a CRAFT index keeps its meaning
+	_add_upgrades(Config.ALTAR_UPGRADE3_RECIPES)
 	if ItemDB.trial():
 		_build_blades()
 
@@ -1429,12 +1434,12 @@ static func makes_many(r: Recipe) -> bool:
 static func _upgrade_refusal(r: Recipe, progress: WorldProgress, surface: WorldData) -> String:
 	if progress == null:
 		return WHY_NO_ALTAR
-	if not progress.can_raise():
+	if not progress.can_raise(surface):
 		return WHY_TIER_MAX
 	if progress.altar_tier < r.from_tier():
-		return WHY_TIER_LOW
+		return WHY_TIER_LOW if progress.altar_tier == 0 else WHY_TIER_LOW1
 	if progress.altar_tier > r.from_tier():
-		return WHY_TIER_PAST
+		return WHY_TIER_PAST if progress.altar_tier == 1 else WHY_TIER_PAST2
 	if not r.cleanses():
 		return ""
 	if surface == null:
