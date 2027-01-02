@@ -190,7 +190,8 @@ func refresh() -> void:
 	if station != null and inventory != null:
 		var shown: Array[Crafting.Recipe] = Crafting.shown_recipes(station.kind, inventory, progress)
 		for r: Crafting.Recipe in Crafting.recipes_for(station.kind):
-			if shown.has(r) or ((r.is_repair() or r.enchants()) and not r.for_him() and recipes.has(r)):
+			# These stay until the window is closed, a raise that a friend made meanwhile too: a click there is not for the row that would come up (a call, and its price).
+			if shown.has(r) or ((r.is_repair() or r.enchants() or r.is_upgrade()) and not r.for_him() and recipes.has(r)):
 				now.append(r)
 				if not r.call.is_empty():
 					now.append_array(Crafting.recipes_for(station.kind).filter(func(v: Crafting.Recipe) -> bool: return v.call == r.call and vows.has(v.vow)))
