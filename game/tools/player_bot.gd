@@ -381,6 +381,8 @@ func _act() -> void:
 	var threats: Array[Threat] = _heeded()
 	var sees: bool = _has_foe() and _sees()
 	var dir: Vector2i = _best_dir(threats, sees)
+	if _p.vitals.dashing():
+		dir = _p.vitals.dash_dir  # the keys he dashed with are down yet: a new way in its first ticks turns it (#1460)
 	var mouse: Vector2 = _aim() if _has_foe() else _p.sim_position
 	var click: bool = false
 	var skill: int = -1
