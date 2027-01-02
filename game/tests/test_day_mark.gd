@@ -11,6 +11,8 @@ var _nodes: Array[Node] = []
 
 func run() -> Array[String]:
 	_check_places()
+	_check_places_below()
+	_check_maps()
 	_check_day()
 	_check_rest()
 	_check_next_day()
@@ -47,6 +49,60 @@ func _check_places() -> void:
 				kinds["%s %s" % [spot.kind, spot.trick]] = true
 			check_eq(kinds.size(), 2 * ((Config.HERETIC_MIX["dungeon"] as Dictionary).size() - 1), "%s: every other kind with both its tricks in four months" % name_of)
 			_check_turns(s, size, cells.size(), name_of)
+
+
+## The second dungeon's: deep, free, and in no room that something else happens in (an ambush, the tomb, the quiet thing of the day), nor the saint's.
+func _check_places_below() -> void:
+	for by: DungeonSet in [DungeonSet.OLD, DungeonSet.WIDE] as Array[DungeonSet]:
+		var size: Vector2i = by.sizes[Config.MAP_DUNGEON2]
+		for s: int in range(1, 13):
+			var name_of: String = "below, seed %d, %s" % [s, size]
+			var cells: Array[Vector2i] = QuietRooms.marks(s, size, Config.MAP_DUNGEON2)
+			var picks: QuietRooms.Picks = QuietRooms.of(s, size, Config.MAP_DUNGEON2)
+			var d: WorldData = DungeonGen.build(s, size, Config.MAP_DUNGEON2)[0]
+			var steps: Dictionary[Vector2i, int] = Arena.arrival_distances(d)
+			var saint: BossRoom.Layout = BossRoom.for_saint(s, size)
+			var others: Array[Rect2i] = picks.ambushes + picks.tombs
+			for nook: DayFind.Nook in picks.finds:
+				others.append(nook.room)
+			check(cells.size() >= 2, "%s: two places to go by turns (%d)" % [name_of, cells.size()])
+			for c: Vector2i in cells:
+				check(Movement.can_stand(d, Arena.spawn_feet(c)) and steps.has(c) and steps[c] >= by.elite_from and not others.any(func(r: Rect2i) -> bool: return r.has_point(c))
+					and not saint.room.has_point(c), "%s: %s is deep, free and in no other's room" % [name_of, c])
+			var kinds: Dictionary[String, bool] = {}
+			for day: int in range(1, 120):
+				var spot: DayMark.Spot = DayMark.of(s, size, day, Config.MAP_DUNGEON2)
+				var off: Vector2 = Arena.spawn_feet(spot.cell) - DungeonGen.arrival_point(d)
+				check(spot.map == Config.MAP_DUNGEON2 and cells.has(spot.cell) and absf(off.angle_to(TOWARD[NamesKo.COMPASS[spot.way]])) < deg_to_rad(27.0), "%s, day %d: %s of the stairs" % [name_of, day, NamesKo.COMPASS[spot.way]])
+				kinds["%s %s" % [spot.kind, spot.trick]] = true
+			check_eq(kinds.size(), 2 * (Config.HERETIC_MIX["dungeon2"] as Dictionary).size() - 1, "%s: every kind with both its tricks, but for the leader of a pack" % name_of)
+			check(not kinds.has("hound true"), "%s: who has no pack leads none" % name_of)
+
+
+## The dungeons have it by turns, one for each day somebody asks for a crystal, and in each the places go by turns too; the first alone before the second is open.
+func _check_maps() -> void:
+	for s: int in range(1, 21):
+		var p: WorldProgress = WorldProgress.new()
+		var last: Dictionary[int, DayMark.Spot] = {}
+		var was: int = -1
+		for day: int in range(1, 120):
+			p.day = day
+			p.day_tier = 0
+			check_eq(DayMark.map_of(s, p), Config.MAP_DUNGEON, "seed %d, day %d: the second still shut" % [s, day])
+			p.day_tier = 1
+			if not VillagerTalk.IDS.any(func(id: StringName) -> bool: return VillagerTalk.request(id, s, day, 1) != null and VillagerTalk.request(id, s, day, 1).item == &"crystal_fire"):
+				continue
+			var map: int = DayMark.map_of(s, p)
+			p.altar_tier = 1 + day % 2
+			if not check(map != was and DayMark.MAPS.has(map) and DayMark.map_of(s, p) == map, "seed %d, day %d: the other dungeon's turn, whatever the altar does by day" % [s, day]):
+				return
+			was = map
+			var size: Vector2i = DungeonSet.WIDE.sizes[map]
+			var spot: DayMark.Spot = DayMark.of(s, size, day, map, DayMark.turn(s, p) / 2)
+			if not check(not last.has(map) or QuietRooms.marks(s, size, map).size() < 2 or last[map].cell != spot.cell, "seed %d, day %d: not where the last one was there" % [s, day]):
+				return
+			last[map] = spot
+		check_eq(last.size(), 2, "seed %d: both" % s)
 
 
 const TOWARD: Dictionary[String, Vector2] = {"동쪽": Vector2(1, 0), "남동쪽": Vector2(1, 1), "남쪽": Vector2(0, 1), "남서쪽": Vector2(-1, 1),
@@ -287,7 +343,7 @@ func _check_main() -> void:
 		p.day += 1
 	main._mark_the_day()
 	check(main._day_mark == null and main.visit.mark == null, "nobody asks for one: none")
-	while not VillagerTalk.wants_crystal(d, p):
+	while not VillagerTalk.wants_crystal(d, p) or DayMark.map_of(s, p) != Config.MAP_DUNGEON:
 		p.day += 1
 	main._mark_the_day()
 	var spot: DayMark.Spot = main.visit.mark
@@ -363,6 +419,7 @@ func _check_main() -> void:
 	p.served.assign(VillagerTalk.IDS)
 	main._mark_the_day()
 	check(main._day_mark == spot, "the thing handed over: still that day's")
+	_check_below(main, a)
 	p.day += 1
 	a.heretics.clear()
 	main.put_test_room(CliOptions.parse(PackedStringArray(["--test-room=mark"])))
@@ -376,6 +433,32 @@ func _check_main() -> void:
 	check(main._named_elite == a.mark.foe.id and node != null and node.trick_name != null and told.contains(NamesKo.trick(a.mark.foe)), "come near, its trick's name shows, as the smith says it")
 	main.get_parent().remove_child(main)
 	main.free()
+
+
+## The next one asked for is the second dungeon's: it stands there, none in the first, and the smith says so.
+func _check_below(main: Main, first: Arena) -> void:
+	var p: WorldProgress = main.world_progress()
+	var d: WorldData = main.world.data
+	p.begin_day(p.day + 1)
+	while not VillagerTalk.wants_crystal(d, p):
+		p.begin_day(p.day + 1)
+	main._mark_the_day()
+	var second: Arena = main.arenas[Config.MAP_DUNGEON2]
+	var spot: DayMark.Spot = main.visit.mark
+	if not check(spot != null and spot.map == Config.MAP_DUNGEON2 and second.mark.spot == spot and first.mark.spot == null, "the next one is the second dungeon's, and none in the first"):
+		return
+	check(second.data.size == DungeonSet.under(d).sizes[Config.MAP_DUNGEON2] and QuietRooms.marks(d.world_seed, second.data.size, Config.MAP_DUNGEON2).has(spot.cell), "at a place of its own")
+	second.elite_rest = 0
+	second.mark._stand_if_due(second, [] as Array[Player])
+	first.mark._stand_if_due(first, [] as Array[Player])
+	if not check(second.mark.foe != null and second.mark.foe.elite and first.mark.foe == null, "it stands there"):
+		return
+	var told: String = NamesKo.villager_ask(&"smith", &"crystal_fire", 1, 18, spot)
+	check(told.contains("타락한 던전") and told.contains(NamesKo.trick(second.mark.foe)), "the smith says where and which: %s" % told)
+	second.hit_heretic(second.mark.foe, 100000)
+	second.mark.step(second, [] as Array[Player])
+	main._mark_the_day()
+	check(main.visit.mark == null and second.mark.gone(), "fallen: nobody is sent there any more")
 
 
 func _open(dir: String, more: Array[String] = []) -> Main:
@@ -399,12 +482,13 @@ func _quit(main: Main) -> void:
 func _check_reopened() -> void:
 	Village.new_kind = Village.Kind.OAK
 	var dir: String = OS.get_temp_dir().path_join("evensong_test_day_mark_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()])
-	DirAccess.make_dir_recursive_absolute(dir)
-	await _reopen_in(dir)
-	SaveWorldTest._remove_dir(dir)
+	for map: int in DayMark.MAPS:
+		DirAccess.make_dir_recursive_absolute(dir)
+		await _reopen_in(dir, map)
+		SaveWorldTest._remove_dir(dir)
 
 
-func _reopen_in(dir: String) -> void:
+func _reopen_in(dir: String, map: int) -> void:
 	var main: Main = await _open(dir, ["--class=paladin"])
 	if not check(main.world_progress() != null, "setup: a new world, saved in its own folder"):
 		_quit(main)
@@ -413,10 +497,10 @@ func _reopen_in(dir: String) -> void:
 	p.altar_tier = 1
 	p.day_tier = 1
 	main.raise_village(true)
-	while not VillagerTalk.wants_crystal(main.world.data, p):
+	while not VillagerTalk.wants_crystal(main.world.data, p) or DayMark.map_of(main.world.data.world_seed, p) != map:
 		p.day += 1
 	main._mark_the_day()
-	var a: Arena = main.arenas[Config.MAP_DUNGEON]
+	var a: Arena = main.arenas[map]
 	a.mark._stand(a, [] as Array[Player])
 	if not check(a.mark.foe != null, "setup: it stands"):
 		_quit(main)
@@ -429,7 +513,7 @@ func _reopen_in(dir: String) -> void:
 	a.mark.foe.pos = far
 	_quit(main)
 	main = await _open(dir)
-	a = main.arenas[Config.MAP_DUNGEON]
+	a = main.arenas[map]
 	check(main.loaded != null and main.world_progress().day == day and a.mark.foe == null, "opened again on that day")
 	main._mark_the_day()
 	check(a.mark.foe != null and a.mark.foe.id == id and a.mark.foe.trick == trick and main.visit.mark != null, "drawn far off and saved there: the same one")
@@ -442,13 +526,13 @@ func _reopen_in(dir: String) -> void:
 	a.heretics.clear()
 	_quit(main)
 	main = await _open(dir)
-	a = main.arenas[Config.MAP_DUNGEON]
+	a = main.arenas[map]
 	main._mark_the_day()
 	a.elite_rest = 0
 	a.mark._stand_if_due(a, [] as Array[Player])
 	check(main.world_progress().day == day and a.mark.foe == null and a.heretics.is_empty() and main.visit.mark == null, "fallen, saved and opened again: none on that day")
 	main.world_progress().begin_day(day + 1)
-	while not VillagerTalk.wants_crystal(main.world.data, main.world_progress()):
+	while not VillagerTalk.wants_crystal(main.world.data, main.world_progress()) or DayMark.map_of(main.world.data.world_seed, main.world_progress()) != map:
 		main.world_progress().begin_day(main.world_progress().day + 1)
 	main._mark_the_day()
 	a.mark._stand_if_due(a, [] as Array[Player])

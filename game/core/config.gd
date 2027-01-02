@@ -2336,7 +2336,7 @@ const CHAPEL_SEEN_PX: float = 12.0 * TILE
 const CHAPEL_PRAYER_TICKS: int = 12 * 60
 const CHAPEL_LOST_TICKS: int = 3 * 60
 const CHAPEL_REST_TICKS: int = 10 * 60 * 60
-## PROVISIONAL (docs/design/foes.md, 발굴 "오늘의 표적", ○): DayMark: how many places of the first dungeon the elite of the day has to stand on by turns,
+## PROVISIONAL (docs/design/foes.md, 발굴 "오늘의 표적", ○): DayMark: how many places of each dungeon the elite of the day has to stand on by turns,
 ## and how far apart (tiles). It shares the elites' rest (HERETIC_ELITE_REST_TICKS) and comes once a day.
 const DAY_MARK_PLACES: int = 5
 const DAY_MARK_APART_TILES: int = 8
