@@ -67,13 +67,23 @@ func rest(f: BossFight, world_name: String) -> void:
 
 
 ## Whether player `p`, by the door of `f`'s room, may take it again now: a while after its boss fell, so that the press of a fight's last moment does not pay,
-## with nothing left lying in there, and outside (a pillar would stand up on him: BossFight.call_refusal).
-func lies_open(f: BossFight, p: Player, world_name: String) -> bool:
-	if not _is_of(f, world_name) or not f.defeated() or f.called or _dead < Config.VOW_AGAIN_TICKS or f.room.holds(p.sim_position):
+## with nothing left lying in there. `joins`: another has called that boss back meanwhile, and he may pay for his own part too, as at the bench (WorldProgress.
+## call_refusal): until it wakes.
+func lies_open(f: BossFight, p: Player, world_name: String, joins: bool = false) -> bool:
+	if not _is_of(f, world_name) or not by_door(f, p):
 		return false
-	if not f.room.doors.any(func(c: Vector2i) -> bool: return (Vector2(c) + Vector2(0.5, 0.5)).distance_to(Combat.body_point(p.sim_position) / Config.TILE) <= Config.VOW_AGAIN_TILES):
-		return false
-	return not p.data.drops.values().any(func(drop: WorldData.Drop) -> bool: return f.room.holds(Vector2(drop.pos)))
+	if f.called:
+		return joins and not f.sim.awake()
+	return f.defeated() and _dead >= Config.VOW_AGAIN_TICKS \
+		and not p.data.drops.values().any(func(drop: WorldData.Drop) -> bool: return f.room.holds(Vector2(drop.pos)))
+
+
+## Whether player `p` stands by a door of `f`'s room, outside (a pillar would stand up on him: BossFight.call_refusal): a session's host asks this of who pays
+## for a call with no relic bench near (SessionHost._craft).
+static func by_door(f: BossFight, p: Player) -> bool:
+	return f != null and f.room != null and p.data != null and f.data == p.data and not f.room.holds(p.sim_position) \
+		and f.room.doors.any(func(c: Vector2i) -> bool:
+			return (Vector2(c) + Vector2(0.5, 0.5)).distance_to(Combat.body_point(p.sim_position) / Config.TILE) <= Config.VOW_AGAIN_TILES)
 
 
 func _is_of(f: BossFight, world_name: String) -> bool:
