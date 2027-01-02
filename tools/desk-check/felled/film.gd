@@ -1,7 +1,7 @@
 extends SceneTree
 ## What put him down, before the seconds left (Hud, Player.felled_by, NamesKo.down). For list.txt: the lines are alone, a crossbow; and with an ally up, the
-## saint (then under its bar). He has 1 HP, so the first blow is the one.
-## Pictures: OUT/felled_<alone | boss>.png as it came, felled_<...>_longest.png the widest line there is; words: what the line says.
+## saint (then under its bar). He has 1 HP, so the first blow is the one. With --by=bloated a body swells beside him instead: its own words under the bars.
+## Pictures: OUT/felled_<alone | burst | boss>.png as it came, felled_<...>_longest.png the widest line there is; words: what the line says.
 
 
 func _initialize() -> void:
@@ -21,8 +21,12 @@ func _go() -> void:
 	for i: int in 30 if blind else 200:
 		await physics_frame
 	var boss: bool = main.hud.boss_ratio >= 0.0
+	var bursts: bool = "--by=bloated" in OS.get_cmdline_user_args()
 	if not boss:
-		main.arena_here().spawn_heretic(p.sim_position + Vector2(70, 0), HereticSim.CROSSBOW)
+		if bursts:
+			main.arena_here().spawn_heretic(p.sim_position + Vector2(20, 0), HereticSim.BLOATED)
+		else:
+			main.arena_here().spawn_heretic(p.sim_position + Vector2(70, 0), HereticSim.CROSSBOW)
 	for t: int in 1500:
 		await physics_frame
 		if p.vitals.life == Vitals.Life.DOWN:
@@ -30,9 +34,10 @@ func _go() -> void:
 		p.vitals.hp = 1
 	for i: int in 30:
 		await physics_frame
-	var name: String = "felled_" + ("boss" if boss else "alone")
+	var name: String = "felled_" + ("boss" if boss else "burst" if bursts else "alone")
 	await _shot(name)
 	print("FELLED %s: %s, %s" % [name, p.felled_by, NamesKo.down(p.felled_by, Hud.down_seconds(p.vitals))])
+	print("FELLED under the bars: %s" % main.hud.down_help())
 	for what: StringName in NamesKo.FELLED_BY:
 		if UiText.width(NamesKo.down(what, 30)) > UiText.width(NamesKo.down(p.felled_by, 30)):
 			p.felled_by = what
