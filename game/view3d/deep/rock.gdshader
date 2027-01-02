@@ -18,6 +18,9 @@ uniform vec2 lip = vec2(0.75, 2.6);   // tiles from the floor between which the 
 uniform float air = 0.10;    // how much of the lamps' air
 uniform float cap = 0.55;    // right beside a flame the light is held back, the stone stays stone
 uniform float spill = 0.8;   // how far a lamp's light bends up over the edge on to the tops
+const vec3 FRONT = vec3(0.5, 0.35, 1.0);    // PROVISIONAL (judges): how much light of its own the rock before a room has on its slope, on its top, and on the crest between them
+const int BEFORE = 7;    // and how far before it, in steps of AWAY (tiles)
+const float AWAY = 1.3;
 varying vec3 wn;
 varying vec3 at;
 void vertex() {
@@ -100,10 +103,22 @@ void fragment() {
 	float tiles = m.a * 6.5 + 0.5;
 	if (above) { tiles = tiles * mix(1.0, 0.55, smoothstep(0.2, 0.45, -wn.z)) + grain * 0.34 - (c.g - 0.1) * 1.2; }
 	float show_ = above ? 1.0 - smoothstep(lip.x, lip.y, tiles) : 1.0 - smoothstep(0.85, 2.4, tiles + grain * 0.2);
+	float lit = 0.0;
+	if (above && look_dots > 1.5) {    // what rises before a room was a pit for who saw it first: dark, with an edge. Its slope and its top keep their stone, and where the one turns into the other it catches the light
+		vec2 here = (at.xz - frame.xy) / frame.zw, behind = vec2(look_turn.y, -look_turn.x) / frame.zw;
+		float back = m.a * 6.5 + 0.5 + grain * 0.3 - (c.g - 0.1) * 1.5, front = 0.0;
+		for (int i = 1; i <= BEFORE; i++) {    // a room's floor behind it, as one looks: the farther it is, the softer the side of its light
+			front = max(front, (1.0 - smoothstep(0.0, 0.07 + 0.05 * float(i), texture(land, here + behind * (float(i) * AWAY + grain * 0.5)).a)) * min(1.0, float(BEFORE + 1 - i) / 3.0));
+		}
+		float crest = smoothstep(3.2, 4.1, back) * (1.0 - smoothstep(4.5, 5.2, back));
+		lit = front * max(mix(FRONT.x, FRONT.y, smoothstep(3.0, 6.0, back)), FRONT.z * crest);
+		lit = floor(lit * smoothstep(0.5, 0.7, wn.y) * 12.0 + 0.5) / 12.0;    // where it falls away steeply it has few corners and no drawing: that stays in the dark
+	}
 	show_ = floor(show_ * 7.0 + 0.5) / 7.0;
 	show_ = max(show_ * show_, above ? 0.20 : 0.07);
 	ALBEDO *= show_;
 	EMISSION = ALBEDO * (own + (above ? m.rgb * air : vec3(0.0))) + night * (1.0 - show_);
+	EMISSION += c.rgb * k * lit * hole_cut(by, c.rgb, at);
 	NORMAL = normalize(mat3(VIEW_MATRIX) * way(d, wn, deep));
 }
 #include "res://view3d/deep/fire.gdshaderinc"

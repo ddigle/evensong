@@ -609,6 +609,7 @@ func _check_main() -> void:
 				check(NamesKo.hint("wear").contains("Shift") and Pad.words(NamesKo.hint("wear")) == "X: 입기", "its words: %s" % Pad.words(NamesKo.hint("wear")))
 		tap(B)
 		await await_frames(2)
+	await _check_sweep_buttons(main)
 	# A tap of the cross over within one drawn frame is a step too, and two of them two.
 	p.inventory.clear()
 	tap(JOY_BUTTON_BACK)
@@ -868,6 +869,44 @@ func _check_title() -> void:
 	check(menu.screen == TitleMenu.Screen.WORLDS, "one Esc: back")
 	menu.get_parent().remove_child(menu)
 	menu.free()
+
+
+## At the merchant's Y shows what of all that was picked up goes, and again sells it (Main.shop_sweep); another button between them undoes the first. LT: what
+## the frame is on is to stay. Not where Y closes the window.
+func _check_sweep_buttons(main: Main) -> void:
+	var p: Player = main.player
+	p.inventory.clear()
+	p.inventory.add(&"log", 6)
+	p.inventory.add(&"wild_buff", 2)
+	p.teleport(Arena.spawn_feet(Merchant.tile_of(main.world.data) + Vector2i(0, 1)))
+	main.open_shop(Merchant.tile_of(main.world.data))
+	await await_frames(2)
+	var panel: ShopPanel = main.hud.shop
+	check_eq(panel.strip_told()[1], "Y: 주운 것 팔기 +16닢", "the strip names Y")
+	tap(JOY_BUTTON_Y)
+	check(panel.armed != null and p.inventory.count_of(&"log") == 6, "Y shows it, and sells nothing")
+	check_eq(panel.strip_told()[1], "한 번 더 Y: 모두 팔기 +16닢", "Y again")
+	tap(JOY_BUTTON_RIGHT_SHOULDER)
+	check(panel.armed == null, "another button: undone")
+	main.hud.pad_enter()
+	main.hud._pad_stand(Hud._target_at(main.hud.pad_targets(), Vector2(Hud.slot_origin(1, p.inventory.hotbar_size, main.hud.view_size())) + Vector2(5, 5)))
+	check(main.hud.card_now().says("%s: 가방에 남겨 두기" % Pad.label(Pad.MARK)), "the card names LT")
+	axis(JOY_AXIS_TRIGGER_LEFT, 0.9)
+	axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	check(main.hud.chest.stays == ([&"wild_buff"] as Array[StringName]), "LT: the herbs are to stay")
+	tap(JOY_BUTTON_Y)
+	tap(JOY_BUTTON_Y)
+	check_eq([p.inventory.count_of(&"log"), p.inventory.count_of(&"wild_buff"), p.inventory.count_of(ItemDB.MONEY)], [0, 2, 12], "Y twice: the logs are sold")
+	main.hud.chest.stays = []
+	var bag_was: String = Pad.binds[&"toggle_inventory"]
+	Pad.binds[&"toggle_inventory"] = Pad.PIN
+	check_eq(panel.strip_told()[1], "", "Y opens and closes the bag now: the strip offers nothing")
+	tap(JOY_BUTTON_Y)
+	check(not main.shop_open() and p.inventory.count_of(&"wild_buff") == 2, "and Y closes the window, selling nothing")
+	Pad.binds[&"toggle_inventory"] = bag_was
+	main.close_shop()
+	await await_frames(2)
+
 
 
 ## The buttons of screen `s` that no way of the cross from its first focus leads to.

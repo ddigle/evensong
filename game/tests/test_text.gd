@@ -1074,8 +1074,8 @@ func _check_notes(hud: Hud) -> void:
 		hud.player.felled_by = by
 		check_eq(hud.down_help(), NamesKo.DOWN_WAYS[by].format({"dash": GameSettings.action_label(&"dash")}), "to %s without a dash: its own words" % by)
 		widest = maxi(widest, UiText.width(hud.down_help()))
-	hud.player.felled_by = &"burst_hits"
-	check_eq(hud.down_help(), NamesKo.DOWN_ALONE, "to one that burst: nothing that would not have helped")
+	hud.player.felled_by = &"fire_hits"
+	check_eq(hud.down_help(), NamesKo.DOWN_ALONE, "to the ground on fire: nothing that would not have helped")
 	hud.raising = 0.5
 	check_eq(hud.down_help(), NamesKo.DOWN_LIGHT, "but not while a light is about to raise him")
 	hud.raising = 0.0

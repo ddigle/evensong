@@ -42,6 +42,9 @@ varying flat vec2 middle;
 varying vec2 behind;    // px of the floor one sees it before
 varying flat vec4 own;
 varying flat vec2 stands;    // the px it stands on
+#ifdef SPLASHES
+uniform float spills = 0.0;    // 1: what ran out of it, all that is green, is not drawn here but lies on the ground (fine_spilt.gdshader)
+#endif
 #ifdef BURNS
 #include "gale.gdshaderinc"
 const float WICK = 20.0;    // dots: Flames3D.FOOT
@@ -53,6 +56,8 @@ void vertex() {
 	stands = flat_px(MODEL_MATRIX[3].xyz);
 #ifdef LIES
 	float nearer = 0.1;    // whoever stands among them, and what fell there, is before all but those well in front of them
+#elif defined(SPILT)
+	float nearer = 0.24;    // as what lies on the ground: under a sign (deep/warn.gdshaderinc, 0.26) and under the shoes of who stands in it
 #else
 	float nearer = 0.5;    // in depth alone, as every card: or whom it flies from, and the face it is in, would hide it
 #endif
@@ -66,7 +71,12 @@ void vertex() {
 	if (abs(VERTEX.y) < 1e-4) {    // the middle row goes to where the ground is
 		VERTEX.y = clamp((ground - MODEL_MATRIX[3].y) / length(MODEL_MATRIX[1].xyz), -reach, 0.0);
 	}
-	nearer += max(ground - (MODEL_MATRIX * vec4(VERTEX, 1.0)).y, 0.0) / look_sine;
+	float under_it = ground - (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
+#ifdef SPILT
+	nearer += under_it / look_sine;    // and so is what is seen over its middle: the ground behind that
+#else
+	nearer += max(under_it, 0.0) / look_sine;
+#endif
 #endif
 	vec4 m = PROJECTION_MATRIX * VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0);
 	middle = floor((m.xy / m.w * 0.5 + 0.5) * VIEWPORT_SIZE);
@@ -123,6 +133,15 @@ void fragment() {
 	if (c.a < 0.1) {
 		discard;
 	}
+#ifdef SPILT
+	if (c.g <= c.r) {
+		discard;
+	}
+#elif defined(SPLASHES)
+	if (spills > 0.5 && c.g > c.r) {
+		discard;
+	}
+#endif
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.66 * -look_turn.y, 0.75, 0.66 * look_turn.x, 0.0)).xyz);    // as card.gdshader's, however it is turned
 #ifdef FLIES
 	ALBEDO = c.rgb * under_clouds(stands) * folk_lift;

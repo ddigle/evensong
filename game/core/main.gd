@@ -51,7 +51,7 @@ extends Node2D
 ## M6a (offline; in a session crafting, drinking, throwing and effects stay off until M6b, M3a / M4a style):
 ## Tab next to a station (the alchemy table, items/crafting.gd, Config.STATION_REACH_TILES) opens the crafting
 ## panel (ui/crafting_panel.gd) with the inventory and makes the player stand (Player.ui_locked); W / S or the
-## arrows pick a row, F or Enter (or a click) crafts it, Tab or Esc closes it; walking away, going down or
+## arrows pick a row, Space or Enter (or a click) crafts it, F, Tab or Esc closes it; walking away, going down or
 ## another map closes it too. Away from a station Tab shows the inventory as before. The alchemy table is
 ## placed like a torch (--give=alchemy_table, WorldItems.place with the bodies around). A potion's effect frame
 ## (Player.action_impact with a potion) drinks it (Potions.apply), a throw's release frame lets the bottle go
@@ -4136,6 +4136,21 @@ func _forget_stale_vow() -> void:
 		vow.drop()
 
 
+## The world and its day on which he last had a boss called back, was beaten by a called one, or saw a vow on one end ("" = not yet in this run: not in the file):
+## who has a name by a vow is not told of the next again that day (_after_silver). By the door of its room he is offered another try as ever.
+var _tried_on: String = ""
+
+
+func _vow_day() -> String:
+	return "%s %d" % [_vow_world(), sky_day()]
+
+
+## Whether `at`, on the map shown, is in the room of a called boss that is awake.
+func _called_fight_at(at: Vector2) -> bool:
+	var f: BossFight = boss_fight()
+	return f != null and f.called and f.room != null and f.room.holds(at) and f.sim != null and f.sim.awake()
+
+
 ## The player's weapon goes by the next of its names, in a session too: it is only his own to see. The next save keeps it.
 func turn_name() -> void:
 	var s: ItemStack = WornPanel.weapon(player)
@@ -4236,6 +4251,7 @@ func _take_day(r: Crafting.Recipe) -> void:
 ## A boss was called back by `r`, with a vow or without: an older one on this boss here is over; one held from another world gives way only to a new one. Or
 ## `r` is the tomb's, whose vow goes with no call and which no host is asked for.
 func _take_vow(r: Crafting.Recipe) -> void:
+	_tried_on = _vow_day()
 	if vow.world == _vow_world() and Vow.boss_of(vow.taken) == r.call:
 		vow.drop()
 	if r.vow.is_empty():
@@ -4729,6 +4745,8 @@ func _vow_broken(why: String, r: FightRecord, what: Array = [], after: float = 0
 		Sfx.later(after, &"vow_broken")
 	else:
 		Sfx.ui(&"vow_broken")
+	if Config.VOWS.has(vow.taken):
+		_tried_on = _vow_day()
 	vow.broke()
 	_look_at_vows()
 
@@ -4755,6 +4773,8 @@ func _vow_over(why: String, r: FightRecord, what: Array, after: float) -> void:
 		_vow_broken(why, r, what, after)
 		return
 	print("EVENSONG_VOW kept %s" % vow.taken)
+	if Config.VOWS.has(vow.taken):
+		_tried_on = _vow_day()
 	Sfx.later(after, &"vow_kept")
 	_vow_unsaved = _vow_unsaved or net.role == NetSession.Role.CLIENT or Vow.boss_of(vow.taken) == Config.TOMB_ROOT  # else written at the boss's fall
 	vow.keep()
@@ -5424,6 +5444,8 @@ func _on_died(p: Player) -> void:
 	if w == null:
 		return
 	deaths += 1
+	if p == player and _called_fight_at(p.sim_position):
+		_tried_on = _vow_day()
 	var o: WorldItems.Outcome = WorldItems.death_drop(w.data, p.sim_position, p.inventory, Config.DEATH_DROP_RULE,
 		hash([world_seed(), deaths]))
 	for e: EditLog.WorldEdit in o.edits:
@@ -5918,7 +5940,14 @@ func _update_next_step() -> void:
 		if alone.is_empty():
 			alone = _aside(true)
 		empty = _row_empty + 1 if alone.is_empty() else 0
-		hud.show_next_step(alone if not alone.is_empty() else _tower_says(map))  # no step left to stand over it: that row is the line
+		if alone.is_empty():
+			alone = _tower_says(map)
+		var of_name: bool = alone.is_empty()
+		if of_name:
+			alone = _next_name_says(map)
+		hud.show_next_step(alone)  # no step left to stand over it: that row is the line
+		if of_name and hud.next_step_shown():
+			_name_told += 1
 	elif not ash.is_empty():
 		hud.show_next_step(step[1], step[0], ash)
 	else:
@@ -6029,32 +6058,71 @@ func _aside(silver: bool) -> String:
 ## The rest of that row, for who had the whole suit of silver (docs/design/gear-late.md): up here what can be done now, a talent that is open and not cut in yet
 ## before a name, which is told of till he has got one by a vow (who has knows the way), and not while that boss stands called; the elites of a kind on the way to its talents (none felled yet: not a word) down where they are, and up here when nothing else is left. The
 ## name's price is said with it: a vow that breaks has cost that. Short of it, the name is what he saves for, after everything else.
+## Who has one by a vow is told of the next by _next_name_says.
 func _after_silver(up: bool) -> String:
 	var name_row: String = ""
 	if up:
 		var kind: StringName = talent_to_cut(player.inventory, talents, player.class_id())
 		if not kind.is_empty():
 			return NamesKo.hint_talent(kind)
-		var next: StringName = _next_silver() if _relic_stands and not vow.names.any(func(id: StringName) -> bool: return Config.VOWS.has(id)) else &""
-		var price: int = call_price(next)
-		if Config.VOWS.has(next) and (price == 0 or world_progress().call_refusal(Vow.boss_of(next), player.class_id()).is_empty()):
-			var money: int = Shop.money_in(player.inventory)
-			name_row = NamesKo.hint_name(NamesKo.item(Vow.silver(player.class_id())), price, money)
-			if money >= price:
+		if not _named_by_vow():
+			name_row = _name_row(false)
+			if not name_row.is_empty() and Shop.money_in(player.inventory) >= call_price(_next_silver()):
 				return name_row
 	elif player.data.map_id != Config.MAP_DUNGEON2:
 		return ""
+	var most: StringName = _elites_begun()
+	if most.is_empty():
+		return name_row
+	var count: String = NamesKo.talent_count(most, talents.felled[most])
+	return "" if hud.notes_or_will(count) else count  # the note of the first says the same: after it
+
+
+## The kind of elites he has felled the most of on the way to its talents (&"": none begun).
+func _elites_begun() -> StringName:
 	var most: StringName = &""
-	var felled: int = 0
 	for kind: StringName in Talents.KINDS:
 		var n: int = talents.felled.get(kind, 0)
-		if Talents.known(kind) and n < Config.TALENT_ELITES and n > felled:
+		if Talents.known(kind) and n < Config.TALENT_ELITES and n > talents.felled.get(most, 0):
 			most = kind
-			felled = n
-	if felled == 0:
-		return name_row
-	var count: String = NamesKo.talent_count(most, felled)
-	return "" if hud.notes_or_will(count) else count  # the note of the first says the same: after it
+	return most
+
+
+func _named_by_vow() -> bool:
+	return vow.names.any(func(id: StringName) -> bool: return Config.VOWS.has(id))
+
+
+## The name by a vow he can go for now, with its price ("": none, no relic bench, or that boss stands called); `named`: he has one already.
+func _name_row(named: bool) -> String:
+	var next: StringName = _next_silver() if _relic_stands else &""
+	var price: int = call_price(next)
+	if not Config.VOWS.has(next) or price > 0 and not world_progress().call_refusal(Vow.boss_of(next), player.class_id()).is_empty():
+		return ""
+	return NamesKo.hint_name(NamesKo.item(Vow.silver(player.class_id())), price, Shop.money_in(player.inventory), named)
+
+
+## The last of all the row has to say (after _tower_says), to who has a name by a vow and the whole suit of silver: the next he has not got, till he has them all. Not
+## while he has elites to count, on a day he tried (_tried_on), or once he was shown it for NAME_ROW_TICKS that day. Looked for as often as the row's own word (_aside).
+var _next_name: String = ""
+## PROVISIONAL (○, docs/design/gear-late.md): a minute and a half of a day's fifteen. With nothing else to say the row would stand most of some days.
+const NAME_ROW_TICKS: int = 90 * 60
+## How long it stood before him on `_name_day` (ticks it was seen, not under a window; not in the file).
+var _name_told: int = 0
+var _name_day: String = ""
+
+
+func _next_name_says(map: int) -> String:
+	if map != Config.MAP_SURFACE or _row_empty < TOWER_ROW_AFTER:
+		return ""
+	if _aside_looked == _ticks_run:
+		var today: String = _vow_day()
+		if _name_day != today:
+			_name_day = today
+			_name_told = 0
+		var says: bool = _named_by_vow() and _tried_on != today and _name_told < NAME_ROW_TICKS and _elites_begun().is_empty() and silver_wanted(player.inventory, player.class_id()).is_empty() \
+			and arena_here() != null and not Breath.in_fight(arena_here(), player)
+		_next_name = _name_row(true) if says else ""
+	return _next_name
 
 
 ## The first kind whose talents are open to `t`'s character while no silver piece of `class_id`'s own in bag `inv` they go into has one, and what one takes is
@@ -7892,6 +7960,8 @@ func _connect_shop_panel() -> void:
 	if hud != null and not hud.shop.buy_requested.is_connected(shop_buy):
 		hud.shop.buy_requested.connect(shop_buy)
 		hud.shop.sell_requested.connect(shop_sell)
+		hud.shop.stay_requested.connect(shop_stay)
+		hud.shop.armor_kept.connect(func() -> void: say_refused(Shop.WHY_ARMOR_WHOLE))
 
 
 ## Puts the merchant where Merchant.spot_for says on world `w` (the surface) now, with the players and heretics there as bodies
@@ -7972,6 +8042,8 @@ func open_shop(tile: Vector2i) -> void:
 	hud.shop.restock = col.restock_ticks(Shop.restock_ticks) if col != null else Shop.restock_ticks  # 2-3: the period it tells
 	hud.shop.class_id = player.class_id()
 	hud.shop.day = sale_day()
+	hud.shop.sweeps = _sweep_look
+	hud.shop.stays = func(s: ItemStack) -> bool: return Sweep.goes(s) and hud.chest.stays.has(s.id)
 	hud.shop.open_for(sh, player.inventory, tile, current_map)
 	hud.set_open(true)
 	player.ui_locked = true
@@ -7979,7 +8051,8 @@ func open_shop(tile: Vector2i) -> void:
 
 
 ## M8 review: in a session the BUY and SELL requests still waiting to go (NetSession.local_ops, paced after a burst) are dropped
-## too: a click made while the panel was open never trades after it closed.
+## too: a click made while the panel was open never trades after it closed. But for what was sold at once (shop_sweep): he asked for it twice, and the
+## requests take a second to go.
 func close_shop() -> void:
 	hud.shop.close()
 	hud.set_open(false)
@@ -7988,7 +8061,7 @@ func close_shop() -> void:
 	if _in_session():
 		var kept: Array[NetProtocol.InputFrame] = []
 		for q: NetProtocol.InputFrame in net.local_ops:
-			if q.op != NetProtocol.Op.BUY and q.op != NetProtocol.Op.SELL:
+			if q.op != NetProtocol.Op.BUY and q.op != NetProtocol.Op.SELL or _sweep_asked.has(q):
 				kept.append(q)
 		if kept.size() != net.local_ops.size():
 			print("EVENSONG_SHOP closed: %d waiting requests dropped" % (net.local_ops.size() - kept.size()))
@@ -8026,7 +8099,7 @@ static func best_to_sell(inv: Inventory, day: WorldProgress = null, herbs: int =
 	var most: int = 0
 	for i: int in inv.size():
 		var s: ItemStack = inv.stack_at(i)
-		if s == null or Config.STONES.has(s.id) or (s.id != &"log" and ItemDB.get_def(s.id).kind != ItemDB.Kind.GATHERABLE):
+		if s == null or not Sweep.picked(s.id):
 			continue
 		var kept: int = herbs if s.id == Config.HERBALIST_MATERIAL_ITEM else 0
 		var brings: int = mini(Shop.pays_for(s.id) * (inv.count_of(s.id) - kept), Shop.still_buys(s.id, day))
@@ -8042,7 +8115,7 @@ static func sells_for(inv: Inventory, day: WorldProgress = null, herbs: int = 0)
 	var out: int = 0
 	for i: int in inv.size():
 		var s: ItemStack = inv.stack_at(i)
-		if s == null or Config.STONES.has(s.id) or (s.id != &"log" and ItemDB.get_def(s.id).kind != ItemDB.Kind.GATHERABLE):
+		if s == null or not Sweep.picked(s.id):
 			continue
 		var lane: StringName = Shop.lane_of(s.id)
 		var taken: int = lanes.get(lane, 0)
@@ -8120,6 +8193,74 @@ func shop_sell(slot: int, whole: bool) -> void:
 	hud.shop.queue_redraw()
 
 
+## The merchant's key: the first press shows what of all that was picked up goes and what it brings (ShopPanel.armed), the next sells it, if it is still the
+## same by then. In a session a SELL request for each stack, as its Shift+click is.
+func shop_sweep() -> void:
+	if not shop_open() or _sweep_goes():
+		return
+	var panel: ShopPanel = hud.shop
+	var now: Sweep = _sweep_look()
+	if now.empty():
+		panel.disarm()
+		hud.note(NamesKo.still_buys(now.cut_lane, 0) if now.cut else NamesKo.refusal(now.why))
+		return
+	if not now.same(panel.armed):
+		panel.arm(now)
+		Sfx.ui(&"select")
+		print("EVENSONG_SHOP sweep shown %s money=%d" % [now.lanes, now.money])
+		return
+	panel.disarm()
+	_sweep_asked.clear()
+	for slot: int in now.slots:
+		if _in_session():
+			_sweep_asked.append(_shop_request(NetProtocol.Op.SELL, slot, true, ""))
+		else:
+			var d: Shop.Deal = shop.sell(player.inventory, slot, true, sale_day())
+			print("EVENSONG_SHOP sell item=%s count=%d got=%d left=%d money=%d%s" % [d.item, d.count, d.money, d.left, Shop.money_in(player.inventory),
+				"" if d.ok() else " refused: " + d.why])
+	if now.cut:
+		hud.note(NamesKo.SOLD_PART, Config.NOTE_GOAL_MS)
+	panel.queue_redraw()
+
+
+## The SELLs of the last of these asked of a session's host; some still wait for their turn (NetSession.take_local_token).
+var _sweep_asked: Array[NetProtocol.InputFrame] = []
+
+
+func _sweep_goes() -> bool:
+	return _in_session() and net.local_ops.any(func(q: NetProtocol.InputFrame) -> bool: return _sweep_asked.has(q))
+
+
+## What the merchant's key would sell now. Not what is to stay (the chest's marks), what the recipe on the screen is made of, what a villager told him today
+## that he wants, a log while the village builds its bell tower and waits for wood, nor the herbs a herbalist goes to the leader with.
+func _sweep_look() -> Sweep:
+	var kept: Dictionary[StringName, String] = {}
+	for id: StringName in hud.chest.stays:
+		kept[id] = Sweep.WHY_STAYS
+	for id: StringName in Crafting.goes_into(hud.pinned):
+		kept[id] = Sweep.WHY_PINNED
+	var p: WorldProgress = world_progress()
+	for who: StringName in VillagerTalk.IDS:
+		var r: VillagerTalk.Request = visit.open_request(who, p) if visit != null and visit.told(who, p) else null
+		if r != null:
+			kept[r.item] = Sweep.WHY_ASKED
+	if Belfry.left(p).any(func(who: StringName) -> bool: return Belfry.ASKS[who] in [&"log", &"planks"]):
+		kept[&"log"] = Sweep.WHY_TOWER
+	return Sweep.look(player.inventory, sale_day(), kept, herbs_for(player.class_id()))
+
+
+## A right click on inventory slot `slot` at the merchant's: that item is to stay when his key sells, or no longer. The chest's marks (chest_stay).
+func shop_stay(slot: int) -> void:
+	var s: ItemStack = player.inventory.stack_at(slot) if shop_open() else null
+	if s == null:
+		return
+	if not Sweep.goes(s):
+		say_refused(Shop.WHY_KEPT_ANYWAY)
+		return
+	hud.toggle_stay(s.id)
+	print("EVENSONG_SHOP stay %s %s" % [s.id, hud.chest.stays.has(s.id)])
+
+
 ## Why the merchant does not take the stack in `slot`: `why`, and for the day's money spent of which lane.
 func _say_unsold(why: String, slot: int) -> void:
 	var st: ItemStack = player.inventory.stack_at(slot)
@@ -8132,7 +8273,7 @@ func _say_unsold(why: String, slot: int) -> void:
 ## M8b: a BUY (offer `slot`) or SELL (inventory slot `slot`, `whole`) request at the open panel's merchant tile; `hint` = the
 ## refusal this machine's world foresees ("" = none), for the log only. M8 review: a SELL names what this machine shows in the
 ## slot (NetProtocol.seen_in).
-func _shop_request(op: int, slot: int, whole: bool, hint: String) -> void:
+func _shop_request(op: int, slot: int, whole: bool, hint: String) -> NetProtocol.InputFrame:
 	var f: NetProtocol.InputFrame = request(op, slot)
 	f.cell = hud.shop.tile
 	f.sell_all = whole
@@ -8141,6 +8282,7 @@ func _shop_request(op: int, slot: int, whole: bool, hint: String) -> void:
 	net.queue_op(f)
 	print("EVENSONG_SHOP %s request slot=%d%s at=%d,%d%s" % [NetProtocol.OP_NAMES[op], slot, " all" if whole else "", f.cell.x,
 		f.cell.y, "" if hint.is_empty() else " (looks refused here: %s)" % hint])
+	return f
 
 
 ## M8b: an open shop panel draws again when the host's shop stock edits changed this machine's world (and reads the world's
@@ -8196,6 +8338,8 @@ func _shop_input(event: InputEvent) -> void:
 	elif _is_enter(event):
 		hud.hover_at(Hud.NOWHERE)  # the card is the offer's, and why not if it is refused
 		shop_buy(hud.shop.selected)
+	elif event.is_action_pressed(&"drop") and not event is InputEventJoypadButton:  # a pad's is its cross, as in the chest
+		shop_sweep()
 	elif event.is_action_pressed(&"hotbar_prev"):
 		select_hotbar(-1)
 	elif event.is_action_pressed(&"hotbar_next"):
@@ -8846,14 +8990,16 @@ func bot_row(row: int, id: StringName) -> int:
 
 
 func _crafting_input(event: InputEvent) -> void:
-	if event.is_action_pressed(&"move_up"):
-		hud.crafting.move_selection(-1)
-	elif event.is_action_pressed(&"move_down"):
-		hud.crafting.move_selection(1)
+	if event.is_action_pressed(&"move_up", true):
+		_walk_rows(-1, event)
+	elif event.is_action_pressed(&"move_down", true):
+		_walk_rows(1, event)
 	elif event.is_action_pressed(&"toggle_inventory") or event.is_action_pressed(&"ui_cancel") \
-			or event.is_action_pressed(&"craft_hand"):  # before Enter, which either may be bound to
+			or event.is_action_pressed(&"craft_hand") or _interacts(event):  # before Enter, which any may be bound to
 		close_crafting()
-	elif (event.is_action_pressed(&"interact") and not event is InputEventMouseButton) or _is_enter(event):  # a click counts where it lands
+	elif _is_space(event) and _hunted():
+		close_crafting()  # he means to dash, and the window has him stand: nothing is spent by it, and the next press dashes
+	elif _is_enter(event) or _is_space(event):
 		hud.hover_at(Hud.NOWHERE)  # the card is the row's, and why not if it is refused
 		if event is InputEventWithModifiers and (event as InputEventWithModifiers).shift_pressed:
 			craft_many(hud.crafting.selected)
@@ -8867,11 +9013,41 @@ func _crafting_input(event: InputEvent) -> void:
 		select_hotbar(1)
 
 
+## The rows go on while the key is held, no faster than a controller's (Pad.REPEAT_MS), and stop at the end: a press there goes round.
+var _row_walked: int = 0
+
+
+func _walk_rows(step: int, event: InputEvent) -> void:
+	var panel: CraftingPanel = hud.crafting
+	if event.is_echo() and (Time.get_ticks_msec() - _row_walked < Pad.REPEAT_MS or not range(panel.recipes.size()).has(panel.selected + step)):
+		return
+	_row_walked = Time.get_ticks_msec()
+	panel.move_selection(step)
+
+
 ## Whether `event` is the interact key in an open window. Bound to the left button it is no key there: a click counts where it lands, on what the
 ## window shows (a click beside the window made the selected recipe).
 static func _interacts(event: InputEvent) -> bool:
 	var click: InputEventMouseButton = event as InputEventMouseButton
 	return event.is_action_pressed(&"interact") and (click == null or click.button_index != MOUSE_BUTTON_LEFT)
+
+
+## The space bar makes too, for the left hand (GameSettings.space_free).
+static func _is_space(event: InputEvent) -> bool:
+	return GameSettings.is_space(event) and event.is_pressed() and not event.is_echo() and GameSettings.space_free()
+
+
+## Whether a foe is after somebody near the local player (Meal.foes_by). A guest is not told whom one is after: there any that is near.
+func _hunted() -> bool:
+	if not _in_session():
+		var a: Arena = arenas.get(current_map)
+		return Meal.foes_by(player, a)
+	var b: BossFight = boss_fight()
+	return _foe_near() or b != null and b.sim != null and b.sim.awake()
+
+
+func _foe_near() -> bool:
+	return heretics_on(current_map).any(func(at: Vector2) -> bool: return at.distance_to(player.sim_position) <= Config.MEAL_FOE_TILES * Config.TILE)
 
 
 static func _is_enter(event: InputEvent) -> bool:
@@ -9257,8 +9433,7 @@ func _await_suit() -> void:
 	elif chest_open() and _in_session():
 		var why: String = Suit.refusal(player)
 		if why.is_empty():  # a guest is not told whom a foe is after
-			var near: bool = heretics_on(current_map).any(func(at: Vector2) -> bool: return at.distance_to(player.sim_position) <= Config.MEAL_FOE_TILES * Config.TILE)
-			why = Suit.WHY_FOES if near else Suit.WHY_NOTHING
+			why = Suit.WHY_FOES if _foe_near() else Suit.WHY_NOTHING
 		_say_at_chest(why)
 
 
@@ -9452,7 +9627,8 @@ func _await_stow() -> void:
 
 ## Says why nothing of `m` went.
 func _say_not_stowed(m: Storage.Stowed) -> void:
-	_say_at_chest(Storage.WHY_ALIKE_FULL if m.full else Storage.WHY_LEFT if m.left else Storage.WHY_NOTHING_ALIKE)
+	var on_bar: bool = chest_open() and Storage.alike_on_bar(player.inventory, Crafting.chests_about(current_world().data, hud.chest.rect))
+	_say_at_chest(Storage.WHY_ALIKE_FULL if m.full else Storage.WHY_LEFT if m.left else Storage.WHY_ON_BAR if on_bar else Storage.WHY_NOTHING_ALIKE)
 
 
 func _say_at_chest(why: String) -> void:
