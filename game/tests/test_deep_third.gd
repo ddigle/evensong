@@ -235,12 +235,12 @@ func _check_ore() -> void:
 					var q: PackedVector3Array = own.cards.at.slice(i, i + 4)
 					if q[2].y - q[1].y < 0.1 or Vector2(q[2].x - q[1].x, q[2].z - q[1].z).length() > 0.001:
 						continue    # the vein, which lies
-					dark += int(p.ore(x, y) == Walls.ORE_THIRD and own.cards.uv2[i].y <= 0.0)
+					dark += int(own.cards.uv2[i].y <= (0.25 if p.ore(x, y) == Walls.ORE_THIRD else 0.0))
 					seen += int(_open(rock.solid, q[0].lerp(q[2], 0.5).lerp((q[2] + q[3]) / 2.0, 0.5), eye))
 				if seen < 1:
 					buried.append(Vector2i(x, y))
 	check(heaps > 20, "setup: %d heaps" % heaps)
-	check_eq(dark, 0, "the red ore shines by itself there too")
+	check_eq(dark, 0, "they shine by themselves there too, the red ore more")
 	check_eq(buried, [] as Array[Vector2i], "and something of every heap is seen")
 
 

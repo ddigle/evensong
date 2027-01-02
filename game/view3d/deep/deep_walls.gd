@@ -125,7 +125,7 @@ func _side(x: int, y: int, side: DeepCut.Facing, tall: Vector4) -> void:
 	else:
 		_broken(x, y, side, tall, plane, s0, bed)
 	if side != DeepCut.Facing.NORTH and not cut.hewn(x, y, side):
-		if plan.ore(x, y) > 0:
+		if plan.ore(x, y) > 0 and not (plan.turned and side == DeepCut.Facing.WEST):  # nobody sees that face, but what stood out of it over its edge
 			veins.in_face(x, y, side, plane, s0, minf(tall.z, tall.w) if side == DeepCut.Facing.SOUTH else minf(tall.y, tall.w) if side == DeepCut.Facing.EAST else minf(tall.x, tall.z))
 	if plan.third and plan.turned and side in [DeepCut.Facing.NORTH, DeepCut.Facing.WEST]:
 		_dark_beyond(side, plane, s0, minf(tall.x, tall.y if side == DeepCut.Facing.NORTH else tall.z))

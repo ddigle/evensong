@@ -1015,11 +1015,15 @@ func _check_heaps() -> void:
 		if plan.third:
 			continue    # among its columns they lie otherwise: test_deep_third.gd
 		plan.turned = true
-		var shape: DeepShape = DeepShape.new(plan, Image.create_empty(256, 256, false, Image.FORMAT_RGBA8))
+		var lumpy: Image = Image.create_empty(256, 256, false, Image.FORMAT_RGBA8)
+		for v: int in 256:
+			for u: int in 256:
+				lumpy.set_pixel(u, v, Color(DeepPlan.hash01(u / 9, v / 9), 0.0, 0.0))
+		var shape: DeepShape = DeepShape.new(plan, lumpy)
 		shape.measure()
 		var all: Rect2i = Rect2i(Vector2i.ZERO, plan.size)
 		shape.swell(all)
-		shape.lay(all, false)
+		shape.lay(all)
 		var heaps: Vector2i = Vector2i.ZERO    # with the floor to the north of them, to the west
 		var few: int = 0
 		var askew: int = 0
@@ -1031,14 +1035,18 @@ func _check_heaps() -> void:
 				if plan.ore(x, y) == 0:
 					continue
 				var cut: DeepCut = DeepCut.new(plan, shape)
-				DeepVeins.new(cut).on_top(x, y, shape.tops(x, y))
+				var back: bool = plan.rock(x + 1, y) and plan.rock(x, y + 1) and not (plan.rock(x - 1, y) and plan.rock(x, y - 1))
+				if back:
+					DeepWalls.new(cut).tile(x, y)    # all there is of it
+				else:
+					DeepVeins.new(cut).on_top(x, y, shape.tops(x, y))
 				var lumps: Array[PackedVector3Array] = []
 				for i: int in range(0, cut.cards.at.size(), 4):
 					var q: PackedVector3Array = cut.cards.at.slice(i, i + 4)
-					if absf(q[0].y - q[1].y) < 0.001 and absf(q[2].x - q[1].x) + absf(q[2].z - q[1].z) < 0.001:
+					var row: float = cut.cards.uv[i + 2].y * DeepCut.SIZE.y
+					if q[2].y - q[1].y > 0.1 and row > DeepCut.LUMPS[0].position.y - 1.0 and row < DeepCut.LUMPS[0].end.y + 1.0:
 						lumps.append(q)
-				var back: bool = plan.rock(x + 1, y) and plan.rock(x, y + 1)
-				if not back or plan.rock(x - 1, y) and plan.rock(x, y - 1):
+				if not back:
 					elsewhere += int(lumps.size() > (3 if plan.rock(x, y + 1) and not plan.rock(x, y - 1) else 2))
 					continue
 				heaps += Vector2i(0, 1) if plan.rock(x, y - 1) else Vector2i(1, 0)
@@ -1049,7 +1057,7 @@ func _check_heaps() -> void:
 					var top: Vector3 = (q[2] + q[3]) / 2.0
 					var at: Vector2 = Vector2(foot.x - x, foot.z - y)
 					askew += int(absf((q[1] - q[0]).dot(eye)) > 0.001)
-					off += int(minf(at.x, at.y) < 0.0 or maxf(at.x, at.y) > 1.0 or (at.x if plan.rock(x, y - 1) else at.y) > 0.5 or absf(plan.high_at(Vector2(foot.x, foot.z)) - foot.y) > 0.3)
+					off += int(minf(at.x, at.y) < 0.0 or maxf(at.x, at.y) > 1.0 or (at.x if plan.rock(x, y - 1) else at.y) > 0.6 or absf(_top_under(cut.solid, foot) - foot.y) > 0.14)    # a square of the net is laid as two triangles
 					var clear: bool = true
 					for i: int in range(1, 30):
 						var on: Vector3 = top + eye * i * 0.15
@@ -1059,6 +1067,17 @@ func _check_heaps() -> void:
 		check(heaps.x > 0 and heaps.y > 0, "map %d: ore that turns its back, to the north and to the west (%s)" % [map, heaps])
 		check_eq([few, askew, off, hidden] as Array[int], [0, 0, 0, 0] as Array[int], "map %d: heaps of fewer than three, lumps that do not face who looks, that lie off the rock or its edge, heaps behind rock" % map)
 		check_eq(elsewhere, 0, "map %d: and nowhere else" % map)
+
+
+## How high the highest stone of `of` is over or under `at`, a little way about (its net is moved along the ground too); far down where there is none.
+static func _top_under(of: DeepBag, at: Vector3) -> float:
+	var best: float = -100.0
+	for i: int in range(0, of.index.size(), 3):
+		var hit: Variant = Geometry3D.ray_intersects_triangle(Vector3(at.x, 9.0, at.z), Vector3.DOWN, of.at[of.index[i]], of.at[of.index[i + 1]], of.at[of.index[i + 2]])
+		if typeof(hit) == TYPE_VECTOR3:
+			var p: Vector3 = hit
+			best = maxf(best, p.y)
+	return best
 
 
 ## How deep in the rock the land's picture has a place of the map (0: a floor .. 1), as the shader reads it.
