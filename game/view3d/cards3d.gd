@@ -1435,7 +1435,7 @@ func _by_pillar(n: Node2D, at: Vector2) -> bool:
 
 
 func _behind_roof(at: Vector2) -> bool:
-	return Roofs.behind(ground.at(at) - town.position, town.roofs_now()) > Roofs.HIDES
+	return town.hides(ground.at(at) - town.position)
 
 
 ## How much of `him`, the player's figure, foe `c` hides (0 .. 1); none, if a wall is between them.

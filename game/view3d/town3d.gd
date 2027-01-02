@@ -487,6 +487,11 @@ func roofs_now() -> int:
 	return roofs | (1 << Roofs.TOWER if tower != null and tower.at >= Tower3D.ROOFED else 0)
 
 
+## Whether one whose feet are at `at` (the scene's own units) is behind something that stands now (Roofs).
+func hides(at: Vector3) -> bool:
+	return Roofs.behind(at, roofs_now()) > Roofs.HIDES or Roofs.behind_post(at, _tier) > Roofs.HIDES
+
+
 ## The plot of the building whose middle is `at` (tiles from the altar's); &"": what comes with the tier.
 func _plot_at(at: Vector2) -> StringName:
 	var l: Village.Layout = Village.layout_of(_data)
