@@ -56,6 +56,14 @@ const AIM_NEAR_PX: float = 32.0
 ## PROVISIONAL: the least with a weapon in hand. It counts from 14 px over the feet (_aim_from), so a skill placed up there still takes in one
 ## close by; with a potion or a snare in hand that would be his own figure.
 const AIM_ARMED_PX: float = 20.0
+## "엄지를 떼고 누르는 스킬" (docs/design/combat.md): the thumb that aims is the one that presses X and Y. For so many ticks after the right stick was let go
+## a skill, and nothing else, still goes where it pointed, though he walks. PROVISIONAL: half a second.
+const KEPT_TICKS: int = 30
+## PROVISIONAL: a stick let go springs back within so many ticks, and how little it leans the while is no aim: what it leant before is. While it is still out
+## that is a fall of SPRING_FALL of its way; and a hand that holds it still trembles by SPRING_SLACK.
+const SPRING_TICKS: int = 5
+const SPRING_FALL: float = 0.2
+const SPRING_SLACK: float = 0.05
 ## PROVISIONAL: a mouse moved this far (screen px, one event) takes over from the controller. Its own trembling does not.
 const MOUSE_PX: float = 3.0
 ## IMPL: the most texts `words` keeps.
@@ -78,6 +86,11 @@ static var binds: Dictionary[StringName, String] = DEFAULTS.duplicate()
 static var _aim: Vector2 = Vector2.ZERO  # the way (length 1), zero = straight ahead
 static var _tilt: float = 0.0  # 0..1, from the least distance to AIM_FAR_PX
 static var _turned: bool = false  # `right` has a new value that _aim has not (_take_aim)
+static var _tick: int = 0  # his ticks (step)
+static var _leans: PackedVector2Array = []  # how the stick stood in the last SPRING_TICKS, the newest last; none once it is let go
+static var _leant_at: PackedInt32Array = []
+static var _kept: Vector2 = Vector2.ZERO  # the way it had when it was let go, for _kept_left ticks more
+static var _kept_left: int = 0
 ## A window takes the controller now (every frame, _process), or a button pressed while it did is still down.
 static var _held_back: bool = false
 var _was_menu: bool = false
@@ -123,6 +136,7 @@ func _exit_tree() -> void:
 	right = Vector2.ZERO
 	_aim = Vector2.ZERO
 	_turned = false
+	_drop_leans()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
@@ -133,6 +147,7 @@ func _notification(what: int) -> void:
 		_heard = [Vector2.ZERO, Vector2.ZERO]
 		left = Vector2.ZERO
 		right = Vector2.ZERO
+		_drop_leans()
 
 
 func _on_connection(id: int, connected: bool) -> void:
@@ -162,28 +177,109 @@ static func dir8(v: Vector2) -> Vector2i:
 ## The aim from the right stick, when it is asked for: a stick's two axes come as two events, and one let go from a diagonal was for the moment
 ## between them pushed straight up or down, which stayed as the aim.
 static func _take_aim() -> void:
-	if _turned and right.length() >= STICK_DEAD:
-		_tilt = clampf((right.length() - STICK_DEAD) / (1.0 - STICK_DEAD), 0.0, 1.0)
-		_aim = right.normalized()
+	var out: bool = right.length() >= STICK_DEAD
+	if _turned and out:
+		if not _leans.is_empty() and _leant_at[-1] == _tick:
+			_leans[-1] = right
+		else:
+			_leans.append(right)
+			_leant_at.append(_tick)
 	_turned = false
+	while _leans.size() > 1 and _leant_at[1] <= _tick - SPRING_TICKS:
+		_leans.remove_at(0)
+		_leant_at.remove_at(0)
+	if _leans.is_empty():
+		return
+	var meant: Vector2 = _meant(out)
+	_tilt = clampf((meant.length() - STICK_DEAD) / (1.0 - STICK_DEAD), 0.0, 1.0)
+	if out:
+		_aim = meant.normalized()
+		_kept_left = 0
+		return
+	_kept = meant.normalized()
+	_kept_left = KEPT_TICKS
+	if _aim != Vector2.ZERO:
+		_aim = _kept
+	_leans.clear()
+	_leant_at.clear()
+
+
+## How the stick stands as he means it: as it stands, or if it springs back how it did before.
+static func _meant(out: bool) -> Vector2:
+	var last: Vector2 = _leans[-1]
+	var most: float = 0.0
+	for v: Vector2 in _leans:
+		most = maxf(most, v.length())
+	if out and most - last.length() < SPRING_FALL:
+		return last
+	for i: int in range(_leans.size() - 1, -1, -1):
+		if _leans[i].length() >= most - SPRING_SLACK:
+			return last if out and absf(_leans[i].angle_to(last)) > PI / 6.0 else _leans[i]  # he turns it round
+	return last
+
+
+static func _drop_leans() -> void:
+	_leans.clear()
+	_leant_at.clear()
+	forget()
+
+
+## A tick of the player at this machine (Player.make_frame). `waits`: a skill he pressed is not out yet, or its key holds it back (SkillAim): the time he keeps
+## its aim stands still.
+static func step(waits: bool) -> void:
+	_take_aim()
+	if _kept_left > 0 and not waits:
+		_kept_left -= 1
+	_tick += 1
+
+
+## He walked on with the stick let go: the aim is ahead again.
+static func walks(p: Player) -> void:
+	if on and right.length() < STICK_DEAD and p.walking:
+		_take_aim()
+		_aim = Vector2.ZERO
+
+
+## What he aimed at before he let go of the stick is over: a dash, a fall, a window.
+static func forget() -> void:
+	_kept_left = 0
+
+
+## The way over the map (length 1) that only his skills still go, for what shows it (AimMark3D); zero: none, or all he does goes there.
+static func kept_way() -> Vector2:
+	_take_aim()
+	return MapCam.now.on_map(Ground3D.over_ground(_kept)).normalized() if on and _kept_left > 0 and _aim == Vector2.ZERO else Vector2.ZERO
+
+
+## The stick's way as it is pushed (zero: straight ahead): `skill`: for a skill, which goes on with the one it had.
+static func _pushed(skill: bool) -> Vector2:
+	return _kept if skill and _aim == Vector2.ZERO and _kept_left > 0 else _aim
+
+
+## How far (world px) the whole tilt points for skill `id`: to the end of its own range.
+static func far(id: StringName) -> float:
+	return Config.THROW_RANGE_PX if id == Skills.POTION_THROW else Skills.num_f(id, "range_px") if not id.is_empty() and Skills.at_point(id) else AIM_FAR_PX
 
 
 ## Where player `p` points with the controller, in world px: from his feet, or with a weapon in hand from where its blow or shot is measured
 ## (Combat.aim_origin), so it goes exactly the stick's way as the picture shows it. How far is over the ground, as every reach is.
-static func aim_point(p: Player) -> Vector2:
+## `skill`: where that skill would go (far, KEPT_TICKS).
+static func aim_point(p: Player, skill: StringName = &"") -> Vector2:
 	_take_aim()
 	var near: float = AIM_ARMED_PX if _armed(p) else AIM_NEAR_PX
-	if _aim == Vector2.ZERO:
-		return _aim_from(p) + _way(p) * near
-	return _aim_from(p) + MapCam.now.on_map(Ground3D.over_ground(_aim)).normalized() * lerpf(near, AIM_FAR_PX, _tilt)
+	var push: Vector2 = _pushed(not skill.is_empty())
+	if push == Vector2.ZERO:
+		return _aim_from(p) + way(p) * near
+	return _aim_from(p) + MapCam.now.on_map(Ground3D.over_ground(push)).normalized() * lerpf(near, far(skill), _tilt)
 
 
 ## The stick's way on the map (length 1; not how deep the picture shows the ground), or straight ahead: where the left stick is pushed, as his feet would go and
 ## look, though a blow holds them or the use button held has him look where he points. Who fought with the left stick alone struck on the first blow's way for as
 ## long as he held the button ("왼쪽 스틱으로 돌아서기").
-static func _way(p: Player) -> Vector2:
-	if _aim != Vector2.ZERO:
-		return MapCam.now.on_map(_aim)
+static func way(p: Player, skill: bool = false) -> Vector2:
+	var push: Vector2 = _pushed(skill)
+	if push != Vector2.ZERO:
+		return MapCam.now.on_map(push)
 	var to: Vector2i = MapCam.now.key(move_dir())
 	if to != Vector2i.ZERO and MapCam.now.turns == 0:
 		to = PlayerSim.facing_vector(Movement.facing_for(to, p.facing))
@@ -208,7 +304,7 @@ static func hand(p: Player) -> Vector2:
 ## controller's own point the stick itself, whose eight ways are the eight tiles as they are the eight walks (over a new map's deep ground a
 ## stick a little under the diagonal would already be the tile straight down).
 static func way_to(p: Player, mouse: Vector2) -> Vector2:
-	return _way(p) if points(p, mouse) else mouse - p.sim_position
+	return way(p) if points(p, mouse) else mouse - p.sim_position
 
 
 ## Whether `mouse` is the controller's own point for player `p`, not the mouse's: a way, not a tile somebody put the cursor on (Aim.mouse_sector).
@@ -343,6 +439,7 @@ func _use(value: bool) -> void:
 		right = Vector2.ZERO
 		_aim = Vector2.ZERO
 		_turned = false
+		_drop_leans()
 		_let_go()
 	if main != null and main.hud != null:
 		main.hud.relabel()
@@ -502,8 +599,8 @@ func _process(_delta: float) -> void:
 	if not window:
 		_step_dir = Vector2i.ZERO
 		main.hud.pad_leave()
-		if on and main.player != null and is_instance_valid(main.player) and right.length() < STICK_DEAD and main.player.walking:
-			_aim = Vector2.ZERO  # he walked on: the aim is ahead again
+		if main.player != null and is_instance_valid(main.player):
+			walks(main.player)
 		return
 	main.hud.pad_enter()
 	var d: Vector2i = _window_dir()
