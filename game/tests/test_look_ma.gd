@@ -296,6 +296,7 @@ func _check_game(turned: bool) -> void:
 			await _check_fine(main, view, "turned" if turned else "straight")
 			await _check_signs(main, view, turned)
 			await _check_name(main, view, turned)
+			await _check_low_name(main, view, turned)
 			await _check_thin(main, view, turned)
 		_check_broken(view, "map %d%s" % [map, ", turned" if turned else ""], turned)
 		await _check_sack(main, view, "map %d%s" % [map, ", turned" if turned else ""])
@@ -448,6 +449,76 @@ func _check_name(main: Main, view: View3D, turned: bool) -> void:
 		check(tops[1] < tops[0] and (tops[2] == tops[0] or hurt), "%s, his own bar %s: who is behind goes over the name and comes back, unless the other bar is as near (%s)" % [where, hurt, tops])
 	a.heretics.clear()
 	main.process_mode = Node.PROCESS_MODE_INHERIT
+
+
+## Nor does the bar that went under the feet of a foe right before the player: it goes up onto his own shins, not down over the head of him whose name it is.
+func _check_low_name(main: Main, view: View3D, turned: bool) -> void:
+	var where: String = "turned" if turned else "straight"
+	var a: Arena = main.arenas[main.current_map]
+	var met: int = 0
+	for down: int in range(20, 72, 4):
+		a.heretics.clear()
+		var near: HereticSim = a.spawn_heretic(main.player.sim_position + MapCam.now.on_map(Vector2(3, 8)), HereticSim.KNIFE)
+		var far: HereticSim = a.spawn_heretic(main.player.sim_position + MapCam.now.on_map(Vector2(-6, 8 + down)), HereticSim.KNIFE)
+		near.hp = 5
+		await _a_while(3)
+		main.process_mode = Node.PROCESS_MODE_DISABLED
+		near.pos = main.player.sim_position + MapCam.now.on_map(Vector2(3, 8))
+		far.pos = main.player.sim_position + MapCam.now.on_map(Vector2(-6, 8 + down))
+		var his: Heretic = main.combat_views[main.current_map].heretics[near.id]
+		var other: Heretic = main.combat_views[main.current_map].heretics[far.id]
+		var bars: Array[Rect2] = []
+		var name_at: Rect2 = Rect2()
+		for named: bool in [false, true, false] as Array[bool]:
+			his.show_sim(near)
+			other.show_sim(far)
+			other.show_trick("여럿을 덮는 손", named)
+			for k: int in 3:
+				view.cards.follow(main.player.position, 1.0)
+			var c: Cards3D.Card = view.cards._of[his]
+			check(c.low and his.bar.visible, "%s, %d px: his bar is under his feet" % [where, down])
+			bars.append(Rect2(c.loft_at + Vector2(-Heretic.BAR_SIZE.x / 2.0, his.bar.position.y), Heretic.BAR_SIZE))
+			if named:
+				name_at = Cards3D._name_place(view.cards._of[other], 0.0)
+				var spot: Vector2 = other.position
+				var most: float = 0.0
+				for k: int in 8:    # he sways half a px, as who fights does
+					other.position = spot + MapCam.now.on_map(Vector2(0.0, 0.5 if k % 2 == 0 else -0.5))
+					view.cards.follow(main.player.position, 1.0)
+					most = maxf(most, absf(c.loft_at.y + his.bar.position.y - bars[1].position.y))
+				other.position = spot
+				check(most < 2.0, "%s, %d px: it does not leap there and back (%.1f)" % [where, down, most])
+		met += int(bars[0].intersects(name_at))
+		check(not bars[1].grow(3.0).intersects(name_at), "%s, %d px: the bar %s is not on the name %s, nor right at it" % [where, down, bars[1], name_at])
+		check_between(bars[0].position.y - bars[1].position.y, 0.0, 22.0, "%s, %d px: up, and no farther than over the name" % [where, down])
+		check_eq(bars[2], bars[0], "%s, %d px: the name gone, it comes back" % [where, down])
+		main.process_mode = Node.PROCESS_MODE_INHERIT
+	check(met >= 2, "%s: the name would have lain under it (%d)" % [where, met])
+	for down: int in [48, 52, 56] as Array[int]:    # two right before him, one bar over the other: both go over the name, and neither onto the other
+		a.heretics.clear()
+		var at: Array[Vector2] = [Vector2(3, 8), Vector2(-4, 6), Vector2(-6, 8 + down)]
+		var foes: Array[HereticSim] = []
+		for k: int in 3:
+			foes.append(a.spawn_heretic(main.player.sim_position + MapCam.now.on_map(at[k]), HereticSim.KNIFE))
+		await _a_while(3)
+		main.process_mode = Node.PROCESS_MODE_DISABLED
+		var them: Array[Heretic] = []
+		for k: int in 3:
+			foes[k].pos = main.player.sim_position + MapCam.now.on_map(at[k])
+			foes[k].hp = 5 if k < 2 else foes[k].max_hp()
+			them.append(main.combat_views[main.current_map].heretics[foes[k].id])
+			them[k].show_sim(foes[k])
+		them[2].show_trick("여럿을 덮는 손", true)
+		for k: int in 3:
+			view.cards.follow(main.player.position, 1.0)
+		var bars: Array[Rect2] = []
+		for k: int in 2:
+			var c: Cards3D.Card = view.cards._of[them[k]]
+			bars.append(Rect2(c.loft_at + Vector2(-Heretic.BAR_SIZE.x / 2.0, them[k].bar.position.y), Heretic.BAR_SIZE))
+			check(c.low and them[k].bar.visible and not bars[k].intersects(Cards3D._name_place(view.cards._of[them[2]], 0.0)), "%s, %d px: bar %d of two is not on the name" % [where, down, k])
+		check(not bars[0].intersects(bars[1]), "%s, %d px: nor on the other (%s)" % [where, down, bars])
+		main.process_mode = Node.PROCESS_MODE_INHERIT
+	a.heretics.clear()
 
 
 func _no_numbers() -> void:
