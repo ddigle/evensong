@@ -237,7 +237,7 @@ func each_tick(a: Arena, bot: PlayerBot) -> void:
 			bot.set_down(_start)
 			for n: int in _met:
 				_met[n].last = -LOST_SIGHT
-		_player.inventory.add(&"potion_healing", potions - bottles)
+		_player.inventory.add(&"potion_healing", potions - bottles, PlayerBot.grade_of(_player, &"potion_healing"))
 		_bottles = potions
 	bot.fight.note = "worn=%s killed=%d elites=%d iron=%d fell=%d drunk=%d packs=%d/%d/%d met=%s hear=%d/%d/%d roof=%d/%d/%d kinds=%s deeds=%s by=%s downs=%s mixed=%s:%d" % ["/".join(_wear.values().map(func(n: int) -> String: return str(n))), _killed,
 		_elites, a.stat("elite_iron"), _fell, _drunk, a.stat("roaming_packs"), _met.size(), _met.values().filter(func(k: Pack) -> bool: return not k.end in ["", "beaten"]).size(),

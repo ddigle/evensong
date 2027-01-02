@@ -293,6 +293,11 @@ static func flags(c: String, args: PackedStringArray) -> CliOptions:
 const HALF_GEAR: Dictionary[String, String] = {"iron-weapon": "iron", "iron-armour": "iron", "iron-top": "iron", "iron-hat": "iron", "silver-weapon": "silver", "silver-iron": "silver"}
 
 
+## The grade of what he brings along: a herbalist's potions are his own brew, of the fine herbs he always gathers (Crafting, R83); another's are common ones.
+static func grade_of(p: Player, id: StringName) -> int:
+	return ItemDB.Grade.FINE if p.class_id() == Potions.HERB_CLASS and id in [&"potion_healing", &"potion_poison"] else -1
+
+
 ## `p` in `gear` ("basic": his first weapon and nothing on; of Config.READY_GEAR, HALF_GEAR) with that weapon in his hand and so many of each in his hotbar ("" if it all fits, else what is wrong).
 static func dress(p: Player, gear: String, carried: Dictionary[StringName, int]) -> String:
 	var inv: Inventory = p.inventory
@@ -327,7 +332,7 @@ static func dress(p: Player, gear: String, carried: Dictionary[StringName, int])
 				if s == null or i != inv.selected and not carried.has(s.id):
 					if s != null:
 						inv.remove(i, s.count)
-					inv.add(id, carried[id], ItemDB.Grade.FINE if id == &"potion_poison" else -1)  # a herbalist brews it fine
+					inv.add(id, carried[id], grade_of(p, id))
 		if inv.count_of(id) != carried[id] or carried[id] > 0 and slot_of(inv, id) < 0:
 			return "%d %s do not fit" % [carried[id], id]
 	if Combat.attack_for(inv.selected_stack().id if inv.selected_stack() != null else &"") == null:
