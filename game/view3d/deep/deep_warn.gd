@@ -162,7 +162,9 @@ static func signs(a: Arena) -> Array[DeepSign]:
 			_heretic(out, a, h)
 	for pool: Arena.Fire in a.pools:
 		if pool.rising():
-			out.append(DeepSign.circle(pool.pos, pool.radius, pool.risen()))
+			var s: DeepSign = DeepSign.circle(pool.pos, pool.radius, pool.risen())
+			s.great = pool.great()  # as the saint's slam
+			out.append(s)
 	if a.boss != null and a.boss.sim != null:
 		_boss(out, a.boss)
 	if a.roof != null:
