@@ -31,6 +31,10 @@ const SHRINE_BAR_WIDTH: int = 30
 ## 2-3: a small shrine's bar (IMPL: just over its 32 px picture).
 const ASH_BAR_Y: int = -32
 const ASH_BAR_WIDTH: int = 16
+## PROVISIONAL (by eye on the desktop's pictures): how high over its ground (px) the bar of each is where the picture is of whole dots: right over the idol's skull,
+## between the horns (over them the name, which keeps to the screen, would lie on it), and under a small one's name.
+const SHRINE_BAR_HIGH: Dictionary[int, float] = {WorldData.PLACEABLE_SHRINE: 45.0, WorldData.PLACEABLE_ASH_SHRINE: 19.0}
+
 ## Playtest together-1: a hurt friend's HP over its head (another player standing below full; this machine's own player has the HUD's).
 ## PROVISIONAL (by eye): a heretic's box; the inside's top row just over the tallest hat (the paladin's
 ## crest: 24 px over the feet, 25 in a step), its outline right under the effect marks' row.
@@ -779,6 +783,19 @@ static func flask_lift(t: float) -> float:
 	return Config.SHOT_DRAW_LIFT_PX + Config.THROW_ARC_PX * sin(clampf(t, 0.0, 1.0) * PI)
 
 
+## Where the bar of a heretics' shrine on the cells `rect` hangs: there over the middle of the thing, for the middle of its south side is at the picture's lower
+## left, and the bar was beside the horns.
+static func shrine_bar_at(rect: Rect2i) -> Vector2:
+	return (Vector2(rect.position) + Vector2(rect.size) / 2.0) * Config.TILE if MapCam.now.dotted else FixtureView.foot_of(rect)
+
+
+## Its inside's top row over that (px), `kind`'s (WorldData.PLACEABLE_SHRINE or _ASH_SHRINE).
+static func shrine_bar_y(kind: int) -> int:
+	if MapCam.now.dotted:
+		return -roundi(SHRINE_BAR_HIGH[kind] * MapCam.now.rise)
+	return SHRINE_BAR_Y if kind == WorldData.PLACEABLE_SHRINE else ASH_BAR_Y
+
+
 func _sync_shrine() -> void:
 	var rect: Rect2i = arena.shrine_rect()
 	var hurt: bool = rect.has_area() and arena.shrine_hp < Config.SHRINE_HP
@@ -791,10 +808,11 @@ func _sync_shrine() -> void:
 		shrine_bar = Node2D.new()
 		shrine_bar.name = &"ShrineBar"
 		shrine_bar.material = FixtureView.unshaded_material()
+		shrine_bar.set_meta(&"high", -shrine_bar_y(WorldData.PLACEABLE_SHRINE))
 		shrine_bar.draw.connect(_draw_shrine_bar)
 		entities.add_child(shrine_bar)
 		_shrine_ratio = -1.0
-	shrine_bar.position = FixtureView.foot_of(rect)
+	shrine_bar.position = shrine_bar_at(rect)
 	var ratio: float = float(arena.shrine_hp) / Config.SHRINE_HP
 	if ratio != _shrine_ratio:
 		_shrine_ratio = ratio
@@ -839,7 +857,8 @@ func _sync_ash_shrines() -> void:
 				bar = Node2D.new()
 				bar.name = StringName("AshShrineBar_%d_%d" % [c.x, c.y])
 				bar.material = FixtureView.unshaded_material()
-				bar.position = Vector2(c.x * Config.TILE + Config.TILE / 2, (c.y + 1) * Config.TILE)
+				bar.position = shrine_bar_at(Rect2i(c, Vector2i.ONE))
+				bar.set_meta(&"high", -shrine_bar_y(WorldData.PLACEABLE_ASH_SHRINE))
 				bar.draw.connect(_draw_ash_bar.bind(bar))
 				entities.add_child(bar)
 				ash_bars[c] = bar
@@ -860,13 +879,13 @@ func _ash_shrine_node(c: Vector2i) -> Node2D:
 func _draw_ash_bar(bar: Node2D) -> void:
 	var w: int = ASH_BAR_WIDTH
 	var ratio: float = bar.get_meta(&"ratio", 1.0)
-	var left: Vector2 = Vector2(-w / 2 - 1, ASH_BAR_Y - 1)
+	var left: Vector2 = Vector2(-w / 2 - 1, shrine_bar_y(WorldData.PLACEABLE_ASH_SHRINE) - 1)
 	HpBar.paint(bar, left, Vector2i(w, 2), ceili(ratio * w), HpBar.FOE)
 
 
 func _draw_shrine_bar() -> void:
 	var w: int = SHRINE_BAR_WIDTH
-	var left: Vector2 = Vector2(-w / 2 - 1, SHRINE_BAR_Y - 1)
+	var left: Vector2 = Vector2(-w / 2 - 1, shrine_bar_y(WorldData.PLACEABLE_SHRINE) - 1)
 	HpBar.paint(shrine_bar, left, Vector2i(w, 2), ceili(_shrine_ratio * w), HpBar.FOE)
 
 

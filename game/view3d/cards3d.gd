@@ -481,7 +481,7 @@ func _dress(n: Node2D) -> void:
 	for k: String in OVERLAYS:
 		if n.name.begins_with(k):
 			c.loft = _new_loft()
-			c.high = OVERLAYS[k]
+			c.high = n.get_meta(&"high", OVERLAYS[k])
 			RenderingServer.canvas_item_set_parent(n.get_canvas_item(), c.loft)
 			_of[n] = c
 			_over.append(c)
