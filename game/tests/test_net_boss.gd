@@ -1845,12 +1845,13 @@ func _check_hand_foreseen() -> void:
 ## he struck. A friend's, and one that is no miner's, hold nothing and are nobody's.
 func _check_pillar_foreseen() -> void:
 	var feel: Feel = add_node(Feel.new()) as Feel
-	for row: Array in [[0, MINER, true], [3, MINER, true], [8, MINER, true], [3, PALADIN, false], [3, MINER, false]]:
+	for row: Array in [[0, MINER, true, false], [3, MINER, true, false], [8, MINER, true, false], [3, PALADIN, false, false], [3, MINER, false, false], [3, MINER, true, true]]:
 		var delay: int = row[0]
 		var class_id: String = row[1]
 		var own: bool = row[2]
+		var casts: bool = row[3]  # his third skill alone
 		var friends: bool = class_id == MINER and not own
-		var what: String = "pillar, %s, %d ticks away%s" % [class_id, delay, ", a friend's blows" if friends else ""]
+		var what: String = "pillar, %s, %d ticks away%s" % [class_id, delay, ", a friend's blows" if friends else ", his upheaval" if casts else ""]
 		var r: Rig = _rig(CLERIC)
 		r.delay = delay
 		await await_frames(1)
@@ -1869,7 +1870,16 @@ func _check_pillar_foreseen() -> void:
 		for t: int in 220:
 			hm(r, c).player.vitals.hp = Config.PLAYER_HP_MAX
 			f.sim.stun_ticks = 60
-			if t < 130 and not friends:
+			if casts:
+				for p: Player in [hm(r, c).player, me] as Array[Player]:
+					p.skills.door = -1
+					p.skills.choice = Skills.UPHEAVAL
+				c.action = NetBot.Action.new()
+				c.action.aiming = true
+				c.action.mouse = f.pillars[i].centre()
+				if t == 30:
+					c.action.skill_slot = Skills.Slot.CHOICE
+			elif t < 130 and not friends:
 				c.action = swing_at(f.pillars[i].centre())
 				if t == 100:
 					c.action.skill_slot = Skills.Slot.WEAPON
@@ -1887,7 +1897,9 @@ func _check_pillar_foreseen() -> void:
 				held.append(Vector2i(me.action_tick - me.landing_tick(), me._hold))
 			was = me.pose_held()
 		check_eq(seen.size(), f.pillars[i].hits, "%s: each blow seen once (%s)" % [what, seen])
-		if own:
+		if casts:
+			check_eq(seen, [HereticSim.Struck.HAND_SKILL] as Array[int], "%s: his, once" % what)
+		elif own:
 			check(seen.size() >= 3 and seen.count(HereticSim.Struck.HAND_SKILL) == 1 and seen.count(HereticSim.Struck.BY_HAND) == seen.size() - 1, "%s: all his, one by the skill (%s)" % [what, seen])
 			check(held.size() == seen.size() and held.all(func(v: Vector2i) -> bool: return v.x == 0), "%s: his pose holds as each comes down (%s of %d)" % [what, held, seen.size()])
 		else:
