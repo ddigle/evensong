@@ -542,17 +542,21 @@ func _check_thin(main: Main, view: View3D, turned: bool) -> void:
 	var it: Heretic = main.combat_views[main.current_map].heretics[foe.id]
 	var on: Vector2 = Vector2(14, 20)
 	var off: Vector2 = Vector2(90, 20)
-	check_eq(_solid(main, view, it, foe, on, 0.5, UiText.INK), 1.0, "%s: over his face it is first read" % where)
-	check(absf(_solid(main, view, it, foe, on, 1.0, UiText.INK) - HeadName.THIN) < 0.001, "%s: and then lets him be seen" % where)
-	check(view.cards._hero_place(view.cards._of[main.player]).intersects(Cards3D._name_place(view.cards._of[it], -it.bar_up)), "%s: it does lie on him" % where)
-	check(absf(_solid(main, view, it, foe, off, 0.3, UiText.INK) - HeadName.THIN) < 0.001, "%s: only just off him, still" % where)
-	check_eq(_solid(main, view, it, foe, off, 0.5, UiText.INK), 1.0, "%s: off him it is whole again" % where)
-	it.show_trick("", false)
-	check_eq(_solid(main, view, it, foe, on, 0.5, UiText.INK), 1.0, "%s: named anew, it is read first" % where)
+	if turned:
+		_check_aside(main, view, it, foe)
+	else:
+		check_eq(_solid(main, view, it, foe, on, 0.5, UiText.INK), 1.0, "%s: over his face it is first read" % where)
+		check(absf(_solid(main, view, it, foe, on, 1.0, UiText.INK) - HeadName.THIN) < 0.001, "%s: and then lets him be seen" % where)
+		check(view.cards._hero_place(view.cards._of[main.player]).intersects(Cards3D._name_place(view.cards._of[it], -it.bar_up)), "%s: it does lie on him" % where)
+		check(absf(_solid(main, view, it, foe, off, 0.3, UiText.INK) - HeadName.THIN) < 0.001, "%s: only just off him, still" % where)
+		check_eq(_solid(main, view, it, foe, off, 0.5, UiText.INK), 1.0, "%s: off him it is whole again" % where)
+		it.show_trick("", false)
+		check_eq(_solid(main, view, it, foe, on, 0.5, UiText.INK), 1.0, "%s: named anew, it is read first" % where)
+		check_eq(it.trick_name.position.x, 0.0, "%s: and stays over its bearer" % where)
 	_solid(main, view, it, foe, on, 1.0, UiText.INK)
 	check_eq(_solid(main, view, it, foe, on, 1.0, Hud.WARN_INK), 1.0, "%s: of one to be struck it stays whole" % where)
 	var over: Vector2 = on
-	while over.y > -40.0 and view.cards._hero_place(view.cards._of[main.player]).intersects(Cards3D._name_place(view.cards._of[it], -it.bar_up)):
+	while over.y > -40.0 and view.cards._hero_place(view.cards._of[main.player]).intersects(_unmoved(view, it)):
 		over.y -= 1.0
 		_solid(main, view, it, foe, over, 0.0, UiText.INK)
 	check_eq(_solid(main, view, it, foe, over, 1.0, UiText.INK), 1.0, "%s: right over his head it is whole" % where)
@@ -572,6 +576,42 @@ func _check_thin(main: Main, view: View3D, turned: bool) -> void:
 	a.heretics.clear()
 	main.process_mode = Node.PROCESS_MODE_INHERIT
 	TickWay.part = -1.0
+
+
+## In this look it steps aside of him instead: to the side on which its bearer is, whole all the while, no farther than it must, and back once it is out of his way.
+func _check_aside(main: Main, view: View3D, it: Heretic, foe: HereticSim) -> void:
+	for x: float in [-30.0, -14.0, -9.0, -3.0, 3.0, 9.0, 14.0, 30.0] as Array[float]:
+		it.show_trick("", false)
+		for secs: float in [0.05, 0.1, 0.4, 1.0, 1.0] as Array[float]:
+			check_eq(_solid(main, view, it, foe, Vector2(x, 20), secs, UiText.INK), 1.0, "aside %d: it is never let through" % x)
+		var him: Rect2 = view.cards._hero_place(view.cards._of[main.player])
+		var its: Rect2 = Cards3D._name_place(view.cards._of[it], -it.bar_up)
+		check(not him.intersects(its) and signf(its.get_center().x - him.get_center().x) == signf(x), "aside %d: beside him, on his side (%s, %s)" % [x, him, its])
+		var gap: float = its.position.x - him.end.x if x > 0.0 else him.position.x - its.end.x
+		var off: float = it.trick_name.position.x
+		if absf(x) == 30.0:
+			check_eq(off, 0.0, "aside %d: clear of him, it stays over its bearer's head" % x)
+		else:
+			check(gap <= 2.0 and off * x > 0.0, "aside %d: no farther than it must (%.1f, %.0f)" % [x, gap, off])
+	_solid(main, view, it, foe, Vector2(6, 20), 1.0, UiText.INK)
+	_solid(main, view, it, foe, Vector2(-2, 20), 1.0, UiText.INK)
+	check(it.trick_name.position.x > 0.0, "a few px past him it does not change sides")
+	_solid(main, view, it, foe, Vector2(-14, 20), 1.0, UiText.INK)
+	check(it.trick_name.position.x < 0.0, "well past him it does")
+	_solid(main, view, it, foe, Vector2(90, 20), 0.3, UiText.INK)
+	check(it.trick_name.position.x < 0.0, "only just off him it still stands aside")
+	_solid(main, view, it, foe, Vector2(90, 20), 0.3, UiText.INK)
+	_solid(main, view, it, foe, Vector2(90, 20), 1.0, UiText.INK)
+	check_eq(it.trick_name.position.x, 0.0, "then it goes back over its bearer's head")
+	_solid(main, view, it, foe, Vector2(3, 20), 0.1, UiText.INK)
+	check(it.trick_name.position.x > 0.0 and it.trick_name.position.x <= HeadName.STEPS * 0.1 + 1.0, "it does not jump there (%.0f)" % it.trick_name.position.x)
+
+
+## Where that name would be had it not stepped aside.
+func _unmoved(view: View3D, it: Heretic) -> Rect2:
+	var its: Rect2 = Cards3D._name_place(view.cards._of[it], -it.bar_up)
+	its.position.x -= it.trick_name.position.x
+	return its
 
 
 ## How solid the name over `it` is once it has been `aside` of the player (px in the picture) for `secs`.
