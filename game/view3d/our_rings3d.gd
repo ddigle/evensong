@@ -17,7 +17,7 @@ enum Kind {BLESSING, MIST, RAIN, ROCKS, PRAYER, LIGHT, KEPT, SLAM, HEAVY, HOLY, 
 ## Arena.BurstKind -> what of it is drawn here.
 const BLOWS: Dictionary[int, Kind] = {Arena.BurstKind.SLAM: Kind.SLAM, Arena.BurstKind.HEAVY: Kind.HEAVY, Arena.BurstKind.HOLY: Kind.HOLY,
 	Arena.BurstKind.RAIN: Kind.RAIN_LANDS, Arena.BurstKind.ROCKS: Kind.ROCKS_LAND, Arena.BurstKind.OATH: Kind.OATH, Arena.BurstKind.TAUNT: Kind.TAUNT,
-	Arena.BurstKind.CAPTURE: Kind.TAKEN, Arena.BurstKind.BODY_BURST: Kind.SACK}
+	Arena.BurstKind.CAPTURE: Kind.TAKEN, Arena.BurstKind.BODY_BURST: Kind.SACK, Arena.BurstKind.BREATH: Kind.SAINT_SLAM}
 ## BossFight.Flash.what -> the same, for so many ticks as its strip had (SaintArt: eight frames, twenty in a second).
 const FLASHES: Dictionary[StringName, Kind] = {&"slam": Kind.SAINT_SLAM, &"land": Kind.SAINT_LANDS}
 const FLASH_TICKS: int = 24
@@ -31,7 +31,7 @@ const PIECE_PX: float = 6.0
 const FIRST: float = -100.0  ## drawn before all else that is laid on the ground (units farther than it is): what burns is over it (BurningGround3D)
 const OVER_POOLS: float = -40.0  ## what the foes' leave: a pool (Pools3D.FIRST) lies there from the same tick on, as wide
 const COMES: float = 8.0  ## ticks till it is all there
-const GOES: float = 20.0  ## and from so many before its end it fades, not to nothing: it heals on its last tick
+const GOES: float = 60.0  ## PROVISIONAL (by eye): and from so many before its end it fades, not to nothing: it heals on its last tick
 const LAST: float = 0.5
 const PRAYER: int = 1 << 40  ## the prayer's key: no zone has it and no strike
 const LIGHT: int = 1 << 41

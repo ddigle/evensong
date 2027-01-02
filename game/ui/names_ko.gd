@@ -1219,6 +1219,10 @@ const HINT_SILVER_TOO: String = "이곳 벽의 은광석으로 {item}도 만듭�
 const HINT_SILVER_UP: String = "{item}의 은광석 {have}/{need} · 타락한 던전에서 캡니다"  # up on the surface, where nothing else is to be said
 const HINT_SILVER_ALL: String = "은이 모였습니다 · {where}에서 {item}"
 const HINT_SILVER_SHORT: String = "은이 모였습니다 · {item}에는 {more}"
+## The same three of the armour and its hat together: the line has no room for the words of one (the middle half of the picture).
+const HINT_SILVER_TWO: String = "이곳 은광석으로 {item}도 만듭니다 · {have}/{need}"
+const HINT_SILVER_TWO_UP: String = "{item}의 은광석 {have}/{need} · 타락한 던전에서"
+const HINT_SILVER_TWO_ALL: String = "은이 모였습니다 · 지상 모루에서 {item}"
 const UP_ANVIL: String = "지상의 모루"
 ## The same row when nothing else is left for it, to who has an element's crystal and none on his weapon (Main.element_way). PROVISIONAL words.
 const HINT_ELEMENT: String = "{crystal} {have}/{need} · 모이면 {weapon}에 입힙니다"
@@ -1380,10 +1384,11 @@ const LAMPS_PROMISE: String = "늘 혼자 도셨지요. 다음부터는 저희�
 const LAMPS_PROMISE_ALL: String = "늘 여러분끼리 도셨지요. 다음부터는 저희도 하나씩 켤게요."
 ## The day after somebody put out lamps of the pilgrims' road (LampNight): what the first villager met says of it. PROVISIONAL words.
 const NIGHT_BY_HIM: String = "간밤에 순례길이 어두워졌다가 다시 환해지던데요. 켜고 오신 거죠?"  # a session: only to who lit one
+const NIGHT_FELLED_BY_HIM: String = "등불을 끄고 다니던 이단을 쓰러뜨리셨다면서요. 고맙습니다."  # a session: only to who was by
 const NIGHT_ENDED: Dictionary[LampNight.End, Array] = {
 	LampNight.End.RELIT: [NIGHT_BY_HIM, "밤에 꺼진 등불을 다 다시 켜셨다면서요. 덕분에 길이 환했어요."],
 	LampNight.End.DARK: ["간밤에 순례길 쪽이 캄캄했어요. 이단이 등불을 끄고 다녔나 봐요.", "순례길 등불이 밤새 꺼져 있었어요. 아침에 다시 켜진 걸 보니 마음이 놓이네요."],
-	LampNight.End.FELLED: ["등불을 끄고 다니던 이단을 쓰러뜨리셨다면서요. 고맙습니다.", "순례길 등불을 끄던 이단이 쓰러졌다고 들었어요. 애쓰셨어요."],
+	LampNight.End.FELLED: [NIGHT_FELLED_BY_HIM, "순례길 등불을 끄던 이단이 쓰러졌다고 들었어요. 애쓰셨어요."],
 }
 ## A star falls (FallingStar), `way` (px) from the player.
 const POT_TONIGHT: String = "오늘의 부탁을 모두 들어주었습니다 · 저녁에 제단 앞에 냄비가 걸립니다"
@@ -2515,6 +2520,26 @@ static func josa(word: String, closed: String, open: String) -> String:
 	return word + (closed if _ends_closed(word) else open)
 
 
+## "은 갑옷과 모자": of two names that begin with the same word the second goes without it.
+static func both(ids: Array[StringName]) -> String:
+	if ids.size() < 2:
+		return item(ids[0])
+	var first: String = item(ids[0])
+	var second: String = item(ids[1])
+	var word: String = first.get_slice(" ", 0) + " "
+	return josa(first, "과", "와") + " " + (second.trim_prefix(word) if first.begins_with(word) else second)
+
+
+## How far he is with the silver for `pieces` (Main.silver_way), down where it is or up here.
+static func hint_silver(pieces: Array[StringName], have: int, need: int, down: bool) -> String:
+	var words: String = (HINT_SILVER_TWO if down else HINT_SILVER_TWO_UP) if pieces.size() > 1 else HINT_SILVER_UP if not down else HINT_SILVER_TOO if Gear.is_armor(pieces[0]) else HINT_SILVER
+	return words.format({"item": both(pieces), "have": have, "need": need})
+
+
+static func hint_silver_all(pieces: Array[StringName], up: bool) -> String:
+	return (HINT_SILVER_TWO_ALL if pieces.size() > 1 and not up else HINT_SILVER_ALL).format({"where": station(Crafting.ANVIL) if up else UP_ANVIL, "item": with_key(both(pieces))})
+
+
 ## A key's name with 로 or 으로 ("F로", "휠로", "우클릭으로": after a final ㄹ it is 로).
 static func with_key(label: String) -> String:
 	return label + "로" if _final_of(label) == FINAL_R else josa(label, "으로", "로")
@@ -2936,7 +2961,7 @@ static func skill_answers(id: StringName) -> String:
 ## What skill `id` that stuns, slows or pushes does of that to a leader (BossFight.stun, slow; Config.BOSS_PUSHABLE: both are alike), one line ("" = it does
 ## none of it, or is a choice skill, whose card has no room for it).
 const ON_BOSS: String = "우두머리는 %s."
-const ON_BOSS_STUN: String = "%s만 기절합니다"
+const ON_BOSS_STUN: String = "%s만 기절하고, 깬 뒤 %s 동안 다시 기절하지 않습니다"
 const ON_BOSS_SLOW: String = "%s 동안 %d%%만 느려집니다"
 const ON_BOSS_FIRM: String = "밀리지 않고 "
 const ON_BOSS_PUSH: String = "밀리지 않습니다"
@@ -2952,7 +2977,7 @@ static func skill_on_boss(id: StringName) -> String:
 	var stun_share: float = Config.BOSS["stun_pct"] / 100.0
 	var slow_share: float = Config.BOSS["slow_pct"] / 100.0
 	if said.contains("{stun_ticks}"):
-		return ON_BOSS % ON_BOSS_STUN % _beat(roundi(Skills.num_i(id, "stun_ticks") * stun_share))
+		return ON_BOSS % ON_BOSS_STUN % [_beat(roundi(Skills.num_i(id, "stun_ticks") * stun_share)), span(roundi(Config.BOSS["stun_immune_ticks"]))]
 	if said.contains("{slow_ticks}"):
 		var firm: String = ON_BOSS_FIRM if Skills.num_f(id, "push_px") > 0.0 and not Config.BOSS_PUSHABLE else ""
 		return ON_BOSS % (firm + ON_BOSS_SLOW) % [_beat(roundi(Skills.num_i(id, "slow_ticks") * slow_share)), roundi(Skills.num_i(id, "slow_pct") * slow_share)]
@@ -3095,6 +3120,9 @@ const VILLAGER_TALES: Dictionary[StringName, Dictionary] = {
 const _LIT: Array = [DayClock.Phase.DAY]
 const _LATE: Array = [DayClock.Phase.DUSK, DayClock.Phase.NIGHT, DayClock.Phase.DAWN]
 ## [the line, the deed of the players it is of (VillageDeeds; a creature by its kind)]. PROVISIONAL words, all of them.
+## The two that speak of what he did himself: in a session only to who did (VillagerTalk.Visit._may_hear).
+const ROAD_BY_HIM: String = "순례길에 등불 기둥을 세우셨더군요. 이제 손이 제법 여무셨습니다."
+const POSTS_BY_HIM: String = "그 등불 기둥은 어디에 세우셨습니까? 언제 한번 보러 가지요."
 const VILLAGER_NOTICES: Dictionary[StringName, Array] = {
 	&"farmer": [
 		["저녁이면 등불 여우가 제단 빛 안에 와 앉던데요. 꼬리가 등불처럼 환해요.", &"lamp_fox"],
@@ -3113,7 +3141,7 @@ const VILLAGER_NOTICES: Dictionary[StringName, Array] = {
 		["밭 곁의 토끼 보셨어요? 쓰다듬어 주면 한 바퀴를 뛰어요.", &"hare"],
 	],
 	&"smith": [
-		["순례길에 등불 기둥을 세우셨더군요. 이제 손이 제법 여무셨습니다.", &"road"],
+		[ROAD_BY_HIM, &"road"],
 		["밖에 지은 방 말입니다. 문을 꼭 닫아야 쉴 수 있습니다. 문단속부터 하세요.", &"shelter"],
 		["재 올빼미가 낮에는 옆에 가도 졸고 있더군요. 배짱이 좋습니다.", &"ash_owl"],
 	],
@@ -3213,7 +3241,7 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["무기는 떠나기 전에 한 번 더 보십시오. 싸우다 부러지면 늦습니다.", {}],
 		["칼을 넘길 때는 이름을 물어 두어야 합니다. 저는 한 번 그러지 못했습니다.", {"tale": VillageTales.BEGINS}],
 		["숫돌은 물을 아끼지 말아야 합니다. 마른 돌은 날을 태웁니다.", {"tale": VillageTales.GIVES + 2}],  # his comes a favour later (VillageTales.LATER)
-		["그 등불 기둥은 어디에 세우셨습니까? 언제 한번 보러 가지요.", {"tale": VillageTales.ENDS}],
+		[POSTS_BY_HIM, {"tale": VillageTales.ENDS}],
 		["지도자가 쓰러졌다는 소식에 망치가 다 가볍습니다.", {"leader": true, "saint": false}],
 		["저녁에 춤을 춘답니다. 저는 박자만 맞출 겁니다. 아마도요.", {"feast": true, "at": _LIT}],
 		["망치질보다 이게 더 숨이 찹니다.", {"feast": true, "at": _LATE}],

@@ -176,8 +176,9 @@ class Hit:
 ## holy burst (FIRE_OUT, `radius` the fire's), a flagellant's long stun from the rockfall (DAZE, on the heretic). R75:
 ## a corruption pool cleared (POOL_CLEAN, `radius` the pool's), a bloated one bursting (BODY_BURST, `radius` its burst's), a root dug out by
 ## the miner's pickaxe (ROOT_DUG, on the root). GULP: a root swallows its spit (Gulp; at its mouth).
+## BREATH: the saint's breath lands in its one great circle (Breath.great_on, `radius` its reach).
 enum BurstKind { TAUNT, SLAM, HEAL, OATH, HOLY, RAIN, ROCKS, CRUSH, HEAVY, SWEEP, CAPTURE, SHIELD_BREAK, FIRE_OUT, DAZE, POOL_CLEAN,
-	BODY_BURST, ROOT_DUG, GULP }
+	BODY_BURST, ROOT_DUG, GULP, BREATH }
 
 
 class Burst:
@@ -228,6 +229,11 @@ class Fire:
 
 	func rising() -> bool:
 		return rise > 0 and age <= rise
+
+	## The great circle of that breath (Breath.great_on): as it is full it strikes once (Arena._breath_lands), and no pool lies there. Told by its width, which
+	## a client is sent.
+	func great() -> bool:
+		return rise > 0 and radius >= Config.BREATH_GREAT_PX
 
 	## How far it has come up (0..1).
 	func risen() -> float:
@@ -4881,11 +4887,21 @@ func _step_kind_fx(players: Array[Player]) -> void:
 		pool.dried += dry
 		if pool.age < pool.ticks:
 			lying.append(pool)
+		elif pool.great():
+			_breath_lands(pool, players)
 		if logging and pool.dried > 0:
 			_tell_dry(pool)
 	if lying.size() != pools.size():
 		pools = lying
 		_sync_pools()
+
+
+## The great circle of the saint's breath is full (Fire.great): once its damage on every player up in it, outside the light and nothing between, as a pool's harm is
+## told. A dash goes through it.
+func _breath_lands(pool: Fire, players: Array[Player]) -> void:
+	count("breath_landed")
+	add_burst(BurstKind.BREATH, pool.pos, pool.radius)
+	_burn(pool, players, "pool_hits")
 
 
 ## A client counts a pool's ticks itself: that this one goes sooner it hears as it begins to fade, and that it is gone.

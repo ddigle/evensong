@@ -1,8 +1,8 @@
 class_name WayOut
 extends RefCounted
 ## docs/design/combat.md: where a dash goes that was pressed without a direction. It goes the way he looks, and who strikes looks at what he strikes: so Space alone under
-## the saint's slam took him to the middle of it. Where that would end inside of one of the three that go off all round their maker or along a line from it (the slam, the
-## beams, a body about to burst), it goes the way that takes him farthest out instead; if none does, as he looks. A dash at anything else is as good as one away from it.
+## the saint's slam took him to the middle of it. Where that would end inside of one of the four that go off at once all over their place (the slam, the beams, a
+## body about to burst, the great circle of the saint's breath), it goes the way that takes him farthest out instead; if none does, as he looks. A dash at anything else is as good as one away from it.
 ## Asked on the machine that pressed it, of what is drawn there (a session's guest has it too); what is sent is a dash with a direction, as if he had held the key.
 
 
@@ -28,12 +28,15 @@ static func _after(d: WorldData, feet: Vector2, way: Vector2i) -> Vector2:
 	return feet
 
 
-## How far `feet` are out of the three (px; 0 or less: in one), by the rules' own reach (BossFight._strike, Arena._burst_body).
+## How far `feet` are out of the four (px; 0 or less: in one), by the rules' own reach (BossFight._strike, Arena._burst_body, _breath_lands).
 static func _clear(a: Arena, feet: Vector2) -> float:
 	var out: float = INF
 	for h: HereticSim in a.heretics:
 		if h.swell() > 0.0:
 			out = minf(out, feet.distance_to(h.pos) - h.num("burst_radius_px"))
+	for pool: Arena.Fire in a.pools:
+		if pool.rising() and pool.great():
+			out = minf(out, feet.distance_to(pool.pos) - pool.radius)
 	if a.boss == null or a.boss.sim == null:
 		return out
 	var body: Vector2 = Combat.body_point(feet)

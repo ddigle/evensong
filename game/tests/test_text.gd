@@ -775,14 +775,14 @@ const CARD_TELLS: Dictionary[StringName, Array] = {
 
 func _check_cards_tell() -> void:
 	check_eq([NamesKo.skill_on_boss(&"rockfall"), NamesKo.skill_on_boss(&"sweep"), NamesKo.skill_on_boss(&"ground_slam")],
-		["우두머리는 0.4초만 기절합니다.", "우두머리는 밀리지 않고 1.5초 동안 20%만 느려집니다.", "우두머리는 밀리지 않습니다."], "the leaders' line")
+		["우두머리는 0.4초만 기절하고, 깬 뒤 4초 동안 다시 기절하지 않습니다.", "우두머리는 밀리지 않고 1.5초 동안 20%만 느려집니다.", "우두머리는 밀리지 않습니다."], "the leaders' line")
 	# Each class's answer to one kind of heretic (gameplay-design §8) is on one of its cards.
 	for row: Array in [["paladin", "쏘거나 던지는"], ["archer", "보호막은 한 번에"], ["cleric", "불과 오염 웅덩이"], ["miner", "돌진할 때 맞으면 1.7초 기절"], ["herbalist", "사제의 치유와 보호막"]]:
 		var cards: String = ""
 		for slot: int in [Skills.Slot.IDENTITY, Skills.Slot.WEAPON, Skills.Slot.SIGNATURE]:
 			cards += str(InfoCard.of_skill(str(row[0]), slot).blocks)
 		check(cards.contains(str(row[1])), "the %s's cards say whom they answer: %s" % row)
-	for key: String in ["stun_pct", "slow_pct"]:
+	for key: String in ["stun_pct", "stun_immune_ticks", "slow_pct"]:
 		check_eq(Config.BOSS[key], Config.BOSS2[key], "the same of either leader (%s): one line does for both" % key)
 	var infos: Dictionary[StringName, String] = NamesKo.SKILL_INFO.duplicate()
 	infos.merge(NamesKo.CHOICE_INFO)

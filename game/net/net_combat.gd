@@ -691,7 +691,7 @@ var marks_seen: Dictionary[String, Dictionary] = {"stunned": {}, "slowed": {}, "
 var warded_seen: Dictionary[int, bool] = {}
 ## 2-4a: the bursts that end something drawn at t_fresh, or hurt when they show: at t_fresh whoever made them.
 const FRESH_BURSTS: Array[int] = [Arena.BurstKind.SHIELD_BREAK, Arena.BurstKind.FIRE_OUT, Arena.BurstKind.DAZE, Arena.BurstKind.POOL_CLEAN,
-	Arena.BurstKind.BODY_BURST, Arena.BurstKind.GULP]
+	Arena.BurstKind.BODY_BURST, Arena.BurstKind.GULP, Arena.BurstKind.BREATH]
 ## 2-4a: what the heretics threw and left, by id (their own ids, not the players' shots'): bolts and spits, bottles, burning ground and pools.
 var foe_shots: Dictionary[int, FoeShotTrack] = {}
 var bombs: Dictionary[int, BombTrack] = {}

@@ -135,8 +135,8 @@ signal spread_crept(cells: Array[Vector2i])
 ## The host's: a new day began, and what its morning brought (SessionHost._step_day).
 signal day_broke(m: Morning)
 ## 2-4a: a tile of a heretic shrine on the local player's map broke (WorldData.PLACEABLE_SHRINE_BROKEN or PLACEABLE_ASH_SHRINE_BROKEN; the
-## host's edit, a client's as it comes): Main's HUD says whose corruption stops.
-signal shrine_broken(placeable: int)
+## host's edit, a client's as it comes), which one: Main's HUD says whose corruption stops.
+signal shrine_broken(placeable: int, cell: Vector2i)
 ## M13b (host): a client it had admitted left (Main writes the open world then: Config.SAVE_WHEN_CLIENT_LEAVES).
 signal client_left(slot: int)
 ## M13 review, test only (bot "close"): the window's close button, pressed by a bot (Main.request_close).
@@ -360,7 +360,7 @@ func local_map() -> int:
 func note_edit(e: EditLog.WorldEdit, map: int) -> void:
 	if map == local_map() and e.kind == EditLog.Kind.CELL and e.layer == WorldData.Layer.PLACEABLE \
 			and e.value in [WorldData.PLACEABLE_SHRINE_BROKEN, WorldData.PLACEABLE_ASH_SHRINE_BROKEN]:
-		shrine_broken.emit(e.value)
+		shrine_broken.emit(e.value, e.cell)
 
 
 ## M3b: the world this machine shows: the local player's map's.

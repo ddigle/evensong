@@ -28,6 +28,7 @@ func _go() -> void:
 	_a = main.arenas[Config.MAP_DUNGEON2]
 	_a.ambush = null
 	_a.breath.wait = 100000
+	_a.mixed_on = false  # the small circles, whatever day it is (the great one: tools/desk-check/breath_great)
 	_a.spawning = true  # it breathes only where things come by themselves; _wait keeps the others away
 	var ps: Array[Player] = [p]
 	var most: int = 0

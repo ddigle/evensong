@@ -38,6 +38,12 @@ func _check_words() -> void:
 		visit.night_end = E.RELIT
 		visit.night_told_on = p.day
 		check_eq(visit.tells_of_night(p), NamesKo.NIGHT_ENDED[E.RELIT][1], "a session, another lit them: he is not asked whether it was he")
+	visit.night_felled = false
+	for i: int in 3:
+		p.day += 1
+		visit.night_end = E.FELLED
+		visit.night_told_on = p.day
+		check_eq(visit.tells_of_night(p), NamesKo.NIGHT_ENDED[E.FELLED][1], "nor told that he struck him down who was not by")
 
 
 ## The whole game, played alone: a night with a lamp put out and what becomes of it, and the morning after.
@@ -103,6 +109,21 @@ func _check_main() -> void:
 		main.step_folk()
 		var said: String = " ".join(main.folk.views[0].bubble.lines)
 		check(not said.is_empty() and (said in NamesKo.NIGHT_ENDED[E.RELIT]) == served, "%s: %s" % ["served, he calls out of the night" if served else "he wants something: his own hello", said])
+	# what he does himself is remembered: a lamp post set up (a session's goes the same way), a tale's last favour
+	check(main.visit.lamps_put.is_empty() and main.visit.ended.is_empty(), "nothing yet")
+	main.player.inventory = Inventory.new()
+	main.player.inventory.add(&"lantern", 1)
+	var post: Vector2i = Vector2i(5, 5)
+	main.net.role = NetSession.Role.HOST
+	main._on_place_requested(0, post)
+	main.net.role = NetSession.Role.OFFLINE
+	check_eq(main.visit.lamps_put, [post] as Array[Vector2i], "where he set one up")
+	main.world_progress().tales[&"smith"] = VillageTales.ENDS
+	var r: VillagerTalk.Request = VillagerTalk.Request.new()
+	r.item = &"log"
+	r.count = 1
+	main._thanked(&"smith", VillagerTalk.given(&"smith", r, main.world_progress()), "")
+	check(main.visit.ended.has(&"smith"), "whose tale he ended")
 	main.get_parent().remove_child(main)
 	main.free()
 
