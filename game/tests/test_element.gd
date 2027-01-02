@@ -103,7 +103,7 @@ func _check_tables() -> void:
 	check(Crafting.recipe_count() <= NetProtocol.CRAFT_BLOW and NetProtocol.OP_SIZES[NetProtocol.Op.CRAFT] == 3,
 		"v29: a CRAFT request's recipe is two bytes (%d recipes)" % Crafting.recipe_count())
 	var gear: Array[StringName] = Element.gear()
-	check_eq(gear.size(), 15, "ten better weapons, three armours, two hats: %s" % [gear])
+	check_eq(gear.size(), 22, "fifteen better weapons, four armours, three hats: %s" % [gear])
 	check_eq(Crafting.index_of(&"magic_circle"), 52, "the older recipes keep their places")
 	for plain: StringName in gear:
 		for element: StringName in Element.ALL:

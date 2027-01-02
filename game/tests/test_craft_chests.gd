@@ -207,7 +207,7 @@ func _check_plan() -> void:
 ## Every recipe an item comes out of: from a chest alone, from both, and refused with nothing touched.
 func _check_craft() -> void:
 	for r: Crafting.Recipe in Crafting.recipes():
-		if r.is_upgrade() or r.is_repair() or r.enchants() or r.sets_fight():
+		if r.is_upgrade() or r.is_repair() or r.enchants() or r.sets_fight() or r.forges:  # what is forged anew needs no room: test_third_gear
 			continue
 		var who: String = "paladin" if r.classes.is_empty() else r.classes[0]
 		var inv: Inventory = knowing(r)

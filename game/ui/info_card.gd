@@ -472,8 +472,13 @@ static func _recipe_change(r: Crafting.Recipe, inv: Inventory, who: Player) -> A
 		var enchanted: ItemStack = piece.copy()
 		enchanted.id = r.output
 		return compare(NamesKo.COMPARE_ENCHANT, piece, enchanted, who)
+	var silver: ItemStack = Crafting.piece_for(r, inv) if r.forges else null
+	if silver != null:
+		return compare(NamesKo.COMPARE_FORGE, silver, Crafting.forged(r, silver), who)
 	var made: ItemStack = ItemStack.new(r.output, 1, r.out_grade)
 	var mine: ItemStack = _rival(inv, made, who)
+	if r.forges and mine != null and not Element.of(mine.id).is_empty():  # the element comes with the silver one, which he has not got: nothing is said of it
+		made.id = Element.variant(made.id, Element.of(mine.id))
 	return compare(_against(inv, mine), mine, made, who)
 
 
@@ -594,7 +599,9 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		onto = NamesKo.ENCHANTS_HELD if held != null and held == Gear.to_enchant(inv, r.inputs[0].items()) else NamesKo.ENCHANTS_HOLD
 		does_short += " " + onto
 		does = does_short
-	c.line(does)
+	var change: Array = _recipe_change(r, inv, who)
+	if not r.forges or change.is_empty():  # what it changes in the piece he has says it all
+		c.line(does)
 	if r.is_upgrade() and progress != null and progress.altar_tier > r.from_tier():
 		c.line(NamesKo.UPGRADE_DONE, UiText.DIM)  # playtest 12-11 (dungeon2-10): done, nothing short; the next relic while there is one
 		for n: Crafting.Recipe in Crafting.recipes() if progress.can_raise() else []:
@@ -604,7 +611,6 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 					c.blocks.pop_back()
 				break
 		return c
-	var change: Array = _recipe_change(r, inv, who)
 	if not change.is_empty():
 		c.blocks.append(change)
 	var steps: Array[Crafting.Recipe] = Crafting.steps(r, class_id, inv, progress, surface, chests)
@@ -627,7 +633,8 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 			block = []
 	if block.size() > 0:
 		c.blocks.append(block)
-	for text: String in _chain_lines(steps, inv, chests):
+	var made_first: PackedStringArray = _chain_lines(steps, inv, chests)
+	for text: String in made_first:
 		c.line(text)
 	var why: String = Crafting.refusal(r, class_id, inv, progress, surface, chests)
 	if r.rune > 0:
@@ -671,6 +678,10 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	var extras: Array[Array] = []
 	if not r.is_upgrade() and not r.is_repair() and not r.enchants() and not r.sets_fight():
 		extras = [[NamesKo.TOWER_AXE if Forest.fells(r.output) > 0 and progress != null and Belfry.wants_wood(progress) else "", UiText.INK], [NamesKo.item_warns(r.output) if r.classes.is_empty() or r.classes.has(class_id) else "", BAD], [with_hat(ItemStack.new(r.output, 1, r.out_grade), inv), UiText.INK], ["" if NamesKo.only_made(r) or Building.PIECES.has(r.output) else NamesKo.item_note(r.output), UiText.DIM]]
+		if r.forges:  # which of two, and what it loses: nothing
+			var two: bool = Crafting.two_for(r, inv)
+			extras.push_front([NamesKo.forge_keeps(Crafting.piece_for(r, inv), row_width()), UiText.DIM])
+			extras.push_front([(NamesKo.FORGES_HELD if Crafting.piece_for(r, inv) == inv.stack_at(inv.selected) else NamesKo.FORGES_HOLD) if two else "", UiText.INK])
 	elif from.is_empty() and r.inputs.any(func(i: Crafting.Ingredient) -> bool: return i.item == Config.SAINT_RELIC and Crafting.have_input(inv, i) < i.count):
 		extras = [[NamesKo.SAINT_RELIC_FROM, UiText.DIM]]
 	elif r.rune > 0:
@@ -696,6 +707,8 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		vow_words(c, r, class_id)
 	if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:  # materials of three digits, each with its chest's share in a line of its own
 		c.leave_out([does])
+	if r.forges and not made_first.is_empty() and height_of(c, rows_of(c).size()) > BESIDE_MAX_H:  # three materials and a chest's share of one: what ore is left over goes unsaid
+		c.leave_out([made_first[-1]])
 	return c
 
 

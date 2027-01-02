@@ -8676,7 +8676,8 @@ func craft_row(i: int) -> void:
 		print("EVENSONG_CRAFT request recipe=%s" % r.id)
 		var goes: bool = Crafting.refusal(r, player.class_id(), player.inventory, world_progress(), hud.crafting.surface, hud.crafting.chests).is_empty()
 		if goes and Hammer.heats(r):  # one made is not in the bag yet: as it will be
-			var piece: ItemStack = Gear.most_worn(player.inventory, r.repair) if r.is_repair() else ItemStack.new(r.output, 1, r.out_grade)
+			var piece: ItemStack = Gear.most_worn(player.inventory, r.repair) if r.is_repair() else Crafting.forged(r, Crafting.piece_for(r, player.inventory)) if r.forges \
+				else ItemStack.new(r.output, 1, r.out_grade)
 			hud.crafting.hammer = Hammer.new(r, piece)  # hot from the request on: the blow's comes as much later at the host
 		if goes:
 			_say_move(r)
@@ -8780,7 +8781,7 @@ func _made_of(r: Crafting.Recipe) -> int:
 	for s: ItemStack in Gear.all_of(player.inventory):
 		if s != null and r.is_repair():
 			n += s.durability if Element.plain(s.id) == r.repair else 0
-		elif s != null and s.id == r.output:
+		elif s != null and Crafting.gives(r, s.id):
 			n += s.count  # a second door goes onto the first
 	return n
 
@@ -8812,7 +8813,7 @@ var _up_told: Dictionary[StringName, bool] = {}  # Hud.tells_of it, as it was as
 
 ## Whether what `r` is about to make is to go on him (Gear.to_take_up). Not when one alike lies in his bag: he left that one there, or it is for a friend.
 func _goes_up(r: Crafting.Recipe) -> bool:
-	if r.is_repair() or r.enchants() or Gear.max_durability(r.output) == 0:
+	if r.is_repair() or r.enchants() or r.forges or Gear.max_durability(r.output) == 0:  # what is forged stays where it was
 		return false
 	for s: ItemStack in player.inventory.slots:
 		if s != null and Element.plain(s.id) == r.output and not s.broken():

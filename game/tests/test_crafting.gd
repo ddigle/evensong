@@ -148,13 +148,13 @@ func _check_own_first() -> void:
 			var own: int = 0
 			while own < panel.recipes.size() and Gear.base(panel.recipes[own].output) == Combat.class_weapon(class_id):
 				own += 1
-			check(own == 2 and not panel.recipes.slice(own).any(func(r: Crafting.Recipe) -> bool: return not r.is_repair() and Gear.base(r.output) == Combat.class_weapon(class_id)),
-				"%s: his iron and his silver weapon first (%s)" % [class_id, orders[-1].slice(0, 4)])
+			check(own == (2 if class_id == Thief.ID else 3) and not panel.recipes.slice(own).any(func(r: Crafting.Recipe) -> bool: return not r.is_repair() and Gear.base(r.output) == Combat.class_weapon(class_id)),
+				"%s: his iron and his silver weapon first, and what that is forged to (%s)" % [class_id, orders[-1].slice(0, 4)])
 			var rest: Array = Crafting.shown_recipes(Crafting.ANVIL, inv).map(func(r: Crafting.Recipe) -> StringName: return r.id)
 			for id: StringName in orders[-1].slice(0, own):
 				rest.erase(id)
 			var others: Array = rest.filter(func(id: StringName) -> bool: return ["sword", "bow", "holy_light"].any(func(w: String) -> bool: return String(id).begins_with(w)))
-			check_eq(others.size(), 4 if class_id in ["paladin", "archer", "cleric"] else 6, "%s: the iron and the silver ones of the others" % class_id)
+			check_eq(others.size(), 6 if class_id in ["paladin", "archer", "cleric"] else 9, "%s: the three of each of the others" % class_id)
 			rest = rest.filter(func(id: StringName) -> bool: return not others.has(id))
 			check_eq(orders[-1].slice(own), rest + others, "%s: the tools and the armour as they stood, and the others' weapons last" % class_id)
 		check_eq(orders[0], orders[1], "%s: the same order with the materials and without" % class_id)
@@ -231,10 +231,11 @@ func _check_recipes() -> void:
 		+ Config.BUILD_RECIPES.size() + Config.COLLECTION_RECIPES.size() + Config.GEAR_REPAIR_RARE.size() + Config.ALTAR_UPGRADE_RECIPES.size()
 		+ Config.SILVER_RECIPES.size() + Config.GEAR_REPAIR_SILVER.size() + Config.ALTAR_UPGRADE2_RECIPES.size() + Config.FARM_RECIPES.size()
 		+ Config.CIRCLE_RECIPES.size() + 13 * Element.ALL.size() + Config.DUST_RECIPES.size() + Config.CALL_RECIPES.size()  # R89: thirteen pieces of gear
-		+ Config.HAT_RECIPES.size() + Config.GEAR_REPAIR_HAT.size() + Config.HATS_HANDS.size() * Element.ALL.size() + Config.FOOD_RECIPES.size() + Config.VOWS.size() + Config.DAY_VOWS.size()
+		+ Config.HAT_RECIPES.size() + Config.GEAR_REPAIR_HAT.size() + Config.HAT_RECIPES.size() * Element.ALL.size() + Config.FOOD_RECIPES.size() + Config.VOWS.size() + Config.DAY_VOWS.size()
 		+ 8 * Element.ALL.size()  # an element moved up: five weapons, two coats and a hat
 		+ Config.SILVER_TOOL_RECIPES.size() + 8  # a rune stone into the five weapons, the two coats and the hat of the better gear
-		+ 2 * (Config.CLASSES.size() + 2) + Config.CLASSES.size(),  # the elites' talents: two for each class's silver weapon, for the armour and for the hat; and the gleam of the name each class's goes by
+		+ Config.THIRD_RECIPES.size() + Config.THIRD_FORGES.size() * (2 + Element.ALL.size() + 1)  # the third dungeon's: forged, mended, enchanted, a rune stone in it
+		+ 2 * (2 * (Config.CLASSES.size() + 2) + Config.CLASSES.size()),  # (and the third's) the elites' talents: two for each class's silver weapon, for the armour and for the hat; and the gleam of the name each class's goes by
 		"M7a: after them the chain's recipes and the repairs (M7b: then the build pieces, the axe; M11b: then the snare, the rare armour and its repair; M12a: the altar upgrade; 2-3: the silver rows, their repairs, the second upgrade; the hats, their repairs, their elements)")
 	var want: Dictionary[StringName, Array] = {  # id: [herb, potion, grade, herbalist only]
 		&"potion_healing_common": [&"wild_healing", &"potion_healing", ItemDB.Grade.COMMON, not Config.COMMON_POTIONS_ANYONE],
