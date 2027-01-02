@@ -228,6 +228,12 @@ var _buffer_use: int = 0
 var _buffer_use_slot: int = -1
 var _buffer_dash: int = 0
 var _buffer_drink: int = 0  # the drink key
+## "싸우면서 일으키기": a revive counts only while he does nothing else (Arena.reviver_for), and with the attack held down he never did. So while he holds F beside one
+## who is down, the attack held or mashed begins no new blow, till that one is up or F is let go. A click by itself still strikes. A cleric, who gets them up at
+## once, only taps F: his tap in the middle of a blow is kept till it is over, for `_lift_kept` ticks yet.
+var _lift_kept: int = 0
+var _lifting: bool = false  # he has been at it himself since F went down
+var _f_down: bool = false  # F itself, this tick
 ## PROVISIONAL (by feel): a click is kept for no more than what takes so long (_first_blow_waits): a tool's work and a drink 36 ticks, a sword's and a bow's blow 48.
 const FIRST_BLOW_TICKS: int = 40
 var _buffer_skill: int = 0
@@ -799,6 +805,9 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	held_blow.walks(sim_position, input, vitals.alive() and not vitals.dashing() and not mid_action() and not vitals.staggered())
 	click_waits = false
 	_press_taken = false
+	var taps: bool = interact and not _f_down
+	_f_down = interact
+	var lifts: bool = false
 	# 2-1b: the input buffer (Config.INPUT_BUFFER_TICKS) holds a press until it can start, or until it runs out (then it goes through
 	# as pressed, so a refusal still shows).
 	var reels: bool = vitals.staggered()
@@ -816,6 +825,15 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 				dash_refused.emit()
 		dash = not (reels and _buffer_dash == 1) and _buffer_fires(_buffer_dash, _dash_ready() and not reels)
 		_buffer_dash = 0 if dash else maxi(_buffer_dash - 1, 1 if reels and _buffer_dash > 0 else 0)
+		if dash:
+			_lift_kept = 0
+		if taps and not act_ready and Arena.revive_needed(self) <= Config.PRAYER_TAP_MAX_TICKS and _fallen_beside():
+			_lift_kept = maxi(_busy_left(), vitals.dash_ticks) + 2
+		interact = interact or _lift_kept > 0
+		_lift_kept = maxi(_lift_kept - 1, 0)
+		lifts = interact and _fallen_beside()
+		_lifting = lifts and (act_ready or _lifting)
+		use_pressed = use_pressed and not (lifts and mashes)
 		if use_pressed:
 			_buffer_use = hold
 			_click_walk = HeldBlow.CLICK_TICKS if input != Vector2i.ZERO and not mashes else 0
@@ -862,7 +880,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		# Nor does one start in the last ticks of the cooldown a key waits for: the skill would wait for the whole of it too.
 		var makes_way: bool = skill_waits and act_ready
 		aiming = aiming or use_held  # (he keeps facing the mouse)
-		use_held = use_held and not makes_way and not owes and not _skill_walks
+		use_held = use_held and not makes_way and not owes and not _skill_walks and not lifts
 		# The drink key goes before a click (with the attack held down it is the drink that starts, not the next blow), and says at once what is against it.
 		if drink:
 			var why_not_heal: String = heal_refusal()
@@ -1597,6 +1615,7 @@ func clear_input_buffer() -> void:
 	_buffer_skill_key = -1
 	_skill_walks = false
 	_buffer_drink = 0
+	_lift_kept = 0
 
 
 ## Whether nothing but the action playing (or a blow he reels from) keeps the skill key in the buffer from starting: then it waits till that is over,
@@ -2033,6 +2052,14 @@ func _show_held(held: bool) -> void:
 			or action_anim >= 0 and action_tick < impact_tick_of(action_item, action_anim) or _raising()):
 		_held_told = true
 		Feel.hat_held(self)
+
+
+## Whether one of his party lies within his reach whom he could get up now. Not one whom somebody else is getting up already, unless he would do it at once. A
+## guest is told how far that is and not by whom: what has been done while he himself was busy is another's.
+func _fallen_beside() -> bool:
+	return party().any(func(q: Player) -> bool:
+		return q != self and q.vitals.life == Vitals.Life.DOWN and q.sim_position.distance_to(sim_position) <= Config.REVIVE_REACH_PX \
+				and (q.vitals.revive_ticks <= 0 or _lifting or Arena.revive_needed(self) <= Config.PRAYER_TAP_MAX_TICKS))
 
 
 ## He holds F by a fallen one, in his own frames (_f_from_before, while he lives): `reviving` is the host's alone to know.

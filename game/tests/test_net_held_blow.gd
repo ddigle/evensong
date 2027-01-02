@@ -9,7 +9,58 @@ func run() -> Array[String]:
 		await _check_meets(delay)
 	for delay: int in [4, 9] as Array[int]:
 		await _check_first_blow(delay)
+		await _check_revives_in_fight(delay)
 	return failures
+
+
+## "싸우면서 일으키기": a guest with the attack held down gets up the one who is down beside him: the cleric with a tap of F in the middle of a blow, another with F held,
+## and a blow he takes meanwhile has him begin again and strike no more for it (he hears late how far the one who is down has come).
+func _check_revives_in_fight(delay: int) -> void:
+	for cls: String in ["cleric", "paladin"]:
+		var r: Rig = _rig("archer")
+		await await_frames(1)
+		r.s.local.player.teleport(r.surface.data.altar_center_px())
+		var at: Vector2 = spot(r)
+		var c: Client = _join(r, 101, cls, at)
+		var w: Client = _join(r, 102, "miner", at + Vector2(14, 0))
+		var m: NetMember = hm(r, c)
+		m.player.inventory.slots[0] = ItemStack.new(&"holy_light" if cls == "cleric" else &"sword", 1, 0)
+		m.inventory_dirty = true
+		_tick(r, 20)
+		r.delay = delay
+		_tick(r, 40)
+		var me: Player = c.s.local.player
+		me.inventory.select(0)
+		var fallen: Player = hm(r, w).player
+		fallen.take_hit(Config.PLAYER_HP_MAX)
+		_tick(r, 10 + 2 * delay)
+		_sees(r, c)
+		check_eq(fallen.vitals.life, Vitals.Life.DOWN, "setup: down")
+		var up: int = -1
+		var blows: int = 0
+		for t: int in 620:
+			if t == 150:
+				m.player.take_hit(1)
+			var a: NetBot.Action = swing_at(me.sim_position + Vector2(-20, 0))
+			a.use_pressed = t == 0
+			a.interact = t >= 8 and (cls == "paladin" or t < 14)
+			c.action = a
+			_tick(r)
+			_sees(r, c)
+			blows += int(t > 60 and me.action_anim >= 0 and me.action_tick == 0)
+			if fallen.vitals.life != Vitals.Life.DOWN:
+				up = t
+				break
+		var at_most: int = 60 + delay + (150 + Config.REVIVE_TICKS if cls == "paladin" else 0)
+		check(up >= 0 and up <= at_most and blows == 0, "%d ticks each way, %s: up after %d, and %d blows meanwhile" % [delay, cls, up, blows])
+		_free_rig(r)
+
+
+## The others as client `c`'s own screen has them by now: where they stand and who is down (test_net_draw: the host's time as it comes over so long a wire).
+func _sees(r: Rig, c: Client) -> void:
+	c.s.client.clock.known = true
+	c.s.client.clock.offset = float(r.s.tick - r.delay) - Interpolation.RemoteClock.now_ticks()
+	c.s.client.draw_others()
 
 
 ## "바꾼 뒤의 첫 타": a guest clicks once with the sword he took up in the middle of the axe's work: he swings when that is over, once, here and on the host.

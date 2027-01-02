@@ -1,0 +1,2 @@
+script|film.gd|--host=24673 --net-start=1 --class=archer --test-no-spawns --test-no-creatures --weather=clear
+script|film2.gd|--join=127.0.0.1:24673 --class=paladin --weather=clear
