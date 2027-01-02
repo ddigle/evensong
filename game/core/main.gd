@@ -844,6 +844,7 @@ func _physics_process(delta: float) -> void:
 		_show_boss_bar()  # M12c: the host's fight (a client: its mirror)
 		_watch_boss(boss_fight())  # playtest 12-11: back home whole, the first pillar (offline: _log_boss)
 		_watch_vow_in_session(boss_fight())
+		_rest_vow(boss_fight())
 		_say_saint_fell()  # 2-4c (playtest 12-11: and the leader's)
 		if net.role == NetSession.Role.HOST or net.client != null and net.client.hour != null:
 			_show_daylight()  # 2-4a: the session's hour (a client's: from the host's first world message on)
@@ -1584,13 +1585,14 @@ func _offer_tomb() -> bool:
 var _again_sure: int = 0
 
 
-## Whether F here takes the broken vow again (Vow.lies_open). Alone so far: a session's host would have to be asked for the call.
+## Whether F here takes the broken vow again (Vow.lies_open). In a session whoever's broke, and after a friend's press too: he pays for his own, as at the bench.
 func _vow_again() -> bool:
-	return not vow.again.is_empty() and not _in_session() and arenas.has(current_map) and arenas[current_map].boss != null \
-		and vow.lies_open(arenas[current_map].boss, player, _vow_world())
+	return not vow.again.is_empty() and world_progress() != null \
+		and vow.lies_open(boss_fight(), player, _vow_world(), world_progress().call_refusal(Vow.boss_of(vow.again), player.class_id()).is_empty())
 
 
-## F there, as at the empty tomb: the first says what it asks and costs, the second, as soon after, pays.
+## F there, as at the empty tomb: the first says what it asks and costs, the second, as soon after, pays. Both are this machine's alone; a session's host is then
+## asked for the plain call, as by the bench's row (craft_row), and his word that it was paid takes the vow (_call_paid).
 func _press_again() -> void:
 	var r: Crafting.Recipe = Crafting.recipe(vow.again)
 	var price: int = call_price(vow.again)
@@ -1600,12 +1602,20 @@ func _press_again() -> void:
 		return
 	if _again_sure == 0:
 		_again_sure = Config.TOMB_SURE_TICKS
-		hud.note(NamesKo.AGAIN_OFFER.format({"asks": NamesKo.vow_asks(r.vow, player.class_id()), "price": price}), Config.NOTE_GOAL_MS)
+		hud.note((NamesKo.AGAIN_JOIN if boss_fight().called else NamesKo.AGAIN_OFFER).format({"asks": NamesKo.vow_asks(r.vow, player.class_id()), "price": price}), Config.NOTE_GOAL_MS)
 		return
 	if _again_sure > Config.TOMB_SURE_TICKS - Tomb.SURE_FROM_TICKS:
 		return
 	_again_sure = 0
 	_vows_open()  # the world is told he holds none now, as when the bench opens (WorldProgress.vow_held)
+	if _in_session():
+		var why: String = Crafting.refusal(r, player.class_id(), player.inventory, world_progress(), world.data if world != null else null)
+		if not why.is_empty():
+			say_refused(why, "recipe")
+		elif _may_ask_call(r):
+			net.queue_op(craft_request(Crafting.index_of(r.call)))
+			print("EVENSONG_CRAFT request recipe=%s at the door" % r.id)
+		return
 	var o: Crafting.Outcome = Crafting.craft(r, player.class_id(), player.inventory, world_progress(), world.data if world != null else null)
 	if o.ok():
 		_boss_called(r, o)
@@ -1895,7 +1905,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 				return PackedStringArray([f, NamesKo.PROMPT_TOMB_EMPTY[1 if _tomb_offer > 0 else 0]])
 			return PackedStringArray([f, NamesKo.PROMPT_TOMB[1 if _tomb_sure > 0 else 0]])
 		FKey.Does.AGAIN:
-			return PackedStringArray([f, NamesKo.PROMPT_AGAIN[1 if _again_sure > 0 else 0].format({"row": NamesKo.VOW_ROWS[vow.again], "price": call_price(vow.again)})])
+			return PackedStringArray([f, NamesKo.PROMPT_AGAIN[0 if _again_sure == 0 else 2 if boss_fight().called else 1].format({"row": NamesKo.VOW_ROWS[vow.again], "price": call_price(vow.again)})])
 		FKey.Does.PICK_UP:
 			cell = FKey.take_cell(p, cell)  # R82 (night-1)
 			var on: int = d.get_value(WorldData.Layer.PLACEABLE, cell)
@@ -4043,8 +4053,13 @@ func _log_boss(a: Arena) -> void:
 			_pillar_said = true
 			hud.note(NamesKo.PILLAR_DEBRIS)
 	_watch_vow(a.boss)
+	_rest_vow(a.boss)
+
+
+## Each tick by fight `f`, alone and in a session: how long a broken vow's boss has lain dead, and how long the one more F is waited for.
+func _rest_vow(f: BossFight) -> void:
 	_again_sure = maxi(_again_sure - 1, 0)
-	vow.rest(a.boss, _vow_world())
+	vow.rest(f, _vow_world())
 
 
 ## The deeds of this character, and the vow a boss was called back with (Vow; the character's file keeps both).
@@ -4247,6 +4262,16 @@ func _tomb_spent() -> bool:
 ## machine's own, and taken as his word comes that the call was paid (_on_told).
 var _call_asked: Crafting.Recipe = null
 var _call_asked_at: int = 0
+
+
+## Whether the host may be asked for the call of `r` now, which then waits for his word. The last one's answer first: a second would be paid for and take its
+## place, and neither vow be taken.
+func _may_ask_call(r: Crafting.Recipe) -> bool:
+	if _call_asked != null and _ticks_run - _call_asked_at <= Config.NET_SWAP_WAIT_TICKS:
+		return false
+	_call_asked = r
+	_call_asked_at = _ticks_run
+	return true
 
 
 ## The host's word that the local player's payment for the boss of dungeon `map` was taken.
@@ -4634,8 +4659,9 @@ func _tell_on_the_way(f: BossFight) -> void:
 	var now: int = 2 if f.room.floor_px().grow(Config.VOW_TELL_TILES * Config.TILE).has_point(player.sim_position) else 1
 	if now > _vow_told:
 		_vow_told = now
-		if now == 2:  # what it asks, as the fight is a step away: he may have taken it an hour ago
-			hud.note(NamesKo.VOW_TAKEN.format({"asks": NamesKo.vow_asks(vow.taken, player.class_id())}), Config.NOTE_GOAL_MS)
+		var asks: String = NamesKo.VOW_TAKEN.format({"asks": NamesKo.vow_asks(vow.taken, player.class_id())})
+		if now == 2 and not hud.noting(asks):  # what it asks, as the fight is a step away: he may have taken it an hour ago, or just now by the door
+			hud.note(asks, Config.NOTE_GOAL_MS)
 		_tell_vow()
 
 
@@ -5589,7 +5615,7 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 		NetProtocol.Note.CALL_WON:
 			_fell_said_ms[1 if map == Config.MAP_DUNGEON2 else 0] = Time.get_ticks_msec()  # and not once more as one watched falling
 	if note == NetProtocol.Note.CALL_STANDS and not friend.is_empty():
-		hud.note(NamesKo.CALL_EACH, Config.NOTE_GOAL_MS)  # first: the newest line stands on top
+		hud.note(NamesKo.CALL_EACH_HERE if _vow_again() else NamesKo.CALL_EACH, Config.NOTE_GOAL_MS)  # first: the newest line stands on top
 	if note == NetProtocol.Note.PACK_DEN:  # the way and how far, from him
 		var off: Vector2 = WayMap.middle_of(cell) - player.sim_position
 		n = Procession.compass(off) + NamesKo.COMPASS.size() * roundi(off.length() / Config.TILE)
@@ -8344,11 +8370,8 @@ func craft_row(i: int) -> void:
 	var steps: Array[Crafting.Recipe] = Crafting.steps(r, player.class_id(), player.inventory, world_progress(), hud.crafting.surface, hud.crafting.chests)
 	hud.made_first(r, steps)
 	if _in_session() and not (r.tomb or r.day):
-		if not r.call.is_empty():
-			if _call_asked != null and _ticks_run - _call_asked_at <= Config.NET_SWAP_WAIT_TICKS:
-				return  # the last one's answer first: a second would be paid for and take its place, and neither vow be taken
-			_call_asked = r
-			_call_asked_at = _ticks_run
+		if not r.call.is_empty() and not _may_ask_call(r):
+			return
 		net.queue_op(craft_request(Crafting.index_of(r.id if r.vow.is_empty() else r.call)))
 		print("EVENSONG_CRAFT request recipe=%s" % r.id)
 		var goes: bool = Crafting.refusal(r, player.class_id(), player.inventory, world_progress(), hud.crafting.surface, hud.crafting.chests).is_empty()

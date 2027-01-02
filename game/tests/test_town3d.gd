@@ -310,7 +310,12 @@ func _check_air() -> void:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, all)
 	var lamp: Vector3 = Vector3(5.0, 2.0, 3.0)
 	var before: Vector3 = MapCam.MA.back() * Town3D.AIR_BEFORE
-	var got: PackedVector3Array = Town3D.air_about(mesh, [lamp, Vector3(5.0, 2.0, 1.0)], MapCam.MA).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var hung: Array = Town3D.air_about(mesh, [lamp, Vector3(5.0, 2.0, 1.0)], MapCam.MA).surface_get_arrays(0)
+	var got: PackedVector3Array = hung[Mesh.ARRAY_VERTEX]
+	var tells: PackedColorArray = hung[Mesh.ARRAY_COLOR]
+	for n: int in from.size():
+		for k: int in range(n * 4, n * 4 + 4):
+			check(absf(tells[k].g - (Town3D.AIR_LAMP if n in [0, 2] else kinds[n])) < 0.01, "only a lamp's light is told to leave its lamp out (%d: %f)" % [n, tells[k].g])
 	var homes: Dictionary[int, Vector3] = {0: lamp + before, 2: Town3D.AIR_OF_DOOR[1] + before}
 	for n: int in homes:
 		var top: Vector3 = (got[n * 4] + got[n * 4 + 1]) / 2.0
@@ -458,6 +463,19 @@ func _check_shown() -> void:
 		check(signs == view.flat.signs.get_texture() and at == view.flat.corner, "%s knows where they lie" % m.shader.resource_path.get_file())
 	check(not view.solids.shown[main.world.altar.seen].visible, "not the game's own model")
 	var plots: Array[StringName] = []
+	# Whatever tree one sees on the village's own land keeps its shadow: none is cast past STANDS, where trees once were that were left out.
+	var stands: PackedFloat64Array = _numbers("far.gdshaderinc", "STANDS")
+	var land: PackedFloat64Array = _numbers("cam.gdshaderinc", "LAND")
+	var trees: int = 0
+	for p: Town3D.Piece in town.pieces:
+		var wood: MeshInstance3D = p.node as MeshInstance3D
+		var bark: ShaderMaterial = wood.material_override as ShaderMaterial if wood != null else null
+		if bark == null or bark.shader.resource_path.get_file() != "wood.gdshader" or wood.has_meta(&"far"):
+			continue
+		var on: AABB = wood.transform * wood.get_aabb()
+		trees += 1
+		check(on.position.x > stands[0] and on.end.x < stands[2] and on.end.z < stands[3] and on.end.z > land[1], "the trees of %s cast their shadow: %s" % [wood.name, on])
+	check(trees > 5, "there are trees: %d" % trees)
 	for p: Town3D.Piece in town.pieces:
 		if not p.plot.is_empty() and not plots.has(p.plot):
 			plots.append(p.plot)

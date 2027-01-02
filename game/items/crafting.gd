@@ -667,7 +667,8 @@ static func in_place(before: Array[Recipe], now: Array[Recipe], at: Recipe) -> A
 
 
 ## The recipes of station `kind` the panel shows for `inv` (the unlocked ones, in order). M7a: a repair recipe only while
-## `inv` holds a worn one of its item; M7-fix: and only with Gear.repair_on.
+## `inv` holds a worn one of its item; M7-fix: and only with Gear.repair_on. A raise of the altar that this world's (`progress`) is past does nothing here
+## any more: gone, but for who brought its relic from another world, whom the row tells why.
 static func shown_recipes(kind: StringName, inv: Inventory, progress: WorldProgress = null) -> Array[Recipe]:
 	var out: Array[Recipe] = []
 	for r: Recipe in recipes_for(kind):
@@ -676,6 +677,8 @@ static func shown_recipes(kind: StringName, inv: Inventory, progress: WorldProgr
 		if not r.call.is_empty():
 			if r.vow.is_empty() and progress != null and progress.can_call(r.call):
 				out.append(r)  # whoever killed it, whatever this player has held
+			continue
+		if r.is_upgrade() and progress != null and progress.altar_tier > r.from_tier() and not r.inputs.any(func(i: Ingredient) -> bool: return have_input(inv, i) >= i.count):
 			continue
 		if not unlocked(r, inv) or (r.is_repair() and (not Gear.repair_on or Gear.most_worn(inv, r.repair) == null)):
 			continue

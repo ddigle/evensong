@@ -375,6 +375,16 @@ func _check_guests_light(delay: int) -> void:
 	var h: HereticSim = _foe_by(r, a, pal)
 	_swings_at(r, pal, h.pos)
 	check(h.by_talent and hm(r, pal).player.talents.slipped == 0, "setup: the host's blow bit")
+	for c: Client in [pal, archer] as Array[Client]:
+		_seen_for(r, 1)
+		var seen: HereticSim = _as_seen(c, h)
+		check(seen != null and seen.stunned() and seen.by_talent, "%s: a guest sees what holds it, so he hears it too (%s)" % [label, c.s.local.class_id])
+	_seen_for(r, h.stun_ticks + 2 * delay + 20)
+	a.stun_heretic(h, 60)
+	_seen_for(r, 2 * delay + 12)
+	var plain: HereticSim = _as_seen(pal, h)
+	check(h.stunned() and plain != null and plain.stunned() and not plain.by_talent, label + ": stunned by a skill, it is not a talent's")
+	_seen_for(r, h.stun_ticks + 1)
 	check(me.talents.bitten == 1 and light.hand == 0, "%s: and it went with the blow (%d, %d left)" % [label, me.talents.bitten, light.hand])
 	_swings_at(r, pal, h.pos)
 	check_eq(me.talents.bitten, 1, label + ": the next one has none")
@@ -447,6 +457,14 @@ func _seen_for(r: Rig, n: int) -> void:
 			c.s.client.combat.sample(float(r.s.tick - r.delay), SessionClient.interp_delay_ticks())
 			if c.s.local.player.talents != null:
 				c.s.local.player.talent_light.step(c.s.local.player)
+
+
+## Heretic `h` as guest `c` has it drawn (null: not at all).
+static func _as_seen(c: Client, h: HereticSim) -> HereticSim:
+	for s: HereticSim in c.s.client.combat.arena.heretics:
+		if s.id == h.id:
+			return s
+	return null
 
 
 ## Guest `c` dashes, and a blow passes through him on the host; until he has heard of it.

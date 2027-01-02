@@ -10,6 +10,14 @@ float wood_gone(float z) {
 	return z < LAND.y ? away : z < GROVE ? north : 0.0;
 }
 
+// To the west, the east and the south of the village was a wood too. Its trees were left out for the open land, but what only casts their shadows is still in the scene:
+// dark spots lay on the grass up to 17 units out, of nothing one could see. So nothing casts one past where the trees of the village's own land end, trunks and crowns
+// (west, north, east, south; test_town3d.gd holds it to their trunks).
+const vec4 STANDS = vec4(-30.5, LAND.y, 30.5, 23.5);
+bool left_out(vec2 p) {
+	return p.y > STANDS.y && (p.x < STANDS.x || p.x > STANDS.z || p.y > STANDS.w);
+}
+
 // How much of the grove's shade is left on the ground at `z`.
 float grove_shade(float z) {
 	return 1.0 - north * (1.0 - smoothstep(GROVE - 1.0, GROVE + 1.0, z));

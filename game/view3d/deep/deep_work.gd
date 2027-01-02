@@ -16,7 +16,7 @@ const ROCK: Rect2i = Rect2i(-7, -6, 15, 17)  # SHAPE and the tiles beside it, wh
 ## Where ore stands on a crest goes by the rock before it (DeepVeins): it alone reaches farther north.
 const CREST: Rect2i = Rect2i(-7, -6 - DeepVeins.CREST_BEFORE, 15, DeepVeins.CREST_BEFORE + 1)
 const FLOOR: Rect2i = Rect2i(-DeepGround.NEAR, -DeepGround.NEAR, 2 * DeepGround.NEAR + 1, 2 * DeepGround.NEAR + 1)
-const THINGS: Rect2i = Rect2i(-6, -1, 13, 12)
+const THINGS: Rect2i = Rect2i(-7, -1, 14, 12)
 const LITTLE: Rect2i = Rect2i(-2, -4, 5, 7)
 
 var plan: DeepPlan

@@ -1588,8 +1588,9 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	if r.rune > 0 and not p.talents.open(r.rune):
 		_refuse_op(m, frame, Crafting.WHY_LOCKED)  # his own machine shows no such row
 		return
+	var of: int = Config.MAP_DUNGEON2 if r.call == Config.CALL_SAINT else Config.MAP_DUNGEON
 	var at: Crafting.StationAt = Crafting.station_of_kind_near(p.data, p.sim_position, r.station)
-	if at == null:
+	if at == null and (r.call.is_empty() or not Vow.by_door(boss_fight(of), p)):  # a call is paid for by its boss's door too: a broken vow taken again (Main._press_again)
 		_refuse_op(m, frame, Crafting.WHY_NO_STATION)
 		return
 	if frame.blow:
@@ -1602,7 +1603,6 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		before.append(Storage.copy_slots(chest))
 	# Whether a name has its gleam (WorldProgress.name_gleams) is known to each machine of its own player alone: here it is the host's, and not asked.
 	var o: Crafting.Outcome = Crafting.craft(r, m.class_id, p.inventory, null if r.gleams else world_progress(), s.world.data, chests)
-	var of: int = Config.MAP_DUNGEON2 if r.call == Config.CALL_SAINT else Config.MAP_DUNGEON
 	if not o.ok():
 		_refuse_op(m, frame, o.why)
 		if not r.call.is_empty() and Crafting.CALL_WHYS.has(o.why):
@@ -1621,8 +1621,9 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	m.count_done("craft")
 	m.inventory_dirty = true
 	_changed = true
+	var by: Vector2i = at.rect.position if at != null else Aim.feet_cell(p.sim_position)
 	s.log_event("craft", "slot=%d map=%d recipe=%s item=%s count=%d grade=%s station=%d,%d stored=%d steps=%d" % [m.slot, m.map_id, r.id,
-		o.item, o.count, ItemDB.GRADE_NAMES[o.grade], at.rect.position.x, at.rect.position.y, o.stored, o.steps.size()])
+		o.item, o.count, ItemDB.GRADE_NAMES[o.grade], by.x, by.y, o.stored, o.steps.size()])
 	if r.is_upgrade():
 		_altar_raised(m, r, o)
 
