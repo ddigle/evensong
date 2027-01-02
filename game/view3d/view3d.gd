@@ -1596,7 +1596,7 @@ func _follow(delta: float) -> void:
 		flat.tell_signs(b.told())
 	casts.follow(fight, main.choice_plays(), delta)
 	casts.husk(p, hero, fight)
-	casts.show_aim(main.player, fight, main.player.mouse_world() if main.player.aim.slot >= 0 else Vector2.ZERO)
+	casts.show_aim(main.player, fight, main.player.skill_mouse(main.player.aim.slot, main.player.mouse_world()) if main.player.aim.slot >= 0 else Vector2.ZERO)
 	takes.follow(p, delta)
 	if pour != null:
 		pour.follow(cards.folk())

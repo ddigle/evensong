@@ -4,6 +4,7 @@ extends MultiMeshInstance3D
 ## one, which CombatView leaves out there. It stands on the ground in the world: what is nearer than its middle is before it, and its ring lies round the feet.
 ## All in one draw, by the shader of what flies (Stuck3D): ShotArt's "smash", a row for each Potions.Effect. Burst3D is the same of other pictures.
 
+const SPILLS: Array[String] = ["sack"]  ## sheets whose green is liquid: it lies on the ground, under every warning there, whoever burst and on whosever screen
 const MOST: int = 16  ## at once; any more are not drawn. PROVISIONAL (nine players throw no more in so short a time). Burst3D has more
 const COLUMNS: int = 8  ## the pictures of one
 const CELL: float = 224.0 / MapCam.DOTS_PX  ## px
@@ -36,6 +37,13 @@ func _init(sheet: String = "smash", cell: float = CELL, foot: float = FOOT, p_mo
 		look.set_shader_parameter(&"fine", ShotArt.sheet(sheet))
 		look.set_shader_parameter(&"reach", cell * SPARE / 2.0 * Ground3D.PX)
 		_looks[sheet] = look
+		if SPILLS.has(sheet):
+			look.set_shader_parameter(&"spills", 1.0)
+			var spilt: ShaderMaterial = ShaderMaterial.new()
+			spilt.shader = View3D.shader("res://view3d/fine_spilt.gdshader")
+			for k: StringName in [&"fine", &"reach"] as Array[StringName]:
+				spilt.set_shader_parameter(k, look.get_shader_parameter(k))
+			look.next_pass = spilt
 	multimesh = Stuck3D.many(most, _looks[sheet], cell * SPARE)
 	(multimesh.mesh as QuadMesh).subdivide_depth = 1  # as what flies
 

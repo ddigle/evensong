@@ -69,7 +69,7 @@ const FLAT: Dictionary[String, Array] = {
 const THERE: PackedStringArray = [
 	"res://view3d/aim_mark.gdshader", "res://view3d/aim_mark_behind.gdshader", "res://view3d/burning_flames.gdshader", "res://view3d/crumbs.gdshader",
 	"res://view3d/drip.gdshader", "res://view3d/embers.gdshader", "res://view3d/even.gdshader", "res://view3d/fine_arrow.gdshader",
-	"res://view3d/fine_fire.gdshader", "res://view3d/fine_flight.gdshader", "res://view3d/fine_lie.gdshader", "res://view3d/fine_splash.gdshader",
+	"res://view3d/fine_fire.gdshader", "res://view3d/fine_flight.gdshader", "res://view3d/fine_lie.gdshader", "res://view3d/fine_splash.gdshader", "res://view3d/fine_spilt.gdshader",
 	"res://view3d/fine_under.gdshader",
 	"res://view3d/fog.gdshader", "res://view3d/fog_dots.gdshader", "res://view3d/foot_shade.gdshader", "res://view3d/ground.gdshader", "res://view3d/gust.gdshader",
 	"res://view3d/lens.gdshader", "res://view3d/lens_sharp.gdshader", "res://view3d/over.gdshader", "res://view3d/over_far.gdshader",

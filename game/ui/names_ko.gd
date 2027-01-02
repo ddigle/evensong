@@ -1049,17 +1049,18 @@ static func move_note(r: Crafting.Recipe) -> String:
 ## The row under the next step's line, for a talent that is open and not cut in, and for a name of his silver weapon `weapon` by a vow (with what the
 ## call before it costs; 0: nothing). PROVISIONAL words.
 const HINT_TALENT: String = "{kind} 재능을 모루에서 은 {part}에 새깁니다"
-const HINT_NAME: String = "{weapon}의 새 이름 · {how}"
+const HINT_NAME: String = "{weapon}의 {which} 이름 · {how}"
 const HINT_NAME_PRICE: String = HINT_NAME + " · {price}닢"
-const HINT_NAME_SHORT: String = "{weapon}의 새 이름 · 성물 제작대 · {money}/{price}닢"  # with all of {how} it would be too wide
+const HINT_NAME_SHORT: String = "{weapon}의 {which} 이름 · 성물 제작대 · {money}/{price}닢"  # with all of {how} it would be too wide
 
 
 static func hint_talent(kind: StringName) -> String:
 	return HINT_TALENT.format({"kind": TALENT_KINDS[kind], "part": talent_part(kind)})
 
 
-static func hint_name(weapon: String, price: int, money: int) -> String:
-	return (HINT_NAME if price == 0 else HINT_NAME_PRICE if money >= price else HINT_NAME_SHORT).format({"weapon": weapon, "how": SILVER_AT_BENCH, "price": price, "money": money})
+## `named`: he has one by a vow.
+static func hint_name(weapon: String, price: int, money: int, named: bool = false) -> String:
+	return (HINT_NAME if price == 0 else HINT_NAME_PRICE if money >= price else HINT_NAME_SHORT).format({"weapon": weapon, "which": "다음" if named else "새", "how": SILVER_AT_BENCH, "price": price, "money": money})
 
 
 ## The same as the row under the next step's line.
@@ -1291,10 +1292,12 @@ const DOWN_WAYS: Dictionary[StringName, String] = {&"crossbow": DOWN_ASIDE, &"fl
 ## By what put him down (Player.felled_by), whether he dashed or not: what is never struck. The saint's slam goes off once, when the circle round him is full: a dash out
 ## of it is in time in every tick of it, in the middle of a swing too; one through him is struck in most, and who swings cannot walk. So with his beams and a dash
 ## between two of them: at him or away from him it stays on the line. The leader's sweep is a fan before him that fills: out of it is in time whenever, and through him too
-## but from its edge, where that ends at his feet. "다음에는": without it a judge took it for a way to get up now. PROVISIONAL words.
+## but from its edge, where that ends at his feet. Out of the circle round a swelling body he walks, if he sets out in the first half of it; but one that he struck down
+## himself bursts before his own swing is over, and a dash cuts that short. "다음에는": without it a judge took it for a way to get up now. PROVISIONAL words.
 const DOWN_HOW: Dictionary[StringName, String] = {
 	&"cleave": "다음에는 바닥의 부채꼴이 다 차기 전에, 휘두르던 중이라도 그 밖으로 {dash} 대시",
 	&"slam": "다음에는 바닥의 테가 다 차기 전에, 휘두르던 중이라도 테 밖으로 {dash} 대시",
+	&"burst_hits": "다음에는 부푸는 몸의 테가 다 차기 전에 테 밖으로 걷고, 휘두르던 중이면 {dash} 대시",
 	&"cross": "다음에는 바닥의 빛줄기 넷이 다 차기 전에, 휘두르던 중이라도 그 사이로 {dash} 대시"}
 ## Without the friend's key: it is told on the friend's own screen (friend_down), and on this one F held gives up (DOWN_GIVE_UP). While it stood here both judges
 ## who were to press something at once held F to get up.

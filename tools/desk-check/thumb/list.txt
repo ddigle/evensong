@@ -1,0 +1,2 @@
+script|film.gd|--class=cleric --look=ma --map=new --seed=8 --weather=clear --test-no-spawns --test-no-creatures
+script|film.gd|--class=archer --look=ma --map=new --seed=8 --weather=clear --test-no-spawns --test-no-creatures

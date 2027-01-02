@@ -280,18 +280,78 @@ func _check_row(main: Main) -> void:
 	main.vow.names.assign([Config.FIRST_NAMES[0]])
 	check(str(main._after_silver(true)).contains("새 이름"), "a name of his iron days: of the vows he was not told yet")
 	main.vow.names.append(ASIDE)
-	check_eq(main._after_silver(true), "", "one by a vow: no more of it")
+	check_eq(main._after_silver(true), "", "one by a vow: no more of it here")
+	_check_next(main)
 	for class_id: String in Config.CLASSES:
 		var weapon: String = NamesKo.item(Vow.silver(class_id))
 		for id: StringName in Config.VOWS:
-			_fits(NamesKo.hint_name(weapon, Main.call_price(id), 0))
-			_fits(NamesKo.hint_name(weapon, Main.call_price(id), maxi(Main.call_price(id) - 1, 0)))
+			for named: bool in [false, true] as Array[bool]:
+				_fits(NamesKo.hint_name(weapon, Main.call_price(id), 0, named))
+				_fits(NamesKo.hint_name(weapon, Main.call_price(id), maxi(Main.call_price(id) - 1, 0), named))
 	for kind: StringName in Talents.KINDS:
 		_fits(NamesKo.hint_talent(kind))
 		_fits(NamesKo.talent_count(kind, 1))
 	main.talents = had
 	main._relic_stands = stood
 	bag.slots = were
+
+
+## With one name by a vow: the next is told of after everything else, and not on a day he tried.
+func _check_next(main: Main) -> void:
+	var bag: Inventory = main.player.inventory
+	var seen: Dictionary[StringName, bool] = bag.seen.duplicate()
+	var tried: String = main._tried_on
+	var row: Callable = func(empty: int = Main.TOWER_ROW_AFTER) -> String:
+		main._row_empty = empty
+		main._aside_looked = main._ticks_run
+		return main._next_name_says(main.player.data.map_id)
+	main.talents.felled.clear()
+	bag.add(&"armor_t2", 1)
+	bag.add(&"hat_t2", 1)
+	_money(bag, 50)
+	main._tried_on = ""
+	main.vow.names.assign([ASIDE])
+	check_eq(row.call(), "은 검의 다음 이름 · 성물 제작대의 다짐 · 40닢", "the whole suit, a name, and nothing else to say: the next, in the words of the first")
+	check_eq(row.call(Main.TOWER_ROW_AFTER - 1), "", "the row is silent for a moment between two of its words: not yet")
+	_money(bag, 14)
+	check_eq(row.call(), "은 검의 다음 이름 · 성물 제작대 · 14/40닢", "short of it: what to save for")
+	_money(bag, 50)
+	main.talents.felled[HereticSim.ROOT] = 1
+	check_eq(row.call(), "", "elites to count: those, though he has the money")
+	main.talents.felled[HereticSim.ROOT] = Config.TALENT_ELITES
+	check(not str(row.call()).is_empty(), "their talent is open: again")
+	main._relic_stands = false
+	check_eq(row.call(), "", "no relic bench")
+	main._relic_stands = true
+	bag.seen.erase(&"hat_t2")
+	check_eq(row.call(), "", "never had the silver hat: that is told of")
+	bag.add(&"hat_t2", 1)
+	main.vow.names.assign([Config.FIRST_NAMES[0]])
+	check_eq(row.call(), "", "a name of his iron days alone: _after_silver has the word")
+	main.vow.names.assign(Config.VOWS.keys())
+	check_eq(row.call(), "", "all of them: no more of it")
+	main.vow.names.assign([ASIDE])
+	main._take_vow(Crafting.recipe(Config.CALL_LEADER))
+	check_eq(row.call(), "", "he was called back today, without a vow even: not again")
+	main._tried_on = main._vow_day() + " before"
+	check(not str(row.call()).is_empty(), "another day: again")
+	main.vow.take(FEW, main._vow_world())
+	main.hud.held_vow = FEW
+	check_eq(row.call(), "", "he holds one")
+	main.hud.held_vow = &""
+	main._vow_broken("fell", null)
+	check_eq(row.call(), "", "it broke today: the door of his room has the word")
+	main._tried_on = ""
+	check(not str(row.call()).is_empty(), "the day after: again")
+	main._tried_on = tried
+	bag.seen = seen
+
+
+func _money(bag: Inventory, n: int) -> void:
+	for i: int in bag.size():
+		if bag.stack_at(i) != null and bag.stack_at(i).id == ItemDB.MONEY:
+			bag.slots[i] = null
+	bag.add(ItemDB.MONEY, n)
 
 
 func _fits(row: String) -> void:
@@ -526,7 +586,7 @@ func _check_saint() -> void:
 	_call(main, IRON)
 	_wake(main, f)
 	_fell(main, f)
-	check_eq(main.vow.names, [IRON] as Array[StringName], "kept")
+	check_eq([main.vow.names, main._tried_on], [[IRON] as Array[StringName], main._vow_day()], "kept")
 	main.arenas[Config.MAP_DUNGEON].boss.called = true
 	main.vow.take(FEW, main.world_name)
 	check_eq(main._vows_open(), [FEW, ASIDE] as Array[StringName], "one held on the leader: none of the saint's")
@@ -956,6 +1016,17 @@ func _check_played() -> void:
 	check(f.called and main.vow.taken.is_empty(), "called without one")
 	_wake(main, f)
 	check_eq(main.hud.vow_line, "", "nothing to say under the bar")
+	main._tried_on = ""
+	var bag: Inventory = p.inventory
+	p.inventory = Inventory.new()
+	p.teleport(f.sim.home + Vector2(0, 2000))
+	main._on_died(p)
+	check_eq(main._tried_on, "", "he fell elsewhere")
+	p.teleport(f.sim.home + Vector2(0, 30))
+	main._on_died(p)
+	check_eq(main._tried_on, main._vow_day(), "he fell to a called boss: no more of names today (_check_next)")
+	p.inventory = bag
+	p.teleport(f.sim.home + Vector2(0, 60))
 	f.hit(f.sim.hp, id)
 	main._physics_process(TICK)
 	check(main.vow.names.is_empty(), "won without one: no name")

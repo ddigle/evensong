@@ -466,6 +466,11 @@ func mouse_world() -> Vector2:
 	return get_global_mouse_position() - PlayerCamera.shake_now()  # 2-1a: the camera's shake never moves the aim
 
 
+## Where the skill of slot `s` goes with the mouse at `mouse`: there. With a controller, where the stick has it for that skill, or had it a moment ago (Pad).
+func skill_mouse(s: int, mouse: Vector2) -> Vector2:
+	return Pad.aim_point(self, Skills.slot_skill(self, s)) if Pad.on and test_aim == null else mouse
+
+
 ## View3D.past of the last mouse_world(): for a shot alone. A swing is measured over the ground from the feet, and what it means is there.
 var _aim_past: Vector2 = Vector2.ZERO
 
@@ -789,6 +794,9 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		interact: bool = false, skill: bool = false, skill_slot: int = -1, drink: bool = false) -> NetProtocol.InputFrame:
 	var f: NetProtocol.InputFrame = NetProtocol.InputFrame.new(0, input)
 	drink = drink and heal_key_on and potions_on
+	var by_pad: bool = Pad.on and test_aim == null
+	if by_pad:
+		Pad.step(skill or skill_slot >= 0 or _buffer_skill > 0 or aim.slot >= 0)
 	if _keys_taken >= 0:
 		if presses_gone():
 			_press_taken = _press_taken or use_pressed
@@ -816,6 +824,8 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	_reeled = reels
 	if ui_locked or carrying_altar or prayer_role == Prayer.Role.PRAYING or not vitals.alive():
 		clear_input_buffer()
+		if by_pad:
+			Pad.forget()
 	else:
 		var act_ready: bool = not vitals.dashing() and not mid_action() and not reels
 		var hold: int = maxi(Config.INPUT_BUFFER_TICKS, 1)  # 1 = goes through at once (no buffer)
@@ -827,6 +837,8 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		_buffer_dash = 0 if dash else maxi(_buffer_dash - 1, 1 if reels and _buffer_dash > 0 else 0)
 		if dash:
 			_lift_kept = 0
+			if by_pad:
+				Pad.forget()
 		if taps and not act_ready and Arena.revive_needed(self) <= Config.PRAYER_TAP_MAX_TICKS and _fallen_beside():
 			_lift_kept = maxi(_busy_left(), vitals.dash_ticks) + 2
 		interact = interact or _lift_kept > 0
@@ -910,6 +922,13 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	elif not interact:
 		_f_from_before = false
 	f.interact = interact and not (_f_from_before and vitals.life == Vitals.Life.DOWN)
+	var slot: int = skill_slot if skill_slot >= 0 else (Skills.Slot.IDENTITY if skill else -1)
+	var by_stick: bool = Pad.points(self, mouse)
+	var to_mouse: Vector2 = Pad.way_to(self, mouse)
+	if by_pad and slot >= 0:
+		mouse = skill_mouse(slot, mouse)
+		to_mouse = Pad.way(self, true)
+		by_stick = true
 	f.aim = _aim_at(mouse, skill)
 	# M9c: a SKILL's and a THROW's point on the wire, in whole px (the host's near-cursor pick, a point skill's point, a throw's
 	# landing): the skill kit below works from it too, so offline and the host resolve a press alike.
@@ -917,15 +936,13 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	if data != null:
 		f.map = data.map_id  # M3b: a request aims at a tile of the map this player stands on
 	aim_point = mouse
-	var to_mouse: Vector2 = Pad.way_to(self, mouse)
-	aim_sector = Aim.sector(to_mouse, aim_sector) if Pad.points(self, mouse) else Aim.mouse_sector(sim_position, mouse, aim_sector)
+	aim_sector = Aim.sector(to_mouse, aim_sector) if by_stick else Aim.mouse_sector(sim_position, mouse, aim_sector)
 	aim_cell = Aim.target_cell(sim_position, aim_sector)
 	var free: bool = vitals.alive() and not mid_action()
 	var may_drink: bool = free or vitals.alive() and swing_over()
 	var selected: ItemStack = inventory.selected_stack()
 	throw_cell = TorchThrow.aimed(sim_position, mouse) if (_click_far if use_pressed else throws_far) and selected != null \
 			and selected.id == TorchThrow.TORCH and data != null and vitals.alive() and not carrying_altar and not ui_locked else TorchThrow.NOWHERE
-	var slot: int = skill_slot if skill_slot >= 0 else (Skills.Slot.IDENTITY if skill else -1)
 	if prayer_role == Prayer.Role.PRAYING:
 		# M10a: praying. The move keys are the answers (they stay in the frame; step_frame does not move); nothing else starts:
 		# a skill key is refused with its HUD mark, a click, a throw or Space says why in the log (PROVISIONAL README "M10a F").
@@ -941,7 +958,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		f.look = -1
 		return f
 	if skills_on:
-		skill_aim_target = Skills.aim_target(self, party(), f.cursor)  # M9 review: none while a panel is open or carrying
+		skill_aim_target = Skills.aim_target(self, party(), Vector2(NetProtocol.wire_point(skill_mouse(Skills.Slot.IDENTITY, mouse))))  # M9 review: none while a panel is open or carrying
 		skill_aim_refused = Skills.aim_refused(self, skill_aim_target, party())
 	if _channel_pending:
 		_channel_pending = false
@@ -1640,7 +1657,7 @@ func _skill_walks_on(fight: Arena, mouse: Vector2) -> bool:
 	var id: StringName = Skills.slot_skill(self, slot)
 	if not id in HeldBlow.SKILLS or not Skills.refusal(self, slot) in ["", Skills.WHY_BUSY]:
 		return false
-	return held_blow.skill_waits(fight, self, id, _aim_at(mouse, false), _skill_walks)
+	return held_blow.skill_waits(fight, self, id, _aim_at(skill_mouse(slot, mouse), false), _skill_walks)
 
 
 ## Whether the swing playing has landed, so that a skill or a drink may begin in the place of the rest of it (Config.SKILL_CUTS_SWING). Their own rest stays.
@@ -1784,7 +1801,7 @@ const FELLED_TICKS: int = 3 * 60
 ## PROVISIONAL (docs/design/combat.md): who has not dashed in so many ticks before he fell is told that a dash goes through it (missed_the_dash).
 const DASH_KNOWN_TICKS: int = 10 * 60
 ## And what no dash through it helps against: the ground, which one walks out of; and what goes off all around its maker or along a line from it, where a dash
-## at it ends still inside (the saint's two have words of their own: NamesKo.DOWN_HOW).
+## at it ends still inside (the saint's two and a body that bursts have words of their own: NamesKo.DOWN_HOW).
 const NO_DASH_HELPS: Array[StringName] = [&"", &"fire_hits", &"pool_hits", &"burst_hits", &"cross", &"slam"]
 ## What took more than half of all he lost in the fight with a boss that he fell in, in WORST_BLOWS blows or more, where that is another thing than put him down (&"":
 ## nothing did, or he fell elsewhere), and in how many blows. Hud.worst_line. A guest does not know it.
