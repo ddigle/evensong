@@ -2,7 +2,7 @@ extends SceneTree
 ## Films the light at the anvil while a piece just mended is hot, and at the alchemy table while each of the three potions simmers (docs/design/gear.md "세계의
 ## 모루와 솥도", Glints3D.heat), by day and at night. Prints how bright the middle of the picture is beside what it was with nothing hot. For list.txt:
 ##   script|film.gd|--map=new --seed=9 --time=<day | night> --class=herbalist --test-no-spawns --test-no-creatures --weather=clear
-## Pictures: OUT/<anvil | heal | buff | poison>_<cold | ticks since it was made | struck_ticks since>.png.
+## Pictures: OUT/<day | night>_<anvil | heal | buff | poison>_<cold | ticks since it was made | struck_ticks since>.png.
 const HEATS: PackedInt32Array = [15, 26, 34]
 const AFTER: PackedInt32Array = [4, 14]
 var _out: String = OS.get_environment("OUT")
@@ -10,6 +10,7 @@ var _blind: bool = DisplayServer.get_name() == "headless" or _out.is_empty()  # 
 var _main: Main
 var _kept: Dictionary[String, Image] = {}
 var _cold: float = 0.0
+var _hour: String = ""
 
 
 func _initialize() -> void:
@@ -21,6 +22,9 @@ func _go() -> void:
 	while not current_scene is Main or (current_scene as Main).player == null or View3D.live == null and not _blind:
 		await process_frame
 	_main = current_scene
+	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("--time="):
+			_hour = arg.trim_prefix("--time=")
 	var data: WorldData = _main.world.data
 	var altar: Vector2i = Aim.feet_cell(_main.world.spawn_point(0))
 	var here: Vector2i = Vector2i(-1, -1)
@@ -33,8 +37,8 @@ func _go() -> void:
 		print("FILM bench_heat: no clear ground")
 		quit(1)
 		return
-	data.put_placeable(Rect2i(here + Vector2i(-2, -1), WorldItems.FOOTPRINT_OF[WorldData.PLACEABLE_ANVIL]), WorldData.PLACEABLE_ANVIL)
-	data.put_placeable(Rect2i(here + Vector2i(1, -1), WorldItems.FOOTPRINT_OF[WorldData.PLACEABLE_ALCHEMY]), WorldData.PLACEABLE_ALCHEMY)
+	_stand(here + Vector2i(-2, -1), WorldData.PLACEABLE_ANVIL)
+	_stand(here + Vector2i(1, -1), WorldData.PLACEABLE_ALCHEMY)
 	_main.player.teleport(Arena.spawn_feet(here))
 	_main.player.gear_on = true
 	var inv: Inventory = _main.player.inventory
@@ -52,6 +56,14 @@ func _go() -> void:
 	for name: String in _kept:
 		_kept[name].save_png("%s/%s.png" % [_out, name])
 	quit()
+
+
+## As an edit: put into the data alone it is there and not drawn.
+func _stand(at: Vector2i, kind: int) -> void:
+	var on: Vector2i = WorldItems.FOOTPRINT_OF[kind]
+	for y: int in on.y:
+		for x: int in on.x:
+			_main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, at + Vector2i(x, y), kind))
 
 
 func _one(name: String, kind: StringName, id: StringName) -> void:
@@ -96,11 +108,11 @@ func _shot(name: String, what: String) -> void:
 		return
 	await RenderingServer.frame_post_draw
 	var img: Image = root.get_texture().get_image()
-	_kept["%s_%s" % [name, what]] = img
+	_kept["%s_%s_%s" % [_hour, name, what]] = img
 	var much: float = _middle(img)
 	if what == "cold":
 		_cold = much
-	print("FILM bench_heat %s %s: %.2f of cold" % [name, what, much / maxf(_cold, 0.001)])
+	print("FILM bench_heat %s %s %s: %.2f of cold" % [_hour, name, what, much / maxf(_cold, 0.001)])
 
 
 ## How bright the ground round the station is: the middle of the picture, left of the window.
