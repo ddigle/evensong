@@ -9256,8 +9256,7 @@ func _await_blow() -> void:
 
 ## Where the open panel's station stands (its bottom's middle).
 func _station_feet() -> Vector2:
-	var rect: Rect2i = hud.crafting.station.rect
-	return Vector2(rect.position * Config.TILE) + Vector2(rect.size * Config.TILE) * Vector2(0.5, 1.0)
+	return Crafting.foot_of(hud.crafting.station)
 
 
 ## `r` makes, or made, a better piece than one of his with an element on it: that the circle can move it over (Crafting.move_to), which only stands on

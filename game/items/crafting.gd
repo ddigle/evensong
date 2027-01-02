@@ -895,6 +895,11 @@ static func station_of_kind_near(data: WorldData, feet: Vector2, kind: StringNam
 	return _nearest(data, feet, kind)
 
 
+## Where station `at` stands, world px: the middle of its footprint's lower edge.
+static func foot_of(at: StationAt) -> Vector2:
+	return Vector2(at.rect.position * Config.TILE) + Vector2(at.rect.size * Config.TILE) * Vector2(0.5, 1.0)
+
+
 ## docs/design/gear.md "곁의 제작대로": the stations a player with feet at `feet` can go on to from the window of `at`, one of each kind (the nearest, as the
 ## host takes it for a CRAFT), in STATION_ORDER, `at` itself in its kind's place. None of the hand's window, which is no station's.
 static func stations_near(data: WorldData, feet: Vector2, at: StationAt) -> Array[StationAt]:
