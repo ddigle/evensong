@@ -1104,7 +1104,7 @@ const SHOP_GRADE: int = 1
 ## prices (money each, any grade). Gathered: the surface's stones and mushrooms, the wild herbs (= the crops' harvest), mined
 ## rock and ore, logs; made: planks, ingots, potions, the tier-1 gear (an item with durability: SHOP_SELL_WORN_SCALED). He never
 ## pays as much for a thing as he asks for it, and never more for a made thing than for what it is made of (every recipe and
-## repair; tests/test_shop.gd walks them), so no chain of buying, crafting and selling makes money. Not bought: tools, seeds,
+## repair; tests/test_shop.gd walks them; but for potions stirred in time, STIR_POTIONS), so no chain of buying, crafting and selling makes money. Not bought: tools, seeds,
 ## placeables, build pieces, holy water, money and the debug-only stone block and herb clump. What he buys is gone (it never
 ## joins his stock).
 const SHOP_BUYS: Dictionary[StringName, int] = {
@@ -2867,8 +2867,8 @@ const HAMMER_REST_TICKS: int = 24
 ## +-30 ms of jitter and 5 % loss they were within 4 of the sender's, once 8 (4992 blows, tests/test_net_potions.gd's rig).
 const HAMMER_LAG_TICKS: int = 12
 ## PROVISIONAL (○ docs/design/gear.md "젓기", items/brew.gd): of so many potions stirred in time at the alchemy table one herb is left, a sixth of what went in. For
-## every stir one, ten herbs would be nine potions and not five. Of herbs he picked himself three potions sell for 12 and the five herbs in them for 10; of the
-## merchant's own there is no money in it. The first so many stirs of a run have the anvil's frame and bar round the row.
+## every stir one, ten herbs would be nine potions and not five. Three potions sell for 12 and the five herbs in them for 10: the one made
+## thing that fetches more than what is in it, and only stirred; herbs are not to be had of the merchant, so none are bought to be sold again. The first so many stirs of a run have the anvil's frame and bar round the row.
 const STIR_POTIONS: int = 3
 const STIR_SHOWN: int = 3
 ## ● R79: the saint's relic raises tier 1 to tier 2 (ALTAR_UPGRADE_FROM).

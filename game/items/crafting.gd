@@ -71,6 +71,8 @@ const STATION_OF: Dictionary[int, StringName] = {WorldData.PLACEABLE_ALCHEMY: AL
 ## M6-fix: the item whose icon heads each station's crafting panel (ui/crafting_panel.gd). M7a: the hand panel's is the log.
 const STATION_ICON: Dictionary[StringName, StringName] = {ALCHEMY: &"alchemy_table", WORKBENCH: &"workbench",
 	ANVIL: &"anvil", RELIC: &"relic_bench", HAND: &"log", CIRCLE: &"magic_circle"}
+## The order the stations stand in over an open window (stations_near): that in which a player comes to have them.
+const STATION_ORDER: Array[StringName] = [WORKBENCH, ANVIL, ALCHEMY, CIRCLE, RELIC]
 ## The class the ● §3.0 herbalist-only potions need.
 const HERB_CLASS: String = "herbalist"
 
@@ -884,6 +886,19 @@ static func station_of_kind_near(data: WorldData, feet: Vector2, kind: StringNam
 	if kind == HAND:
 		return hand_station(data.map_id) if data != null else null
 	return _nearest(data, feet, kind)
+
+
+## docs/design/gear.md "곁의 제작대로": the stations a player with feet at `feet` can go on to from the window of `at`, one of each kind (the nearest, as the
+## host takes it for a CRAFT), in STATION_ORDER, `at` itself in its kind's place. None of the hand's window, which is no station's.
+static func stations_near(data: WorldData, feet: Vector2, at: StationAt) -> Array[StationAt]:
+	var out: Array[StationAt] = []
+	if at == null or at.kind == HAND:
+		return out
+	for kind: StringName in STATION_ORDER:
+		var there: StationAt = at if kind == at.kind else station_of_kind_near(data, feet, kind)
+		if there != null:
+			out.append(there)
+	return out
 
 
 ## The nearest station (of kind `kind`, &"" = any) within reach of feet `feet`; between two as near in tiles, the one nearer in px (so the one
