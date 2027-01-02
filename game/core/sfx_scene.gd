@@ -226,6 +226,6 @@ func _hear_raise() -> void:
 	if _raised == 0 or (main.world.visible and is_instance_valid(main.world.raise_view) and main.world.raise_view.age < 0):
 		return
 	Sfx.ui(&"altar_raise")
-	if _raised == Config.ENTRANCE2_TIER and SurfaceGen.entrance2_rect(main.world.data).has_area():
+	if not SurfaceGen.opened_by(main.world.data, _raised).is_empty():
 		Sfx.later(SEAL_AFTER, &"seal_break")
 	_raised = 0

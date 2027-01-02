@@ -343,7 +343,7 @@ static func most_of(chest: WorldData.Chest, n: int, needs: Array[Crafting.Ingred
 static func _counted(chest: WorldData.Chest, needs: Array[Crafting.Ingredient] = []) -> Dictionary[StringName, int]:
 	var all: Dictionary[StringName, int] = {}
 	for s: ItemStack in chest.slots:
-		if s != null and (needs.is_empty() or Crafting.does_any(s, needs)):
+		if s != null and (needs.is_empty() or Crafting.does_any(s, needs, true)):
 			all[s.id] = all.get(s.id, 0) + s.count
 	return all
 

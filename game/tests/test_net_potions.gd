@@ -451,9 +451,9 @@ func _check_craft_requests() -> void:
 	check_eq(mp.refused(WorldItems.WHY_WRONG_MAP), 1, "a craft naming the dungeon from the surface: wrong map")
 	refill.call()
 	var bogus: NetProtocol.InputFrame = _craft(Config.MAP_SURFACE, &"potion_healing_common")
-	bogus.recipe = 200  # past the decoder (which refuses it): the host's own check
+	bogus.recipe = Crafting.recipe_count()  # past the decoder (which refuses it): the host's own check
 	host_frame(r, mp, bogus)
-	check_eq(mp.refused(Crafting.WHY_BAD_RECIPE), 1, "recipe 200: no such recipe")
+	check_eq(mp.refused(Crafting.WHY_BAD_RECIPE), 1, "recipe %d: no such recipe" % bogus.recipe)
 	# Spam: ten crafts in one tick: the budget takes four, six are "rate"; the inputs make one potion.
 	refill.call()
 	var rate_before: int = mp.refused("rate")

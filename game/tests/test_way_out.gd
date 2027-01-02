@@ -1,6 +1,6 @@
 extends "res://tests/base_test.gd"
 ## docs/design/combat.md: a dash pressed without a direction (WayOut). Out of the slam, the beams, a body about to burst and the great circle of the
-## saint's breath, in every tick of their warning; at all else as he looks; and with a direction held it is his.
+## saint's breath and the third dungeon's circles, in every tick of their warning; at all else as he looks; and with a direction held it is his.
 
 const Boss := preload("res://tests/test_boss.gd")
 const Saint := preload("res://tests/test_boss2.gd")
@@ -19,16 +19,28 @@ func run() -> Array[String]:
 ## Space alone, looking at it, struck at just before: never struck by it, whenever it is pressed and from wherever a dash at it would end in it.
 func _check_gets_out() -> void:
 	for c: Array in [[&"slam", 24.0], [&"slam", 80.0], [&"cross", 24.0], [&"cross", 100.0], [&"burst", 22.0], [&"burst", 60.0],
-			[&"breath", Config.BREATH_GREAT_NEAR_PX], [&"breath", Config.BREATH_GREAT_FAR_PX], [&"breath", 80.0]] as Array[Array]:
+			[&"breath", Config.BREATH_GREAT_NEAR_PX], [&"breath", Config.BREATH_GREAT_FAR_PX], [&"breath", 80.0],
+			[&"line", 50.0], [&"line", 90.0], [&"heavy", 20.0], [&"heavy", 48.0], [&"behind", 60.0]] as Array[Array]:
 		var what: StringName = c[0]
 		var far: float = c[1]
 		var struck: PackedInt32Array = []
 		var tele: int = HereticSim.kind_num(HereticSim.BLOATED, "telegraph") if what == &"burst" else Config.BREATH_RISE_TICKS if what == &"breath" \
-			else BossSim.attack_int(_attack(what), "telegraph")
-		for at: int in tele:
+			else _deep(what).telegraph() if DEEP.has(what) else BossSim.attack_int(_attack(what), "telegraph")
+		for at: int in range(1 if DEEP.has(what) else 0, tele):  # theirs is on the ground from the tick after
 			if _struck(what, far, at):
 				struck.append(at)
 		check(struck.is_empty(), "%s, from %d px: Space alone is never struck (struck when pressed at %s of %d)" % [what, far, struck, tele])
+
+
+const DEEP: Dictionary[StringName, StringName] = {&"line": HereticSim.SCORCHER, &"heavy": HereticSim.HORNED, &"behind": HereticSim.SHADOW}
+
+
+## One of the third dungeon's as it begins.
+static func _deep(what: StringName) -> HereticSim:
+	var h: HereticSim = HereticSim.new()
+	h.kind = DEEP[what]
+	h.attack_at = Vector2.ONE
+	return h
 
 
 static func _attack(what: StringName) -> int:
@@ -52,6 +64,14 @@ func _struck(what: StringName, far: float, at: int) -> bool:
 		a = Kinds.kind_arena(d)
 		p.setup(d, "paladin", C.feet(Vector2i(30, 20)))
 		foe = a.spawn_heretic(p.sim_position - Vector2(far, 0), HereticSim.BLOATED)
+	elif DEEP.has(what):
+		var d: WorldData = C.open_world(Vector2i(60, 40))
+		a = Kinds.kind_arena(d)
+		p.setup(d, "paladin", C.feet(Vector2i(30, 20)))
+		foe = a.spawn_heretic(p.sim_position - Vector2(far, 0), DEEP[what])
+		foe.attack_dir = Vector2.RIGHT
+		foe.facing = RigData.Dir.EAST
+		foe.attack_at = p.sim_position + Vector2(12, 0) if what == &"behind" else foe.pos + Vector2(foe.num("slam_ahead_px"), 0) if what == &"heavy" else p.sim_position
 	else:
 		a = Saint.saint_on()
 		p.setup(a.data, "paladin", Boss.near_home(a, Vector2(far, 0)))

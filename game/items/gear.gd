@@ -370,9 +370,15 @@ static func most_worn(inv: Inventory, item: StringName) -> ItemStack:
 	return best
 
 
-## Whether `item` is silver gear (with an element on it or not; the rare armour is not): what silver mends.
+## Whether `item` is silver gear (with an element on it or not; the rare armour is not), or the third dungeon's, forged of it, which does all that the
+## silver did: what silver mends.
 static func is_silver(item: StringName) -> bool:
-	return Config.GEAR_REPAIR_SILVER.has(like(item)) or Config.GEAR_REPAIR_HAT.get(Element.plain(item), &"") == &"ingot_silver"
+	return Config.GEAR_REPAIR_SILVER.has(like(item)) or Config.GEAR_REPAIR_HAT.get(Element.plain(item), &"") == &"ingot_silver" or is_third(item)
+
+
+## Whether it is the third dungeon's (docs/design/gear-third.md).
+static func is_third(item: StringName) -> bool:
+	return Config.GEAR_REPAIR_THIRD.has(Element.plain(item))
 
 
 ## Whether silver gear `item`, about to be made, is the first silver the holder of `inv` has (in the bag or on; what lies in a chest is not
@@ -493,7 +499,7 @@ static func to_take_up(inv: Inventory, piece: ItemStack, class_id: String, vow: 
 		return false
 	var old: ItemStack = before(inv, piece, class_id)
 	if old != null:
-		return _outdoes(piece, old) and vow.is_empty() \
+		return _outdoes(piece, old) and vow.is_empty() and dash_cost(piece) <= dash_cost(old) \
 			and (Element.of(old.id).is_empty() or Element.of(old.id) == Element.of(piece.id)) and old.inscription() in [0, piece.inscription()]
 	return is_armor(piece.id) or not inv.slots.any(func(s: ItemStack) -> bool:
 		return s != null and s != piece and base(s.id) == base(piece.id) and not _outdoes(piece, s))

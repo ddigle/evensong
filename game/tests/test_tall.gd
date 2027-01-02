@@ -1281,6 +1281,8 @@ func _check_turned(main: Main, view: View3D) -> void:
 	check(not his.tall and his.coarse, "and his small body again")
 	for f: String in ["card", "card_soft", "card_behind"]:
 		check(View3D.shader("res://view3d/%s.gdshader" % f).code.contains("on_screen(PROJECTION_MATRIX, v.xyz)"), "%s draws every row as far as the feet" % f)
+	var marked: bool = view.cards._behind.get_shader_parameter(&"marked")
+	check(marked, "who is hidden by night has his mask in the red")
 	var root: Window = main.get_tree().root
 	var was: Vector2i = root.size
 	for size: Vector2i in [Vector2i(1680, 1050), Vector2i(1920, 1009), Vector2i(1920, 1080), was] as Array[Vector2i]:  # 525 rows of dots, 504 and a bit, 540
