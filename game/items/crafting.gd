@@ -177,7 +177,7 @@ class Recipe:
 	func is_repair() -> bool:
 		return not repair.is_empty()
 
-	## The boss it calls back (&"" = none; Config.CALL_LEADER, CALL_SAINT). It outputs no item.
+	## The boss it calls back (&"" = none; WorldProgress.CALLS). It outputs no item.
 	var call: StringName = &""
 	## The vow it is called back with (Vow; &"" = none). The panel shows such a row only where Main lets it be taken (CraftingPanel.vows).
 	var vow: StringName = &""
@@ -311,10 +311,7 @@ static func _build_chain() -> void:
 	_add_rows(Config.CIRCLE_RECIPES)  # R89
 	_add_enchants(Element.gear().filter(func(id: StringName) -> bool: return Gear.part_of(id) != Gear.PART_HAT and not Config.THIEF_GEAR.has(id)))
 	_add_rows(Config.DUST_RECIPES)
-	var before: int = _recipes.size()
-	_add_rows(Config.CALL_RECIPES)
-	for i: int in range(before, _recipes.size()):
-		_recipes[i].call = _recipes[i].output
+	_add_calls(Config.CALL_RECIPES.slice(0, 2))
 	_add_rows(Config.HAT_RECIPES)  # the hats, after everything
 	for hat: StringName in Config.GEAR_REPAIR_HAT:
 		_add_repair(hat, Config.GEAR_REPAIR_HAT[hat], Config.GEAR_REPAIR_HAT_COST)
@@ -349,8 +346,16 @@ static func _build_chain() -> void:
 		_add_gleam(Vow.silver(class_id), class_id)
 	_add_rows(Config.SILVER_TOOL_RECIPES)
 	_add_stones()
+	_add_calls(Config.CALL_RECIPES.slice(2))  # the third boss's: a CRAFT index keeps its meaning
 	if ItemDB.trial():
 		_build_blades()
+
+
+static func _add_calls(rows: Array) -> void:
+	var before: int = _recipes.size()
+	_add_rows(rows)
+	for r: Recipe in _recipes.slice(before):
+		r.call = r.output
 
 
 ## A talent cut into a piece of silver gear, at the anvil (Talents): a row for each class's own weapon, for the armour and for the hat.

@@ -1590,7 +1590,7 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	if r.rune > 0 and not p.talents.open(r.rune):
 		_refuse_op(m, frame, Crafting.WHY_LOCKED)  # his own machine shows no such row
 		return
-	var of: int = Config.MAP_DUNGEON2 if r.call == Config.CALL_SAINT else Config.MAP_DUNGEON
+	var of: int = WorldProgress.map_of_call(r.call)
 	var at: Crafting.StationAt = Crafting.station_of_kind_near(p.data, p.sim_position, r.station)
 	if at == null and (r.call.is_empty() or not Vow.by_door(boss_fight(of), p)):  # a call is paid for by its boss's door too: a broken vow taken again (Main._press_again)
 		_refuse_op(m, frame, Crafting.WHY_NO_STATION)

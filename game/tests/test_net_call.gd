@@ -21,7 +21,8 @@ func run() -> Array[String]:
 	_check_relic_away()
 	_check_twice()
 	_check_at_the_door()
-	_check_saint()
+	_check_deeper(Config.CALL_SAINT)
+	_check_deeper(Config.CALL_DEMON)
 	_check_no_tomb()
 	_check_reopened()
 	for been_below: bool in [false, true]:
@@ -96,9 +97,11 @@ static func _lying(f: BossFight, item: StringName) -> int:
 ## The host (a miner) and a client of each of `classes` by a relic bench up on the surface with money for a call each, the boss of call `id` dead below.
 func _bench_rig(classes: Array[String], id: StringName = LEADER) -> Rig:
 	_heard.clear()
-	rig_dungeon2 = id != LEADER
+	rig_dungeon2 = id == Config.CALL_SAINT
+	rig_dungeon3 = id == Config.CALL_DEMON
 	var r: Rig = _rig(MINER)
 	rig_dungeon2 = false
+	rig_dungeon3 = false
 	var bench: Vector2i = r.surface.data.altar_rect.position + Vector2i(-1, 6)
 	put_bench(r, bench)
 	_listen(0, r.s)
@@ -109,13 +112,15 @@ func _bench_rig(classes: Array[String], id: StringName = LEADER) -> Rig:
 	r.host.world_progress().defeat_boss()
 	if id != LEADER:
 		r.host.world_progress().defeat_boss2()
-	var f: BossFight = r.host.boss_fight(Config.MAP_DUNGEON if id == LEADER else Config.MAP_DUNGEON2)
+	if id == Config.CALL_DEMON:
+		r.host.world_progress().defeat_boss3()
+	var f: BossFight = r.host.boss_fight(WorldProgress.map_of_call(id))
 	f.frozen = true
 	f.sim.state = BossSim.State.DEAD
 	f.sim.state_ticks = NetProtocol.boss_death_ticks()
 	for slot: int in r.s.slots():
 		var m: NetMember = r.s.members[slot]
-		m.player.inventory.add(ItemDB.MONEY, 100)
+		m.player.inventory.add(ItemDB.MONEY, 200 if id == Config.CALL_DEMON else 100)
 		m.inventory_dirty = true
 	_tick(r, 2 * r.delay + 6)
 	return r
@@ -440,15 +445,22 @@ func _check_at_the_door() -> void:
 
 
 ## The saint: two pay for her, each has a share of silver, the third none.
-func _check_saint() -> void:
-	var r: Rig = _bench_rig([PALADIN, ARCHER, CLERIC], Config.CALL_SAINT)
-	var f: BossFight = r.host.boss_fight(Config.MAP_DUNGEON2)
-	_pays(r, [r.clients[0], r.clients[1]], Crafting.index_of(Config.CALL_SAINT))
-	check(f.called and not r.host.boss_fight().called and r.host.world_progress().paid == PackedInt32Array([0, _bit(PALADIN) | _bit(ARCHER), 0])
-		and _money(hm(r, r.clients[1]).player) == 20, "two paid for the saint (%s)" % [r.host.world_progress().paid])
-	_kill(r, [r.s.local, hm(r, r.clients[0]), hm(r, r.clients[1]), hm(r, r.clients[2])], Config.MAP_DUNGEON2)
-	var got: Array = r.clients.map(func(c: Client) -> Array[int]: return _reward(hm(r, c).player, &"ore_silver"))
-	check(f.defeated() and got == [[4, 1], [4, 1], [0, 0]] and f.data.drops.is_empty(), "each who paid has a share (%s)" % [got])
+func _check_deeper(id: StringName) -> void:
+	var r: Rig = _bench_rig([PALADIN, ARCHER, CLERIC], id)
+	var saint: bool = id == Config.CALL_SAINT
+	var map: int = Config.MAP_DUNGEON2 if saint else Config.MAP_DUNGEON3
+	var f: BossFight = r.host.boss_fight(map)
+	_pays(r, [r.clients[0], r.clients[1]], Crafting.index_of(id))
+	var both: int = _bit(PALADIN) | _bit(ARCHER)
+	check(f.called and not r.host.boss_fight().called and r.host.world_progress().paid == PackedInt32Array([0, both if saint else 0, 0 if saint else both])
+		and _money(hm(r, r.clients[1]).player) == (20 if saint else 40), "%s: two paid (%s)" % [id, r.host.world_progress().paid])
+	check(not _heard[103].is_empty() and _heard[103].all(func(n: Array) -> bool: return n[3] == map), "%s: and it is said of that dungeon (%s)" % [id, _heard[103]])
+	var theirs: WorldProgress = r.clients[0].s.client.progress
+	check(theirs.heard_calls == 1 << WorldProgress.boss_of_call(id) and theirs.call_refusal(id, PALADIN) == Crafting.WHY_CALL_PAID, "%s: a guest's bench knows" % id)
+	_kill(r, [r.s.local, hm(r, r.clients[0]), hm(r, r.clients[1]), hm(r, r.clients[2])], map)
+	var ore: StringName = &"ore_silver" if saint else &"ore_third"
+	var got: Array = r.clients.map(func(c: Client) -> Array[int]: return _reward(hm(r, c).player, ore))
+	check(f.defeated() and got == [[4, 1], [4, 1], [0, 0]] and f.data.drops.is_empty(), "%s: each who paid has a share (%s)" % [id, got])
 	_free_rig(r)
 
 

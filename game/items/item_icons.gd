@@ -144,7 +144,7 @@ static var _cache: Dictionary[StringName, Texture2D] = {}
 
 
 ## Whose picture an item has that has none of its own yet.
-const BORROWED: Dictionary[StringName, StringName] = {&"ore_third": &"ore_silver", &"demon_relic": &"saint_relic"}
+const BORROWED: Dictionary[StringName, StringName] = {&"ore_third": &"ore_silver", &"demon_relic": &"saint_relic", &"call_demon": &"call_saint"}
 
 
 ## The icon file of `id` (exists for every item but the ones with an element, texture_for).
@@ -161,8 +161,9 @@ static func texture_for(id: StringName) -> Texture2D:
 		if ItemDB.has(id) or ROWS.has(id):
 			var path: String = fable_path(id)
 			tex = load(path) as Texture2D if ResourceLoader.exists(path) else null
-		elif MAPS.has(id):
-			tex = ImageTexture.create_from_image(image_from_map(id))
+		elif MAPS.has(BORROWED.get(id, id)):
+			var drawn: StringName = BORROWED.get(id, id)
+			tex = ImageTexture.create_from_image(image_from_map(drawn))
 		if tex == null:
 			return null  # not kept: an item of a trial (ItemDB.set_trial) may come into the table later
 		_cache[id] = tex

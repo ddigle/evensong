@@ -1849,12 +1849,14 @@ const ALTAR_CLEANSE_TIER: int = 2
 ## relic bench rows without an item out, shown once that boss was killed. BOSS_CALL_REWARD: [item, count] rows for the one who paid.
 const CALL_LEADER: StringName = &"call_leader"
 const CALL_SAINT: StringName = &"call_saint"
+const CALL_DEMON: StringName = &"call_demon"
 ## A vow that broke, taken again by its boss's door (Vow.lies_open): so long after the boss fell, and no farther from a tile of the doorway.
 const VOW_AGAIN_TICKS: int = 120
 const VOW_AGAIN_TILES: float = 2.5
-const CALL_RECIPES: Array = [["relic", CALL_LEADER, 1, [[&"money", 40]]], ["relic", CALL_SAINT, 1, [[&"money", 80]]]]
+const CALL_RECIPES: Array = [["relic", CALL_LEADER, 1, [[&"money", 40]]], ["relic", CALL_SAINT, 1, [[&"money", 80]]], ["relic", CALL_DEMON, 1, [[&"money", 160]]]]
 const BOSS_CALL_REWARD: Dictionary[StringName, Array] = {
-	CALL_LEADER: [[&"ore_iron", 4], [ANY_CRYSTAL, 1]], CALL_SAINT: [[&"ore_silver", 4], [ANY_CRYSTAL, 1]]}
+	CALL_LEADER: [[&"ore_iron", 4], [ANY_CRYSTAL, 1]], CALL_SAINT: [[&"ore_silver", 4], [ANY_CRYSTAL, 1]],
+	CALL_DEMON: [[&"ore_third", 4], [ANY_CRYSTAL, 1]]}
 ## The vows a boss may be called back with (Vow), at the price of the plain call: "boss", and what it asks: at most "blows" taken, at least "near" dashed
 ## through, at most "ticks" long, nothing drunk, eaten, thrown or poured ("dry"), no silver nor rare gear on him or in the bag ("iron"). VOW_CLASS: a
 ## class's own numbers, vow -> class -> the same keys. The ids are in the character files. PROVISIONAL, for an

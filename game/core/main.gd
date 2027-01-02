@@ -1648,7 +1648,7 @@ func _press_again() -> void:
 func _boss_called(r: Crafting.Recipe, o: Crafting.Outcome) -> void:
 	print("EVENSONG_CRAFT called recipe=%s first=%s" % [r.id, o.first])
 	_on_told(NetProtocol.Note.CALL_STANDS if o.first else NetProtocol.Note.CALL_PAID, Walls.NO_CELL, 0,
-		Config.MAP_DUNGEON2 if r.call == Config.CALL_SAINT else Config.MAP_DUNGEON)
+		WorldProgress.map_of_call(r.call))
 	_take_vow(r)
 
 
@@ -4378,7 +4378,7 @@ func _may_ask_call(r: Crafting.Recipe) -> bool:
 func _call_paid(map: int) -> void:
 	var r: Crafting.Recipe = _call_asked
 	_call_asked = null
-	if r != null and (r.call == Config.CALL_SAINT) == (map == Config.MAP_DUNGEON2):
+	if r != null and WorldProgress.map_of_call(r.call) == map:
 		_take_vow(r)
 
 
@@ -4733,7 +4733,7 @@ func _vow_line(r: FightRecord, boss: int) -> String:
 
 ## The called boss of dungeon `map` fell in a session: a vow still held on it was taken by one who was not at the fight (_vow_won has the others').
 func _vow_unfought(map: int) -> void:
-	if vow.world == _vow_world() and Vow.boss_of(vow.taken) == (Config.CALL_SAINT if map == Config.MAP_DUNGEON2 else Config.CALL_LEADER):
+	if vow.world == _vow_world() and Vow.boss_of(vow.taken) == WorldProgress.call_on(map):
 		_vow_broken("absent", null)
 
 
