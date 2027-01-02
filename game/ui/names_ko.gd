@@ -2797,7 +2797,7 @@ const THIRD_HITS: Dictionary[StringName, String] = {
 	&"sickle": "이어서 셋째로 친 것이 맞으면 적이 1초 동안 느려집니다.",
 }
 ## Under that on the card of one that is swung (Swat).
-const SWAT: String = "때맞춰 휘두르면 날아오는 화살을 쳐 냅니다."
+const SWAT: String = "때맞춰 휘두르면 석궁의 화살을 쳐 냅니다."
 
 
 ## What each skill does, one line of its card (InfoCard.of_skill; Skills.ALL ids). The numbers are its Config.SKILLS row's: {damage},
@@ -2834,7 +2834,7 @@ const CHOICE_INFO: Dictionary[StringName, String] = {
 	&"upheaval": "앞 {reach_px}에 바위가 솟아 피해 {damage}. 벽까지 밀린 적은 더 다칩니다. 뿌리 아가리를 뽑고 화살·침을 {cover_ticks} 막습니다.",
 	&"spirit_herd": "숲의 짐승들이 앞으로 {reach_px}을 달려 피해 {damage}, 지나간 자리의 적을 양옆으로 밀어냅니다. 벽에 부딪힌 적은 더 다칩니다.",
 	&"night_forest": "마우스 자리에 숲이 돋아 피해 {damage}, 뿌리가 감긴 적은 {slow_ticks} 동안 {slow_pct}% 느려집니다.",
-	&"bulwark": "{delay_ticks} 동안 둘레 {radius_px}에 오는 화살·침·불덩이를 막고, 끝나면 피해 {damage}. 벽·나무까지 밀린 적은 더 다칩니다.",
+	&"bulwark": "{delay_ticks} 동안 둘레 {radius_px}에 오는 화살·침·불 화살을 막고, 끝나면 피해 {damage}. 벽·나무까지 밀린 적은 더 다칩니다.",
 	&"star_rain": "지난 {marks_ticks} 동안 맞힌 적에게 별이 하나씩(모두 {most}개까지) 떨어져 피해 {damage}. {range_px} 안에서 벽에 안 가린 적만 맞습니다.",
 	&"evening_bell": "둘레 {radius_px}에 종이 {tolls}번 울려 불과 오염 웅덩이를 끄고, 적을 밀치며 피해 {damage}씩. 벽에 부딪힌 적은 더 다칩니다.",
 	&"rose_window": "마우스 자리의 빛이 {heal_every}마다 나와 동료를 {heal_hp} 치유하고, {delay_ticks} 뒤 꺼지며 전투불능 동료 하나를 일으키고 피해 {damage}.",
@@ -2842,10 +2842,10 @@ const CHOICE_INFO: Dictionary[StringName, String] = {
 	&"moon_caps": "마우스 자리 둘레 {radius_px}의 적을 {poison_ticks}(우두머리는 {poison_boss_ticks}) 동안 중독시켜 {poison_every}마다 피해 {damage}. 적 사제의 기도도 끊습니다.",
 }
 ## How each class meter fills, on its signature's card (Config "M9a 자원"; {per} = the miner's rate; the paladin's and the cleric's "만큼" is
-## their rate of 1 a HP, which tests/test_text.gd holds them to). The herbalist's is the healing herb he carries.
+## their rate of 1 a HP, which tests/test_text.gd holds them to; faith comes of the skill of key 1 alone, no other heal gives any). The herbalist's is the healing herb he carries.
 const RESOURCE_HOW: Dictionary[String, String] = {
-	"paladin": "신념 · 맞으면 받은 피해만큼 차고, 도발하면 적 하나마다 {pull}(한 번에 {most}까지) 찹니다", "archer": "집중 · 멈춰 서면 차고 움직이면 빠집니다",
-	"cleric": "신앙 · 치유한 체력만큼 차고, 성광 폭발로 적을 맞혀도 찹니다", "miner": "지구력 · 벽 한 칸을 캐면 {per}, 곡괭이로 적을 치면 {blow} 찹니다",
+	"paladin": "신념 · 받은 피해만큼 차고, 도발하면 적 하나마다 {pull}(한 번에 {most}까지) 찹니다. {calm} 동안 맞지 않으면 빠집니다", "archer": "집중 · 멈춰 서면 차고 움직이면 빠집니다",
+	"cleric": "신앙 · 치유 스킬로 채운 체력만큼 차고, 성광 폭발로 적을 맞혀도 찹니다", "miner": "지구력 · 벽 한 칸을 캐면 {per}, 곡괭이로 적을 치면 {blow} 찹니다",
 	"herbalist": "회복 약초 · 들에서 캐거나 밭에서 기릅니다",
 }
 ## A skill card's other lines: what the signature spends (the meter, the herbalist's herbs, the archer's all), the cooldown, the weapon slot,
@@ -2979,7 +2979,7 @@ static func resource_how(class_id: String) -> String:
 		return THIEF_RUN.format({"blade": Config.THIEF_RUN_PER_BLADE, "dash": Config.THIEF_DASH_RUN, "most": Config.THIEF_RUN_MOST, "pct": roundi(Config.THIEF_RUN_MOST * Config.THIEF_RUN_PCT)})
 	var text: String = RESOURCE_HOW.get(class_id, "")
 	return text.format({"per": Config.MINER_ENDURANCE_PER_BLOCK, "blow": Config.MINER_ENDURANCE_PER_BLOW,
-		"pull": Config.PALADIN_CONVICTION_PER_TAUNTED, "most": Config.PALADIN_CONVICTION_TAUNT_MAX})
+		"pull": Config.PALADIN_CONVICTION_PER_TAUNTED, "most": Config.PALADIN_CONVICTION_TAUNT_MAX, "calm": span(Config.PALADIN_CONVICTION_DECAY_DELAY_TICKS)})
 
 
 
