@@ -22,6 +22,10 @@ const OWN_FORCE: Array[float] = [2.7, 3.1]
 const OWN_LEAST: float = 0.75
 const OWN_GOAL: float = 1.6
 const BIAS: float = 0.06
+## How soft the edge of its shadows is and how dark they are, where the picture is of whole dots: there an edge as sharp as the engine's went straight across the
+## stones and looked like a seam in the floor. PROVISIONAL: chosen blind of three, 2027-01-02.
+const OWN_EDGE: float = 8.0
+const OWN_DARK: float = 0.85
 
 
 class Lamp:
@@ -76,6 +80,9 @@ func _init(second: bool) -> void:
 	own.shadow_caster_mask &= ~View3D.CARRIER
 	own.omni_shadow_mode = OmniLight3D.SHADOW_CUBE
 	own.shadow_bias = BIAS
+	if MapCam.now.dotted:
+		own.shadow_blur = OWN_EDGE
+		own.shadow_opacity = OWN_DARK
 	for i: int in REAL - 1:
 		_bulbs.append(_bulb())
 
