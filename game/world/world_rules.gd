@@ -122,9 +122,10 @@ static func setup_arena(a: Arena, day: DayClock, spread: CorruptionSpread, o: Cl
 	if a.map_id == Config.MAP_DUNGEON2 and Config.ROAM:
 		a.roamers = Roamers.new()
 		a.roamers.setup(QuietRooms.roams(a.data.world_seed, a.data.size, a.map_id))
+	if a.map_id in DayMark.MAPS:
+		a.mark = DayMark.new()
 	if a.map_id == Config.MAP_DUNGEON:
 		a.runner = Runner.new()
-		a.mark = DayMark.new()
 		a.hauler = Hauler.new()
 		a.first_visit = FirstVisit.new()
 		a.roof = LooseRoof.over(a.data)

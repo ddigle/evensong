@@ -151,7 +151,7 @@ func shows_refusal(slot: int) -> bool:
 
 
 ## One tick of the game clock for a player of `class_id`: the cooldowns and the refusal mark run down (always, down or dead
-## too); while `alive` the class meter grows or fades by its rule (`moving`: the player walked or dashed this tick).
+## too); while `alive` the class meter grows or fades by its rule (`moving`: the player walked this tick, Player.on_foot).
 func tick(class_id: String, moving: bool, alive: bool) -> void:
 	for i: int in SLOT_COUNT:
 		if cooldowns[i] > 0:

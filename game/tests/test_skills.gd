@@ -477,13 +477,18 @@ func _check_resources() -> void:
 	for t10: int in 100 * Config.ARCHER_FOCUS_GAIN_TICKS + 30:
 		tick(arc)
 	check_eq(arc.skills.resource, 100, "the cap")
-	tick(arc, test_dash())
-	var during: int = arc.skills.resource
-	for t11: int in 6:
+	arc.skills.resource = 50
+	var rolled: NetProtocol.InputFrame = test_dash()
+	tick(arc, rolled)
+	check(arc.vitals.dashing(), "setup: he dashes")
+	while arc.vitals.dashing():
+		check(arc.skills.resource >= 50, "a dash takes no focus (%d)" % arc.skills.resource)
 		tick(arc)
-	check(during <= 100 and arc.skills.resource < 100, "a dash counts as moving (%d)" % arc.skills.resource)
-	for t11b: int in Config.DASH_TICKS:
-		tick(arc)
+	check(arc.skills.resource <= 50 + ceili(float(Config.DASH_TICKS) / Config.ARCHER_FOCUS_GAIN_TICKS), "nor does it give more than standing (%d)" % arc.skills.resource)
+	var walks_on: int = arc.skills.resource
+	for t11: int in 10:
+		walk(arc, Vector2i(1, 0))
+	check_eq(arc.skills.resource, walks_on - 10 / Config.ARCHER_FOCUS_DRAIN_TICKS, "the steps after it do")
 	var before_hit: int = arc.skills.resource
 	arc.take_hit(Config.PLAYER_HP_MAX)
 	check_eq(arc.vitals.life, Vitals.Life.DOWN, "setup: the archer is down")

@@ -3,6 +3,7 @@ extends "res://tests/test_tall.gd"
 ## BURNS_ITSELF). Every other look keeps the coarse pictures and the shrine's own cone of fire.
 
 const SRC: String = "../assets/concept/04-env/ash-ground/decor_ash_fine_f01.png"
+const LEAVES: String = "../assets/concept/04-env/meadow/decor_leaves_fine_f01.png"
 const SMALLEST: int = 60  # dots of a picture that is there
 const PLACE: Vector2i = Vector2i(3, 0)  # from the player's tile
 const SHRINE: Array[StringName] = [&"ash_shrine", &"ash_shrine_cracked"]
@@ -14,6 +15,7 @@ func run() -> Array[String]:
 	var kind: int = Village.new_kind
 	Village.new_kind = Village.Kind.RIVER
 	_check_picture()
+	_check_scatters()
 	_check_cold()
 	for turned: bool in [true, false] as Array[bool]:
 		await _check_land(turned)
@@ -46,6 +48,22 @@ func _check_picture() -> void:
 	check_eq(seen.size(), rows * Decor3D.DEAD_IN_ROW, "no two alike")
 
 
+## The fallen leaves: single ones, whole, no two alike, none as large as the three of the flat game's picture were (each a third of 56 dots).
+func _check_scatters() -> void:
+	var src: String = ProjectSettings.globalize_path("res://").path_join(LEAVES)
+	check(FileAccess.file_exists(src) and FileAccess.get_md5(Decor3D.LEAVES_FINE) == FileAccess.get_md5(src), "the leaves: a byte copy of what was drawn")
+	var all: Image = LightGen.to_rgba8((load(Decor3D.LEAVES_FINE) as Texture2D).get_image())
+	check_eq(all.get_size(), Vector2i(Decor3D.LEAF_CELL.x * Decor3D.DEAD_IN_ROW, Decor3D.LEAF_CELL.y * 2), "their cells")
+	var seen: Dictionary[PackedByteArray, bool] = {}
+	for i: int in Decor3D.DEAD_IN_ROW * 2:
+		var one: Image = all.get_region(Rect2i(Vector2i(i % Decor3D.DEAD_IN_ROW, i / Decor3D.DEAD_IN_ROW) * Decor3D.LEAF_CELL, Decor3D.LEAF_CELL))
+		var used: Rect2i = one.get_used_rect()
+		check(used.end.y == Decor3D.LEAF_CELL.y and used.position.x > 0 and used.end.x < Decor3D.LEAF_CELL.x, "leaf %d is whole, on its foot (%s)" % [i, used])
+		check(used.size.x >= 4 and used.size.x <= 18 and used.size.y >= 2 and used.size.y <= 11, "leaf %d lies, and is small (%s)" % [i, used.size])
+		seen[one.get_data()] = true
+	check_eq(seen.size(), Decor3D.DEAD_IN_ROW * 2, "no two leaves alike")
+
+
 ## The shrine's model without its cone: nothing of it shines, and nothing else is gone.
 func _check_cold() -> void:
 	for key: StringName in SHRINE:
@@ -73,6 +91,7 @@ func _check_land(turned: bool) -> void:
 	main.add_child(view)
 	await await_frames(4)
 	_check_dead(view, turned)
+	_check_fallen(view, turned)
 	await _check_shrine(main, view, turned)
 	await _check_candles(view, turned)
 	_check_lamps(view, turned)
@@ -80,6 +99,81 @@ func _check_land(turned: bool) -> void:
 	main.remove_child(view)
 	view.free()
 	_end(main)
+
+
+## What the flat game's picture of leaves lay under is the small ones' here, which no wind moves; in every other look the floor has it.
+func _check_fallen(view: View3D, turned: bool) -> void:
+	view.decor.finish()
+	var still: float = Decor3D._mat.get_shader_parameter(&"still_from")
+	var sheet: Texture2D = Decor3D._mat.get_shader_parameter(&"sheet")
+	check_eq(Decor3D._leaves.size(), Decor3D.DEAD_IN_ROW * 2, "the leaves are on the sheet")
+	for at: Rect2i in Decor3D._leaves:
+		check(float(at.position.x) >= still and at.end.x <= sheet.get_width() and not Decor3D._dead.any(func(o: Rect2i) -> bool: return o.intersects(at)), "%s: a place of its own, among what stands still" % at)
+	var flat: Texture2D = DecorView.textures()[11]
+	var many: int = 0
+	var wrong: int = 0
+	var ought: Dictionary[String, int] = {}  # what lies where
+	var kinds: Dictionary[int, bool] = {}
+	var one_of: Vector2i = Walls.NO_CELL
+	for c: Vector2i in view.world.decor.sprites:
+		var s: Sprite2D = view.world.decor.sprites[c]
+		if s.texture != flat:
+			continue
+		many += 1
+		wrong += int((s.visibility_layer == Flat3D.NOWHERE) != turned)
+		var middle: Vector2 = s.position + flat.get_size() * 0.5
+		var strewn: PackedVector3Array = Decor3D.leaves_at(c, middle)
+		wrong += int(strewn.size() < Decor3D.LEAVES_LIE.x or strewn.size() > Decor3D.LEAVES_LIE.y)
+		var apart: Dictionary[Vector2, bool] = {}
+		for one: Vector3 in strewn:
+			var foot: Vector2 = Vector2(one.x, one.y)
+			wrong += int(foot.distance_to(middle) > Decor3D.LEAVES_ROUND + 0.01 or Vector2i((foot / 16.0).floor()) != c)
+			apart[foot.snappedf(1.0)] = true
+			kinds[int(one.z)] = true
+			if not Walls.is_built(view.world.data, c + Vector2i.UP):
+				var is_: String = _lying(Decor3D._leaves[int(one.z)].position.x, view.ground.rest(foot))
+				ought[is_] = ought.get(is_, 0) + 1
+				one_of = c
+		wrong += int(apart.size() < strewn.size() - 1)
+	check(many > 8 and wrong == 0 and kinds.size() > 8, "%d places with leaves, %d things wrong, %d kinds" % [many, wrong, kinds.size()])
+	var laid: Dictionary[String, int] = {}
+	for k: Vector2i in view.decor._all:
+		var cards: PackedFloat32Array = view.decor._all[k].multimesh.buffer
+		for i: int in range(0, cards.size(), 16):
+			var from: float = cards[i + 12]
+			if Decor3D._leaves.any(func(o: Rect2i) -> bool: return float(o.position.x) == from):
+				var is_: String = _lying(from, Vector3(cards[i + 3], cards[i + 7], cards[i + 11]))
+				laid[is_] = laid.get(is_, 0) + 1
+	check_eq(laid, ought if turned else {} as Dictionary[String, int], "turned %s: those of them are laid, each in its place" % turned)
+	var all: Image = LightGen.to_rgba8((load(Decor3D.LEAVES_FINE) as Texture2D).get_image())
+	var drawn: Image = sheet.get_image()
+	var other: PackedInt32Array = []
+	for i: int in Decor3D._leaves.size():
+		var one: Image = all.get_region(Rect2i(Vector2i(i % Decor3D.DEAD_IN_ROW, i / Decor3D.DEAD_IN_ROW) * Decor3D.LEAF_CELL, Decor3D.LEAF_CELL))
+		if drawn.get_region(Decor3D._leaves[i]).get_data() != one.get_region(one.get_used_rect()).get_data():
+			other.append(i)
+	check(other.is_empty(), "each is on the sheet as it was drawn (not: %s)" % other)
+	_check_hidden(view, one_of, turned)
+
+
+static func _lying(from: float, at: Vector3) -> String:
+	return "%d at %.3f %.3f %.3f" % [int(from), at.x, at.y, at.z]
+
+
+## The flat picture of the leaves on tile `c`: in no frame in the floor's picture as well, when the tile is free again or he comes up from below.
+func _check_hidden(view: View3D, c: Vector2i, turned: bool) -> void:
+	var of: DecorView = view.world.decor
+	var layer: int = Flat3D.NOWHERE if turned else 1
+	of.sprites[c].free()
+	of.sprites.erase(c)
+	of._update_grass(c)
+	check_eq(of.sprites[c].visibility_layer, layer, "turned %s: a new one" % turned)
+	view.decor.leave()
+	check_eq(of.sprites[c].visibility_layer, 1, "turned %s: back in the flat game's hands" % turned)
+	of._update_grass(c)
+	check_eq(of.sprites[c].visibility_layer, 1, "turned %s: and it stays there" % turned)
+	view.decor.come(view.ground)
+	check_eq(of.sprites[c].visibility_layer, layer, "turned %s: here again" % turned)
 
 
 ## Wherever the land is dead: the fine pictures there and nowhere else, each a dot of its own to a dot of the look.

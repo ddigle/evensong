@@ -1,8 +1,8 @@
 class_name DayMark
 extends RefCounted
 ## The elite of the day (docs/design/foes.md, 발굴 "오늘의 표적"; Config.DAY_MARK_*): on a day a villager asks for a crystal (Config.VILLAGER_REQUESTS), an
-## elite of a known kind and trick stands on a known deep place of the first dungeon from the morning, and whoever asks says where and which
-## (NamesKo.VILLAGER_MARKS). Any other crystal answers the request too, so nobody is stuck without it. One a day: it comes only once the elites have
+## elite of a known kind and trick stands on a known deep place from the morning, in the first dungeon and in the second by turns (turn: nobody asks for a crystal
+## before the second is open), and whoever asks says where and which (NamesKo.VILLAGER_MARKS). Any other crystal answers the request too, so nobody is stuck without it. One a day: it comes only once the elites have
 ## rested and starts their rest as it falls, but while it stands others come as ever: on such a day there is one more than their rest lets by. It is
 ## called away by nobody (Runner). The file keeps that it stood (WorldProgress.MARK_ELITE), not which it is: a world opened again looks for it (_find),
 ## and has none on that day if it is no more. Alone Main gives the arena its spot (_mark_the_day), in a session the host (SessionHost._mark_the_day);
@@ -12,6 +12,7 @@ extends RefCounted
 class Spot:
 	extends RefCounted
 	var day: int = 0
+	var map: int = Config.MAP_DUNGEON
 	var cell: Vector2i = Vector2i.ZERO
 	var kind: StringName = &""
 	## HereticSim.trick.
@@ -35,7 +36,41 @@ var _looked: bool = false
 static func asked(surface: WorldData, p: WorldProgress) -> Spot:
 	if not VillagerTalk.wants_crystal(surface, p):
 		return null
-	return of(surface.world_seed, DungeonSet.under(surface).sizes[Config.MAP_DUNGEON], p.day)
+	var map: int = map_of(surface.world_seed, p)
+	return of(surface.world_seed, DungeonSet.under(surface).sizes[map], p.day, map, turn(surface.world_seed, p) / MAPS.size())
+
+
+## The dungeons it stands in, by turns.
+const MAPS: Array[int] = [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]
+
+
+## Which of MAPS has it on `p`'s day (if anybody asks): the same all day long.
+static func map_of(world_seed: int, p: WorldProgress) -> int:
+	return MAPS[posmod(hash([world_seed, "mark map"]) + turn(world_seed, p), MAPS.size())] if p.day_tier >= Config.ENTRANCE2_TIER else Config.MAP_DUNGEON
+
+
+## On how many days up to `p`'s somebody had a request for a crystal, as the villagers ask at that day's tier. Counted anew every SPAN days, so that it stays a
+## moment's work.
+static func turn(world_seed: int, p: WorldProgress) -> int:
+	var key: Vector3i = Vector3i(world_seed, p.day, p.day_tier)
+	if key == _counted:
+		return _turn
+	var n: int = 0
+	for d: int in range(p.day / SPAN * SPAN, p.day + 1):
+		n += int(VillagerTalk.IDS.any(func(id: StringName) -> bool: return _asks(id, world_seed, d, p.day_tier)))
+	_counted = key
+	_turn = n
+	return n
+
+
+const SPAN: int = 256
+static var _counted: Vector3i = Vector3i(-1, -1, -1)
+static var _turn: int = 0
+
+
+static func _asks(id: StringName, world_seed: int, day: int, tier: int) -> bool:
+	var r: VillagerTalk.Request = VillagerTalk.request(id, world_seed, day, tier)
+	return r != null and Element.CRYSTALS.has(r.item)
 
 
 ## A day as the note on it carries it (one byte).
@@ -50,22 +85,23 @@ func take_fallen() -> Vector2i:
 	return at
 
 
-## Where the elite of day `day` stands in the first dungeon (`size`: DungeonGen.build's), its kind and its trick: the same on every machine (null: no place
-## for it). The places come by turns, one for each request for a crystal (VillagerTalk.crystals_asked), so that the next one who asks sends him elsewhere
-## while there are two; no priest: alone he hurts nobody and has nobody to show his tricks on.
-static func of(world_seed: int, size: Vector2i, day: int) -> Spot:
-	var places: Array[Vector2i] = QuietRooms.marks(world_seed, size, Config.MAP_DUNGEON)
+## Where the elite of day `day` stands in dungeon `map` (`size`: DungeonGen.build's), its kind and its trick: the same on every machine (null: no place
+## for it). The places come by turns, the `nth` time it comes there the next one (-1: by the requests for a crystal so far), so that the next one who asks sends
+## him elsewhere while there are two; no priest: alone he hurts nobody and has nobody to show his tricks on, as little as the leader of a pack (TRICKS).
+static func of(world_seed: int, size: Vector2i, day: int, map: int = Config.MAP_DUNGEON, nth: int = -1) -> Spot:
+	var places: Array[Vector2i] = QuietRooms.marks(world_seed, size, map)
 	if places.is_empty() or day < 0:
 		return null
 	var kinds: Array[StringName] = []
-	kinds.assign(Config.HERETIC_MIX["dungeon"].keys())
+	kinds.assign(Config.HERETIC_MIX[Config.MAP_NAMES[map]].keys())
 	kinds.erase(HereticSim.PRIEST)
 	var out: Spot = Spot.new()
 	out.day = day
-	out.cell = places[posmod(hash([world_seed, "mark"]) + VillagerTalk.crystals_asked(world_seed, day), places.size())]
+	out.map = map
+	out.cell = places[posmod(hash([world_seed, "mark"]) + (nth if nth >= 0 else VillagerTalk.crystals_asked(world_seed, day)), places.size())]
 	out.kind = kinds[posmod(hash([world_seed, day, "kind"]), kinds.size())]
-	out.trick = posmod(hash([world_seed, day, "trick"]), 2) == 1
-	out.way = Procession.compass(Vector2(out.cell - QuietRooms.arrival(world_seed, size, Config.MAP_DUNGEON)))
+	out.trick = posmod(hash([world_seed, day, "trick"]), 2) == 1 and out.kind != HereticSim.HOUND
+	out.way = Procession.compass(Vector2(out.cell - QuietRooms.arrival(world_seed, size, map)))
 	return out
 
 

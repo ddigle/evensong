@@ -3459,14 +3459,15 @@ func _show_brought(id: StringName, r: VillagerTalk.Request, asks: String) -> voi
 
 
 ## The elite of the day (DayMark), worked out once a day if somebody asks for a crystal then: for the villagers' words on every machine, until it has
-## fallen, and alone for the first dungeon (in a session the host has it: SessionHost._mark_the_day). A guest left alone without that dungeon has none.
+## fallen, and alone for the dungeon it stands in (in a session the host has it: SessionHost._mark_the_day). A guest left alone without that dungeon has none.
 func _mark_the_day() -> void:
 	var p: WorldProgress = world_progress()
 	if p == null or world == null or world.data == null:
 		return
 	var under: Dictionary[int, Arena] = net.host.arenas if net.host != null else arenas
 	var a: Arena = under.get(Config.MAP_DUNGEON, null)
-	var here: DayMark = a.mark if a != null and net.role != NetSession.Role.CLIENT else null
+	var todays: Arena = under.get(DayMark.map_of(world.data.world_seed, p), null)
+	var here: DayMark = todays.mark if todays != null and net.role != NetSession.Role.CLIENT else null
 	_know_mark_world()
 	if net.role == NetSession.Role.OFFLINE and here != null and _day_mark_gone == DayMark.day_byte(p.day):
 		p.mark(WorldProgress.MARK_ELITE)  # a guest who plays on alone: it fell in the session, and no other stands up today
@@ -3475,9 +3476,11 @@ func _mark_the_day() -> void:
 			_day_mark = null
 		elif _day_mark == null or _day_mark.day != p.day:
 			_day_mark = DayMark.asked(world.data, p)
-		if here != null:
-			here.give(a, _day_mark, p)
-			here.take_fallen()  # alone nobody has to be told: he did it himself
+		for map: int in DayMark.MAPS:
+			var one: Arena = under.get(map, null)
+			if one != null and one.mark != null and net.role != NetSession.Role.CLIENT:
+				one.mark.give(one, _day_mark if one == todays else null, p)
+				one.mark.take_fallen()  # alone nobody has to be told: he did it himself
 	if a != null and a.hauler != null and net.role != NetSession.Role.HOST:
 		a.hauler.give(p if net.role == NetSession.Role.OFFLINE else null)
 		a.first_visit.give(p if net.role == NetSession.Role.OFFLINE else null)

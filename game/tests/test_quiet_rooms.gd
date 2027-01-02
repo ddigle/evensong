@@ -33,9 +33,9 @@ func run() -> Array[String]:
 	return failures
 
 
-static func _line(p: QuietRooms.Picks) -> String:
+static func _line(p: QuietRooms.Picks, marks: Array[Vector2i]) -> String:
 	var finds: Array = p.finds.map(func(n: DayFind.Nook) -> Array: return [n.room, n.tiles])
-	return str([p.altar, p.ambushes, p.chapel, p.door, p.tombs, p.roams, finds, p.marks, p.arrival, p.buried, p.buried_ore, p.buried_near])
+	return str([p.altar, p.ambushes, p.chapel, p.door, p.tombs, p.roams, finds, marks, p.arrival, p.buried, p.buried_ore, p.buried_near])
 
 
 func _check_first(by: DungeonSet, i: int) -> void:
@@ -48,7 +48,7 @@ func _check_first(by: DungeonSet, i: int) -> void:
 		if not p.chapel.has_area():
 			none.append(s)
 		if not CHAPELS[i].has(s):
-			ctx.update(_line(p).to_utf8_buffer())
+			ctx.update(_line(p, p.marks).to_utf8_buffer())
 			continue
 		var d: WorldData = DungeonGen.as_made(s, size, Config.MAP_DUNGEON)[0]
 		var way: int = Arena.arrival_distances(d).get(p.chapel.get_center(), -1)
@@ -62,13 +62,14 @@ func _check_first(by: DungeonSet, i: int) -> void:
 
 func _check_second(by: DungeonSet, i: int) -> void:
 	var size: Vector2i = by.sizes[Config.MAP_DUNGEON2]
+	var none_yet: Array[Vector2i] = []  # as when that was counted: the elite of the day had no places down here (DayMark.MAPS)
 	var ctx: HashingContext = HashingContext.new()
 	ctx.start(HashingContext.HASH_MD5)
 	for s: int in range(1, SEEDS[i] + 1):
 		var p: QuietRooms.Picks = QuietRooms.of(s, size, Config.MAP_DUNGEON2)
 		var lone: bool = i == 0 and (LONE.has(s) or FINDS.has(s))
 		if not TOMBS[i].has(s) and not lone:
-			ctx.update(_line(p).to_utf8_buffer())
+			ctx.update(_line(p, none_yet).to_utf8_buffer())
 			check(not p.tombs.is_empty() and p.ambushes.size() == 2, "%s seed %d: a room for the tomb" % [size, s])
 			continue
 		var d: WorldData = DungeonGen.build(s, size, Config.MAP_DUNGEON2)[0]

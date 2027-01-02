@@ -22,7 +22,7 @@ spec = importlib.util.spec_from_file_location("dungeon_bake", HERE.parents[1] / 
 dungeon = importlib.util.module_from_spec(spec); spec.loader.exec_module(dungeon)
 import kit, ray  # noqa: E402
 FLAT = HERE.parents[4] / "game/art/env"
-MODULES = "stations", "stores", "lamps", "ways", "gather", "tales", "tomb", "pot", "pilgrim", "benches"
+MODULES = "stations", "stores", "lamps", "ways", "gather", "tales", "tomb", "pot", "pilgrim", "benches", "goldsmith"
 
 
 def load(name):
