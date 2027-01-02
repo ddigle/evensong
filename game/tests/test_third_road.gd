@@ -44,8 +44,8 @@ func _check_roads(kind: int) -> void:
 	for tier: int in Config.ALTAR_TIER_MAX + 1:
 		plain.progress.altar_tier = tier
 		d.progress.altar_tier = tier
-		check_eq(_roads(PilgrimRoad.posts(plain)), [[0], [0, 1], [0, 1]][tier], "village %d, tier %d, no third way down" % [kind, tier])
-		check_eq(_roads(PilgrimRoad.posts(d)), [[0], [0, 1], [0, 1, 2]][tier], "village %d, tier %d: a road from each that is open" % [kind, tier])
+		check_eq(_roads(PilgrimRoad.posts(plain)), [[0], [0, 1], [0, 1], [0, 1]][tier], "village %d, tier %d, no third way down" % [kind, tier])
+		check_eq(_roads(PilgrimRoad.posts(d)), [[0], [0, 1], [0, 1, 2], [0, 1, 2]][tier], "village %d, tier %d: a road from each that is open" % [kind, tier])
 	var all: Array[PilgrimRoad.Post] = PilgrimRoad.posts(d)
 	var theirs: Array[PilgrimRoad.Post] = all.filter(func(p: PilgrimRoad.Post) -> bool: return p.road == 2)
 	check(theirs.size() >= PilgrimRoad.SHORTEST and PilgrimRoad.followed(all, PilgrimRoad.FIRST_DAY).is_empty(), "village %d: %d places on it, all dark: nobody comes" % [kind, theirs.size()])
@@ -145,19 +145,53 @@ func _check_opens() -> void:
 		said = _raised(main)
 		check(Array(said).any(func(t: String) -> bool: return t.ends_with("땅이 갈라졌습니다")) == third and not main.hud.next_step.has(line[1]), "third %s: a note to who is below: %s" % [third, said])
 		if third:
-			main.world_progress().boss3_defeated = true
-			main.travel(Config.MAP_SURFACE)
-			main._update_next_step()
-			check(main._next_done and not main.hud.next_step.has(line[1]), "what waited there is down: over (%s)" % main.hud.next_step)
+			_check_stage(main)
 		main.get_parent().remove_child(main)
 		main.free()
 
 
-## What is said as the altar reaches that tier.
-func _raised(main: Main) -> PackedStringArray:
+## The third stage's line from there on (Main.tier3_stage): what waits down there, its relic, the raise with it; and that one is the end.
+func _check_stage(main: Main) -> void:
+	var p: WorldProgress = main.world_progress()
+	var inv: Inventory = main.player.inventory
+	main.travel(Config.MAP_DUNGEON3)
+	main._update_next_step()
+	check_eq(main.hud.next_step, PackedStringArray(["", NamesKo.next_demon()]), "down there: who waits")
+	p.boss3_defeated = true
+	main._update_next_step()
+	check(not main._next_done and not main.hud.next_step.has(NamesKo.next_demon()), "down, the relic in nobody's bag: nothing of it, and it is not over (%s)" % main.hud.next_step)
+	inv.add(Config.DEMON_RELIC, 1)
+	main._standing.append(Crafting.RELIC)
+	main._update_next_step()
+	check(main.hud.next_step.size() == 2 and not main._next_done, "its relic: on to the bench (%s)" % main.hud.next_step)
+	check_eq(Main.tier3_step(inv, p, Config.MAP_DUNGEON3), PackedStringArray(["", NamesKo.NEXT_RAISE3]), "which stands: raise")
+	for i: int in inv.size():
+		if inv.stack_at(i) != null and inv.stack_at(i).id == Config.DEMON_RELIC:
+			inv.remove(i, 1)
+	check_eq(Main.tier3_step(inv, p, Config.MAP_SURFACE, Vector2i.ZERO, false, true), PackedStringArray(["", NamesKo.NEXT_RELIC_STORED]), "it lies in a chest: out with it")
+	check_eq(Main.tier3_step(inv, p, Config.MAP_SURFACE, Vector2i.ZERO, true), Main.relic_step(inv), "on the ground: pick it up")
+	var d: WorldData = main.world.data
+	var drop: WorldData.Drop = WorldData.Drop.new()
+	drop.item = Config.DEMON_RELIC
+	d.drops[99999] = drop
+	check(main._relic_lies(inv, p, Config.DEMON_RELIC) and not main._relic_lies(inv, p, Config.SAINT_RELIC), "and it is found there, not the one that is used")
+	d.drops.erase(99999)
+	p.altar_tier = Config.ALTAR_TIER_MAX
+	main.world.altar_tier_changed()
+	var said: PackedStringArray = _raised(main, Config.ALTAR_TIER_MAX)
+	check(said.has(NamesKo.ALTAR_TOP) and said.has(NamesKo.altar_raised(Config.ALTAR_TIER_MAX)), "raised: the end is told of (%s)" % [said])
+	main._update_next_step()
+	check(main._next_done, "and the line is over")
+
+
+## What is said as the altar reaches tier `tier`.
+func _raised(main: Main, tier: int = Config.ENTRANCE3_TIER) -> PackedStringArray:
 	main.hud._note_texts.clear()
 	main.hud._note_until.clear()
-	main._on_altar_raised(Config.ENTRANCE3_TIER, 0)
+	var had: String = NamesKo.RELIC_GOT[WorldProgress.RELICS[tier - 1]]
+	main.hud.note(had, Config.NOTE_GOAL_MS)
+	main._on_altar_raised(tier, 0)
+	check(not main.hud._note_texts.has(had), "raised to %d: its relic asks for it no more" % tier)
 	return main.hud._note_texts
 
 
@@ -172,13 +206,14 @@ func _check_row(main: Main, line: PackedStringArray) -> void:
 	check(main.hud.next_step == line and main.hud.next_hint.contains("은광석 0/"), "nobody: the silver, and where it is: %s" % main.hud.next_hint)
 
 
-## The raise's card: a seal breaks with the first in every world, with the second where there is a third way down.
+## The raise's card: a seal breaks with the first in every world, with the second where there is a third way down, with the third never.
 func _check_card(d: WorldData, third: bool) -> void:
 	for r: Crafting.Recipe in Crafting.recipes():
 		if r.is_upgrade() and not r.inputs.is_empty() and r.from_tier() < Config.ALTAR_TIER_MAX:
 			var c: InfoCard.Content = InfoCard.of_recipe(r, "paladin", Inventory.new(), null, d)
-			var does: String = NamesKo.recipe_does(r, "paladin", third or r.from_tier() == 0)
-			check(c.says(does) and does.contains("봉인") == (third or r.from_tier() == 0), "third %s, from tier %d: %s: %s" % [third, r.from_tier(), does, c.blocks])
+			var opens: bool = r.from_tier() == 0 or third and r.from_tier() == 1
+			var does: String = NamesKo.recipe_does(r, "paladin", opens)
+			check(c.says(does) and does.contains("봉인") == opens, "third %s, from tier %d: %s: %s" % [third, r.from_tier(), does, c.blocks])
 			check(InfoCard.height_of(c, InfoCard.rows_of(c).size()) <= InfoCard.BESIDE_MAX_H, "third %s, from tier %d: it fits" % [third, r.from_tier()])
 
 
@@ -190,11 +225,15 @@ func _check_villagers(d: WorldData, third: bool) -> void:
 	for down: bool in [false, true]:
 		p.boss3_defeated = down
 		var of: Array[String] = []
+		var after: Array = []
 		for id: StringName in VillagerTalk.IDS:
 			for row: Array in NamesKo.VILLAGER_LINES[id]:
 				var when: Dictionary = row[1]
 				if when.has("ground") and VillagerTalk._holds(when, DayClock.Phase.DAY, p, d, Weather.Kind.CLEAR):
 					of.append("%s %s" % [id, when["ground"]])
+				if when.has("demon") and VillagerTalk._holds(when, DayClock.Phase.DAY, p, d, Weather.Kind.CLEAR):
+					after.append(id)
+		check_eq(after, Array(VillagerTalk.IDS) if down else [], "a word of its fall from each, once it is down")
 		check_eq(of, ["farmer true", "innkeeper true", "smith true", "miller true"] if third and not down else ["farmer false", "miller false"], "third %s, its boss down %s" % [third, down])
 	p.boss3_defeated = false
 	var visit: VillagerTalk.Visit = VillagerTalk.Visit.new(d.world_seed, true, d)

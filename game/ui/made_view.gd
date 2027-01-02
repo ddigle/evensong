@@ -115,7 +115,7 @@ static func answer(kind: StringName, made: StringName) -> Dictionary:
 		Crafting.ALCHEMY:
 			return _in(BUBBLES, Glints3D.SPLASHES[Potions.effect_of(made)] if Potions.effect_of(made) >= 0 else GOLD)
 		Crafting.CIRCLE:
-			var element: StringName = Element.of(made) if not Element.of(made).is_empty() else _dust_of(made)
+			var element: StringName = element_of(made)
 			return _in(LIGHTS, Feel.SPARK_ELEMENT[Element.ALL.find(element)] if Element.ALL.has(element) else GOLD)
 		Crafting.RELIC:
 			return _in(LIGHTS, GOLD)
@@ -126,6 +126,11 @@ static func _in(how: Dictionary, colour: Color) -> Dictionary:
 	var out: Dictionary = how.duplicate()
 	out["colours"] = [colour, colour.lerp(Color.WHITE, 0.4)]
 	return out
+
+
+## The element of what was made at the circle: on a piece of gear, or a dust of it. None: &"".
+static func element_of(made: StringName) -> StringName:
+	return Element.of(made) if not Element.of(made).is_empty() else _dust_of(made)
 
 
 static func _dust_of(made: StringName) -> StringName:

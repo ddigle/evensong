@@ -4,10 +4,13 @@ extends RefCounted
 ## his panel, his bag and Feel, and nothing of this. The host tells it the way it tells a skill's burst (Arena.BurstKind.WORKED, which has the fields already):
 ## it stands where the station does, `aim` is which sound is its own (HEARD) and `radius` what was done (Did). Nothing of it is kept, and alone there is none.
 
-enum Did { NONE, MADE, STRUCK, FIRST }
+## BROKE is done at no station: a piece of gear he uses or wears gave out, where he stands (broke). From LIT on it is what was made at the circle (light_of): gold, or the
+## colour of the element that was put on. By number on the wire: at the end only.
+enum Did { NONE, MADE, STRUCK, FIRST, BROKE, LIT, FIRE, ICE, EARTH }
 ## What each station sounds like: of Sfx.CRAFT_EVENTS, and a meal cooked at the workbench (Sfx.bag_event). By place on the wire: at the end only.
-const HEARD: Array[StringName] = [&"craft_alchemy", &"craft_wood", &"craft_anvil", &"craft_relic", &"craft_hand", &"craft_food"]
+const HEARD: Array[StringName] = [&"craft_alchemy", &"craft_wood", &"craft_anvil", &"craft_relic", &"craft_hand", &"craft_food", &"gear_break"]
 const ANVIL: StringName = &"craft_anvil"
+const BREAK: StringName = &"gear_break"
 ## PROVISIONAL (nobody has listened): so much quieter than his own work, in dB.
 const QUIETER: float = -4.0
 ## PROVISIONAL: what is made at one station is told once in so many ticks, whoever makes it: a heap of planks is not a saw for each.
@@ -24,7 +27,22 @@ static func tell(a: Arena, p: Player, r: Crafting.Recipe, rect: Rect2i, did: Did
 	if sound < 0 or did == Did.MADE and a.now - a.worked.get(at, a.now - GAP_TICKS) < GAP_TICKS:
 		return
 	a.worked[at] = a.now
-	a.add_burst(Arena.BurstKind.WORKED, foot, float(did), 0, p.get_instance_id()).aim = sound
+	a.add_burst(Arena.BurstKind.WORKED, foot, float(light_of(r.output) if did == Did.MADE and r.station == Crafting.CIRCLE else did), 0, p.get_instance_id()).aim = sound
+
+
+## Whether a piece of player `p`'s gear broke since the last look (Inventory.broke), and the others told: several at once (a death) are one.
+static func broke(a: Arena, p: Player) -> bool:
+	if p.inventory.broke == 0:
+		return false
+	p.inventory.broke = 0
+	if a != null:
+		a.add_burst(Arena.BurstKind.WORKED, p.sim_position, float(Did.BROKE), 0, p.get_instance_id()).aim = HEARD.find(BREAK)
+	return true
+
+
+## What flies up at the circle for `made`, as on the row of who made it (MadeView.answer).
+static func light_of(made: StringName) -> Did:
+	return (Did.LIT + 1 + Element.ALL.find(MadeView.element_of(made))) as Did
 
 
 ## What GAP_TICKS goes by: the station, or by hand the man himself, wherever he walks.
@@ -42,15 +60,22 @@ static func others(b: Arena.Burst) -> bool:
 static func hear(b: Arena.Burst) -> void:
 	if not others(b):
 		return
-	if roundi(b.radius) != Did.STRUCK and b.aim < HEARD.size():
+	var did: int = roundi(b.radius)
+	if did != Did.STRUCK and b.aim < HEARD.size():
 		Sfx.play(HEARD[b.aim], b.pos, 0.0, QUIETER)
-	if roundi(b.radius) >= Did.STRUCK:
+	if did == Did.STRUCK or did == Did.FIRST:
 		Sfx.play(&"hammer_hit", b.pos, 0.0, QUIETER)
 
 
-## The embers off the anvil it was done at (HereticKindsView). `host`: of that map.
+## What it looks like there (HereticKindsView): embers off the anvil, light over the circle, bits off him whose gear broke. `host`: of that map.
 static func show(host: CanvasItem, b: Arena.Burst) -> void:
-	if not others(b) or b.aim >= HEARD.size() or HEARD[b.aim] != ANVIL:
+	if not others(b) or b.aim >= HEARD.size():
 		return
-	var top: Vector2i = FixtureView.anvil_top()
-	Feel.forged(host, b.pos - Vector2(0, top.x), top.y, roundi(b.radius))
+	var did: int = roundi(b.radius)
+	if did == Did.BROKE:
+		Feel.other_broke(host, b.pos)
+	elif did >= Did.LIT and did <= Did.EARTH:
+		Feel.enchanted(host, b.pos - Vector2(0, FixtureView.CIRCLE_TOP.x), FixtureView.CIRCLE_TOP.y, MadeView.GOLD if did == Did.LIT else Feel.SPARK_ELEMENT[did - Did.FIRE])
+	elif HEARD[b.aim] == ANVIL:
+		var top: Vector2i = FixtureView.anvil_top()
+		Feel.forged(host, b.pos - Vector2(0, top.x), top.y, did)

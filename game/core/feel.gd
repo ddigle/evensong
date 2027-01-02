@@ -242,21 +242,21 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 	if me == null:
 		return Config.HITSTOP_TICKS
 	var far: float = me.sim_position.distance_to(feet)
-	if boss and killed and far <= Config.SHAKE_NEAR_PX:
-		PlayerCamera.add_trauma(Config.SHAKE_BOSS_DEATH)
-		if mine and not poison:
-			Rumble.feel(Rumble.Motor.MINE, Config.SHAKE_BOSS_DEATH)
-	elif mine:
+	var ends: bool = boss and killed and far <= Config.SHAKE_NEAR_PX
+	if ends:
+		PlayerCamera.add_trauma(Config.SHAKE_BOSS_DEATH)  # whoever did it; of his own blow the rest is as of any other
+	if mine:
 		var weighs: Array = Config.BLOW_WEIGHTS[own]
 		var kills: float = weighs[1]
-		var shakes: float = kills if killed else weighs[0]
+		var shakes: float = Config.SHAKE_BOSS_DEATH if ends else kills if killed else weighs[0]
 		var holds: int = weighs[3]
 		if not poison:
 			Rumble.feel(Rumble.Motor.MINE, shakes)
 		if holds > 0:
 			_live._count(&"own_hit")
 			_hold(me, holds)
-			PlayerCamera.add_trauma(shakes, kills)
+			if not ends:
+				PlayerCamera.add_trauma(shakes, kills)
 		else:
 			_live._count(&"own_far")
 			PlayerCamera.raise_trauma(shakes)
@@ -349,6 +349,16 @@ static func gear_broke(p: Player) -> void:
 		return
 	_live._spark(p.sim_position - Vector2(0, BURN_UP), SPARK_FOE, 1.0, p.sim_position)
 	PlayerCamera.add_trauma(Config.SHAKE_OWN_HIT)
+
+
+## Another's gear broke, who stands at `feet` (BenchWork): the spark he has of it himself, and two bits of its metal. It shakes nobody else's view.
+static func other_broke(host: CanvasItem, feet: Vector2) -> void:
+	if not shown(host) or not _live._room():
+		return
+	_live._count(&"other_broke")
+	_live._spark(feet - Vector2(0, BURN_UP), SPARK_FOE, 1.0, feet)
+	for turn: float in [MAIL_TURNS[0].x, MAIL_TURNS[0].y]:
+		_live._bit(feet, BODY_UP, Vector2.UP.rotated(turn), MAIL_COLOURS[&"mail_iron"])
 
 
 ## Player `p` struck the repaired metal at its moment (Hammer): sparks fly off it, `up` px over the ground at `at` (world px), their light with them. `run`:
@@ -818,6 +828,18 @@ static func gleamed(host: CanvasItem, foot: Vector2, gleam: Color) -> void:
 	_live._count(&"gleam")
 	for turn: float in [MAIL_TURNS[0].x, MAIL_TURNS[0].y]:
 		_live._bit(foot, BODY_UP, Vector2.UP.rotated(turn), gleam)
+
+
+## Another's work at the circle whose middle on the ground is `foot`, its top `up` px over it (BenchWork): what was put on, in its colour `tint`, flies up and
+## lights the ground there.
+static func enchanted(host: CanvasItem, foot: Vector2, up: int, tint: Color) -> void:
+	if not shown(host) or not _live._room():
+		return
+	_live._count(&"enchanted")
+	for turn: float in [MAIL_TURNS[0].x, MAIL_TURNS[0].y]:
+		_live._bit(foot, BODY_UP, Vector2.UP.rotated(turn), tint)
+	if _live.glow.is_valid():
+		_live.glow.call(foot, float(up), tint, HAMMER_LIGHT, Glints3D.SEC)
 
 
 ## The basic blow of the local player `me`, by hand or from afar, met one with feet at `feet`, its middle `up` over them: the metal of what is one is heard, and two

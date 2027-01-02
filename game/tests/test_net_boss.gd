@@ -46,6 +46,7 @@ func run() -> Array[String]:
 	await _check_upgrade_flow()
 	await _check_upgrade2_flow()
 	await _check_boss_late_join()
+	await _check_comes_to_a_fight()
 	await _check_called_boss()  # format-29
 	await _check_boss_traffic()
 	await _check_v13_refused()
@@ -622,9 +623,9 @@ func _check_world_bosses(plain: PackedByteArray) -> void:
 			var bad: PackedByteArray = plain.duplicate()
 			bad[at] = call
 			var read: NetProtocol.WorldState = NetProtocol.decode_world(bad)
-			check_eq(read.ok, call < 8 and i != WorldProgress.BOSS_THIRD, "boss %d's first byte %d: its call and where its relic is; a bit more, or a relic of the third's, is refused" % [i, call])
+			check_eq(read.ok, call < 8, "boss %d's first byte %d: its call and where its relic is; a bit more is refused" % [i, call])
 			if read.ok:
-				check_eq([read.called, WorldProgress.relic_at(read.relics, WorldProgress.RELICS[i]), WorldProgress.relic_at(read.relics, WorldProgress.RELICS[1 - i])],
+				check_eq([read.called, WorldProgress.relic_at(read.relics, WorldProgress.RELICS[i]), WorldProgress.relic_at(read.relics, WorldProgress.RELICS[(i + 1) % WorldProgress.BOSSES])],
 					[(call & 1) << i, call >> 1, 0], "boss %d's %d read as that, and nothing of the other's" % [i, call])
 				check_eq(NetProtocol.encode_world(null, 0, hour, read.called, 0, 0, read.relics)[at], call, "and written as that")
 		for bit: int in [Config.CLASSES.size(), 8, 15]:
@@ -1369,6 +1370,56 @@ func _check_boss_late_join() -> void:
 	_free_rig(r)
 
 
+## Who comes to a fight that goes on, and who comes back to it, is shown it as it is: till the host's first word there is no boss to watch and nothing is drawn
+## (NetCombat.known). He saw it asleep and whole for a frame, and then heard it wake, struck by nobody for all it had lost, and turn.
+func _check_comes_to_a_fight() -> void:
+	var r: Rig = _boss_rig(MINER)
+	r.delay = 3
+	var f: BossFight = r.host.boss_fight()
+	var c: Client = _join(r, 101, PALADIN)
+	var sfx: Sfx = add_node(Sfx.new()) as Sfx
+	sfx.open = true
+	f.frozen = true
+	f.wake([r.s.local.player, hm(r, c).player] as Array[Player])
+	f.hit(f.sim.hp - BossSim.hp_of(f.id, 1) / 2, r.s.local.player.get_instance_id())
+	_tick(r, 60)
+	check(f.sim.awake() and f.sim.phase == 2 and f.sim.hp_max > BossSim.hp_of(f.id, 1), "setup: awake, for two, down to half of what it has for one")
+	for again: bool in [false, true] as Array[bool]:
+		r.host.move_to_map(hm(r, c), Config.MAP_DUNGEON)
+		hm(r, c).player.teleport(room_feet(f, Vector2i(-2, 1)))
+		sfx.played.clear()
+		var first: BossFight = null
+		var before: int = 0
+		for i: int in 40:
+			_tick(r)
+			for m: Array in r.down:  # his map comes first, and a frame or two later what goes on there
+				var due: int = m[0]
+				var kind: String = m[2]
+				if kind.begins_with("enem") and i < 12 and due < r.s.tick + r.delay + 3:
+					m[0] = due + 3
+			c.s.client.clock.known = true
+			c.s.client.clock.offset = -float(r.delay)
+			c.s.client.draw_others(float(r.s.tick))
+			var seen: BossFight = c.s.bots.boss_here() if c.s.local.map_id == Config.MAP_DUNGEON else null
+			if first == null and seen != null:
+				first = seen
+				check(seen.sim.awake() and [seen.sim.hp, seen.sim.hp_max, seen.sim.phase] == [f.sim.hp, f.sim.hp_max, 2], "the first there is to be watched, as the host has it (again: %s): %s %d/%d" % [again,
+					BossSim.STATE_NAMES[seen.sim.state], seen.sim.hp, seen.sim.hp_max])
+			elif c.s.local.map_id == Config.MAP_DUNGEON:
+				before += int(first == null)
+		check(first != null and before > 0, "and before it there was none, for %d frames" % before)
+		for ev: StringName in [&"boss_wake", &"boss_hit", &"boss_phase"] as Array[StringName]:
+			check_eq(sfx.played.get(ev, 0), 0, "nothing heard of what was before he came (again: %s): %s" % [again, ev])
+		f.hit(10, r.s.local.player.get_instance_id())
+		for i: int in 20:
+			_tick(r)
+			c.s.client.draw_others(float(r.s.tick))
+		check_eq(sfx.played.get(&"boss_hit", 0), 1, "the next blow is heard")
+		r.host.move_to_map(hm(r, c), Config.MAP_SURFACE)
+		_tick(r, 12)
+	_free_rig(r)
+
+
 ## The world message says which boss is called back and who paid for it: a client's mirror fight follows it whichever came first, the mirror or the
 ## message: the dead boss stands asleep in its room again on every machine (the payments themselves: tests/test_net_call.gd).
 func _check_called_boss() -> void:
@@ -1482,7 +1533,7 @@ func _check_called_boss() -> void:
 ## Where the relic the altar still wants is, on a map a guest is not on: the host says so, as it changes, and to who comes late.
 func _check_relic_told() -> void:
 	for id: StringName in Config.ALTAR_UPGRADE_FROM:
-		var r_id: StringName = Config.BOSS_RELIC if id == Config.ALTAR_UPGRADE else Config.SAINT_RELIC
+		var r_id: StringName = Crafting.recipe(id).inputs[0].item
 		check_eq(WorldProgress.RELIC_FROM[WorldProgress.RELICS.find(r_id)], Config.ALTAR_UPGRADE_FROM[id], "%s raises from the tier of its upgrade" % r_id)
 	var r: Rig = _boss_rig(MINER)
 	var below: Client = _join(r, 101, PALADIN)

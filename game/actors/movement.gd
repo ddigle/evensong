@@ -95,6 +95,12 @@ static func _blocked_in(data: WorldData, x0: int, x1: int, y0: int, y1: int, box
 	return false
 
 
+## Whether something one cannot walk through stands at `p` itself.
+static func blocks_at(data: WorldData, p: Vector2) -> bool:
+	var c: Vector2i = Vector2i((p / Config.TILE).floor())
+	return _blocked_in(data, c.x, c.x, c.y, c.y, Rect2(p, Vector2(0.5, 0.5)))
+
+
 ## R93: whether `box` overlaps a blocking sub-cell (`mask`) of fine cell (cx, cy).
 static func _in_fine(mask: int, cx: int, cy: int, box: Rect2) -> bool:
 	var f: float = float(FINE_PX)

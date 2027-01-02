@@ -162,6 +162,7 @@ extends RefCounted
 ##                                --time=night, and on the new map with --test-altar-tier=1: its first road has two; alone)
 ##   --test-shower[=<0..60>[:<0..1>]]   the day of the world's many stars (StarShower), so many seconds before the first is seen (5; 0: in its morning), and
 ##                                how far out in the picture that one sets out (Star3D.SETS_OUT); alone
+##   --test-fireflies[=<0..2>]    the first night the fireflies lead him (FireflyNight), them by that one of their places (0), the player a little off it; alone
 ##   --test-night-glow=<0..4>     how much of its own colours a heretic gives off at night and in a dungeon (Cards3D.OWN_LIGHT; 0: none), and the hare below
 ##   --test-see-through=<0..1>    from how much of the player's picture on a foe before him, who hides that, is see-through (Cards3D.HIDES; 0: none ever is)
 ##   --test-bits=<0..1>[:<size>]   how much lighter than itself the bits of what is picked are (Debris3D.TAKEN_LIGHT), and how much larger (1)
@@ -395,6 +396,8 @@ var test_snuffer: int = 0
 ## --test-shower: the seconds before it (-1: no).
 var test_shower: int = -1
 var test_shower_out: float = -1.0
+## --test-fireflies: which of their places (-1: no).
+var test_fireflies: int = -1
 ## --test-night-glow (below 0: Cards3D.OWN_LIGHT).
 var test_night_glow: float = -1.0
 ## --test-see-through (below 0: Cards3D.HIDES).
@@ -1019,6 +1022,11 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				else:
 					o.test_shower = of[0].to_int()
 					o.test_shower_out = of[1].to_float() if of.size() == 2 else -1.0
+			"test-fireflies":
+				if not value.is_empty() and (not value.is_valid_int() or value.to_int() < 0 or value.to_int() >= FireflyNight.PLACES):
+					o.errors.append("%s: expected --test-fireflies[=<0..%d>]" % [raw, FireflyNight.PLACES - 1])
+				else:
+					o.test_fireflies = value.to_int()
 			"test-start-hp":
 				for part: String in value.split(",", false):
 					var kv: PackedStringArray = part.split(":")

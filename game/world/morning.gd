@@ -14,8 +14,8 @@ var ring_at: Vector2 = Vector2.INF
 var kept_at: Vector2 = Vector2.INF
 ## The first dungeon's entrance (px), when herbs came up round it this morning (INF: none).
 var herbs_at: Vector2 = Vector2.INF
-## The broken shrine (px) on whose ground, taken back, something came up this morning (Reclaimed; INF: none).
-var reclaimed_at: Vector2 = Vector2.INF
+## The broken shrines (tiles) on whose ground, taken back, something came up this morning (Reclaimed).
+var reclaimed: Array[Vector2i] = []
 ## What a villager's tale brought since the day before, by whose it is, and where it stands.
 var tales: Dictionary[StringName, Vector2] = {}
 ## The village's great favour began, or the bell tower is a stage further: the stage it is at now (Belfry.stage; 0: nothing new).
@@ -58,8 +58,11 @@ static func break_on(data: WorldData, stood: Array[StringName], bodies: Array[Ve
 	var back: Array[EditLog.WorldEdit] = Reclaimed.grows(data, day, bodies)
 	_put_all(back, put)
 	if not back.is_empty():
-		out.reclaimed_at = middle_px(Reclaimed.ground_of(data, back[0].cell))
-		out.says.append("EVENSONG_WILD reclaimed=%d at=%s" % [back.size(), Reclaimed.ground_of(data, back[0].cell)])
+		for e: EditLog.WorldEdit in back:
+			var by: Vector2i = Reclaimed.ground_of(data, e.cell)
+			if not out.reclaimed.has(by):
+				out.reclaimed.append(by)
+		out.says.append("EVENSONG_WILD reclaimed=%d at=%s" % [back.size(), str(out.reclaimed)])
 	var sown: Array[EditLog.WorldEdit] = WildGrowth.sown(data, day, bodies)
 	_put_all(sown, put)
 	out.says.append("EVENSONG_WILD day=%d herbs=%d mushrooms=%d stones=%d rained=%s ring=%s kept=%d sown=%d" % [day, herbs, mushrooms,
@@ -103,10 +106,9 @@ static func look(data: WorldData, stood: Array[StringName], sprung: Dictionary[S
 				by_way -= 1
 			else:
 				herbs -= 1
-	if sprung.has(Reclaimed.AT):
-		var by: Vector2i = Vector2i(sprung[Reclaimed.AT] % data.size.x, sprung[Reclaimed.AT] / data.size.x)
+	for by: Vector2i in Reclaimed.grew_by(sprung, data):
 		if Reclaimed.lying(data, by).size() <= Reclaimed.MANY:  # more: one of the fields' came up where all of its own lay
-			out.reclaimed_at = middle_px(by)
+			out.reclaimed.append(by)
 	if by_way >= WildGrowth.ENTRANCE_HERBS:
 		out.herbs_at = by_entrance_px(data)
 	out.grown = told(WildGrowth.rained_on(data.world_seed, day - 1), maxi(herbs, 0), maxi(mushrooms, 0), stones, data.progress.marked_yesterday(WorldProgress.MARK_LAMPS))

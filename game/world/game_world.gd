@@ -325,7 +325,7 @@ func show_altar_raise() -> void:
 func hold_altar_raise(ticks: int) -> void:
 	if raise_view == null or not is_instance_valid(raise_view) or ticks <= 0:
 		return
-	altar.set_tier(altar.tier - 1)
+	altar.set_tier(WorldProgress.tier_of(data) - 1)
 	raise_view.hold(ticks, _show_altar_tier)
 	if purify_view != null:
 		purify_view.wait_more(ticks)
