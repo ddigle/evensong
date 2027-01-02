@@ -50,7 +50,9 @@ func run() -> Array[String]:
 	_check_file()
 	_check_stale()
 	_check_tomb(false)
+	_check_again(false)
 	_main.net.client = null
+	_check_again(true)
 	_check_host()
 	_check_tomb(true)
 	_main.net.local = null
@@ -566,6 +568,121 @@ func _check_tomb(host: bool) -> void:
 	if host:
 		_main.net.host = null
 	_main.net.options = options
+
+
+## His vow broke and the boss lies dead: by the door of the room F is for it, a guest's and the host's (`host`) alike. The first press says what it is, to him alone;
+## the second asks the host for the plain call, and his word takes the vow. A friend's press before his: he pays for his own until the boss wakes.
+func _check_again(host: bool) -> void:
+	var who: String = "host" if host else "guest"
+	var progress: WorldProgress = _main.world_progress()
+	var options: CliOptions = _main.net.options
+	var bag: Array[ItemStack] = _p.inventory.slots.duplicate()
+	if host:
+		_main.net.role = NetSession.Role.HOST
+		_main.net.options = CliOptions.new()
+		_main.net.host = SessionHost.new(_main.net)
+		_main.net.host.arenas = _main.arenas
+		for map: int in [DOWN_THERE, Config.MAP_DUNGEON2] as Array[int]:
+			progress.keep_fight(_main.arenas[map].boss)
+	for id: StringName in [FEW, NIGHT] as Array[StringName]:
+		var map: int = DOWN_THERE if id == FEW else Config.MAP_DUNGEON2
+		var boss: int = WorldProgress.BOSS_LEADER if id == FEW else WorldProgress.BOSS_SAINT
+		var price: int = Main.call_price(id)
+		for first: bool in [true, false]:  # he is the first to pay, or a friend was
+			var what: String = "%s, %s, %s" % [who, id, "first" if first else "after a friend"]
+			_main.vow = Vow.new()
+			_main.vow.take(id, _main._vow_world())
+			_main.vow.broke()
+			progress.heard_calls = 0
+			progress.set_paid(boss, 0)
+			_main.net.local.map_id = map
+			if host:
+				_to(map)
+				_f = _main.arenas[map].boss
+				_f.called = false
+				_f.sim.state = BossSim.State.DEAD
+			else:
+				_goes(BossSim.State.DEAD, true, map)
+				_p.data = _main.worlds[map].data
+			_p.data.drops.clear()
+			_p.teleport(Arena.spawn_feet(Main.outside_door(_f.room, _p.data)))
+			for i: int in _p.inventory.slots.size():
+				_p.inventory.slots[i] = null
+			check(not _main._vow_again(), "%s: the moment he falls: no" % what)
+			for i: int in Config.VOW_AGAIN_TICKS:
+				_main._rest_vow(_main.boss_fight())
+			check_eq(_does(), FKey.Does.AGAIN, "%s: a while after: F is for it" % what)
+			if not first:
+				_f.called = true
+				_f.sim.state = BossSim.State.SLEEP
+				progress.heard_calls = 1 << boss
+				progress.set_paid(boss, 1 << Config.CLASSES.find("archer"))
+				check_eq(_does(), FKey.Does.AGAIN, "%s: he stands there again: his own is to be paid yet" % what)
+				_f.sim.state = BossSim.State.CHASE
+				check_ne(_does(), FKey.Does.AGAIN, "%s: awake: too late" % what)
+				_f.sim.state = BossSim.State.SLEEP
+				_main.hud._note_texts.clear()
+				_main._on_told(NetProtocol.Note.CALL_STANDS, Walls.NO_CELL, ME + 1, map)
+				check(not _said("성물 제작대"), "%s: nor is he sent to the bench (%s)" % [what, _main.hud._note_texts])
+			_main._again_sure = 0
+			_main._call_asked = null
+			_main.net.local_ops.clear()
+			_main.hud._note_texts.clear()
+			_p.inventory.add(ItemDB.MONEY, price - 1)
+			_main.pick_up()
+			check(_main.net.local_ops.is_empty() and _main._again_sure == 0 and _said_now(NamesKo.AGAIN_SHORT.format({"price": price, "have": price - 1})), "%s: a coin short: said, nothing asked" % what)
+			_p.inventory.add(ItemDB.MONEY, 1)
+			_main.pick_up()
+			check(_main.net.local_ops.is_empty() and _said((NamesKo.AGAIN_OFFER if first else NamesKo.AGAIN_JOIN).format({"asks": NamesKo.vow_asks(id, _p.class_id()), "price": price})),
+				"%s: the first says what is asked, and no host hears of it" % what)
+			check_eq(_main.prompt_for(_p)[1], NamesKo.PROMPT_AGAIN[1 if first else 2].format({"price": price}), "%s: and that the next one pays" % what)
+			for i: int in Tomb.SURE_FROM_TICKS + 1:
+				_main._rest_vow(_main.boss_fight())
+			_main.pick_up()
+			var f: NetProtocol.InputFrame = _main.net.local_ops.back() if _main.net.local_ops.size() == 1 else null
+			check(f != null and f.op == NetProtocol.Op.CRAFT and Crafting.recipe_at(f.recipe).id == Vow.boss_of(id) and _main.vow.taken.is_empty() and _p.inventory.count_of(ItemDB.MONEY) == price,
+				"%s: the second asks for the plain call, and nothing is taken before the host's word" % what)
+			_main._again_sure = 1
+			_main.pick_up()
+			check_eq(_main.net.local_ops.size(), 1, "%s: one call at a time" % what)
+			_told(NetProtocol.Note.CALL_STANDS, ME + 1, map)
+			check(_main.vow.taken.is_empty() and _main.vow.again == id, "%s: another's payment is not his" % what)
+			_told(NetProtocol.Note.CALL_STANDS if first else NetProtocol.Note.CALL_PAID, ME, map)
+			check_eq([_main.vow.taken, _main.vow.begun, _main.vow.again], [id, false, &""], "%s: paid: it is on him" % what)
+			check(_said(NamesKo.VOW_SHARE), "%s: and half a part is asked" % what)
+			_f.called = true
+			_looks(BossSim.State.SLEEP)
+			var asks: String = NamesKo.VOW_TAKEN.format({"asks": NamesKo.vow_asks(id, _p.class_id())})
+			check_eq(Array(_main.hud._note_texts).count(asks), 1, "%s: and said once, though he stands by the room already" % what)
+			_f.called = true
+			_f.sim.state = BossSim.State.SLEEP
+			progress.heard_calls = 1 << boss
+			progress.set_paid(boss, 1 << Config.CLASSES.find(_p.class_id()))
+			check_ne(_does(), FKey.Does.AGAIN, "%s: and no more of it" % what)
+			if host:
+				_f.called = false
+				_f.sim.state = BossSim.State.SLEEP
+	progress.set_paid(WorldProgress.BOSS_LEADER, 0)
+	progress.set_paid(WorldProgress.BOSS_SAINT, 0)
+	progress.heard_calls = 0
+	_p.inventory.slots = bag
+	_main._call_asked = null
+	_main.net.local_ops.clear()
+	_main.net.local.map_id = Config.MAP_SURFACE
+	_to(Config.MAP_SURFACE)
+	_main.vow = Vow.new()
+	_main.net.host = null
+	_main.net.options = options
+	if host:
+		progress.fights.clear()
+
+
+func _does() -> FKey.Does:
+	return _main._pressed(_p, Aim.target_cell(_p.sim_position, _p.aim_sector))
+
+
+func _said_now(text: String) -> bool:
+	return _main.hud.refused_now() == text or _said(text)
 
 
 ## On map `map`, as travelling there leaves him.

@@ -726,7 +726,7 @@ func _check_again() -> void:
 	d.drops.clear()
 	check(main.vow.again == ASIDE and not main._vow_again() and main.vow.copy().again.is_empty(), "another world's: not here")
 	for id: StringName in [FEW, ASIDE, &"short_night", &"dry_flask", &"remembers_iron"] as Array[StringName]:
-		for text: String in [NamesKo.PROMPT_AGAIN[0].format({"row": NamesKo.VOW_ROWS[id], "price": 80}), NamesKo.PROMPT_AGAIN[1].format({"price": 80})]:
+		for text: String in [NamesKo.PROMPT_AGAIN[0].format({"row": NamesKo.VOW_ROWS[id], "price": 80}), NamesKo.PROMPT_AGAIN[1].format({"price": 80}), NamesKo.PROMPT_AGAIN[2].format({"price": 80})]:
 			check(UiText.width(text) <= 240, "'%s' is no wider than the longest prompts (%d)" % [text, UiText.width(text)])
 	_quit(main)
 
