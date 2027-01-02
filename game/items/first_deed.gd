@@ -8,7 +8,8 @@ extends RefCounted
 ## Here is what can be read from the arenas; Main._watch_firsts looks each tick, the shrines too: with a look now and then he could change his weapon between the
 ## last blow and it. The whole look is 12 us with three arenas, the shrines 3 of them.
 ## In a session (○ 총괄) each machine sees to its own player, from what every machine is told anyway (hear, off Main._on_told): who stands within NEAR_PX of it as it
-## ends, on its map, has done it, whoever struck last; the last shrine, whoever is on the surface then.
+## ends, on its map, has done it, whoever struck last; of the shrines, who is on the surface as the last breaks and stood so near to any of them as it broke
+## (shrine_fell: friends who share them out have all done it, who watered the beds meanwhile has not).
 
 const AMBUSH: StringName = &"first_ambush"
 const CHAPEL: StringName = &"first_chapel"
@@ -23,6 +24,8 @@ const PRIEST_LATE_TICKS: int = 60
 ## In a session: whether a procession was called this evening and has not ended, and till which tick its priest may be seen to have fallen.
 var called: bool = false
 var _priest_until: int = 0
+## In a session: whether a small shrine broke near him since he came in (shrine_fell). Kept in no file: who leaves and comes back has to be near another.
+var by_shrine: bool = false
 ## What each map's arena had seen of each (count) when last looked, in Config.FIRST_NAMES' order; no entry: not looked at yet.
 var _had: Dictionary[int, PackedInt32Array] = {}
 
@@ -102,6 +105,12 @@ static func heard(note: int, cell: Vector2i, on: int, feet: Vector2, a: Arena) -
 ## Whether a procession's priest lies dead near `feet` in `a`: its end is told in the same words however it came, and where he was to pray, not where he fell.
 static func priest_lies(a: Arena, feet: Vector2) -> bool:
 	return a != null and a.heretics.any(func(h: HereticSim) -> bool: return h.kind == HereticSim.PRIEST and h.torch and not h.alive() and h.pos.distance_to(feet) <= NEAR_PX)
+
+
+## In a session: the small shrine of tile `cell` on surface `data` just broke, with him at `feet` there. Whether all are broken now and he had a part in it.
+func shrine_fell(cell: Vector2i, feet: Vector2, data: WorldData) -> bool:
+	by_shrine = by_shrine or WayMap.middle_of(cell).distance_to(feet) <= NEAR_PX
+	return by_shrine and shrines_on(data) == 0
 
 
 ## Whether leader's fight `f`, just won, is his who stands at `feet` (a guest's is a shadow of the host's).

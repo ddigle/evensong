@@ -463,6 +463,14 @@ static func betters(inv: Inventory, stack: ItemStack, class_id: String) -> bool:
 	return _outdoes(stack, mine)
 
 
+## Whether a new `id`, an armour or a weapon, would do more than every piece of its part or kind that is in `inv`, worn or not (a broken one does nothing).
+static func outdoes_all(inv: Inventory, id: StringName) -> bool:
+	var made: ItemStack = ItemStack.new(id, 1, 0)
+	return not all_of(inv).any(func(s: ItemStack) -> bool:
+		return s != null and not s.broken() and is_armor(s.id) == is_armor(id) \
+			and (part_of(s.id) == part_of(id) if is_armor(id) else base(s.id) == base(id)) and not _outdoes(made, s))
+
+
 static func _outdoes(stack: ItemStack, mine: ItemStack) -> bool:
 	if is_armor(stack.id):
 		return defence_of(stack) > defence_of(mine) or defence_of(stack) == defence_of(mine) and has_trait(stack) and not has_trait(mine)

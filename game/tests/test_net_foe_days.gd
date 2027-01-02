@@ -97,10 +97,12 @@ func _check_snuffer() -> void:
 	var below: Client = _join(r, 443, "cleric")
 	r.host.move_to_map(hm(r, below), Config.MAP_DUNGEON)  # he sees no lamp from there
 	var heard: Array[Array] = [[], [], []]
+	var by: Array[int] = []
 	var who: Array[NetSession] = [r.s, guest.s, below.s]
 	for i: int in who.size():
-		who[i].told.connect(func(note: int, _cell: Vector2i, n: int, _map: int) -> void:
+		who[i].told.connect(func(note: int, cell: Vector2i, n: int, _map: int) -> void:
 			if note == NetProtocol.Note.LAMPS_NIGHT:
+				by.append(cell.x)
 				heard[i].append(n))
 	_quiet_tick(r, a, Main.ROAD_LOOK_TICKS + 8)
 	var end: int = LampNight.End.RELIT if PilgrimRoad.relit(d).is_empty() else LampNight.End.DARK
@@ -109,9 +111,27 @@ func _check_snuffer() -> void:
 	check_eq(heard, [[end], [end], [end]] as Array[Array], "all three are told once how the night ended, who was below too")
 	check(r.host.day.phase() == DayClock.Phase.DAY and s.him == null and s.lamps.is_empty() and not him.devout and him.prayer == 0 and him.startled == 0,
 		"the day breaks on his way: he is done, and the lamps the dawn lights call nobody")
+	check_eq(by, [0, 0, 0] as Array[int], "nobody was by as he fell: he did not")
 	_quiet_tick(r, a, 30 * 60)
 	check(his.all(func(c: Vector2i) -> bool: return d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_LANTERN) and guest.surface.data.content_hash() == d.content_hash(), "all four burn by day, on both")
+	# another night he falls, and the guest is by: that is told with it
+	him.pos = m.player.sim_position
+	him.state = HereticSim.State.DEAD
+	check(_far(r, him.pos), "setup: the host is far off")
+	r.host.lamp_night.look(him, 1)
+	r.host.day.set_ticks(Config.DAY_TICKS + 60)
+	_quiet_tick(r, a, Main.ROAD_LOOK_TICKS + 4)
+	by.clear()
+	r.host.day.set_ticks(DayClock.cycle() - 2)
+	_quiet_tick(r, a, 12)
+	check_eq([by, heard[0].back()], [[1 << m.slot, 1 << m.slot, 1 << m.slot] as Array[int], LampNight.End.FELLED], "every machine hears who was by")
 	_free_rig(r)
+
+
+## The host's own player taken so far from `at` that he is not by.
+func _far(r: Rig, at: Vector2) -> bool:
+	r.s.local.player.teleport(at + Vector2(FirstDeed.NEAR_PX + 4 * Config.TILE, 0.0) * (1.0 if at.x < r.s.world.data.size.x * Config.TILE / 2.0 else -1.0))
+	return r.s.local.player.sim_position.distance_to(at) > FirstDeed.NEAR_PX
 
 
 ## F at lamp `c` by who stands before it.

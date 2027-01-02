@@ -47,8 +47,8 @@ func _machine(r: Rig, c: Client) -> void:
 		var id: StringName = m.firsts.hear(note, cell, map, m.s.local.player.sim_position, _arena(r, m), r.s.tick)
 		if not id.is_empty():
 			m.got.append(id))
-	m.s.shrine_broken.connect(func(placeable: int) -> void:
-		if placeable == WorldData.PLACEABLE_ASH_SHRINE_BROKEN and FirstDeed.shrines_on(m.s.world.data) == 0:
+	m.s.shrine_broken.connect(func(placeable: int, cell: Vector2i) -> void:
+		if placeable == WorldData.PLACEABLE_ASH_SHRINE_BROKEN and m.firsts.shrine_fell(cell, m.s.local.player.sim_position, m.s.world.data):
 			m.got.append(FirstDeed.SHRINES))
 	m.s.fight_won.connect(func(_rec: FightRecord, saint: bool) -> void:
 		m.heard.append(WON)
@@ -209,19 +209,28 @@ func _check_surface() -> void:
 		check_eq(priest.alive(), not falls, "setup: he %s" % ("fell" if falls else "lives"))
 		_check_who(NetProtocol.Note.PROCESSION_STOPPED, P, [NEAR, FAR, HOST, AWAY], ([NEAR, HOST] if falls else []), "the procession, %s" % ("he fell" if falls else "day came"))
 
-	# The small shrines: the last one, for all on the surface wherever they are, and nobody below.
+	# The small shrines: with the last one, for who was near any of them (one guest the first, the host the last), not for who was at home all the while nor below.
 	a.heretics.clear()
 	_place(r, FAR, a.data.altar_center_px())
+	_place(r, HOST, a.data.altar_center_px())
 	var stand: Array[int] = a.spread.standing_shrines()
 	check(stand.size() > 1, "setup: %d stand" % stand.size())
+	var at: Array[Vector2i] = []
+	for i: int in stand:
+		at.append(a.spread.sources[i].rect.position)
+	check(at.all(func(c: Vector2i) -> bool: return WayMap.middle_of(c).distance_to(a.data.altar_center_px()) > FirstDeed.NEAR_PX), "setup: none of them by the altar")
 	for n: int in stand.size():
+		_place(r, NEAR, WayMap.middle_of(at[0]) + Vector2(0, Config.TILE) if n == 0 else a.data.altar_center_px())
+		if n == stand.size() - 1:
+			_place(r, HOST, WayMap.middle_of(at[n]) + Vector2(0, Config.TILE))
+		_go(r, 4)
 		_forget()
 		for e: EditLog.WorldEdit in a.damage_ash_shrine(stand[n], Config.ASH_SHRINE_HP):
 			r.host.apply_world_edit(e, Config.MAP_SURFACE)
 		_go(r, 4)
 		var last: bool = n == stand.size() - 1
 		for i: int in _all.size():
-			check_eq(_all[i].got, ([S] if last and i != AWAY else []) as Array[StringName], "shrine %d of %d: machine %d" % [n + 1, stand.size(), i])
+			check_eq(_all[i].got, ([S] if last and i in [NEAR, HOST] else []) as Array[StringName], "shrine %d of %d: machine %d" % [n + 1, stand.size(), i])
 	# Who comes up after it, and who comes into such a world, has not.
 	_forget()
 	r.host.move_to_map(hm(r, below), Config.MAP_SURFACE)
