@@ -20,6 +20,7 @@ func run() -> Array[String]:
 	_check_stagger()
 	_check_down_and_death()
 	_check_revive()
+	_check_revive_in_fight()
 	_check_weapons_table()
 	_check_melee()
 	_check_shots()
@@ -323,6 +324,52 @@ func _check_down_and_death() -> void:
 		r.begin_tick()
 		r.tick_controls(Vector2i.ZERO, r.sim_position, false, false, false, TICK, false, t > 0)
 	check_eq(r.vitals.life, Vitals.Life.DEAD, "let go and held again: it gives up")
+
+
+## "싸우면서 일으키기": the attack held down gives way to F beside one who is down, and only then; a cleric's tap in the middle of a blow is kept till it is over.
+func _check_revive_in_fight() -> void:
+	# Each row: his class; how far off the fallen one lies; the ticks F is down; what comes in between; whether that one gets up, and whether he strikes on meanwhile.
+	for row: Array in [["paladin", 14.0, 400, "", true, false], ["cleric", 14.0, 6, "", true, false], ["paladin", 14.0, 400, "mash", true, false],
+			["paladin", Config.REVIVE_REACH_PX + 4.0, 400, "", false, true], ["paladin", 14.0, 0, "", false, true],
+			["paladin", 14.0, 400, "another", true, true], ["cleric", 14.0, 6, "another", true, false],
+			["cleric", 14.0, 6, "dash", false, true], ["cleric", 14.0, 6, "hit", false, true], ["paladin", 14.0, 400, "click", false, true]] as Array[Array]:
+		var d: WorldData = open_world(Vector2i(40, 30))
+		var a: Arena = Arena.new()
+		a.setup(d, 1)
+		a.spawning = false
+		var who: String = row[0]
+		var he: Player = player(d, who, feet(Vector2i(20, 15)))
+		var far: float = row[1]
+		var fallen: Player = player(d, "miner", he.sim_position + Vector2(far, 0))
+		var third: Player = player(d, "archer", fallen.sim_position + Vector2(0, 10))
+		var all: Array[Player] = [he, fallen, third]
+		for p: Player in all:
+			p.party_provider = func() -> Array[Player]: return all
+		he.inventory.slots[0] = ItemStack.new(&"sword" if who == "paladin" else &"holy_light", 1, 0)
+		he.inventory.select(0)
+		fallen.vitals.hp = 0
+		fallen.vitals.life = Vitals.Life.DOWN
+		var what: String = row[3]
+		var f: int = row[2]
+		var up: int = -1
+		var blows: int = 0
+		for t: int in 420:
+			var press: bool = t == 0 or what == "mash" and t % 10 == 0 or what == "click" and t % 200 == 199
+			var held: bool = what != "mash" and (what != "click" or t < 60)
+			for p: Player in all:
+				p.begin_tick()
+			he.tick_controls(Vector2i(0, 1) if what == "dash" and t == 12 else Vector2i.ZERO, he.sim_position + Vector2(-20, 0), true, press, held, TICK, what == "dash" and t == 12, t >= 5 and t < 5 + f)
+			third.tick_controls(Vector2i.ZERO, third.sim_position + Vector2(20, 0), false, false, false, TICK, false, what == "another" and t >= 2)
+			if what == "hit" and t == 12:
+				he.take_hit(1)
+			a.step(all)
+			if he.action_anim >= 0 and he.action_tick == 0:
+				blows += int(t > 60)
+			if fallen.vitals.life != Vitals.Life.DOWN:
+				up = t
+				break
+		check_eq(up >= 0, row[4], "%s: whether that one gets up (tick %d)" % [row, up])
+		check_eq(blows > 0, row[5], "%s: whether he strikes on (%d)" % [row, blows])
 
 
 func _check_revive() -> void:
