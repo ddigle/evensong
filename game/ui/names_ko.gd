@@ -173,6 +173,10 @@ const ENTRIES: Dictionary[StringName, String] = {
 	&"star_found": "별똥별", &"dishes_made": "음식 셋", &"called_down": "다시 부른 보스",
 	&"paladin_cleanse": "정화 열두 번", &"paladin_corrupted": "타락한 정예 셋", &"miner_pillar": "기둥 셋", &"miner_root": "뿌리 열",
 	&"cleric_douse": "불과 웅덩이 서른", &"cleric_deep_heal": "깊은 곳의 치유", &"herbalist_reap": "작물 마흔 칸", &"herbalist_poison": "독에 쓰러진 열",
+	# 임시, as the third dungeon's name (BELOW)
+	&"paladin_third": "갈라진 땅의 도발", &"archer_third": "포획 열 번", &"miner_third": "갈라진 땅 삼백 칸", &"cleric_third": "갈라진 땅의 치유",
+	&"herbalist_third": "갈라진 땅의 투척", &"paladin_third_elite": "갈라진 땅의 정예", &"archer_third_elite": "갈라진 땅의 정예",
+	&"miner_third_elite": "갈라진 땅의 정예", &"cleric_third_elite": "갈라진 땅의 정예", &"herbalist_third_elite": "갈라진 땅의 정예",
 	&"thief_run": "연계 다섯 번", &"thief_behind": "파고들기 서른", &"thief_finish": "마무리 열",
 }
 const PAGE_ALL: String = "공용"
@@ -217,11 +221,22 @@ const ENTRY_HOW: Dictionary[String, String] = {
 const ENTRY_SHUT: String = "아직 열리지 않은 곳의 일입니다"
 ## And of a creature that comes from an altar tier on. PROVISIONAL words.
 const ENTRY_NOT_YET: String = "제단이 {tier}단계가 되면 들에 나타납니다"
+const ENTRY_AFTER: String = "제단이 {tier}단계가 된 뒤부터 셉니다"
 ## By what is done, or a row's own by its id.
 const DEEDS: Dictionary[StringName, String] = {
 	&"paladin_corrupted": "타락한 던전에서 {paladin}이 때리거나 도발한 정예 {need}명이 쓰러집니다. 누가 쓰러뜨려도 됩니다.",
 	&"cleric_deep_heal": "타락한 던전에서 {cleric}가 치유와 축복으로 체력을 {need} 되돌립니다.",
 	&"herbalist_reap": "{herbalist}가 밭에서 익은 작물을 {need}칸 거둡니다.",
+	&"paladin_third": "갈라진 땅에서 {paladin}이 적 {need}명을 도발합니다. 같은 적은 한 번만 셉니다.",
+	&"archer_third": "제단이 {after}단계가 된 뒤에 {archer}가 올가미로 희귀 생물을 {need}번 잡습니다. 같은 종류도 됩니다.",
+	&"miner_third": "갈라진 땅에서 {miner}가 바위와 광석을 {need}칸 캡니다.",
+	&"cleric_third": "갈라진 땅에서 {cleric}가 치유와 축복으로 체력을 {need} 되돌립니다.",
+	&"herbalist_third": "갈라진 땅에서 {herbalist}가 던진 약제로 적이나 동료를 {need}번 맞힙니다. 적은 저마다 한 번만, 동료는 맞을 때마다 셉니다.",
+	&"paladin_third_elite": "갈라진 땅에서 {paladin}이 때리거나 도발한 정예 {need}명이 쓰러집니다. 누가 쓰러뜨려도 됩니다.",
+	&"archer_third_elite": "갈라진 땅에서 {archer}가 맞힌 정예 {need}명이 쓰러집니다. 누가 쓰러뜨려도 됩니다.",
+	&"miner_third_elite": "갈라진 땅에서 {miner}가 때린 정예 {need}명이 쓰러집니다. 누가 쓰러뜨려도 됩니다.",
+	&"cleric_third_elite": "갈라진 땅에서 {cleric}가 때린 정예 {need}명이 쓰러집니다. 누가 쓰러뜨려도 됩니다.",
+	&"herbalist_third_elite": "갈라진 땅에서 {herbalist}가 때린 정예 {need}명이 쓰러집니다. 누가 쓰러뜨려도 됩니다.",
 	&"cleanse": "{paladin}이 오염된 땅이나 웅덩이를 {need}번 정화합니다. 한 번에 넓게 해도 한 번입니다. 월드에 오염이 더 없으면 다 한 것으로 칩니다.",
 	&"pillar": "{miner}가 보스 방의 금 간 기둥을 {need}개 무너뜨립니다.",
 	&"root": "타락한 던전에서 {miner}가 뿌리 아가리 {need}마리를 곡괭이로 파냅니다. 같은 것은 한 번만 셉니다.",
@@ -482,12 +497,12 @@ static func entry(id: StringName) -> String:
 const SOLD_OUT: String = "다 팔렸습니다"
 
 
-## The note of entries `ids`, new in the collection, which has `at` with them: of several the first by name, "컬렉션 5/84 · 첫 정예 외 둘". The numbers
+## The note of entries `ids`, new in the collection, which has `at` of `of` with them: of several the first by name, "컬렉션 5/84 · 첫 정예 외 둘". The numbers
 ## stand by the collection's name: behind the entry's they read as so many of that beast.
-static func entries_new(ids: Array[StringName], at: int) -> String:
+static func entries_new(ids: Array[StringName], at: int, of: int) -> String:
 	var more: int = ids.size() - 1
 	var what: String = entry(ids[0]) + (" 외 " + (PEOPLE[more - 1] if more <= PEOPLE.size() else str(more)) if more > 0 else "")
-	return "컬렉션 %d/%d · %s" % [at, Collection.total(), what]
+	return "컬렉션 %d/%d · %s" % [at, of, what]
 
 
 ## 2-3: how the collection entry of Config row `row` is registered.
@@ -496,6 +511,7 @@ static func entry_how(row: Dictionary) -> String:
 	var text: String = DEEDS.get(row["id"], DEEDS.get(row["what"], "")) if how == "deed" else ENTRY_HOW.get(how, "")
 	var f: Dictionary = facts()
 	f["need"] = row["count"]
+	f["after"] = row.get("after", 0)
 	return text.format(f)
 
 
@@ -1048,8 +1064,8 @@ static func vow_does(words: String, r: Crafting.Recipe, class_id: String) -> Str
 	return words.format({"asks": vow_asks(r.vow, class_id), "weapon": item(Vow.silver(class_id)), "name": VOWS[r.vow]})
 
 
-## 2-3: what making `r` gives (an upgrade: how far the light will reach; ● R79: the second cleans the land the new light takes in).
-static func recipe_does(r: Crafting.Recipe, class_id: String = "") -> String:
+## 2-3: what making `r` gives (`opens`: this raise opens a way down in this world, as the first does in every one; an upgrade: how far the light will reach; ● R79: the second cleans the land the new light takes in).
+static func recipe_does(r: Crafting.Recipe, class_id: String = "", opens: bool = false) -> String:
 	if r.day:
 		return DAY_DOES.format({"asks": vow_asks(r.vow, class_id), "gives": item(r.icon())})
 	if not r.vow.is_empty():
@@ -1073,8 +1089,11 @@ static func recipe_does(r: Crafting.Recipe, class_id: String = "") -> String:
 	if not r.is_upgrade():
 		return item_does(r.output, r.out_grade)
 	var tier: int = r.from_tier()
-	var text: String = "제단 빛이 %d칸에서 %d칸으로 넓어집니다." % [Config.ALTAR_TIER_RADIUS_TILES[tier], Config.ALTAR_TIER_RADIUS_TILES[tier + 1]]
-	if tier + 1 == Config.ENTRANCE2_TIER:
+	var reach: Array = [Config.ALTAR_TIER_RADIUS_TILES[tier], Config.ALTAR_TIER_RADIUS_TILES[tier + 1]]
+	if opens and r.cleanses():  # all three in the card's two lines
+		return "제단 빛이 %d칸에서 %d칸으로 넓어지며 오염을 걷습니다. 먼 곳의 봉인도 풀립니다." % reach
+	var text: String = "제단 빛이 %d칸에서 %d칸으로 넓어집니다." % reach
+	if tier + 1 == Config.ENTRANCE2_TIER or opens:
 		text += " 먼 곳의 봉인도 풀립니다."
 	return text + (" 새 빛 안의 오염도 걷힙니다." if r.cleanses() else "")
 
@@ -1326,6 +1345,7 @@ const NEXT_RAISE: String = "성물 제작대에서 제단을 1단계로 올리�
 ## QA 12-15 (사람이 정함): past the tier-1 raise (Main.tier2_stage): the second entrance (on the surface), the saint (down there), the raise.
 ## loop 12-23: by the names the prompts and notes use (타락한 던전), and on which side the way in lies ({side}: ENTRANCE2_OPEN's).
 const NEXT_ENTER2: String = "{side}의 타락한 던전에 들어가기"
+const NEXT_ENTER3: String = "{side}의 갈라진 땅에 들어가기"  # 임시, as the name (BELOW)
 const NEXT_SAINT: String = "타락한 던전의 타락한 성자 쓰러뜨리기"
 const NEXT_RAISE2: String = "성물 제작대에서 제단을 2단계로 올리기"
 ## A hand recipe the bag's things just unlocked (several: joined by " · ").
@@ -1564,6 +1584,8 @@ static func beast_came(kind: StringName) -> String:
 
 static func entry_shut(row: Dictionary) -> String:
 	var what: StringName = row["what"]
+	if row.has("after"):
+		return ENTRY_AFTER.format({"tier": row["after"]})
 	return ENTRY_NOT_YET.format({"tier": Creatures.tier_of(what)}) if row["unit"] == "creature" else ENTRY_SHUT
 
 
@@ -1985,6 +2007,10 @@ static func green_side() -> String:
 
 static func next_enter2(way: Vector2i) -> String:
 	return NEXT_ENTER2.format({"side": entrance2_side(way)})
+
+
+static func next_enter(map: int, way: Vector2i) -> String:
+	return NEXT_ENTER3.format({"side": entrance2_side(way)}) if map == Config.MAP_DUNGEON3 else next_enter2(way)
 # --- end playtest: guide ---------------------------------------------------------------------------------------------------------
 
 ## 2-3: the effects on the HUD (EffectMarks.Kind): the name, and what it does ({n} = the percent it has now).
@@ -3334,6 +3360,8 @@ const VILLAGER_RENOWN: Dictionary[StringName, Dictionary] = {
 		Renown.AFRESH: "빈손으로 시작해 얻으신 이름이라지요. {weapon}, 다들 그렇게 부릅니다.",
 	},
 }
+## The innkeeper's on the third way down, which she has before anything else once (VillagerTalk.Visit.tells_of_ground). PROVISIONAL words, as the other three's of it.
+const GROUND_OPEN: String = "땅이 갈라졌다고 손님들이 창가에서 떨어지질 않아요. 가시더라도 따뜻한 것 드시고 가세요."
 const VILLAGER_LINES: Dictionary[StringName, Array] = {
 	&"farmer": [
 		["마을 텃밭은 빛이 없어도 되지만, 다른 밭은 제단 빛이 떠나면 시들어요.", {}],
@@ -3347,7 +3375,8 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		[ORDER_LAMP, {"at": _LATE, "home": true}],  # the same hours as VillagerTalk.ORDER_WHEN
 		["밤에는 이단이 두 배로 늘어요. 먼 밭일은 내일 하세요.", {"at": _LATE}],
 		["지도자가 쓰러졌다지요. 오랜만에 푹 잤습니다.", {"leader": true, "saint": false}],
-		["성자까지 쉬게 해 주셨군요. 이제 먼 땅에도 풀이 나겠지요.", {"saint": true}],
+		["성자까지 쉬게 해 주셨군요. 이제 먼 땅에도 풀이 나겠지요.", {"saint": true, "ground": false}],
+		["텃밭은 제가 보고 있을게요. 거긴 불이 땅에 남는다니 발밑부터 보세요.", {"ground": true}],
 		["비가 오면 물뿌리개는 쉬어도 됩니다. 심은 작물은 알아서 젖어요.", {"sky": [Weather.Kind.RAIN]}],
 		["이런 날은 흙이 부드러워서 괭이가 쑥쑥 들어가요.", {"sky": [Weather.Kind.RAIN]}],
 		["안개가 깊네요. 밭두렁에서 발을 헛디디지 않게 조심하세요.", {"sky": [Weather.Kind.FOG]}],
@@ -3373,6 +3402,7 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["타락한 던전이 열렸다고 손님들이 수군거려요. 부디 조심하세요.", {"tier": 1, "saint": false}],
 		["풍차가 도니까 빵 굽는 날이 늘었어요. 창문만 열면 냄새가 나지요?", {"tier": 2, "plot": &"mill"}],
 		["성자 이야기를 들었어요. 그분도 이제는 편히 쉬시겠지요.", {"saint": true}],
+		[GROUND_OPEN, {"ground": true}],
 		["비 맞지 말고 처마 밑으로 들어오세요. 수건 드릴까요?", {"sky": [Weather.Kind.RAIN]}],
 		["빗소리 들으면서 마시는 약초 차가 제일이에요.", {"sky": [Weather.Kind.RAIN]}],
 		["안개 낀 날엔 손님들이 길을 헤매요. 등불을 하나 더 걸어 둬야겠어요.", {"sky": [Weather.Kind.FOG]}],
@@ -3397,6 +3427,7 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["제단을 더 올리려면 성자의 성유물이 있어야 한답니다.", {"tier": 1, "below": 2, "saint": false}],
 		["성자를 쓰러뜨린 무기라니, 언제 한번 구경시켜 주십시오.", {"saint": true}],
 		["이제 상인도 은광석을 조금 들여옵니다. 급할 때 들러 보십시오.", {"saint": true}],
+		["갈라진 땅 속 돌은 은보다 단단하답니다. 캐 오시면 모루에서 벼려 보십시오.", {"ground": true}],
 		["비 오는 날은 쇠가 빨리 식습니다. 손을 재게 놀려야지요.", {"sky": [Weather.Kind.RAIN]}],
 		["이 비에 장작까지 젖으면 큰일입니다.", {"sky": [Weather.Kind.RAIN]}],
 		["안개가 끼면 망치 소리가 멀리 못 갑니다. 조용해서 좋다는 사람도 있더군요.", {"sky": [Weather.Kind.FOG]}],
@@ -3419,7 +3450,8 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["밤에는 유난히 사나운 이단이 섞여 다닙니다. 혼자 멀리 가지 마세요.", {"at": _LATE}],
 		["여기에 다시 풍차가 돌 줄은 몰랐습니다. 고맙습니다.", {"tier": 2}],
 		["이단 사당을 부수면 그 구역은 더 번지지 않습니다. 풍차 위에서 다 보이지요.", {"saint": false}],
-		["성자가 잠든 뒤로 먼 하늘이 맑아졌습니다. 자꾸 올려다보게 되네요.", {"saint": true}],
+		["성자가 잠든 뒤로 먼 하늘이 맑아졌습니다. 자꾸 올려다보게 되네요.", {"saint": true, "ground": false}],
+		["풍차 위에 올라가면 갈라진 땅이 보입니다. 한 번 보고 얼른 내려왔습니다.", {"ground": true}],
 		["비가 오면 밀가루가 눅눅해집니다. 자루를 안으로 들여야겠어요.", {"sky": [Weather.Kind.RAIN]}],
 		["풍차 지붕을 두드리는 빗소리가 꼭 박수 같지 않습니까?", {"sky": [Weather.Kind.RAIN]}],
 		["안개 낀 날 풍차 위에 서면 구름 속에 있는 것 같아요.", {"sky": [Weather.Kind.FOG]}],

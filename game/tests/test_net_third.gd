@@ -42,6 +42,7 @@ func _check_third(h: KindsTest) -> void:
 	r.surface.altar_tier_changed()
 	h._tick(r, 6)
 	check(c.surface.data.open_to(Config.MAP_DUNGEON3), "open on the guest's map too")
+	check(r.host.collection().third and c.s.client.collection.third, "the third tier's entries on both")
 	press_f(h, r, c, gate)
 	var t: int = h.tick_until(r, func() -> bool: return c.s.local.map_id == Config.MAP_DUNGEON3, 120)
 	h._tick(r, 4)
