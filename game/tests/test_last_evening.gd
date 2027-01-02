@@ -24,9 +24,11 @@ func _world(day: int) -> WorldData:
 
 func _check_day() -> void:
 	var wet: int = 0
+	var d: WorldData = _world(1)
 	for day: int in [1, 7, 30, 249, 250, 251, 499, 700] + range(40, 70):
 		for ticks: int in [9000, Feast.TOLD_AT] as Array[int]:
-			var d: WorldData = _world_of(day)
+			d.progress = WorldProgress.new()
+			d.progress.day = day
 			check(LastEvening.day(d) == -1 and not LastEvening.on(d), "no raise, no such evening")
 			LastEvening.begin(d, ticks)
 			var want: int = day if ticks < Feast.TOLD_AT else day + 1
@@ -47,14 +49,10 @@ func _check_day() -> void:
 	check(wet > 0, "setup: some had to wait for the weather")
 
 
-## As little of a world as the day asks for.
-func _world_of(day: int) -> WorldData:
-	var d: WorldData = WorldData.new()
-	d.world_seed = 5
-	d.map_id = Config.MAP_SURFACE
-	d.progress = WorldProgress.new()
-	d.progress.day = day
-	return d
+	var bare: WorldData = SurfaceGen.generate(5, Config.MAP_SIZE, Village.Kind.NONE)
+	bare.progress = WorldProgress.new()
+	LastEvening.begin(bare, 9000)
+	check(LastEvening.day(bare) == -1 and bare.progress.tales.is_empty(), "where nobody lives nobody comes")
 
 
 func _check_pot() -> void:

@@ -17,10 +17,10 @@ static var _asked: Vector2i = Vector2i(-1, -1)
 static var _was: int = -1
 
 
-## The altar of `data` was raised to its last tier at the clock's `ticks`.
+## The altar of `data` was raised to its last tier at the clock's `ticks`. Where nobody lives (Village.grows) nobody comes.
 static func begin(data: WorldData, ticks: int) -> void:
 	var p: WorldProgress = WorldProgress.of(data)
-	if p != null:
+	if p != null and Village.grows(Village.kind_of(data)):
 		p.tales[KEY] = (p.day + (1 if ticks >= Feast.TOLD_AT else 0)) % ROUND + 1
 
 

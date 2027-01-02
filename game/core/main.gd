@@ -2803,7 +2803,9 @@ func _pot_words(day: int) -> String:
 	var c: Vector2i = EveningPot.places(land.data)[0]
 	if player.data == land.data and c != EveningPot.NOWHERE and player.sim_position.distance_to(Villagers.feet(c)) <= EveningPot.REACH:
 		return ""
-	return NamesKo.pot_hangs(EveningPot.crystal(land.data.world_seed, day)) if EveningPot.all_served(land.data) else NamesKo.POT_HANGS_BARE
+	if LastEvening.on(land.data) and not EveningPot.all_served(land.data):
+		return NamesKo.POT_HANGS_BARE
+	return NamesKo.pot_hangs(EveningPot.crystal(land.data.world_seed, day))
 
 
 ## The evening the village's lamps are lit by hand (LampEvening), and the tiles of those that are out, for whoever shows them (View3D). Every tick, whichever
