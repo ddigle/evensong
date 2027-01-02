@@ -33,7 +33,8 @@ var _lava: Array[Vector3] = []  # the map's pools of it
 func setup(data: WorldData, ground: Ground3D) -> void:
 	_data = data
 	_ground = ground
-	_lava = DungeonGen.lava_pools(data) if data.map_id == Config.MAP_DUNGEON3 else [] as Array[Vector3]
+	if data.map_id == Config.MAP_DUNGEON3:
+		_lava = DungeonGen.lava_pools(data)
 	earth = Node3D.new()
 	add_child(earth)
 	_look = ShaderMaterial.new()

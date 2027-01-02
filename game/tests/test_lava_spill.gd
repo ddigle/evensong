@@ -323,6 +323,13 @@ func _check_drawn() -> void:
 	var other: Arena.Fire = Arena.Fire.new()
 	other.pos = Vector2(a.spill.pools[0].x + 40.0, a.spill.pools[0].y)
 	check_eq(burns.lava_in(other), 0.0, "another fire has none in it")
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_SURFACE]:
+		var d: WorldData = WorldData.new(Vector2i(20, 20))
+		d.map_id = map
+		var else_where: BurningGround3D = BurningGround3D.new()
+		add_node(else_where)
+		else_where.setup(d, Ground3D.new())
+		check(else_where.flames != null and else_where.lava_in(other) == 0.0, "map %d: it burns as ever" % map)
 
 
 ## Alone in the game: it is said once, as it comes up in sight.
