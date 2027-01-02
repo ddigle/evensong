@@ -4,7 +4,7 @@ extends SceneTree
 ##   script|film.gd|--host=24673 --net-start=1 --class=archer --test-no-spawns --test-no-creatures --weather=clear
 ##   script|film2.gd|--join=127.0.0.1:24673 --class=paladin --weather=clear
 ## The host's archer lies down beside the guest, who strikes on for a while and then holds F as well. Pictures, OUT/<host | client>_<moment>.png: strikes
-## (before F), stands (F held for 1.3 s: no blow, the gold bar begun), nearly (4.5 s), up. Its words say how many blows he began before and after.
+## (before F), stands (half a second of the five: no blow, the gold bar begun), nearly (four and a half), up. Its words say how many blows he began before and after.
 const ROOM: Rect2i = Rect2i(-4, -4, 12, 9)
 var _out: String = ""
 var _blind: bool = false
@@ -12,6 +12,7 @@ var _main: Main
 var _who: String = "host"
 var _kept: Dictionary[String, Image] = {}
 var _blows: int = 0
+var _fallen: Player
 
 
 func _initialize() -> void:
@@ -40,6 +41,7 @@ func _go() -> void:
 	if _who == "host":
 		he.teleport(_meadow(he.data))
 		fallen.teleport(he.sim_position + Vector2(16, 0))
+	_fallen = fallen
 	await _wait(60)
 	if _who == "client":
 		for i: int in he.inventory.hotbar_size:
@@ -52,15 +54,19 @@ func _go() -> void:
 		await physics_frame
 	if _who == "client":
 		Input.action_press(&"use_item")
+	while he.action_anim < 0:  # the other window is there too only now
+		await physics_frame
 	await _watch(he, 120)
 	await _shot("strikes")
 	if _who == "client":
 		Input.action_press(&"interact")
-	await _watch(he, 60)  # (the blow he was at)
+	while fallen.vitals.revive_ticks <= 0:  # (the blow he was at)
+		await _watch(he, 1)
 	_blows = 0
-	await _watch(he, 20)
+	await _watch(he, 30)
 	await _shot("stands")
-	await _watch(he, 190)
+	while fallen.vitals.life == Vitals.Life.DOWN and fallen.vitals.revive_ticks < Config.REVIVE_TICKS * 9 / 10:
+		await _watch(he, 1)
 	await _shot("nearly")
 	for i: int in 200:
 		if fallen.vitals.life == Vitals.Life.DOWN:
@@ -89,7 +95,7 @@ func _wait(ticks: int) -> void:
 
 
 func _shot(what: String) -> void:
-	print("FILM %s %s, blows %d" % [_who, what, _blows])
+	print("FILM %s %s, blows %d, raised %d" % [_who, what, _blows, _fallen.vitals.revive_ticks])
 	if not _blind:
 		await RenderingServer.frame_post_draw
 		_kept[what] = root.get_texture().get_image()
