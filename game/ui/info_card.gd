@@ -808,7 +808,7 @@ static func of_empty_station(kind: StringName) -> Content:
 	var c: Content = Content.new(NamesKo.station(kind), Crafting.station_icon(kind))
 	var does: String = NamesKo.station_does(kind)
 	c.line(does if not does.is_empty() else "아직 아는 제작법이 없습니다.")
-	c.line("재료를 손에 넣으면 나타납니다.", UiText.DIM)
+	c.line("재료를 손에 넣으면 제작법이 나타납니다.", UiText.DIM)
 	return c
 
 

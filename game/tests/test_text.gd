@@ -817,6 +817,7 @@ func _check_empty_stations() -> void:
 		var c: InfoCard.Content = InfoCard.of_empty_station(kind)
 		check(str(c.blocks[0]).contains(does), "the card of the empty %s begins with it: %s" % [kind, c.blocks])
 		check_eq(c.blocks.size(), 2, "and how its rows come is under it")
+		check(str(c.blocks[1]).contains("제작법이 나타납니다."), "which says what comes: %s" % [c.blocks])
 		check(_card_fits(c, "the empty %s" % kind) <= InfoCard.BESIDE_MAX_H, "the card of the empty %s is no taller than a card" % kind)
 	check_eq(NamesKo.station_does(Crafting.ALCHEMY), "약초로 물약을 만듭니다.", "the alchemy table's")
 	check_eq(NamesKo.station_does(Crafting.HAND), "", "the hand is no thing that stands")
