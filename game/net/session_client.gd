@@ -1014,6 +1014,7 @@ func _show_predicted(tick: bool) -> void:
 ## of the last state that told how far it had.
 var _swings: Dictionary[int, NetCombat.OwnBlow] = {}
 var _swings_told: int = 0
+var _swings_ack: int = 0  # his last frame it had handled by then
 ## The walls his pickaxe or his slam came down on, by tile: when (this machine's ticks). PROVISIONAL: what falls there within DUG_TICKS fell to him.
 var _dug: Dictionary[Vector2i, int] = {}
 const DUG_TICKS: int = 60
@@ -1038,6 +1039,7 @@ func _note_swing(me: Player, frame: NetProtocol.InputFrame) -> void:
 	if a != null and a.kind == Combat.Kind.MELEE:
 		_swings[frame.seq] = NetCombat.OwnBlow.by_hand(me.sim_position, Combat.aim_vector(me.action_aim), a)
 		_swings[frame.seq].slip = combat.slipped_at if bites else -1
+		_swings[frame.seq].tick = _swings_told + frame.seq - _swings_ack
 	elif a != null and bites:
 		_spend_slip(me)  # what is let go takes it along
 
@@ -1096,11 +1098,13 @@ func dug(c: Vector2i) -> bool:
 func _tell_swings(tick: int, ack: int) -> void:
 	for seq: int in _swings.keys():
 		if seq > ack:
+			_swings[seq].tick = tick + seq - ack
 			continue
 		if combat != null:
 			combat.struck_by_hand(_swings[seq], maxi(tick - (ack - seq), _swings_told + 1))
 		_swings.erase(seq)
 	_swings_told = tick
+	_swings_ack = ack
 
 
 ## R89: the earth dust shows its ore on the machine of the one who uses it (Main._on_action_impact): the predicted action's effect frame, once.
@@ -1300,6 +1304,7 @@ func _combat_on(map: int, w: GameWorld) -> void:
 		combat = NetCombat.new()
 	combat.reset(map, w.data)
 	_swings.clear()
+	combat.untold = _swings
 	_dug.clear()
 	Feel.guess = combat.struck_from
 	Feel.guess_how = combat.struck_how

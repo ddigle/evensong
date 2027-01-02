@@ -816,6 +816,8 @@ class OwnBlow:
 
 
 var _own_blows: Array[OwnBlow] = []
+## His swings that came down here and that the host has not told of yet, by frame (SessionClient's own), their ticks as they should be at the host's.
+var untold: Dictionary[int, OwnBlow] = {}
 var _boss_hp: int = -1
 ## This player's numbers of a fight just won (a FIGHT event), until SessionClient takes it.
 var won: NetProtocol.ShotEvent = null
@@ -1692,6 +1694,9 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 				b.hurt_by = bodies.get(local_slot, -1) if o != null else -1
 				b.hurt_how = o.how if o != null else HereticSim.Struck.AFAR
 			_boss_hp = b.hp
+		for i: int in arena.boss.pillars.size():
+			if arena.boss.pillars[i].flash_ticks > 0:
+				_tell_pillar(arena.boss.pillars[i], boss.pillars[i].flash_until - Config.HIT_FLASH_TICKS)
 	arena.shrine_hp = shrine_hp_at(t_draw)
 	arena.shrine_flash = maxi(Config.HIT_FLASH_TICKS - floori(t_draw - shrine_hit_tick), 0) if t_draw >= shrine_hit_tick else 0
 
@@ -1765,7 +1770,7 @@ func _draw_shot(tr: ShotTrack, t: float) -> void:
 
 
 ## How this player `p`, whose blow comes down now, strikes the boss where he sees it (HereticSim.Struck; by hand: BY_HAND, HAND_SKILL), or -1: for his own pose alone
-## (Feel.foreseen). Of the boss only, which is large and goes slowly: what runs or backs off was often no longer there at the host's (docs/design/combat.md, 화살 쳐 내기). Nor as it is about to
+## (Feel.foreseen). Of the boss and, a miner's, its pillars only, which are large and go slowly or not at all: what runs or backs off was often no longer there at the host's (docs/design/combat.md, 화살 쳐 내기). Nor as it is about to
 ## strike him: that cuts his blow short before the host, `trip` ticks there and back from host tick `t_fresh`, has it come down.
 func meets(p: Player, t_fresh: float, trip: int) -> int:
 	if boss == null or arena.boss == null or boss.strikes_soon(p.sim_position, t_fresh, trip):
@@ -1785,7 +1790,13 @@ func meets(p: Player, t_fresh: float, trip: int) -> int:
 		reach = a.reach
 		arc_deg = a.arc_deg
 	var dir: Vector2 = Combat.aim_vector(p.action_aim)
-	return how if arena.boss.in_arc(p.sim_position, dir, reach, arc_deg) else -1
+	if arena.boss.in_arc(p.sim_position, dir, reach, arc_deg):
+		return how
+	if not BossFight.miner_blow(p, &"" if how == HereticSim.Struck.HAND_SKILL else item):
+		return -1
+	var bites: Array[int] = arena.boss.pillars_in_circle(p.sim_position, reach) if item == Skills.GROUND_SLAM \
+			else arena.boss.pillars_in_arc(p.sim_position, dir, reach, arc_deg, p.action_cell)
+	return -1 if bites.is_empty() else how
 
 
 ## This player's blow by hand `o` came down at host tick `tick` (SessionClient: his own frames, by the last of them that the host has handled).
@@ -1807,6 +1818,17 @@ func _own_blow(feet: Vector2, since: int, state: int, wide: float = 0.0, high: f
 		if there and (best == null or Config.BLOW_WEIGHTS[o.how][0] > Config.BLOW_WEIGHTS[best.how][0]):
 			best = o
 	return best
+
+
+## Pillar `p`, which took a blow at host tick `at`: whether that was this player's, and how he struck. The word of it is drawn at once, mostly before the state that tells
+## his swing came down: one of `untold` that should have by then is it.
+func _tell_pillar(p: BossFight.Pillar, at: int) -> void:
+	var his: OwnBlow = _own_blow(p.centre(), at - OWN_BLOW_TICKS, at, Config.TILE / 2.0)
+	for o: OwnBlow in untold.values():
+		if his == null and absf(o.tick - at) <= STRUCK_TICKS and o.meets(p.centre(), Config.TILE / 2.0):
+			his = o
+	p.struck_by = bodies.get(local_slot, -1) if his != null else -1
+	p.struck_how = his.how if his != null else HereticSim.Struck.AFAR
 
 
 ## Whether this player has struck root `h` of track `tr` in its mouth before that was full, in the attack it is drawn in: as the host finds it (Gulp.takes), by

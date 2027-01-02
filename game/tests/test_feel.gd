@@ -1362,16 +1362,14 @@ func _check_pillar() -> void:
 	var root: Node2D = add_node(Node2D.new()) as Node2D
 	var cam: PlayerCamera = add_node(PlayerCamera.new()) as PlayerCamera
 	var most: int = BossFight.Pillar.hits_per_state() * 3
-	for row: Array in [["miner", 0, 24.0, true, &"pickaxe_t1", HereticSim.Struck.BY_HAND], ["miner", 0, 24.0, true, Skills.HEAVY_STRIKE, HereticSim.Struck.HAND_SKILL],
-			["miner", 60, 24.0, false, &"pickaxe_t1", 0], ["miner", 0, 200.0, false, &"pickaxe_t1", 0], ["paladin", 0, 24.0, false, &"sword_t1", 0]]:
-		var who: String = row[0]
-		var far: float = row[2]
-		var own: bool = row[3]
-		var with: StringName = row[4]
-		var what: String = "%s, %s, %d ticks after, %d px" % [who, with, row[1], far]
+	for row: Array in [[HereticSim.Struck.BY_HAND, true], [HereticSim.Struck.HAND_SKILL, true], [HereticSim.Struck.AFAR_SKILL, true], [HereticSim.Struck.CAST, true],
+			[HereticSim.Struck.BY_HAND, false]]:
+		var how: HereticSim.Struck = row[0]
+		var own: bool = row[1]
+		var what: String = "%s %s" % ["his" if own else "a friend's", HereticSim.Struck.keys()[how]]
 		var p: Player = Player.new()
 		p.local_input = false
-		p.setup(a.data, who, f.pillars[0].centre() + Vector2(0, far))
+		p.setup(a.data, "miner", f.pillars[0].centre() + Vector2(0, 24))
 		root.add_child(p)
 		cam.target = p
 		f.pillars[0].hits = 1
@@ -1387,22 +1385,22 @@ func _check_pillar() -> void:
 		for n: int in [1, 2, most - 2]:
 			p._hold = 0
 			p._hold_to = -1
-			p._land_age = row[1]
-			p.action_item = with
 			_feel.played.clear()
 			_feel._frame = -1
 			_clear()
 			cam.trauma = 0.0
 			cam.raised = 0.0
 			f.pillars[0].hits = most - 1 if n > 2 else n
-			f.blow(0, 7, true)
+			a.striking = how
+			f.blow(0, p.get_instance_id() if own else 7, true)
+			a.striking = HereticSim.Struck.AFAR
 			view.sync()
 			view.sync()
 			var broke: bool = not f.pillars[0].whole()
 			check_eq(broke, n > 2, "%s: blow %d, whether it breaks" % [what, n])
-			check_eq([_feel.played.get(&"pillar_hit", 0), _feel.played.get(&"own_pillar", 0)], [1, int(own)], "%s: blow %d, told once" % [what, n])
+			check_eq(_feel.played.get(&"pillar_hit", 0), 1, "%s: blow %d, told once" % [what, n])
 			check_eq(_feel.get_children().filter(func(s: Node) -> bool: return s is Feel.Spark).size(), 1, "%s: a star" % what)
-			var weighs: Array = Config.BLOW_WEIGHTS[row[5]]
+			var weighs: Array = Config.BLOW_WEIGHTS[how]
 			var shake: float = weighs[1 if broke else 0]
 			check_eq(p._hold, weighs[3] if own else 0, "%s: blow %d, ticks his pose holds" % [what, n])
 			check(is_equal_approx(cam.felt(), shake * PlayerCamera.shake_share if own else 0.0), "%s: blow %d, the ground (%s)" % [what, n, cam.felt()])

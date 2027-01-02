@@ -55,6 +55,7 @@ func run() -> Array[String]:
 	_check_death_since()  # M12c-fix
 	_check_struck_at()
 	await _check_hand_foreseen()
+	await _check_pillar_foreseen()
 	return failures
 
 
@@ -1784,6 +1785,62 @@ func _check_hand_foreseen() -> void:
 		else:
 			check(held.size() == landed and held.all(func(v: Vector2i) -> bool: return v.x == 0), "%s: it holds as each comes down (%s of %d)" % [what, held, landed])
 			check(held.any(func(v: Vector2i) -> bool: return v.y <= holds and v.y > holds - 2) and held.any(func(v: Vector2i) -> bool: return v.y > holds), "%s: longer for his skill (%s)" % [what, held])
+		_free_rig(r)
+	feel.get_parent().remove_child(feel)
+	feel.free()
+
+
+## A guest miner's blow on a pillar: his pose holds on the tick it comes down, however long the way, and as the host's word of it is seen it is known for his own, and how
+## he struck. A friend's, and one that is no miner's, hold nothing and are nobody's.
+func _check_pillar_foreseen() -> void:
+	var feel: Feel = add_node(Feel.new()) as Feel
+	for row: Array in [[0, MINER, true], [3, MINER, true], [8, MINER, true], [3, PALADIN, false], [3, MINER, false]]:
+		var delay: int = row[0]
+		var class_id: String = row[1]
+		var own: bool = row[2]
+		var friends: bool = class_id == MINER and not own
+		var what: String = "pillar, %s, %d ticks away%s" % [class_id, delay, ", a friend's blows" if friends else ""]
+		var r: Rig = _rig(CLERIC)
+		r.delay = delay
+		await await_frames(1)
+		var c: Client = _join(r, 101, class_id)
+		var f: BossFight = r.host.arenas[Config.MAP_DUNGEON].boss
+		f.wakes_within = 0.0
+		var i: int = 0
+		_down(r, c, Arena.spawn_feet(f.pillars[i].tile + Vector2i(0, 1)))
+		_tick(r, 12 + 2 * delay)
+		var me: Player = c.s.local.player
+		c.s.client.combat.bodies[c.s.local.slot] = me.get_instance_id()  # as the views have it
+		var seen: Array[int] = []  # how each was struck, by the guest's machine: -1 not his
+		var held: Array[Vector2i] = []
+		var was: bool = false
+		var flashed: int = 0
+		for t: int in 220:
+			hm(r, c).player.vitals.hp = Config.PLAYER_HP_MAX
+			f.sim.stun_ticks = 60
+			if t < 130 and not friends:
+				c.action = swing_at(f.pillars[i].centre())
+				if t == 100:
+					c.action.skill_slot = Skills.Slot.WEAPON
+			else:
+				c.action = NetBot.Action.new()
+			if friends and t % 40 == 0 and t < 130:
+				f.blow(i, 12345, true)
+			_tick(r)
+			c.s.client.combat.sample(float(r.s.tick - delay), SessionClient.interp_delay_ticks())
+			var p: BossFight.Pillar = c.s.client.combat.arena.boss.pillars[i]
+			if p.flash_ticks > flashed:
+				seen.append(p.struck_how if p.struck_by == me.get_instance_id() else -1)
+			flashed = p.flash_ticks
+			if me.pose_held() and not was:
+				held.append(Vector2i(me.action_tick - me.landing_tick(), me._hold))
+			was = me.pose_held()
+		check_eq(seen.size(), f.pillars[i].hits, "%s: each blow seen once (%s)" % [what, seen])
+		if own:
+			check(seen.size() >= 3 and seen.count(HereticSim.Struck.HAND_SKILL) == 1 and seen.count(HereticSim.Struck.BY_HAND) == seen.size() - 1, "%s: all his, one by the skill (%s)" % [what, seen])
+			check(held.size() == seen.size() and held.all(func(v: Vector2i) -> bool: return v.x == 0), "%s: his pose holds as each comes down (%s of %d)" % [what, held, seen.size()])
+		else:
+			check(held.is_empty() and seen.count(-1) == seen.size() and (seen.size() == 4) == friends, "%s: none of it his (%s, %s)" % [what, held, seen])
 		_free_rig(r)
 	feel.get_parent().remove_child(feel)
 	feel.free()

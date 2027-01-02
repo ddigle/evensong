@@ -213,7 +213,7 @@ func sync() -> void:
 			g.texture = null if look == 0 else own_glint(look)
 			g.self_modulate.a = PillarArt.GLINT_ALPHA
 		if _flashes[i] >= 0 and p.flash_ticks > _flashes[i]:
-			Feel.pillar_hit(n, p.centre(), not p.whole())
+			Feel.pillar_hit(n, p.centre(), not p.whole(), p.struck_by, p.struck_how)
 		_flashes[i] = p.flash_ticks
 		s.modulate = Player.HIT_FLASH if p.flash_ticks > 0 else Color.WHITE
 		var m: EffectMarks = n.get_node(^"Marks") as EffectMarks
