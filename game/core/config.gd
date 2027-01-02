@@ -2729,8 +2729,8 @@ const SAINT_DEAD_LIGHT_ENERGY: float = 0.75
 ## 3000 alone lost half the fights, most to the crush, so that went 22 -> 18: 73 of 100 won, 91 s): the demon, BOSS2's form. It fights with the saint's three kinds of blow (BossSim.like) and leaves fire where
 ## the saint leaves pools: that is no ward of its own, it takes the floor from under who fights it. No blow on it is halved.
 ## At half it calls one of each of BOSS3_CALLS, once a fight, as the leader calls his. fires_max: of its fires burning at once (past it a circle still
-## hits and leaves none). keeps_px: within so many px of a fallen pillar's middle (three tiles round its tile) none of them catches, and those that burn
-## there go out as it lands.
+## hits and leaves none). keeps_px: none of them catches with its middle within so many px of a fallen pillar's, and those that burn
+## there go out as it lands: with their radius of 22 the floor is clear for 34 px round it.
 const BOSS3: Dictionary[String, float] = {
 	"hp_base": 3000.0, "hp_per_player_pct": 80.0, "players_cap": 9.0,
 	"speed": 40.0, "sight_px": 256.0, "reset_ticks": 480.0, "leash_px": 320.0, "home_stuck_ticks": 120.0,

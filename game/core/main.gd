@@ -12193,6 +12193,11 @@ func _tick_saves() -> void:
 		save_now("autosave")
 
 
+## How many relics `inv` has, whichever boss's.
+static func relics_in(inv: Inventory) -> int:
+	return inv.count_of(Config.BOSS_RELIC) + inv.count_of(Config.SAINT_RELIC) + inv.count_of(Config.DEMON_RELIC)
+
+
 ## M13 review: offline and on a host the world (and the character) is written as soon as the world's progress changes (Config.SAVE_ON_PROGRESS:
 ## the boss killed, the altar raised); a client writes its character as soon as the host's inventory raised its relics
 ## (Config.SAVE_CLIENT_ON_RELIC), and when it paid for a boss's call or was paid back. The first tick only takes the values (a loaded world's, a test's flags). A host's
@@ -12202,7 +12207,7 @@ func _tick_progress_saves() -> void:
 	if net.role == NetSession.Role.CLIENT:
 		if not Config.SAVE_CLIENT_ON_RELIC or not _character_live or character_name.is_empty() or player == null:
 			return
-		var relics: int = player.inventory.count_of(Config.BOSS_RELIC) + player.inventory.count_of(Config.SAINT_RELIC)  # 2-4c: either boss's
+		var relics: int = relics_in(player.inventory)
 		if _relics_seen >= 0 and relics > _relics_seen:
 			save_now("relic")
 		_relics_seen = relics
