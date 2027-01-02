@@ -19,6 +19,7 @@ func run() -> Array[String]:
 	_check_columns()
 	_check_heads()
 	_check_drawn_once()
+	_check_hall()
 	DeepLook._there = was.x
 	DeepLook._third = was.y
 	return failures
@@ -294,6 +295,48 @@ func _check_heads() -> void:
 	check(cracks >= broken * 4 and afloat == 0, "a crack over them lies on them (%d of %d do not)" % [afloat, cracks])
 	check_between(over / heads, -0.06, 0.06, "on the whole they are as high as that rock")
 	check(steps > 20 and open == 0, "columns close the steps of the rock (%d of %d do not)" % [open, steps])
+
+
+## Its boss's room: fires along the walls and never in a way out, and pillars that stand where the rules have them, closed to who looks, in each of their looks.
+func _check_hall() -> void:
+	var least: int = 8
+	var wrong: int = 0
+	for s: int in range(1, 31):
+		var p: DeepPlan = _plan(s)
+		var room: Rect2i = p.rooms[p.boss_room]
+		least = mini(least, p.fires.size())
+		check(room == DungeonGen.kept_room(s, p.size, THIRD), "seed %d: it knows its boss's room" % s)
+		for c: Vector2i in p.fires:
+			var out: Vector2i = DeepShape.STEPS[p.fires[c]]
+			var along: Vector2i = Vector2i(out.y, out.x)
+			var at: Vector3 = DeepHall.at(c, p.fires[c])
+			wrong += int(not room.has_point(c) or p.rock(c.x, c.y) or Vector2i(floori(at.x), floori(at.z + DeepHall.ITS_MIDDLE)) != c)
+			for k: int in [-1, 0, 1] as Array[int]:
+				wrong += int(not p.rock(c.x + out.x + along.x * k, c.y + out.y + along.y * k))
+	check(least >= 6 and wrong == 0, "fires stand by its walls (%d at least), none in a way out (%d do)" % [least, wrong])
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2] as Array[int]:
+		check(_plan(3, map).fires.is_empty(), "and only in this one's (%d)" % map)
+	var tall: Array[float] = []
+	for look: int in DeepHall.LOOKS:
+		var bags: Array[DeepBag] = DeepHall.pillar(look)
+		var high: float = 0.0
+		var far: float = 0.0
+		var turned: int = 0
+		var strays: int = 0
+		for bag: DeepBag in bags:
+			for i: int in range(0, bag.index.size(), 3):
+				var a: Vector3 = bag.at[bag.index[i]]
+				turned += int((bag.at[bag.index[i + 1]] - a).cross(bag.at[bag.index[i + 2]] - a).dot(bag.normal[bag.index[i]]) >= 0.0)
+			for i: int in bag.at.size():
+				high = maxf(high, bag.at[i].y)
+				far = maxf(far, maxf(absf(bag.at[i].x), absf(bag.at[i].z)))
+				strays += int(bag.at[i].y < -0.05 or bag.uv2[i].y == -1.0 and (bag.uv[i].y * DeepCut.SIZE.y < DeepCut.RAW_ROW or bag.uv[i].y * DeepCut.SIZE.y > DeepCut.RAW_ROW + 96.0))
+		tall.append(high)
+		check(turned == 0 and strays == 0, "look %d: every side faces outward (%d do not) and shows its own picture (%d corners do not)" % [look, turned, strays])
+		check(far < (0.66 if look < 2 else 1.2), "look %d: no wider than what was there (%.2f)" % [look, far])
+		check(bags[1].is_empty() == (look == 3), "look %d: cracked while it stands" % look)
+	check(tall[0] > 2.4 and tall[0] < 2.7 and tall[1] == tall[0] and tall[3] < 0.8, "as high as the other dungeons' (%s)" % [tall])
+	check(DeepHall.pillar(2)[0].at.size() > DeepHall.pillar(0)[0].at.size(), "and pieces of it lie round one that is nearly through")
 
 
 ## Where the floor shows the lava nobody lays another over it.

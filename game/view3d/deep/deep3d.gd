@@ -184,7 +184,12 @@ func _material(k: StringName) -> ShaderMaterial:
 		&"dim":
 			return DeepLook.material("shade", {&"tone": look.color(DeepLook.FOOT_SHADE)})
 		&"sheet":
-			return look.floor_of(_ask, _more, Vector2(data.size))
+			var floor_: ShaderMaterial = look.floor_of(_ask, _more, Vector2(data.size))
+			if plan.third and plan.boss_room >= 0:
+				var room: Rect2i = plan.rooms[plan.boss_room]
+				var middle: Vector2 = Vector2(room.position) + Vector2(room.size) * 0.5
+				floor_.set_shader_parameter(&"hall", Vector3(middle.x, middle.y, minf(room.size.x, room.size.y) * 0.5 - 1.2))
+			return floor_
 		&"small":
 			return look.small(_more, Vector2(data.size))
 		&"things":
@@ -512,6 +517,12 @@ func body(solid: StringName) -> ArrayMesh:
 	var key: StringName = DeepThings.key_of(solid)
 	if key == &"":
 		return null
+	if not _bodies.has(key) and plan.third and String(key).begins_with("pillar"):
+		var bags: Array[DeepBag] = DeepHall.pillar(String(key).right(1).to_int())
+		_bodies[key] = bags[1].mesh(bags[0].mesh())
+		_bodies[key].surface_set_material(0, _over_land(look.standing()))
+		if not bags[1].is_empty():
+			_bodies[key].surface_set_material(1, _mats[&"cut"])
 	if not _bodies.has(key):
 		var lot: DeepLot = DeepLot.new(Vector2i.ZERO)
 		lot.put(key, Vector3.ZERO)

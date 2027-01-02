@@ -52,6 +52,7 @@ const SHADER_NAMES: PackedStringArray = ["rock", "cut", "shade", "ground", "smal
 static var _there: int = -1  # not looked for yet
 static var _third: int = -1
 static var _melt: Shader
+static var _stands: Shader
 
 var which: Which
 var _n: String
@@ -131,6 +132,16 @@ func paths() -> PackedStringArray:
 func rock() -> ShaderMaterial:
 	return material("rock", {&"atlas": own("stones"), &"ways": own("stones", "_n"), &"top_": own("top"), &"top_n": own("top", "_n"), &"raw_": own("raw"), &"raw_n": own("raw", "_n"),
 		&"front_much": FRONT[which], &"laid_on": float(which == Which.THIRD), &"near_": 1.5, &"air": 0.30, &"night": color(NIGHT), &"lip": Vector2(0.9, 3.0)})
+
+
+## The same stone for what stands free in a room (DeepHall.pillar).
+func standing() -> ShaderMaterial:
+	var m: ShaderMaterial = rock()
+	if _stands == null:
+		_stands = Shader.new()
+		_stands.code = m.shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define STANDS")
+	m.shader = _stands
+	return m
 
 
 func cut() -> ShaderMaterial:

@@ -34,6 +34,7 @@ var rooms: Array[Rect2i] = []
 var arrival_room: int = -1
 var shrine_room: int = -1
 var boss_room: int = -1
+var fires: Dictionary[Vector2i, DeepCut.Facing] = {}  ## along its walls, in the third (DeepHall)
 ## The stairs' tiles, the shrine's.
 var stairs: Rect2i = Rect2i()
 var shrine: Rect2i = Rect2i()
@@ -96,6 +97,8 @@ func _init(p_data: WorldData, lair: BossRoom.Layout, p_buried: Buried) -> void:
 	if lair != null:
 		pillars = lair.pillars
 		boss_room = rooms.find(lair.room)  # a session's guest has the room without its number (BossFight.Site)
+	elif third:
+		boss_room = plan.boss_room  # kept for him: nobody is there yet
 	var n: int = size.x * size.y
 	_rock.resize(n)
 	_made.resize(n)
@@ -114,6 +117,8 @@ func _init(p_data: WorldData, lair: BossRoom.Layout, p_buried: Buried) -> void:
 			take(c)
 	for p: Vector3 in DungeonGen.lava_pools(made):
 		pools[Vector2i((Vector2(p.x, p.y) / Config.TILE).floor())] = p.z / Config.TILE
+	if third and boss_room >= 0:
+		fires = DeepHall.fires(self, rooms[boss_room])
 	changed()
 	opened()
 
