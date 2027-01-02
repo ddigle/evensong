@@ -19,6 +19,7 @@ func run() -> Array[String]:
 	MapCam.asked = true
 	MapCam.use(MapCam.MA)
 	_check_foe()
+	_check_room()
 	_check_effects()
 	_check_two()
 	_check_folk()
@@ -121,6 +122,77 @@ static func _frame(v: Heretic, move: StringName) -> int:
 	var all: Array = m.src[TallSheet.BODY]
 	var i: int = all.find(v.tall.body().region_rect)
 	return i % m.frames if i >= 0 else -1
+
+
+## Where a foe lies who fell by a wall: his picture goes off it, no farther than it must, and in the rules he lies where he fell.
+func _check_room() -> void:
+	var of: Dictionary = foe()
+	var death: Dictionary = of["anims"]["death"]
+	var cells: Array = death["cells"]["body"]
+	var frames: int = int(str(death["frames"]))
+	for i: int in range(frames - 1, cells.size(), frames):  # 31 dots of him, to the left of where he stood, 20 dots up the picture and 10 down
+		var was: Array = cells[i]
+		cells[i] = [was[0], was[1], 31.0, 30.0, FOOT.x - 70.0, FOOT.y - 20.0]
+	TallSheet._known[FOE] = _made(of)
+	var rooms: Dictionary[String, Array] = {"nothing": [], "a wall behind": [Rect2i(0, 0, 30, 10)], "a wall before": [Rect2i(0, 11, 30, 9)], "one to the west": [Rect2i(0, 0, 10, 20)],
+		"one to the east": [Rect2i(11, 0, 10, 20)], "a corner": [Rect2i(0, 0, 30, 10), Rect2i(0, 0, 10, 20)], "the other corner": [Rect2i(0, 11, 30, 9), Rect2i(11, 0, 10, 20)]}
+	var moved: int = 0
+	for what: String in rooms:
+		var d: WorldData = WorldData.new(Vector2i(30, 20))
+		for r: Rect2i in rooms[what]:
+			for y: int in range(r.position.y, r.end.y):
+				for x: int in range(r.position.x, r.end.x):
+					d.set_value(WorldData.Layer.WALL, Vector2i(x, y), Walls.pack(Walls.KIND_ROCK, 0))
+		var at: Vector2 = Vector2(168, 173)
+		while not Movement.can_stand(d, at) and at.y < 200.0:
+			at.y += 1.0
+		for facing: int in 4:
+			var v: Heretic = add_node(Heretic.new()) as Heretic
+			v.data = d
+			var h: HereticSim = _sim(HereticSim.KNIFE)
+			h.pos = at
+			h.facing = facing
+			h.hurt_by = 0
+			v.be_tall(true)
+			v.show_sim(h)
+			h.hp = 0
+			h.state = HereticSim.State.DEAD
+			v.show_sim(h)
+			var left: bool = TallSheet.looks_left(v.tall._side)
+			var here: int = _on_walls(d, at, left)
+			for t: int in Config.HITSTOP_TICKS + Fall.TICKS:
+				h.state_ticks = t + 1
+				v.show_sim(h)
+			var gone: Vector2 = v._falls
+			var name_: String = "%s, facing %d" % [what, facing]
+			check(_on_walls(d, at + gone, left) == 0, "%s: all of him is on the ground (%s from %s, %d of him)" % [name_, gone, at, here])
+			check(gone.length() <= Fall.ROOM + 0.01 and v.position == (at + gone).round() and h.pos == at and Movement.can_stand(d, at + gone), "%s: where he could stand, and only his picture" % name_)
+			check(here > 0 or gone == Vector2.ZERO, "%s: nothing under him, nothing moves (%s)" % [name_, gone])
+			moved += int(gone != Vector2.ZERO)
+			v.show_sim(h)
+			check_eq(v._falls, gone, "%s: once" % name_)
+			v.get_parent().remove_child(v)
+			v.free()
+	check(moved > 12, "setup: many of them lay on a wall (%d)" % moved)
+	var shut: WorldData = WorldData.new(Vector2i(30, 20))
+	shut.layers[WorldData.Layer.WALL].fill(Walls.pack(Walls.KIND_ROCK, 0))
+	for y: int in [10, 11] as Array[int]:
+		shut.set_value(WorldData.Layer.WALL, Vector2i(10, y), 0)
+	var hole: Vector2 = Vector2(168, 186)
+	var still: Vector2 = Fall.room(shut, hole, PackedVector2Array([Vector2(-16, 0), Vector2(16, 0)]))
+	check(Movement.can_stand(shut, hole) and still == Vector2.ZERO, "no room anywhere: he lies where he fell (%s)" % still)
+	TallSheet._known[FOE] = null
+
+
+## How many points of what the test's figure shows of itself on the ground are over a wall, `left`: it looks there, mirrored. (Its upper edge is as high over the
+## ground as it is thick.)
+static func _on_walls(d: WorldData, at: Vector2, left: bool) -> int:
+	var n: int = 0
+	for x: float in [-68.0, -62.0, -54.0, -47.0, -41.0] as Array[float]:
+		for y: float in [-20.0 + TallView.THICK + 1.0, 9.0] as Array[float]:
+			var on: Vector2 = at + Vector2(-x if left else x, y / MapCam.now.sine).rotated(-MapCam.now.yaw) * TallSheet.DOT
+			n += int(Movement.is_blocked(d, Vector2i((on / Config.TILE).floor())))
+	return n
 
 
 func _check_foe() -> void:

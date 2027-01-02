@@ -16,6 +16,10 @@ const ROCK_TICKS: int = 12
 const ACROSS: float = PI / 4.0
 ## And one that is seen to come down aslant from over his right shoulder to his left (SwingArc.SLANT) half as far round the other way.
 const ASLANT: float = PI / 8.0
+## PROVISIONAL (by eye): one that fell by a wall goes so far (px) from there at most till all of it lies on the ground (a body seen over a wall's foot hung on the wall).
+const ROOM: float = 14.0
+const ROOM_STEP: float = 2.0
+const ROOM_WAYS: int = 16
 ## What does not fall: grown into the ground (nor does that rock), or about to burst where it stands.
 const STAYS: Array[StringName] = [HereticSim.ROOT, HereticSim.BLOATED]
 
@@ -53,6 +57,30 @@ static func reach(data: WorldData, at: Vector2, dir: Vector2, how: HereticSim.St
 	while data != null and dir != Vector2.ZERO and gone < px and Movement.can_stand(data, at + dir * minf(gone + 1.0, px)):
 		gone = minf(gone + 1.0, px)
 	return dir * gone
+
+
+## How far from `at` a body that `lies` there (TallView.lain) has to go till it lies on nothing that stands there, or on as little as can be: no farther than it must,
+## and to where its feet could stand.
+static func room(data: WorldData, at: Vector2, lies: PackedVector2Array) -> Vector2:
+	var least: int = _on_what_stands(data, at, lies) if data != null else 0
+	var best: Vector2 = Vector2.ZERO
+	var far: float = ROOM_STEP
+	while least > 0 and far <= ROOM:
+		for k: int in ROOM_WAYS:
+			var to: Vector2 = Vector2.from_angle(TAU * k / ROOM_WAYS) * far
+			var n: int = _on_what_stands(data, at + to, lies) if Movement.can_stand(data, at + to) else least
+			if n < least:
+				least = n
+				best = to
+		far += ROOM_STEP
+	return best
+
+
+static func _on_what_stands(data: WorldData, at: Vector2, lies: PackedVector2Array) -> int:
+	var n: int = 0
+	for p: Vector2 in lies:
+		n += int(Movement.is_blocked(data, Vector2i(((at + p) / Config.TILE).floor())))
+	return n
 
 
 ## How much of `whole` it has gone `ticks` after it died: fast, then slower.

@@ -137,6 +137,7 @@ var warned: bool = false
 ## Fall: the ground under it (its feet's way as it falls), and how far it slides in all.
 var data: WorldData
 var _falls: Vector2 = Vector2.ZERO
+var _fell: bool = false  # in this very tick: where there is room for him to lie is still to be found
 var _rocks: Vector2 = Vector2.ZERO  # Fall.rocked, and the ticks it still does
 var _rocks_left: int = 0
 ## The sim's animation (HereticSim.Anim) at the last show: FixtureView.fade_trees reads it (awake or not), and tests.
@@ -301,6 +302,7 @@ func show_sim(h: HereticSim) -> void:
 		elif lost > 0 and not (h.hurt_guarded and not Feel.poison_tick(_snd_poisoned or h.poisoned(), lost)):  # a shield sounds by itself (SfxEars)
 			Sfx.play(Feel.struck_sound(h.hurt_by, h.hurt_how, Feel.poison_tick(_snd_poisoned or h.poisoned(), lost)), h.pos)
 		if lost > 0:
+			_fell = not h.alive() and h.kind not in Fall.STAYS
 			var poison: bool = Feel.poison_tick(_snd_poisoned or h.poisoned(), lost)
 			var guarded: bool = h.hurt_guarded and not poison and h.alive()
 			if not poison and not guarded and h.kind != HereticSim.ROOT and (h.alive() or h.kind not in Fall.STAYS):
@@ -360,6 +362,9 @@ func show_sim(h: HereticSim) -> void:
 	var pose: Array = HereticArt.pose(h) if not _braced else HereticArt.stands(h)
 	if tall != null:
 		_show_tall(h, pose)
+		if _fell:
+			_falls += Fall.room(data, h.pos + _falls, tall.lain())
+	_fell = false
 	var row: int = RigData.sheet_row(facing)
 	# perf [5]: what the rest of this shows; the same as at the last show: nothing to set (the sound and the hit pause ran above). A shield,
 	# a heal or the stun's stars loop on the heretic's clock: shown every time while one is on.
