@@ -46,6 +46,9 @@ const GROWS: PackedStringArray = ["leaf.gdshader", "plants.gdshader", "sprigs.gd
 ## chose blind on 12-30, which was 1.5 with a card's own shadow on it (card.gdshader's BEHIND): without that shadow 1.3 is, over nine places in sun and shade.
 const DAY_LIFT: float = 1.3
 ## The things of their own way (metadata "of").
+## How far from the camera the sun's shadows are drawn: where the picture is of whole dots View3D says it for every picture (_on_dots), and its camera stands farther off than the scene's own
+## does. Told once more with the hour, there was no shade at all in every picture of a new tick from the dusk's first to its last, and at dawn: it flickered.
+const SHADE_FAR: Array[String] = ["sun/directional_shadow_max_distance", "sun/directional_shadow_fade_start"]
 const ALTAR: String = "altar_altar"
 const FORGE: String = "build_ev_forge"
 const BOAT: String = "yard_boat"
@@ -653,7 +656,7 @@ func air_into(env: Environment, sun: DirectionalLight3D, dawn: bool) -> void:
 	for k: String in air:
 		if k.begins_with("env/") and k != "env/glow_enabled":
 			env.set(k.trim_prefix("env/"), _now(air, k))
-		elif k.begins_with("sun/"):
+		elif k.begins_with("sun/") and not (k in SHADE_FAR and MapCam.now.dotted):
 			sun.set(k.trim_prefix("sun/"), _now(air, k))
 	var way: Vector3 = _now(air, "from")
 	way = way.normalized()
