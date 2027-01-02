@@ -1217,7 +1217,12 @@ func _check_main() -> void:
 	check_eq(count(&"altar_lift"), 1, "and lifted")
 	main.world.data.altar_rect = was
 	check(SurfaceGen.entrance2_rect(main.world.data).has_area(), "the world has its sealed entrance")
-	for raised: int in range(1, Config.ALTAR_TIER_MAX + 1):
+	for turn: int in range(1, Config.ALTAR_TIER_MAX + 2):
+		var raised: int = mini(turn, Config.ALTAR_TIER_MAX)
+		if turn > raised:  # the last once more, with a third way down
+			for e: EditLog.WorldEdit in SurfaceGen.entrance2_edits(SurfaceGen.entrance3_spot(main.world.data), WorldData.PLACEABLE_ENTRANCE3):
+				main.world.apply_edit(e)
+			check(SurfaceGen.entrance3_rect(main.world.data).has_area(), "a third way down")
 		s.clock_ms += 3000
 		forget()
 		main.world_progress().altar_tier = raised
@@ -1231,7 +1236,7 @@ func _check_main() -> void:
 		scene._physics_process(TICK)
 		check(count(&"altar_raise") == 1 and count(&"seal_break") == 0, "and is heard with its light: %s" % [heard()])
 		await main.get_tree().create_timer(SfxScene.SEAL_AFTER + 0.2).timeout
-		check_eq(count(&"seal_break"), 1 if raised == Config.ENTRANCE2_TIER else 0, "then the far seal breaks, on its tier only")
+		check_eq(count(&"seal_break"), 1 if raised == Config.ENTRANCE2_TIER or turn > raised else 0, "then the far seal breaks, on its tier only (%d)" % turn)
 	# a door in the shown world, not in the hidden one
 	forget()
 	var c: Vector2i = Vector2i(r.position.x - 3, r.end.y + 2)

@@ -184,7 +184,7 @@ static func layout(kind: int) -> Layout:
 	if Belfry.AT.has(kind):
 		var site: Plot = Plot.new()
 		site.id = Belfry.PLOT
-		site.tier = Config.ALTAR_TIER_MAX
+		site.tier = Belfry.TIER
 		site.cells = Belfry.cells(kind)
 		l.plots.append(site)
 		for c: Vector2i in site.cells:

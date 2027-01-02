@@ -76,8 +76,8 @@ static func _row(rune: int, item: StringName) -> Crafting.Recipe:
 
 func _check_rows() -> void:
 	var rows: Array[Crafting.Recipe] = Crafting.recipes().filter(func(r: Crafting.Recipe) -> bool: return r.rune > 0)
-	check_eq(rows.size(), 14, "two for each class's silver weapon, two for the silver armour, two for the hat")
-	check_eq(Crafting.index_of(rows[0].id), Crafting.recipe_count() - 14 - Config.CLASSES.size() - Config.SILVER_TOOL_RECIPES.size() - 8,
+	check_eq(rows.size(), 28, "two for each class's silver weapon, two for the silver armour, two for the hat, and as many for the third dungeon's")
+	check_eq(Crafting.index_of(rows[0].id), Crafting.index_of(&"ingot_third") - 14 - Config.CLASSES.size() - Config.SILVER_TOOL_RECIPES.size() - 8,
 		"after everything but the names' gleam (test_gleam), the silver axe and the eight of a rune stone: a CRAFT index keeps its meaning")
 	for r: Crafting.Recipe in rows:
 		check(r.station == Crafting.ANVIL and r.enchants() and Talents.fits(r.output, r.rune) and not Hammer.heats(r) and not Crafting.makes_many(r)

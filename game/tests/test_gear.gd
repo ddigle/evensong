@@ -519,7 +519,7 @@ func _check_parts() -> void:
 			tops += int(Gear.part_of(id) == Gear.PART_TOP)
 			hats += int(Gear.part_of(id) == Gear.PART_HAT)
 			check_eq(Gear.part_of(id), Gear.PART_HAT if String(id).begins_with("hat_") else Gear.PART_TOP, "%s's part" % id)
-	check_eq([tops, hats], [12, 8], "three armours and two hats, each plain and with an element")
+	check_eq([tops, hats], [16, 12], "four armours and three hats, each plain and with an element")
 	check(Gear.part_of(&"sword_t1") == -1 and Gear.part_of(&"no_such") == -1, "a sword and nothing are of no part")
 	check_eq(ItemDB.get_def(&"armor_t2_ice").part, ItemDB.get_def(&"armor_t2").part, "an element's variant is of its piece's part")
 	var inv: Inventory = Inventory.new()
@@ -730,11 +730,14 @@ func _check_compare() -> void:
 	var weapons: int = 0
 	var left_of: Callable = func(id: StringName, left: int) -> ItemStack: return ItemStack.new(id, 1, 0, left if Gear.max_durability(id) > 0 else -1)
 	var shop: Shop = Shop.new()
-	for mine: StringName in ids:
-		for pair: Vector2i in [Vector2i(43, 50), Vector2i(43, 43), Vector2i(100, 100), Vector2i(3, 5), Vector2i(0, 5)] as Array[Vector2i]:  # alike too: both lines stay
+	for mine: StringName in ids + ([&""] as Array[StringName]):  # and with none of them, once
+		var pairs: Array[Vector2i] = [Vector2i(43, 50), Vector2i(3, 5), Vector2i(43, 43), Vector2i(100, 100), Vector2i(0, 5)]  # alike too: both lines stay
+		for pair: Vector2i in pairs.slice(0, 1 if mine.is_empty() else 5 if Element.of(mine).is_empty() else 2):  # (an element on his own changes no line of these but its own)
 			var has: Inventory = Inventory.new()
 			var piece: ItemStack = left_of.call(mine, pair.x)
-			if Gear.is_armor(mine):
+			if mine.is_empty():
+				pass
+			elif Gear.is_armor(mine):
 				has.wear(piece)
 			else:
 				has.add_stack(piece)
@@ -763,10 +766,13 @@ func _check_compare() -> void:
 				check(price, "%s sold: the card keeps its price or why not" % next)
 				tallest = maxi(tallest, InfoCard.height_of(sale, InfoCard.rows_of(sale).size()))
 			for k: int in Shop.offers().size():
+				if not (mine.is_empty() or Gear.base(Shop.offer_at(k).item) == Gear.base(mine) or Gear.is_armor(Shop.offer_at(k).item) and Gear.is_armor(mine)):
+					continue
 				var sold: InfoCard.Content = InfoCard.of_offer(shop, has, k, Config.SHOP_RESTOCK_TICKS)
 				tallest = maxi(tallest, InfoCard.height_of(sold, InfoCard.rows_of(sold).size()))
 			for r: Crafting.Recipe in Crafting.recipes():
-				if Gear.max_durability(r.output) > 0:
+				var beside_it: bool = mine.is_empty() or Gear.base(r.output) == Gear.base(mine) or Gear.is_armor(r.output) and Gear.is_armor(mine)  # a bow changes no card of a sword's
+				if Gear.max_durability(r.output) > 0 and beside_it:
 					for ing: Crafting.Ingredient in r.inputs:
 						for id: StringName in ing.items():
 							has.seen[id] = true  # a recipe not known yet has no row
@@ -774,7 +780,7 @@ func _check_compare() -> void:
 					var h: int = InfoCard.height_of(beside, InfoCard.rows_of(beside).size())
 					check(h <= InfoCard.BESIDE_MAX_H, "%s's card with %s on: %d px" % [r.id, mine, h])
 					var too: String = NamesKo.item_does_too(r.output)
-					if not (r.is_repair() or r.enchants() or too.is_empty()):
+					if not (r.is_repair() or r.enchants() or r.forges or too.is_empty()):  # (silver forged anew did it before)
 						check(beside.says(too) or beside.says(NamesKo.item_does(r.output)), "%s's card keeps '%s'" % [r.id, too])
 	print("GEAR the third blow's line on %d of %d weapon cards, the tallest %d px" % [with_third, weapons, tallest])
 	check(with_third > 0, "short cards tell of the third blow")
@@ -1372,9 +1378,9 @@ func _check_words() -> void:
 		for i: Crafting.Ingredient in r.inputs:
 			for id: StringName in i.items():
 				var gear: bool = Gear.max_durability(id) > 0
-				check(not gear or r.enchants(), "%s: gear goes in to be enchanted, never as a material" % r.id)
+				check(not gear or r.enchants() or r.forges, "%s: gear goes in to be enchanted or forged anew, never as a material" % r.id)
 				check(InfoCard._used_line(ItemStack.new(id, 1, 0)).begins_with("원소를 입히는 곳: " if gear else "재료로 쓰는 곳: ") or not r.call.is_empty() or RuneStone.ITEMS.has(id), "%s: said so" % id)  # a rune stone's own words say where it goes
-	check_eq(bare, [&"planks", &"ingot_copper", &"ingot_iron", &"ingot_silver"] as Array[StringName], "the planks and the bars")
+	check_eq(bare, [&"planks", &"ingot_copper", &"ingot_iron", &"ingot_silver", &"ingot_third"] as Array[StringName], "the planks and the bars")
 	var inv: Inventory = Inventory.new()
 	inv.wear(ItemStack.new(&"armor_t1", 1, 0, 60))
 	var kept: int = 0

@@ -144,7 +144,12 @@ static var _cache: Dictionary[StringName, Texture2D] = {}
 
 
 ## Whose picture an item has that has none of its own yet.
-const BORROWED: Dictionary[StringName, StringName] = {&"ore_third": &"ore_silver", &"demon_relic": &"saint_relic"}
+const BORROWED: Dictionary[StringName, StringName] = {&"ore_third": &"ore_silver", &"ingot_third": &"ingot_silver",
+	&"sword_t3": &"sword_t2", &"bow_t3": &"bow_t2", &"holy_light_t3": &"holy_light_t2", &"pickaxe_t3": &"pickaxe_t2", &"sickle_t3": &"sickle_t2",
+	&"armor_t3": &"armor_t2", &"hat_t3": &"hat_t2", &"demon_relic": &"saint_relic"}
+## PLACEHOLDER: what is borrowed of silver has that metal red, or nobody could tell the two apart in a bag: its greys by this colour.
+const RED: Color = Color(0.98, 0.47, 0.42)
+const GREY_MOST: float = 0.3  # of saturation
 
 
 ## The icon file of `id` (exists for every item but the ones with an element, texture_for).
@@ -161,12 +166,24 @@ static func texture_for(id: StringName) -> Texture2D:
 		if ItemDB.has(id) or ROWS.has(id):
 			var path: String = fable_path(id)
 			tex = load(path) as Texture2D if ResourceLoader.exists(path) else null
+			if tex != null and id in BORROWED and (Gear.is_third(id) or String(id).ends_with("_third")):
+				tex = _reddened(tex)
 		elif MAPS.has(id):
 			tex = ImageTexture.create_from_image(image_from_map(id))
 		if tex == null:
 			return null  # not kept: an item of a trial (ItemDB.set_trial) may come into the table later
 		_cache[id] = tex
 	return _cache[id]
+
+
+static func _reddened(of: Texture2D) -> Texture2D:
+	var img: Image = LightGen.to_rgba8(of.get_image())
+	for y: int in img.get_height():
+		for x: int in img.get_width():
+			var c: Color = img.get_pixel(x, y)
+			if c.a > 0.0 and c.s < GREY_MOST and c.v > 0.25:  # not the outline
+				img.set_pixel(x, y, Color(c.r * RED.r, c.g * RED.g, c.b * RED.b, c.a))
+	return ImageTexture.create_from_image(img)
 
 
 ## The outline an empty slot of worn part `part` (WornPanel.PARTS) shows: no item's icon (fable-icons/src/slots.py). Null for no such part.

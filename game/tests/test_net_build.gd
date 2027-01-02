@@ -2728,7 +2728,8 @@ func _measure_build_traffic() -> void:
 	var own_rate: float = own * float(Config.NET_TICK_RATE) / (12 * 20)
 	# format-29: 800 -> 900 B/s. A move sends the mover its inventory, which carries five more worn slots and their flags (16 B: 96 B/s of the
 	# 894 here; the rest is as it was, 798). The hats: 124 items, so the inventory's list of what was seen takes a byte more (6 B/s: 900).
-	check(r.host.chest_moves >= moves - 2 and own_rate < 910.0 and chest_rate < 3000.0,
+	# The third dungeon's gear: 159 items, four bytes more of it (924).
+	check(r.host.chest_moves >= moves - 2 and own_rate < 930.0 and chest_rate < 3000.0,
 		"a chest session: %.0f B/s to two clients for %d moves, of which the chest's own (edits + inventories) %.0f B/s" % [
 		chest_rate, r.host.chest_moves, own_rate])
 	note("one chest slot edit = %d B (+ 2 B RPC); a move changes 1..2 slots and sends the mover its inventory (%d B)" % [

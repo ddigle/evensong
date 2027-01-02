@@ -103,8 +103,7 @@ static func _hare(data: WorldData) -> StringName:
 
 
 static func has_road(data: WorldData) -> bool:
-	var all: Array[PilgrimRoad.Post] = PilgrimRoad.posts(data)
-	return not PilgrimRoad.lit(all, 0).is_empty() or not PilgrimRoad.lit(all, 1).is_empty()
+	return not PilgrimRoad.lit_roads(PilgrimRoad.posts(data)).is_empty()
 
 
 ## Whether a Shelter stands outside the altar's light and not far from it: looked for by the shut doors (a shelter has one; there are fewer of them than

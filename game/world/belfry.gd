@@ -12,6 +12,8 @@ extends RefCounted
 const KEY: StringName = &"belfry"
 const PLOT: StringName = &"belfry"
 const STAGES: int = 4
+## The altar's tier all four live here from, and its site is kept from.
+const TIER: int = 2
 const SIXTEEN: int = 16
 ## Where it stands (its north-west tile, by the village's kind) and how large. The near village has no room for it: no such favour there.
 const AT: Dictionary[int, Vector2i] = {Village.Kind.OAK: Vector2i(31, 21), Village.Kind.RIVER: Vector2i(26, 8)}
