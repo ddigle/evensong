@@ -298,6 +298,8 @@ func _check_game(turned: bool) -> void:
 			await _check_name(main, view, turned)
 			await _check_low_name(main, view, turned)
 			await _check_thin(main, view, turned)
+		else:
+			await _check_shrine_bar(main, view, turned)
 		_check_broken(view, "map %d%s" % [map, ", turned" if turned else ""], turned)
 		await _check_sack(main, view, "map %d%s" % [map, ", turned" if turned else ""])
 		await _check_down(main, view, "map %d%s" % [map, ", turned" if turned else ""])
@@ -909,6 +911,37 @@ func _check_fine(main: Main, view: View3D, where: String) -> void:
 	var his: Cards3D.Card = view.cards._of[main.player]
 	check(his.slope.x.normalized().dot(MapCam.now.turned(Vector3.RIGHT)) > 0.95, "%s: the dark under his feet is wide along the picture (%s)" % [where, his.slope.x])
 	check(view.cards._fallen.is_empty() and view.cards.lying(4).is_empty(), "%s: nothing lies there any more" % where)
+
+
+## The bar of a hurt shrine hangs over the thing itself, right under where its name ends; the middle of its south side lies at the turned picture's lower left.
+func _check_shrine_bar(main: Main, view: View3D, turned: bool) -> void:
+	var where: String = "turned" if turned else "straight"
+	var a: Arena = main.arenas[main.current_map]
+	var rect: Rect2i = a.shrine_rect()
+	check(rect.has_area(), "%s: a shrine in the dungeon" % where)
+	a.shrine_hp = Config.SHRINE_HP / 2
+	await _a_while(3)
+	var combat: CombatView = main.combat_views[main.current_map]
+	check(combat.shrine_bar != null and view.cards._of.has(combat.shrine_bar), "%s: hurt, it has a bar" % where)
+	if combat.shrine_bar != null and view.cards._of.has(combat.shrine_bar):
+		var c: Cards3D.Card = view.cards._of[combat.shrine_bar]
+		var hangs: Transform2D = view.cards.over(c.node, c.high, 90.0)
+		var bar: Vector2 = hangs * (combat.shrine_bar.position + Vector2(0.0, CombatView.shrine_bar_y(WorldData.PLACEABLE_SHRINE)))
+		var middle: Vector2 = (Vector2(rect.position) + Vector2(rect.size) / 2.0) * Config.TILE
+		if turned:
+			var top: Vector2 = view.cards.written(view.ground.at(middle, Main.SHRINE_TOP[WorldData.PLACEABLE_SHRINE]))
+			var half: Vector2 = view.cards.written(view.ground.at(middle, Main.SHRINE_TOP[WorldData.PLACEABLE_SHRINE] / 2.0))
+			check(absf(bar.x - top.x) < 1.5 and bar.y > top.y and bar.y < half.y, "%s: the bar %s is over its middle, in its upper half (%s)" % [where, bar, top])
+			var high: Vector2 = view.cards.written(view.ground.at(middle, CombatView.SHRINE_BAR_HIGH[WorldData.PLACEABLE_SHRINE]))
+			check(bar.distance_to(high) < 1.5, "%s: and as high as it is to be (%s, %s)" % [where, bar, high])
+		else:
+			check_eq([combat.shrine_bar.position, c.high], [FixtureView.foot_of(rect), 40.0], "%s: as it was" % where)
+	a.shrine_hp = Config.SHRINE_HP
+	await _a_while(3)
+	check(combat.shrine_bar == null, "%s: whole again, none" % where)
+	var small: Rect2i = Rect2i(Vector2i(10, 20), Vector2i.ONE)
+	check_eq([CombatView.shrine_bar_at(small), CombatView.shrine_bar_y(WorldData.PLACEABLE_ASH_SHRINE)],
+		[Vector2(168, 328), -roundi(19.0 * MapCam.now.rise)] if turned else [Vector2(168, 336), -32], "%s: and a small one's" % where)
 
 
 ## A wall that is broken or built, as the edit tells it: in the turned look its lumps come down at the foot of its own face, which the rock of a wide dungeon has on its
