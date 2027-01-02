@@ -27,6 +27,7 @@ func run() -> Array[String]:
 	_check_skills()
 	_check_skill_at_once()
 	_check_skill_given_up()
+	_check_keys_lifted()
 	_check_skill_lost_sight()
 	_check_guest()
 	return failures
@@ -243,6 +244,7 @@ func _check_fire() -> void:
 			check_eq(_hold(p, out, Vector2i.LEFT, at, false), 0, "%s: he walks out first" % what)
 			check(not a.burns(p), "%s: and is out of it (%.1f px)" % [what, p.sim_position.distance_to(C.feet(HERE))])
 			p.teleport(C.feet(HERE))
+			check_eq(_hold(p, HeldBlow.LIFT_TICKS, Vector2i.ZERO, at, false), 0, "%s: the keys only just up, and he may walk on yet" % what)
 			check_eq(_hold(p, 2, Vector2i.ZERO, at, false), 1, "%s: standing still, as ever" % what)
 			_gone(p)
 	var b: Arena = K.kind_arena(C.open_world(Vector2i(30, 20)))
@@ -519,6 +521,49 @@ func _check_skill_given_up() -> void:
 					check_eq(_press(p, -1, HeldBlow.SKILL_TICKS + 30, func() -> Vector2: return p.sim_position + Vector2(40, 0), Vector2i.ZERO), -1, "%s, he %s: never after" % [id, what])
 					check_eq([p.waiting_skill(), Skills.refusal(p, _slot(id))], [-1, ""], "%s, he %s: and it is still his" % [id, what])
 			_gone(p)
+
+
+## The finger that holds W or S presses 2, and for a moment no walk key is down: pressed within LIFT_TICKS of that it waits all the same, till BACK_TICKS for the keys to come
+## down again; pressed later, or with a controller, it goes there and then. Nor does the attack he holds begin in those LIFT_TICKS, unless it would meet somebody.
+func _check_keys_lifted() -> void:
+	var pad_was: bool = Pad.on
+	for id: StringName in HeldBlow.SKILLS:
+		for row: Array in [[1, 10, false], [HeldBlow.LIFT_TICKS, HeldBlow.BACK_TICKS - 1, false], [HeldBlow.LIFT_TICKS, 40, false], [HeldBlow.LIFT_TICKS + 1, 10, false], [4, 10, true]] as Array[Array]:
+			var up: int = row[0]
+			var back: int = row[1]
+			Pad.on = row[2]
+			var what: String = "%s, the keys up %d ticks before and %d after%s" % [id, up, back, " on a controller" if Pad.on else ""]
+			var a: Arena = K.kind_arena(C.open_world(Vector2i(60, 20)))
+			var p: Player = _caster(a, id)
+			var foe: HereticSim = a.spawn_heretic(p.sim_position + Vector2(100, 0))
+			var at: Callable = func() -> Vector2: return Combat.body_centre(foe.pos)
+			check_eq(_press(p, -1, 12, at), -1, what)
+			check_eq(_press(p, -1, up - 1, at, Vector2i.ZERO), -1, what)
+			var t: int = _press(p, _slot(id), back, at, Vector2i.ZERO)
+			if up > HeldBlow.LIFT_TICKS or Pad.on:
+				check_eq(t, 0, "%s: at once" % what)
+			elif back > HeldBlow.BACK_TICKS:
+				check_eq(t, HeldBlow.BACK_TICKS - 1, "%s: there, when they do not come back" % what)
+			else:
+				check_eq([t, p.waiting_skill()], [-1, _slot(id)], "%s: he waits" % what)
+				t = _press(p, -1, HeldBlow.SKILL_TICKS, at)
+				var far: float = foe.pos.distance_to(p.sim_position)
+				var reach: float = Skills.num_f(id, "reach_px")
+				check(t > 0 and far <= reach and far > reach - 4.0, "%s: and it goes as he comes to it (tick %d, %.1f of %.0f px)" % [what, t, far, reach])
+			_gone(p)
+	Pad.on = false
+	for off: float in [60.0, 20.0] as Array[float]:
+		var b: Arena = K.kind_arena(C.open_world(Vector2i(60, 20)))
+		var q: Player = _hand(b, &"sword")
+		var it: HereticSim = b.spawn_heretic(q.sim_position + Vector2(100, 0))
+		var on_it: Callable = func() -> Vector2: return Combat.body_centre(it.pos)
+		_hold(q, 12, Vector2i.RIGHT, on_it, false)
+		it.pos = q.sim_position + Vector2(off, 0)
+		var began: int = _hold(q, HeldBlow.LIFT_TICKS, Vector2i.ZERO, on_it, false)
+		check_eq(began, 0 if off > 26.0 else 1, "the attack held, %d px off, the keys up for so long: %s" % [int(off), "not yet" if off > 26.0 else "he strikes"])
+		check_eq(began + _hold(q, 1, Vector2i.ZERO, on_it, false), 1, "and a tick later he strikes where he stands")
+		_gone(q)
+	Pad.on = pad_was
 
 
 ## He whom it was for is out of his sight, or falls to somebody else: it does not go at nobody, but at him as he comes round, or not at all.

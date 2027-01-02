@@ -43,6 +43,10 @@ const SHOOT_ON_PX: float = 240.0
 const SHOOT_IN_PX: float = 8.0
 ## PROVISIONAL: who has let go of the walk keys for so long (ticks) means it for where he stands: from one way to another they are up for less.
 const STOOD_TICKS: int = 6
+## PROVISIONAL: the finger that holds W or S is the one that presses 2, and in between no key is down: who let go of them no longer ago than this (ticks) walks still,
+## and a skill he presses then waits so long for them to come down again, before it goes where he stands. Not with a controller: there it is another thumb.
+const LIFT_TICKS: int = 8
+const BACK_TICKS: int = 14
 ## PROVISIONAL: whose feet got no farther than this (px) in so many ticks of walking one way is up against something: he walks to nobody, and his blows come.
 const STUCK_TICKS: int = 12
 const STUCK_PX: float = 1.0
