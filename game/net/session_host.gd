@@ -2792,6 +2792,10 @@ func _step_day() -> void:
 		s.lamps.step(w.data, s.sky_day(), day.ticks)
 		if sa != null and sa.snuffer != null and day.ticks >= Config.DAY_TICKS and s.tick % Main.ROAD_LOOK_TICKS == 0:
 			lamp_night.look(sa.snuffer.him, PilgrimRoad.relit(w.data).size())
+			var fell: Vector2 = lamp_night.fell()
+			for m: NetMember in s.members.values():
+				if fell.is_finite() and m.map_id == Config.MAP_SURFACE and m.player != null and m.player.sim_position.distance_to(fell) <= FirstDeed.NEAR_PX:
+					lamp_night.by |= 1 << m.slot
 		s.pilgrim.follow(w.data, s.sky_day(), day.ticks)
 		for e: EditLog.WorldEdit in s.pilgrim.gift(w.data, day.ticks):
 			apply_world_edit(e, Config.MAP_SURFACE)
@@ -2837,7 +2841,8 @@ func _break_day(stood: Array[StringName]) -> void:
 	var farm: Farm = farm_of(Config.MAP_SURFACE)
 	var night: LampNight.End = lamp_night.ends(w.data)
 	if night != LampNight.End.NONE:
-		tell(NetProtocol.Note.LAMPS_NIGHT, Walls.NO_CELL, night, Config.MAP_SURFACE, true)
+		tell(NetProtocol.Note.LAMPS_NIGHT, Vector2i(lamp_night.by, 0), night, Config.MAP_SURFACE, true)
+	lamp_night.by = 0
 	var before: int = s.log_for(Config.MAP_SURFACE).size()
 	var m: Morning = Morning.break_on(w.data, stood, bodies, func(e: EditLog.WorldEdit) -> void:
 		apply_world_edit(e, Config.MAP_SURFACE, true)
