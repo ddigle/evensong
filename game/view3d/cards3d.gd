@@ -354,6 +354,7 @@ func setup(entities: Node2D, p_ground: Ground3D, p_solids: Solids3D) -> void:
 		_behind = ShaderMaterial.new()
 		_behind.shader = View3D.shader("res://view3d/card_behind.gdshader")
 		_behind.set_shader_parameter(&"sheet", sheet.get_texture())
+		_behind.set_shader_parameter(&"marked", MapCam.now.dotted)
 		_behind.render_priority = 1
 	elif deep != null and MapCam.now.dotted:
 		_sheet_mat.shader = marking()    # for through(): who is behind a pillar
