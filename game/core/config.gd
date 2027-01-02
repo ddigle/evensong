@@ -2688,6 +2688,39 @@ const SAINT_LIGHT_ENERGY: float = 0.85
 const SAINT_DEAD_LIGHT_RADIUS_PX: int = 64
 const SAINT_DEAD_LIGHT_ENERGY: float = 0.75
 
+# --- the third dungeon's boss (docs/design/foes.md 8, ○; its names and its looks are borrowed for now) ---------------------------------------
+## PROVISIONAL (a paper's, not measured yet): the demon, BOSS2's form. It fights with the saint's three kinds of blow (BossSim.like) and leaves fire where
+## the saint leaves pools: that is no ward of its own, it takes the floor from under who fights it. No blow on it is halved.
+## At half it calls one of each of BOSS3_CALLS, once a fight, as the leader calls his. fires_max: of its fires burning at once (past it a circle still
+## hits and leaves none). keeps_px: within so many px of a fallen pillar's middle (three tiles round its tile) none of them catches, and those that burn
+## there go out as it lands.
+const BOSS3: Dictionary[String, float] = {
+	"hp_base": 2600.0, "hp_per_player_pct": 80.0, "players_cap": 9.0,
+	"speed": 40.0, "sight_px": 256.0, "reset_ticks": 480.0, "leash_px": 320.0, "home_stuck_ticks": 120.0,
+	"hit_radius_px": 13.0, "hit_height_px": 45.0, "melee_bonus_px": 4.0,
+	"stun_pct": 40.0, "stun_immune_ticks": 240.0, "slow_pct": 50.0,
+	"recover_ticks": 60.0, "phase2_hp_pct": 50.0, "phase2_cadence_pct": 65.0, "phase2_circles": 5.0,
+	"exposed_ticks": 300.0, "exposed_damage_pct": 150.0, "debris_damage_pct": 12.0, "debris_stun_ticks": 180.0,
+	"wake_px": INF, "fires_max": 8.0, "keeps_px": 56.0,
+}
+const BOSS3_CALLS: Array[StringName] = [&"horned", &"shadow"]
+## PROVISIONAL (the paper's times and damages; the rest the saint's): its attacks, BOSS2_ATTACKS' form.
+## embers: the scatter; a circle leaves a fire of its own size (fire_ticks, a pulse of fire_damage every fire_interval), no pool.
+## fan: the cross's beams, three of them from its body toward who it goes for, spread_deg apart. Too near there is no room between them: beside or behind it.
+## crush: the slam, wider and slower.
+const BOSS3_ATTACKS: Dictionary[StringName, Dictionary] = {
+	&"embers": {"telegraph": 54, "after": 0, "cast_ticks": 36, "throw_tick": 24, "circles": 3, "radius_px": 22.0, "damage": 14,
+		"spread_min_px": 30.0, "spread_max_px": 84.0, "gap_px": 34.0,
+		"fire_ticks": 8 * 60, "fire_interval": 30, "fire_damage": 4, "weight_near": 2, "weight_far": 3},
+	&"fan": {"telegraph": 48, "after": 18, "length_px": 160.0, "half_width_px": 8.0, "lines": 3, "spread_deg": 30.0, "damage": 18, "show_ticks": 18,
+		"weight_near": 2, "weight_far": 3},
+	&"crush": {"telegraph": 60, "after": 24, "radius_px": 56.0, "damage": 22, "trigger_px": 44.0, "weight_near": 3, "weight_far": 0},
+}
+## What the demon leaves (BOSS_RELIC's rules). PROVISIONAL: its name; what it is for comes with the altar's third tier (docs/design/life-third.md).
+const DEMON_RELIC: StringName = &"demon_relic"
+## IMPL: SAINT_SALT's use, with the third dungeon's map id.
+const DEMON_SALT: int = 0xDE3012
+
 # --- 2-3 (the altar's tier 2 and the silver gear, ● gameplay-design §7 R79) ------------------------------------------------------------
 # ● decided: the saint's relic raises a tier-1 altar (its light 12 tiles; the corruption in the new light and at its edge goes), the silver
 # gear is tier 2 and anyone's at the anvil as soon as silver is in hand, the five weapons do 200% (GEAR_DAMAGE_PCT), the armour takes 5 off

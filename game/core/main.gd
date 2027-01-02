@@ -4028,7 +4028,7 @@ func world_progress() -> WorldProgress:
 ## 2-3: in the second dungeon (offline) the corrupted saint's. 2-4c: a session's too (a client: its mirror there).
 func boss_fight() -> BossFight:
 	if _in_session():
-		return net.bots.boss_here() if current_map == Config.MAP_DUNGEON or current_map == Config.MAP_DUNGEON2 else null
+		return net.bots.boss_here() if BossSim.who_on(current_map) != &"" else null
 	var map: int = Config.MAP_DUNGEON if current_map == Config.MAP_SURFACE else current_map
 	return arenas[map].boss if arenas.has(map) else null
 
@@ -4039,7 +4039,7 @@ static func _boss_hits(a: Arena) -> int:
 
 
 static func _boss_tag(f: BossFight) -> String:
-	return "EVENSONG_BOSS2" if f.saint() else "EVENSONG_BOSS"
+	return "EVENSONG_BOSS3" if f.id == BossSim.DEMON else "EVENSONG_BOSS2" if f.saint() else "EVENSONG_BOSS"
 
 
 ## Prints arena `a`'s boss events (EVENSONG_BOSS; 2-3: the saint's EVENSONG_BOSS2, its death noted on the HUD). Playtest 12-11
@@ -4059,13 +4059,13 @@ func _log_boss(a: Arena) -> void:
 				for of: int in a.boss.shares_left:
 					_on_told(NetProtocol.Note.CALL_SHARE_LEFT, Walls.NO_CELL, of, a.map_id)
 			else:
-				hud.note(NamesKo.SAINT_FELL if a.boss.saint() else NamesKo.BOSS_FELL)
+				hud.note(NamesKo.fell(a.boss.id))
 			if a.boss.record != null:
-				_on_fight_won(a.boss.record, a.boss.saint())
+				_on_fight_won(a.boss.record, a.boss.id)
 		# Playtest 12-11 (dungeon1-4): back home it is whole again: said when blows had landed since its last reset (one note a retreat:
 		# "returns home" comes first, the reset at home).
 		if e.begins_with("reset") and a.boss.stat("boss_hits") > _boss_hits_reset.get(a.boss.get_instance_id(), 0):
-			hud.note(NamesKo.boss_reset(a.boss.saint()))
+			hud.note(NamesKo.boss_reset(a.boss.id))
 		if e.begins_with("reset") or e.begins_with("killed"):
 			_boss_hits_reset[a.boss.get_instance_id()] = a.boss.stat("boss_hits")
 		if e.begins_with("reset") or e.begins_with("killed") or e.begins_with("woke"):
@@ -4622,7 +4622,7 @@ func _watch_vow_in_session(f: BossFight) -> void:
 	if net.role == NetSession.Role.CLIENT:
 		_forget_stale_vow()
 	if f == null or f.sim == null or f.sim.state == BossSim.State.DEAD or vow.taken.is_empty() or vow.world != _vow_world() \
-			or Vow.boss_of(vow.taken) != (Config.CALL_SAINT if f.saint() else Config.CALL_LEADER):
+			or Vow.boss_of(vow.taken) != f.call_id():
 		return
 	if net.client != null and net.client.combat != null and net.client.combat.last_tick < 0:
 		return  # just come: nothing heard yet of how the host's boss is
@@ -4641,7 +4641,7 @@ func _watch_vow_in_session(f: BossFight) -> void:
 		vow.begun = true
 		_vow_unsaved = true
 		_vow_bottles = player.bottles_used
-	var boss: int = WorldProgress.BOSS_SAINT if f.saint() else WorldProgress.BOSS_LEADER
+	var boss: int = f.number()
 	var r: FightRecord = _vow_record(f.record, boss)
 	var why: String = _vow_broken_by(r, what)
 	if not why.is_empty():
@@ -4692,7 +4692,7 @@ func _tell_vow() -> void:
 
 ## `f` still sleeps: what would break it told once as he comes to its dungeon and once as he comes to its room, there with what the vow asks, each time he goes there.
 func _tell_on_the_way(f: BossFight) -> void:
-	if current_map != (Config.MAP_DUNGEON2 if f.saint() else Config.MAP_DUNGEON):
+	if current_map != BossSim.map_of(f.id):
 		return
 	var now: int = 2 if f.room.floor_px().grow(Config.VOW_TELL_TILES * Config.TILE).has_point(player.sim_position) else 1
 	if now > _vow_told:
@@ -4706,7 +4706,7 @@ func _tell_on_the_way(f: BossFight) -> void:
 ## Each step of `f`'s arena, after its fight's word (_log_boss): whether the vow taken with its call still holds, and the line that says how it stands.
 func _watch_vow(f: BossFight) -> void:
 	if vow.taken.is_empty() or _in_session() or player == null or hud == null or vow.world != world_name \
-			or Vow.boss_of(vow.taken) != (Config.CALL_SAINT if f.saint() else Config.CALL_LEADER):
+			or Vow.boss_of(vow.taken) != f.call_id():
 		return
 	if not f.called:  # killed since in a build that only carried the key
 		vow.drop()
@@ -4768,15 +4768,15 @@ const VOW_HEARD_AFTER: Dictionary[StringName, float] = {Config.CALL_LEADER: 1.0,
 
 
 ## A called boss fell to the player: `r`, whole now, says whether the vow was kept (the blow of the last tick too).
-func _vow_won(r: FightRecord, saint: bool) -> void:
+func _vow_won(r: FightRecord, who: StringName) -> void:
 	if vow.taken.is_empty() or not r.called or vow.world != _vow_world() \
-			or Vow.boss_of(vow.taken) != (Config.CALL_SAINT if saint else Config.CALL_LEADER):
+			or Vow.boss_of(vow.taken) != WorldProgress.call_of(who):
 		return
 	var what: Array = _vow_held()
 	var why: String = "absent" if _in_session() and not (vow.begun and _vow_here) else _vow_broken_by(r, what)
 	if why.is_empty():
 		why = Vow.missed(vow.taken, r, player.get_instance_id(), player.class_id())
-	_vow_over(why, r, what, VOW_HEARD_AFTER[Config.CALL_SAINT if saint else Config.CALL_LEADER])
+	_vow_over(why, r, what, VOW_HEARD_AFTER[WorldProgress.call_of(who)])
 
 
 ## The fight `r` of the vow is over: broken by `why`, or kept ("").
@@ -4795,13 +4795,13 @@ func _vow_over(why: String, r: FightRecord, what: Array, after: float) -> void:
 
 
 ## A leader fell where the local player is (offline, or a session's word: NetSession.fight_won).
-func _on_fight_won(r: FightRecord, saint: bool) -> void:
+func _on_fight_won(r: FightRecord, who: StringName) -> void:
 	if player != null and hud != null:
-		_vow_won(r, saint)
-		if _in_session() and not saint and FirstDeed.won(boss_fight(), player.sim_position):
+		_vow_won(r, who)
+		if _in_session() and who == BossSim.LEADER and FirstDeed.won(boss_fight(), player.sim_position):
 			_done_first(FirstDeed.LEADER)
 	if player != null and hud != null:
-		hud.show_record(NamesKo.fight_record(r, saint, player.get_instance_id(), player.class_id(), r.remember(saint, player.class_id())))
+		hud.show_record(NamesKo.fight_record(r, who, player.get_instance_id(), player.class_id(), r.remember(who, player.class_id())))
 
 
 ## 2-4c: in a session the saint's death says itself as offline (_log_boss's note) on every machine, whatever map it is on: the host as its fight
@@ -4814,36 +4814,41 @@ func _say_saint_fell() -> void:
 		return
 	var dead: int = 1 if progress.boss2_defeated else 0
 	if _saint_fell_seen == 0 and dead == 1:
-		_say_fall(true)
+		_say_fall(BossSim.SAINT)
 	_saint_fell_seen = dead
 	var leader: int = 1 if progress.boss_defeated else 0
 	if _leader_fell_seen == 0 and leader == 1:
-		_say_fall(false)
+		_say_fall(BossSim.LEADER)
 	_leader_fell_seen = leader
+	var demon: int = 1 if progress.boss3_defeated else 0
+	if _demon_fell_seen == 0 and demon == 1:
+		_say_fall(BossSim.DEMON)
+	_demon_fell_seen = demon
 
 
 ## R85 (사람이 정함): a client watching a boss fall on its own map says it every time (the flags above only say the first; a boss that comes
 ## back, Config.BOSS_RESPAWNS, falls again). Offline and the host say each kill from the fight's events (_log_boss). The flag's own note
 ## and the watched fall each stay quiet when the fall was said within FELL_SAID_MS (the same fall, seen both ways, in either order).
 const FELL_SAID_MS: int = 5000
-## When the leader's [0] and the saint's [1] fall was last said (ms; far past: never).
-var _fell_said_ms: Array[int] = [-FELL_SAID_MS - 1, -FELL_SAID_MS - 1]
+## When each boss's fall (WorldProgress.BOSSES) was last said (ms; far past: never).
+var _fell_said_ms: Array[int] = [-FELL_SAID_MS - 1, -FELL_SAID_MS - 1, -FELL_SAID_MS - 1]
 
 
-func _say_fall(saint: bool) -> void:
-	var k: int = 1 if saint else 0
+func _say_fall(who: StringName) -> void:
+	var k: int = WorldProgress.boss_on(BossSim.map_of(who))
 	if Time.get_ticks_msec() - _fell_said_ms[k] <= FELL_SAID_MS:
 		return
 	_fell_said_ms[k] = Time.get_ticks_msec()
-	hud.note(NamesKo.SAINT_FELL if saint else NamesKo.BOSS_FELL)
+	hud.note(NamesKo.fell(who))
 
 
 func _say_watched_fall(f: BossFight, was_dead: bool) -> void:
 	if net.client != null and not was_dead and f.sim.state == BossSim.State.DEAD and not f.called:  # a called one's: the host's word (CALL_WON) is on its way
-		_say_fall(f.saint())
+		_say_fall(f.id)
 
 
 var _leader_fell_seen: int = -1
+var _demon_fell_seen: int = -1
 ## The fight _watch_boss last looked at, whether blows landed on its boss since it was last home whole, whether it was asleep, and each
 ## pillar's [hits, fallen] then.
 var _watched_fight: BossFight = null
@@ -4886,12 +4891,12 @@ func _watch_boss(f: BossFight) -> void:
 	if asleep != _watched_asleep:
 		_pillar_said = false  # it woke, went home or died (_log_boss: woke, reset, killed): the next fight's first pillar is said again
 	if people > _watched_people:
-		hud.note(NamesKo.boss_grown(f.saint(), people, float(b.hp_max) / b.own_hp_for(1)))
+		hud.note(NamesKo.boss_grown(f.id, people, float(b.hp_max) / b.own_hp_for(1)))
 	_watched_people = people
 	if b.awake() and b.hp < b.hp_max:
 		_watched_hurt = true
 	if b.state == BossSim.State.SLEEP and not _watched_asleep and _watched_hurt:
-		hud.note(NamesKo.boss_reset(f.saint()))
+		hud.note(NamesKo.boss_reset(f.id))
 	if asleep:
 		_watched_hurt = false
 	if not dead and not _pillar_said and pillars.size() == _watched_pillars.size():
@@ -4921,7 +4926,7 @@ static func boss_state_of(f: BossFight) -> String:
 ## time in a fight the saint stands on a pool, two notes say what that does and what to do.
 func _show_boss_bar() -> void:
 	var f: BossFight = boss_fight()
-	if f == null or f.sim == null or current_map != (Config.MAP_DUNGEON2 if f.saint() else Config.MAP_DUNGEON) or player == null \
+	if f == null or f.sim == null or current_map != BossSim.map_of(f.id) or player == null \
 			or not f.sim.awake() or not (f.room.holds(player.sim_position)
 				or player.sim_position.distance_to(f.sim.pos) <= f.sim.own("sight_px")):
 		hud.show_boss(-1.0, 0, false)
@@ -4933,7 +4938,7 @@ func _show_boss_bar() -> void:
 		_ward_said = true
 		hud.note(NamesKo.SAINT_WARDED_HOW)
 		hud.note(NamesKo.saint_warded_note())
-	hud.show_boss(float(f.sim.hp) / maxi(f.sim.hp_max, 1), f.sim.phase, f.sim.exposed(), f.saint(), warded)
+	hud.show_boss(float(f.sim.hp) / maxi(f.sim.hp_max, 1), f.sim.phase, f.sim.exposed(), f.id, warded)
 
 
 ## M12a: --test-boss: the local player in the dungeon next to the boss's room (outside its first doorway) or on the room's tile `at` from
@@ -4953,7 +4958,7 @@ func put_test_boss(options: CliOptions) -> void:
 	if not options.test_boss:
 		return
 	f.wakes_within = INF
-	var below: int = Config.MAP_DUNGEON2 if f.saint() else Config.MAP_DUNGEON
+	var below: int = BossSim.map_of(f.id)
 	if current_map != below:
 		travel(below)
 	var tile: Vector2i = f.room.home_tile
@@ -5657,7 +5662,7 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 				_call_asked = null
 			return
 		NetProtocol.Note.CALL_WON:
-			_fell_said_ms[1 if map == Config.MAP_DUNGEON2 else 0] = Time.get_ticks_msec()  # and not once more as one watched falling
+			_fell_said_ms[maxi(WorldProgress.boss_on(map), 0)] = Time.get_ticks_msec()  # and not once more as one watched falling
 	if note == NetProtocol.Note.CALL_STANDS and not friend.is_empty():
 		hud.note(NamesKo.CALL_EACH_HERE if _vow_again() else NamesKo.CALL_EACH, Config.NOTE_GOAL_MS)  # first: the newest line stands on top
 	if note == NetProtocol.Note.PACK_DEN:  # the way and how far, from him
@@ -11347,7 +11352,7 @@ func _on_net_ended(reason: String, code: int) -> void:
 	if playing_on:
 		var saved: bool = writes and save_now(why)
 		var kept: Dictionary[int, BossFight.Site] = {}
-		for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:  # 2-4c: the saint's too
+		for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2, Config.MAP_DUNGEON3]:  # 2-4c: the saint's too
 			var dungeon: GameWorld = _live_world(map)
 			var site: BossFight.Site = BossFight.dead_site_on(dungeon.data if dungeon != null else null)  # audit 2: before its mirror goes
 			if site != null:
@@ -11645,6 +11650,8 @@ func _apply_loaded() -> void:
 		WorldSave.apply_boss(arenas[Config.MAP_DUNGEON].boss, loaded.boss)
 	if arenas.has(Config.MAP_DUNGEON2):
 		WorldSave.apply_boss(arenas[Config.MAP_DUNGEON2].boss, loaded.boss2)  # 2-3 (a file from before it: asleep, its pillars whole)
+	if arenas.has(Config.MAP_DUNGEON3):
+		WorldSave.apply_boss(arenas[Config.MAP_DUNGEON3].boss, loaded.boss3)
 	for id: int in loaded.farms:
 		if farms.has(id):
 			WorldSave.apply_farm(farms[id], loaded.farms[id])
@@ -11757,7 +11764,7 @@ func capture_world() -> PackedByteArray:
 	live.clock = day_clock.ticks  # 2-3
 	live.spread = WorldSave.spread_record(spread)  # 2-3 (null: none)
 	live.boss2 = loaded.boss2 if loaded != null else null  # 2-3: only used when the second dungeon has no fight here
-	live.boss3 = loaded.boss3 if loaded != null else null  # format-29: nothing here runs a third boss: the file's as it was
+	live.boss3 = loaded.boss3 if loaded != null else null  # format-29: as boss2, when the third dungeon has no fight here (or there is none)
 	var land: Arena = arenas.get(Config.MAP_SURFACE, null)
 	live.procession = land.procession.record() if land != null and land.procession != null else loaded.procession if loaded != null else null
 	return WorldSave.capture(live)
@@ -11985,7 +11992,7 @@ func _tick_progress_saves() -> void:
 	var progress: WorldProgress = world_progress()
 	if not Config.SAVE_ON_PROGRESS or progress == null or world_name.is_empty():
 		return
-	var now: int = progress.calls * 16 + progress.altar_tier * 4 + (2 if progress.boss2_defeated else 0) + (1 if progress.boss_defeated else 0)
+	var now: int = progress.calls * 32 + (16 if progress.boss3_defeated else 0) + progress.altar_tier * 4 + (2 if progress.boss2_defeated else 0) + (1 if progress.boss_defeated else 0)
 	if _progress_seen >= 0 and net.is_host() and progress.served.size() > _served_saved:
 		_favour_unsaved = true
 	if _progress_seen >= 0 and net.is_host() and Belfry.given_by(progress).size() > _shares_saved:

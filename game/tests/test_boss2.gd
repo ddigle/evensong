@@ -1068,7 +1068,7 @@ func _check_main() -> void:
 	for i: int in 3:
 		main._physics_process(1.0 / 60.0)
 	main._show_boss_bar()
-	check(f.sim.awake() and main.hud.boss_ratio == 1.0 and main.hud.boss_saint and not main.hud.boss_warded, "inside: it wakes, its bar")
+	check(f.sim.awake() and main.hud.boss_ratio == 1.0 and main.hud.boss_who == BossSim.SAINT and not main.hud.boss_warded, "inside: it wakes, its bar")
 	pool_at(main.arenas[Config.MAP_DUNGEON2], f.sim.pos)
 	main.hud._note_texts.clear()
 	main.hud._note_until.clear()

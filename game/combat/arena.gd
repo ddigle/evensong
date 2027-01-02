@@ -221,6 +221,8 @@ class Fire:
 	var born: int = 0
 	## 2-3 (● R77): a pool of boss 2's fight (its scatter's, its called bloated ones'): counted for its cap, gone with the fight.
 	var saint: bool = false
+	## A fire of the demon's embers (BossFight._leave_fire): the same, among the fires.
+	var demon: bool = false
 	## The saint's breath (Breath): so many of its first ticks it only comes up and hurts nobody.
 	var rise: int = 0
 	## Talents.WIDE: how many ticks it has lost to that, and whether the clients heard of it (_tell_dry).
@@ -5228,17 +5230,48 @@ func _burst_bomb(f: Flask, at: Vector2) -> void:
 	shake(feet, HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px"), 0)
 
 
-## A firebomb's burning ground at `feet`.
-func _lay_fire(feet: Vector2, damage: int, ticks: int = 0) -> void:
+## The demon's embers landed at `at` (BossFight._leave_fire): a fire of its own size and time, never in the light. Returns whether it burns there.
+func lay_boss_fire(at: Vector2, radius: float, damage: int, ticks: int, interval: int) -> bool:
+	if not Config.HERETIC_ENTERS_LIGHT and in_light(at):
+		return false
+	_lay_fire(at, damage, ticks, radius, interval, true)
+	return true
+
+
+## How many of them burn now.
+func boss_fires() -> int:
+	return fires.reduce(func(n: int, fire: Fire) -> int: return n + int(fire.demon), 0)
+
+
+## They go out: all of them (the fight is over), or those with their middle within `px` of `at` (rubble came down there), which are seen going out. Returns how
+## many.
+func clear_boss_fires(at: Vector2 = Vector2.INF, px: float = 0.0) -> int:
+	var left: Array[Fire] = []
+	for fire: Fire in fires:
+		if not fire.demon or at != Vector2.INF and fire.pos.distance_to(at) > px:
+			left.append(fire)
+			continue
+		if at != Vector2.INF:
+			add_burst(BurstKind.FIRE_OUT, fire.pos, fire.radius)
+		if logging:
+			shot_events.append(NetProtocol.ground_end_of(fire, now))
+	var gone: int = fires.size() - left.size()
+	fires = left
+	return gone
+
+
+## A firebomb's burning ground at `feet`, or one of a size, an interval and a boss of its own (lay_boss_fire).
+func _lay_fire(feet: Vector2, damage: int, ticks: int = 0, radius: float = 0.0, interval: int = 0, demon: bool = false) -> void:
 	var k: StringName = HereticSim.FIREBOMB
 	var fire: Fire = Fire.new()
 	fire.id = _fx_id
 	_fx_id += 1
 	fire.pos = feet
-	fire.radius = HereticSim.kind_num(k, "fire_radius_px")
+	fire.radius = radius if radius > 0.0 else HereticSim.kind_num(k, "fire_radius_px")
 	fire.ticks = ticks if ticks > 0 else roundi(HereticSim.kind_num(k, "fire_ticks"))
-	fire.interval = roundi(HereticSim.kind_num(k, "fire_interval"))
+	fire.interval = interval if interval > 0 else roundi(HereticSim.kind_num(k, "fire_interval"))
 	fire.damage = damage
+	fire.demon = demon
 	fire.born = now
 	fires.append(fire)
 	if logging:

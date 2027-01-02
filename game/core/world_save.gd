@@ -96,8 +96,8 @@ extends RefCounted
 ##         which is what every file had there before this game had that map.
 ##   MAP4 ARN4 FRM4 FOR4  the place of a map this game has not (SPARE_MAPS): "none" in the same way. Anything else in one refuses the file ("this
 ##         game has no map n").
-##   BOS3  the third dungeon's boss, as BOS2: u8 1 = killed (WorldProgress.boss3_defeated) + its fight's record (Saved.boss3). No such
-##         boss yet: both ride from the file that was opened to the next save (Live.boss3).
+##   BOS3  the third dungeon's boss, as BOS2: u8 1 = killed (WorldProgress.boss3_defeated) + its fight's record (Saved.boss3). Where no
+##         third dungeon is run both ride from the file that was opened to the next save (Live.boss3).
 ##   CALL  u8 the bosses it has a cell for (WorldProgress.BOSSES: 3; another number refuses the file) + a u16 each: the classes that
 ##         paid for that boss's call (WorldProgress.paid: bit i = Config.CLASSES[i]; a bit of a class this game has not is left out with
 ##         a note). Whether a boss is called is not here: BOSS, BOS2 and BOS3 say it (killed, and its record not dead: apply_boss).
@@ -207,7 +207,7 @@ class Live:
 	## 2-3: the saint's fight as the file that was opened had it, written when no arena here has one (2-4c: a session's host runs it too).
 	var boss2: BossRecord = null
 	## format-29: the third boss's fight and the night's procession as the file that was opened had them (Saved.boss3, Saved.procession;
-	## null: none): nothing here runs the boss yet, so it is handed back; the procession is the one under way (Procession.record).
+	## null: none): the boss's as boss2, for a world without the third dungeon here; the procession is the one under way (Procession.record).
 	var boss3: BossRecord = null
 	var procession: ProcessionRecord = null
 
@@ -580,7 +580,8 @@ static func capture(live: Live) -> PackedByteArray:
 	sections["LIFE"] = _life_bytes(WorldProgress.of(surface))
 	var third: Writer = Writer.new()
 	third.u8(1 if WorldProgress.of(surface) != null and WorldProgress.of(surface).boss3_defeated else 0)
-	third.put(_record_bytes(live.boss3))
+	var demon_arena: Arena = live.arenas.get(Config.MAP_DUNGEON3, null)
+	third.put(_record_bytes(boss_record(demon_arena.boss) if demon_arena != null and demon_arena.boss != null else live.boss3))
 	sections["BOS3"] = third.bytes
 	sections["CALL"] = _call_bytes(WorldProgress.of(surface))
 	sections["PROC"] = _procession_bytes(live.procession, mini(live.spread.sources.size(), MAX_SPREAD_SOURCES) if live.spread != null else 0,

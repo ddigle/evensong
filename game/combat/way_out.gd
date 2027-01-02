@@ -44,7 +44,7 @@ static func _clear(a: Arena, feet: Vector2) -> float:
 		if not m.struck:
 			out = minf(out, body.distance_to(m.from + m.dir * clampf((body - m.from).dot(m.dir), 0.0, m.length)) - m.half_width)
 	var b: BossSim = a.boss.sim
-	if b.attack == BossSim.Attack.SLAM and b.state == BossSim.State.ATTACK and not b.stunned() and b.state_ticks < BossSim.strike_tick(b.attack):
+	if BossSim.like(b.attack) == BossSim.Attack.SLAM and b.state == BossSim.State.ATTACK and not b.stunned() and b.state_ticks < BossSim.strike_tick(b.attack):
 		out = minf(out, feet.distance_to(b.pos) - BossSim.attack_num(b.attack, "radius_px"))
 	return out
 

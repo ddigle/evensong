@@ -70,7 +70,7 @@ var calls: int = 0
 var revision: int = 0
 
 ## format-29: the bosses a world's cells have a place for (the world file's BOSS, BOS2 and BOS3, CALL's cells, the world message's): the
-## leader of the first dungeon, the saint of the second, the third dungeon's (no such map or boss yet).
+## leader of the first dungeon, the saint of the second, the demon of the third.
 const BOSSES: int = 3
 const BOSS_LEADER: int = 0
 const BOSS_SAINT: int = 1
@@ -132,10 +132,25 @@ static func boss_on(map: int) -> int:
 			return BOSS_LEADER
 		Config.MAP_DUNGEON2:
 			return BOSS_SAINT
+		Config.MAP_DUNGEON3:
+			return BOSS_THIRD
 	return -1
 
 
-## The relic boss `boss` leaves, which raises the altar from tier RELIC_FROM[boss] (&"": the third leaves none yet).
+## Whether boss `who` (BossSim.id) of the world `d` belongs to was defeated.
+static func won(d: WorldData, who: StringName) -> bool:
+	return boss3_dead(d) if who == BossSim.DEMON else boss2_dead(d) if who == BossSim.SAINT else boss_dead(d)
+
+
+## Each boss's call, in the order of BOSSES (&"": the third's has none yet).
+const CALLS: Array[StringName] = [Config.CALL_LEADER, Config.CALL_SAINT, &""]
+
+
+static func call_of(who: StringName) -> StringName:
+	return CALLS[boss_on(BossSim.map_of(who))]
+
+
+## The relic boss `boss` leaves, which raises the altar from tier RELIC_FROM[boss] (&"": what the third leaves, Config.DEMON_RELIC, raises nothing yet).
 const RELICS: Array[StringName] = [Config.BOSS_RELIC, Config.SAINT_RELIC, &""]
 const RELIC_FROM: Array[int] = [0, 1, -1]
 ## Where a relic is that is in nobody's bag (relic_places): on the ground of some map, in a storage chest of one.
@@ -227,6 +242,19 @@ func defeat_boss2() -> bool:
 	if boss2_defeated:
 		return false
 	boss2_defeated = true
+	revision += 1
+	return true
+
+
+## Boss `who` (BossSim.id) fell (once; false when it already had).
+func defeat(who: StringName) -> bool:
+	if who == BossSim.SAINT:
+		return defeat_boss2()
+	if who != BossSim.DEMON:
+		return defeat_boss()
+	if boss3_defeated:
+		return false
+	boss3_defeated = true
 	revision += 1
 	return true
 
@@ -338,7 +366,8 @@ var name_gleams: bool = false
 
 
 func keep_fight(f: BossFight) -> void:
-	fights[Config.CALL_SAINT if f.saint() else Config.CALL_LEADER] = weakref(f)
+	if not f.call_id().is_empty():
+		fights[f.call_id()] = weakref(f)
 
 
 ## Whether call `id` has a row at the relic bench: its boss was killed, and somebody here knows its fight.

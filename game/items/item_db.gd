@@ -358,6 +358,7 @@ static func _build() -> void:
 		_plain(dish, Kind.FOOD, Config.STACK_MATERIAL, false)
 	_weapons(Config.SILVER_TOOL_BASE, 2)  # appended, the 128th: the silver axe (no durability: Config.GEAR_DURABILITY has none of it)
 	_plain(&"ore_third", Kind.MATERIAL, Config.STACK_MATERIAL, false)  # appended, the 129th: the third dungeon's ore (Walls.ORE_THIRD)
+	_add(ItemDef.new(Config.DEMON_RELIC, Kind.RELIC, Config.STACK_RELIC))  # appended: what the third dungeon's boss leaves
 
 
 ## The thief's blades (Config.THIEF_GEAR) stand at the end of the table in a game with --test-thief only (Main, by its own flags; the menu puts

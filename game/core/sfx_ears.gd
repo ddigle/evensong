@@ -43,6 +43,7 @@ const SKILL_SHOTS: Dictionary[StringName, StringName] = {Skills.PIERCING_ARROW: 
 const BOSS_WARN: Dictionary[int, StringName] = {
 	BossSim.Attack.CLEAVE: &"boss_warn_cleave", BossSim.Attack.VOLLEY: &"boss_warn_fire", BossSim.Attack.BURN: &"boss_warn_fire",
 	BossSim.Attack.SCATTER: &"saint_warn_scatter", BossSim.Attack.CROSS: &"saint_warn_cross", BossSim.Attack.SLAM: &"saint_warn_slam",
+	BossSim.Attack.EMBERS: &"boss_warn_fire", BossSim.Attack.FAN: &"saint_warn_cross", BossSim.Attack.CRUSH: &"saint_warn_slam",
 }
 ## The placeables a player puts down (taking one away is heard as demolishing) -> the event of putting it down.
 const PUT: Dictionary[int, StringName] = {

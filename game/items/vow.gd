@@ -87,7 +87,7 @@ static func by_door(f: BossFight, p: Player) -> bool:
 
 
 func _is_of(f: BossFight, world_name: String) -> bool:
-	return not again.is_empty() and again_world == world_name and f != null and f.room != null and boss_of(again) == (Config.CALL_SAINT if f.saint() else Config.CALL_LEADER)
+	return not again.is_empty() and again_world == world_name and f != null and f.room != null and boss_of(again) == f.call_id()
 
 
 ## The taken one was kept: its name is the character's.

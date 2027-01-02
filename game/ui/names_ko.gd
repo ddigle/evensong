@@ -33,7 +33,7 @@ const ITEMS: Dictionary[StringName, String] = {
 	&"seed_healing": "회복 약초 씨앗", &"seed_buff": "기운 약초 씨앗", &"seed_poison": "독초 씨앗",
 	&"holy_water": "성수", &"money": "은화",
 	&"hide_fine": "고운 가죽", &"hide_worn": "낡은 가죽", &"meat": "고기", &"snare": "올가미", &"rare_essence": "희귀 정수",
-	&"boss_relic": "성유물", &"saint_relic": "성자의 성유물",
+	&"boss_relic": "성유물", &"saint_relic": "성자의 성유물", &"demon_relic": "가장 깊은 곳의 성유물",
 	# R89 (docs/loop.md B): the docs' 원소 결정 and 마법진; the three elements' names are game-concept §9.5's 태우기, 얼리기 and 감응 (광맥) as things.
 	&"crystal_fire": "불 결정", &"crystal_ice": "얼음 결정", &"crystal_earth": "땅 결정", &"magic_circle": "마법진",
 	&"dust_fire": "불 가루", &"dust_ice": "얼음 가루", &"dust_earth": "땅 가루",
@@ -129,6 +129,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"rare_essence": ["‹희귀 갑옷에 꼭 드는 재료입니다.›", "{archer}가 희귀 생물을 올가미로 잡으면 나옵니다."],
 	&"boss_relic": ["성물 제작대에서 제단을 1단계로 올립니다.", "이단의 지도자가 남깁니다. 죽어도 잃지 않습니다."],
 	&"saint_relic": ["제단을 2단계로 올리는 성유물입니다.", "타락한 성자가 남깁니다. 죽어도 잃지 않습니다."],
+	&"demon_relic": ["가장 깊은 곳에 있던 성유물입니다.", "등불을 삼킨 자가 남깁니다. 죽어도 잃지 않습니다."],  # 임시
 	# ● R79: the silver gear.
 	&"ingot_silver": ["‹은 장비에 드는 주괴입니다.›", "모루에서 은광석을 녹입니다."],
 	&"sword_t2": ["피해가 {base}의 두 배입니다.", "{paladin_skills}. 모루에서 고칩니다."],
@@ -1103,19 +1104,21 @@ static func hint(what: String) -> String:
 ## 2-3 (● game-concept §6, gameplay-design §9): the bosses' names over their bar, and why its frame or fill changed.
 const BOSS_LEADER: String = "이단의 지도자"
 const BOSS_SAINT: String = "타락한 성자"
+const BOSS_DEMON: String = "등불을 삼킨 자"  # 임시 이름 (docs/design/foes.md 8)
 const BOSS_OPEN: String = "빈틈 · 피해 {n}%"
 const BOSS_WARDED: String = "웅덩이 위 · 받는 피해 {n}%"  # playtest 12-11 dungeon2-7: whose feet, which damage
 
 
-static func boss(saint: bool) -> String:
-	return BOSS_SAINT if saint else BOSS_LEADER
+## Boss `who`'s (BossSim.id).
+static func boss(who: StringName) -> String:
+	return BOSS_DEMON if who == BossSim.DEMON else BOSS_SAINT if who == BossSim.SAINT else BOSS_LEADER
 
 
 ## The record of a won fight (FightRecord), said to the player `id` of `class_id` who was in it: how long (`before`: the best time's ticks
 ## till now, 0 none; one called back says so and has its own), what every class does, and what is its own. PROVISIONAL (docs/design/combat.md "싸움의
 ## 기록"): what each class's own line tells, and its words.
-static func fight_record(r: FightRecord, saint: bool, id: int, class_id: String, before: int) -> PackedStringArray:
-	var first: String = "%s%s%s · %s" % ["%d명이 함께 · " % r.people if r.people > 1 else "", "다시 부른 " if r.called else "", boss(saint), span(r.ticks)]
+static func fight_record(r: FightRecord, who: StringName, id: int, class_id: String, before: int) -> PackedStringArray:
+	var first: String = "%s%s%s · %s" % ["%d명이 함께 · " % r.people if r.people > 1 else "", "다시 부른 " if r.called else "", boss(who), span(r.ticks)]
 	if before > 0:
 		first += " (가장 빨랐을 때 %s)" % span(before)
 	var out: PackedStringArray = [first, "준 피해 %d · 맞은 횟수 %d · 아슬아슬하게 비킴 %d" % [r.of(id, FightRecord.Did.DAMAGE) + r.of(id, FightRecord.Did.DEBRIS),
@@ -1131,8 +1134,8 @@ static func fight_record(r: FightRecord, saint: bool, id: int, class_id: String,
 
 
 ## What the boss bar's state means ("" = nothing special): a pillar's debris opened it, or the saint stands on a pool.
-static func boss_state(saint: bool, exposed: bool, warded: bool) -> String:
-	var pct: float = (Config.BOSS2 if saint else Config.BOSS)["exposed_damage_pct"] if exposed else 100.0
+static func boss_state(who: StringName, exposed: bool, warded: bool) -> String:
+	var pct: float = BossSim.table_of(who)["exposed_damage_pct"] if exposed else 100.0
 	if warded:
 		pct *= Config.BOSS2["pool_damage_pct"] / 100.0
 	if not exposed and not warded:
@@ -1150,6 +1153,7 @@ const FELLED_BY: Dictionary[StringName, String] = {
 	&"horned": "뿔 방패꾼에", &"shadow": "그림자 발톱에", &"scorcher": "불줄기에",  # 임시 이름 (docs/design/foes.md 8)
 	&"fire_hits": "불에", &"pool_hits": "오염 웅덩이에", &"burst_hits": "터진 몸에",
 	&"cleave": "휘두르기에", &"bolt": "불 화살에", &"burn": "솟는 불에", &"scatter": "떨어진 오염에", &"cross": "빛줄기에", &"slam": "내려침에",
+	&"embers": "떨어진 불씨에", &"fan": "뻗은 불길에", &"crush": "내려찍기에",
 	&"debris": "기둥 잔해에", &"roof": "무너진 천장에"}
 const DEAD: String = "제단에서 깨어나기까지"
 const DEAD_WAITS: String = "누군가 제단을 들고 있습니다 · 제단이 놓이면 깨어납니다"  # loop 12-24: the time is up, no altar to wake at
@@ -1293,7 +1297,7 @@ const DOWN_ASIDE: String = "바닥의 줄 옆으로 {dash} 대시하면 맞지 �
 const DOWN_OFF: String = "바닥의 줄 밖으로 {dash} 대시하면 맞지 않습니다"
 const DOWN_OUT: String = "바닥의 테 밖으로 {dash} 대시하면 맞지 않습니다"
 const DOWN_WAYS: Dictionary[StringName, String] = {&"crossbow": DOWN_ASIDE, &"flagellant": DOWN_ASIDE, &"hound": DOWN_ASIDE, &"root": DOWN_ASIDE,
-	&"bolt": DOWN_OFF, &"scatter": DOWN_OUT, &"debris": DOWN_OUT, &"roof": DOWN_OUT}
+	&"bolt": DOWN_OFF, &"scatter": DOWN_OUT, &"embers": DOWN_OUT, &"debris": DOWN_OUT, &"roof": DOWN_OUT}
 ## By what put him down (Player.felled_by), whether he dashed or not: what is never struck. The saint's slam goes off once, when the circle round him is full: a dash out
 ## of it is in time in every tick of it, in the middle of a swing too; one through him is struck in most, and who swings cannot walk. So with his beams and a dash
 ## between two of them: at him or away from him it stays on the line. The leader's sweep is a fan before him that fills: out of it is in time whenever, and through him too
@@ -1304,6 +1308,8 @@ const DOWN_HOW: Dictionary[StringName, String] = {
 	&"slam": "다음에는 바닥의 테가 다 차기 전에, 휘두르던 중이라도 테 밖으로 {dash} 대시",
 	&"burst_hits": "다음에는 부푸는 몸의 테가 다 차기 전에 테 밖으로 걷고, 휘두르던 중이면 {dash} 대시",
 	&"cross": "다음에는 바닥의 빛줄기 넷이 다 차기 전에, 휘두르던 중이라도 그 사이로 {dash} 대시",
+	&"crush": "다음에는 바닥의 테가 다 차기 전에, 휘두르던 중이라도 테 밖으로 {dash} 대시",
+	&"fan": "다음에는 바닥의 줄 셋이 다 차기 전에, 휘두르던 중이라도 줄 옆으로 {dash} 대시",
 	&"scorcher": "다음에는 바닥에 줄지은 테가 다 차기 전에, 휘두르던 중이라도 그 밖으로 {dash} 대시"}
 ## Without the friend's key: it is told on the friend's own screen (friend_down), and on this one F held gives up (DOWN_GIVE_UP). While it stood here both judges
 ## who were to press something at once held F to get up.
@@ -2045,6 +2051,7 @@ static func talent_part(kind: StringName) -> String:
 const RELIC_GOT: Dictionary[StringName, String] = {
 	Config.BOSS_RELIC: "성유물을 얻었습니다 · 성물 제작대에서 제단을 1단계로 올리세요",
 	Config.SAINT_RELIC: "성자의 성유물을 얻었습니다 · 성물 제작대에서 제단을 2단계로 올리세요",
+	Config.DEMON_RELIC: "가장 깊은 곳의 성유물을 얻었습니다",  # 임시: 제단 3단계가 들어오면 그 말로
 }
 const RELIC_FELL: String = "가방이 가득 차 성유물이 바닥에 떨어졌습니다"
 ## The thief's trial (--test-thief): his name, what the screen says all the while, what he is told at the start and on his empty skill slots, how his
@@ -2204,6 +2211,7 @@ const TOLD_FRIEND: Dictionary[int, String] = {NetProtocol.Note.TOMB_WARNED: TOMB
 const BOSS_NAMES: Dictionary[StringName, String] = {Config.CALL_LEADER: "이단의 지도자", Config.CALL_SAINT: "타락한 성자"}
 const BOSS_FELL: String = "이단의 지도자가 쓰러졌습니다"
 const SAINT_FELL: String = "타락한 성자가 쓰러졌습니다 · 먼 입구의 오염이 멈춥니다"
+const DEMON_FELL: String = "등불을 삼킨 자가 쓰러졌습니다"  # 임시 이름
 const BOSS_RESET: String = "{boss}가 방으로 돌아가 힘을 되찾았습니다"
 ## It wakes with more than one on its map, or another comes as it fights (임시 글; docs/design/spine.md 7): how many, and its HP against a lone player's.
 const BOSS_GROWN: String = "사람이 {n}이라 {boss}의 체력이 {times}배입니다"
@@ -2245,14 +2253,18 @@ static func is_near2(way: Vector2i) -> bool:
 	return Vector2(way).length() <= ENTRANCE2_NEAR
 
 
-## The boss (`saint`) went home and is whole again.
-static func boss_reset(saint: bool) -> String:
-	return BOSS_RESET.format({"boss": boss(saint)})
+static func fell(who: StringName) -> String:
+	return DEMON_FELL if who == BossSim.DEMON else SAINT_FELL if who == BossSim.SAINT else BOSS_FELL
 
 
-## The boss (`saint`) fights `n` players, `times` as strong as for one.
-static func boss_grown(saint: bool, n: int, times: float) -> String:
-	return BOSS_GROWN.format({"boss": boss(saint), "n": PEOPLE[clampi(n, 1, PEOPLE.size()) - 1], "times": "%.1f" % times})
+## The boss (`who`) went home and is whole again.
+static func boss_reset(who: StringName) -> String:
+	return BOSS_RESET.format({"boss": boss(who)})
+
+
+## The boss (`who`) fights `n` players, `times` as strong as for one.
+static func boss_grown(who: StringName, n: int, times: float) -> String:
+	return BOSS_GROWN.format({"boss": boss(who), "n": PEOPLE[clampi(n, 1, PEOPLE.size()) - 1], "times": "%.1f" % times})
 
 
 ## The saint's ward, once a fight (its pool's cut of the blows).

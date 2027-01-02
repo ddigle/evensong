@@ -349,7 +349,7 @@ func _check_tomb() -> void:
 		_listen(c)
 		_did[c.peer] = []
 		c.s.tomb_won.connect(func(rec: FightRecord) -> void: _did[c.peer].append(rec))
-		c.s.fight_won.connect(func(_rec: FightRecord, _saint: bool) -> void: _did[c.peer].append(null))
+		c.s.fight_won.connect(func(_rec: FightRecord, _who: StringName) -> void: _did[c.peer].append(null))
 	for m: NetMember in r.s.members.values() as Array[NetMember]:
 		if m != hm(r, out):
 			r.host.move_to_map(m, Config.MAP_DUNGEON2)

@@ -226,20 +226,20 @@ func _check_lines() -> void:
 	said.add(7, D.DEBRIS, 8)
 	said.add(7, D.BLOWS, 5)
 	said.add(7, D.NEAR, 7)
-	check_eq(NamesKo.fight_record(said, false, 7, "miner", 0)[1], "준 피해 11 · 맞은 횟수 5 · 아슬아슬하게 비킴 7", "each number at its word, a pillar's debris in the damage")
+	check_eq(NamesKo.fight_record(said, BossSim.LEADER, 7, "miner", 0)[1], "준 피해 11 · 맞은 횟수 5 · 아슬아슬하게 비킴 7", "each number at its word, a pillar's debris in the damage")
 	check_eq(Config.RECORD_MS, 12000, "twelve seconds")
 	var view: Vector2i = Vector2i(480, 270)
 	var told: Dictionary[String, bool] = {}
 	for class_id: String in ["paladin", "archer", "cleric", "miner", "herbalist"]:
 		r.called = false
-		check_eq(r.remember(true, class_id), 0, "%s: no time before the first" % class_id)
+		check_eq(r.remember(BossSim.SAINT, class_id), 0, "%s: no time before the first" % class_id)
 		for before: int in [0, 60 * 1199] as Array[int]:
 			r.called = before > 0  # the longest of the lines
 			r.people = Config.MAX_PLAYERS
-			var most: Rect2i = Hud.record_rect(NamesKo.fight_record(r, true, 7, class_id, before), view)
+			var most: Rect2i = Hud.record_rect(NamesKo.fight_record(r, BossSim.SAINT, 7, class_id, before), view)
 			check(Rect2i(Vector2i.ZERO, view).encloses(most), "%s: with all nine too (%s)" % [class_id, most])
 			r.people = 1
-			var lines: PackedStringArray = NamesKo.fight_record(r, true, 7, class_id, before)
+			var lines: PackedStringArray = NamesKo.fight_record(r, BossSim.SAINT, 7, class_id, before)
 			var at: Rect2i = Hud.record_rect(lines, view)
 			check(lines.size() == 3 and Rect2i(Vector2i.ZERO, view).encloses(at), "%s: a line of his own, all in the view (%s)" % [class_id, at])
 			check(at.end.y < view.y / 2 - Config.BODY_HIT_HEIGHT_PX, "%s: over his head (%d)" % [class_id, at.end.y])
@@ -249,15 +249,15 @@ func _check_lines() -> void:
 	check_eq(told.size(), 5, "five classes, five lines")
 	r.called = false
 	r.ticks = 60 * 80
-	check_eq(r.remember(true, "miner"), 60 * 754, "the best time till now")
+	check_eq(r.remember(BossSim.SAINT, "miner"), 60 * 754, "the best time till now")
 	r.ticks = 60 * 900
-	check_eq([r.remember(true, "miner"), r.remember(true, "miner")], [60 * 80, 60 * 80], "a slower win leaves it")
+	check_eq([r.remember(BossSim.SAINT, "miner"), r.remember(BossSim.SAINT, "miner")], [60 * 80, 60 * 80], "a slower win leaves it")
 	r.called = true
 	r.ticks = 60
-	check_eq(r.remember(true, "miner"), 0, "one called back has its own")
+	check_eq(r.remember(BossSim.SAINT, "miner"), 0, "one called back has its own")
 	r.called = false
-	check_eq(r.remember(true, "miner"), 60 * 80, "and leaves the first's")
-	check_eq(r.remember(false, "miner"), 0, "the other leader's is its own")
+	check_eq(r.remember(BossSim.SAINT, "miner"), 60 * 80, "and leaves the first's")
+	check_eq(r.remember(BossSim.LEADER, "miner"), 0, "the other leader's is its own")
 	r.people = 3
-	check_eq(r.remember(true, "miner"), 0, "so is that of three together")
-	check(NamesKo.fight_record(r, true, 7, "miner", 0)[0].begins_with("3명이 함께 · "), "which says so")
+	check_eq(r.remember(BossSim.SAINT, "miner"), 0, "so is that of three together")
+	check(NamesKo.fight_record(r, BossSim.SAINT, 7, "miner", 0)[0].begins_with("3명이 함께 · "), "which says so")

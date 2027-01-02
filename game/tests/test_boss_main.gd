@@ -156,7 +156,7 @@ func _check_main() -> void:
 	f.hit(10, p.get_instance_id())
 	f.reset("home")
 	main._log_boss(main.arenas[Config.MAP_DUNGEON])
-	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.boss_reset(false)]), "home after a blow: said")
+	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.boss_reset(BossSim.LEADER)]), "home after a blow: said")
 	f.reset("home")
 	main._log_boss(main.arenas[Config.MAP_DUNGEON])
 	check_eq(main.hud._note_texts.size(), 1, "home again with no blow since: nothing more")

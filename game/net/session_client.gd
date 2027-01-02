@@ -1409,7 +1409,7 @@ func on_shots(payload: PackedByteArray) -> void:
 	shot_msgs[e.map] = n + 1
 	combat.on_shots(e)
 	if combat.won != null and s.local != null:
-		s.fight_won.emit(FightRecord.told(combat.won, s.local.player.get_instance_id()), combat.won.sub == WorldProgress.BOSS_SAINT)
+		s.fight_won.emit(FightRecord.told(combat.won, s.local.player.get_instance_id()), BossSim.WHO[combat.won.sub])
 	combat.won = null
 	if combat.won_tomb != null and s.local != null:
 		s.tomb_won.emit(FightRecord.told(combat.won_tomb, s.local.player.get_instance_id()))
@@ -1628,7 +1628,7 @@ func on_tally(payload: PackedByteArray) -> void:
 		return
 	_keep_tales(c)
 	if c.third_defeated != progress.boss3_defeated:
-		progress.boss3_defeated = c.third_defeated  # format-29: no such boss yet, and nothing reads it
+		progress.boss3_defeated = c.third_defeated  # format-29
 		progress.revision += 1
 		s.log_event("progress", "boss3_defeated=%s" % c.third_defeated)
 	if c.defeated != progress.boss_defeated:

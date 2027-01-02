@@ -92,7 +92,7 @@ func setup(p_fight: BossFight, p_entities: Node2D) -> void:
 	entities = p_entities
 	if fight == null or fight.sim == null:
 		return
-	if fight.saint():
+	if fight.saintly():
 		SaintArt.warm()  # 2-3
 	LeaderArt.warm()
 	if MapCam.asked:
@@ -124,7 +124,7 @@ func setup(p_fight: BossFight, p_entities: Node2D) -> void:
 		parent.add_child(above)
 	else:
 		entities.add_child(above)
-	boss = SaintView.new() if fight.saint() else BossView.new()
+	boss = DemonView.new() if fight.id == BossSim.DEMON else SaintView.new() if fight.saint() else BossView.new()
 	entities.add_child(boss)
 	for i: int in fight.pillars.size():
 		var p: BossFight.Pillar = fight.pillars[i]
@@ -311,11 +311,11 @@ func someone_behind() -> bool:
 
 ## The pillar in state `look`: the saint's (2-3) or the leader's; and its cracks' lit edges.
 func own_pillar(look: int) -> Texture2D:
-	return SaintArt.pillar(look) if fight.saint() else LeaderArt.pillar(look)
+	return SaintArt.pillar(look) if fight.saintly() else LeaderArt.pillar(look)
 
 
 func own_glint(look: int) -> Texture2D:
-	return SaintArt.pillar_glint(look) if fight.saint() else LeaderArt.pillar_glint(look)
+	return SaintArt.pillar_glint(look) if fight.saintly() else LeaderArt.pillar_glint(look)
 
 
 func _sync_bursts() -> void:
@@ -351,7 +351,7 @@ func aside_of(b: BossFight.Bolt, at: Vector2) -> Vector2:
 func _sync_thrown() -> void:
 	var b: BossSim = fight.sim
 	var from: Vector2 = Vector2.INF
-	if boss.tall != null and b.state == BossSim.State.ATTACK and b.attack == BossSim.Attack.SCATTER and not b.stunned():
+	if boss.tall != null and b.state == BossSim.State.ATTACK and BossSim.like(b.attack) == BossSim.Attack.SCATTER and not b.stunned():
 		from = CombatView.upright(boss.tall.muzzle(b.attack))
 	var now: Dictionary[int, Vector3] = {}
 	for c: BossFight.Circle in fight.circles:
@@ -420,7 +420,7 @@ func _draw_ground() -> void:
 		else:
 			LeaderArt.draw_circle(ground, c)
 	_draw_bursts(ground, true)
-	if fight.saint():
+	if fight.saintly():
 		SaintView.draw_ground(ground, fight)  # 2-3
 
 
@@ -479,10 +479,10 @@ func _circle(c: BossFight.Circle) -> void:
 func _draw_above() -> void:
 	if fight == null or fight.sim == null:
 		return
-	if fight.saint():
+	if fight.saintly():
 		SaintView.draw_above(above, fight, thrown)  # 2-3
 	var b: BossSim = fight.sim
-	if not fight.saint() and LeaderArt.gathers(b) and not Burst3D.draws():
+	if not fight.saintly() and LeaderArt.gathers(b) and not Burst3D.draws():
 		LeaderArt.draw_fx(above, LeaderArt.GATHER, (ticks / LeaderArt.FRAME_TICKS) % LeaderArt.frames(LeaderArt.GATHER),
 			gathers_at())
 	for bolt: BossFight.Bolt in fight.bolts if not Stuck3D.draws() else [] as Array[BossFight.Bolt]:

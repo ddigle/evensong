@@ -863,7 +863,7 @@ func reset(p_map: int, p_data: WorldData) -> void:
 		# M12c: the fight as the snapshot left it (asleep at home, or dead), the pillars as it said; the keyframe and events follow. 2-4c: the
 		# boss of this map (the saint on the second dungeon), dead by its own flag (bit 1 of the world message, which came before the entry).
 		var who: StringName = BossSim.who_on(p_map)
-		var dead: bool = WorldProgress.boss2_dead(p_data) if who == BossSim.SAINT else WorldProgress.boss_dead(p_data)
+		var dead: bool = WorldProgress.won(p_data, who)
 		arena.boss = BossFight.mirror(arena, p_data.boss_site, dead, who)
 		boss = NetBoss.new(arena.boss)
 	creatures.clear()
