@@ -58,7 +58,7 @@ func _check_follow(w: Weather3D) -> void:
 	check(absf(img.get_pixelv(px).r - ground.bed(Ground3D.px_of(there))) < 0.001, "as high as the land is there")
 
 
-## Lines run with it, but for the picture of whole dots: there larger leaves do, and all that grows, in the village as in the fields, bends by the same fronts.
+## Lines run with it, but for the picture of whole dots: there larger leaves do, and all that grows or burns, in the village as in the fields, bends by the same fronts.
 func _check_wind(w: Weather3D, fine: bool) -> void:
 	var air: Weather = Weather.new()
 	w.follow(air, Ground3D.new(), Vector3.ZERO, 0.0, 0.1)
@@ -80,6 +80,9 @@ func _check_wind(w: Weather3D, fine: bool) -> void:
 	for file: String in ["card.gdshader", "solid.gdshaderinc", "town/plants.gdshader", "town/leaf.gdshader", "town/grain.gdshader"] as Array[String]:
 		var code: String = FileAccess.get_file_as_string("res://view3d/" + file)
 		check(code.contains("gale.gdshaderinc") and code.contains("bent(at.xz, "), "%s bends by the fronts" % file)
+	for file: String in ["fine_arrow.gdshaderinc", "town/flame.gdshader"] as Array[String]:
+		check(FileAccess.get_file_as_string("res://view3d/" + file).contains("blown = "), "%s: a flame bends too" % file)
+	check(FileAccess.get_file_as_string("res://view3d/fine_arrow.gdshaderinc").contains("const float WICK = %.1f;" % (Flames3D.FOOT * MapCam.DOTS_PX)), "and from its wick up")
 
 
 ## Puddles asks with the shaders' own numbers.
