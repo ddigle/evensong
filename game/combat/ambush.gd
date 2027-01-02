@@ -16,7 +16,7 @@ enum Ring { NONE, OPEN, PROMISED, APART }
 
 ## The day a world first beat one of each dungeon, as 1 + the day by so many as there are orders: a number by its name among the villagers' favours (WorldProgress.tales, as
 ## LampHelp's; no villager's name has a colon). Nobody is told of it.
-const KEYS: Dictionary[int, StringName] = {Config.MAP_DUNGEON: &"ambush:1", Config.MAP_DUNGEON2: &"ambush:2"}
+const KEYS: Dictionary[int, StringName] = {Config.MAP_DUNGEON: &"ambush:1", Config.MAP_DUNGEON2: &"ambush:2", Config.MAP_DUNGEON3: &"ambush:3"}
 
 var places: Array[Place] = []
 ## The wave under way: the kinds still to come (the last one the elite), ticks to the next, where they go and after whom.

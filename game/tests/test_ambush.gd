@@ -11,7 +11,7 @@ var _nodes: Array[Node] = []
 func run() -> Array[String]:
 	_check_rooms()
 	_check_wave()
-	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2, Config.MAP_DUNGEON3]:
 		_check_sprung(map, DungeonSet.OLD.sizes[map])
 		_check_sprung(map, DungeonSet.WIDE.sizes[map])
 	_check_shut_in()
@@ -63,14 +63,14 @@ func _arena(d: WorldData) -> Arena:
 
 
 func _check_rooms() -> void:
-	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2, Config.MAP_DUNGEON3]:
 		for by: DungeonSet in [DungeonSet.OLD, DungeonSet.WIDE] as Array[DungeonSet]:
 			for s: int in range(1, 13):
 				var size: Vector2i = by.sizes[map]
 				var built: Array = DungeonGen.build(s, size, map)
 				var d: WorldData = built[0]
 				var gen: DungeonGen.Layout = built[1]
-				var boss: BossRoom.Layout = BossRoom.for_saint(s, size) if map == Config.MAP_DUNGEON2 else BossRoom.for_seed(s, size)
+				var boss: BossRoom.Layout = BossRoom.for_saint(s, size) if map == Config.MAP_DUNGEON2 else BossRoom.for_demon(s, size) if map == Config.MAP_DUNGEON3 else BossRoom.for_seed(s, size)
 				var rooms: Array[Rect2i] = QuietRooms.ambushes(s, size, map)
 				var ok: bool = rooms.size() == QuietRooms.AMBUSHES[map] and rooms == QuietRooms._pick(s, size, map).ambushes
 				for r: Rect2i in rooms:
@@ -255,7 +255,7 @@ func _check_shut_out() -> void:
 ## One comes AMBUSH_WARN_TICKS after it is sprung and the others AMBUSH_GAP_TICKS apart (in the second dungeon AMBUSH_TOGETHER at a time, AMBUSH_GAPS apart); with
 ## nobody left to chase they stand in the room, round its middle, each on a tile of its own.
 func _check_gaps() -> void:
-	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2, Config.MAP_DUNGEON3]:
 		var d: WorldData = DungeonGen.build(Config.DEFAULT_SEED, DungeonSet.OLD.sizes[map], map)[0]
 		var a: Arena = _arena(d)
 		var room: Rect2i = a.ambush.places[0].floor
@@ -545,7 +545,7 @@ func _check_left_or_awake() -> void:
 
 ## They come from where nobody sees, wherever there is such a place on the ways in.
 func _check_unseen() -> void:
-	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2, Config.MAP_DUNGEON3]:
 		var hidden: int = 0
 		for s: int in range(1, 9):
 			var d: WorldData = DungeonGen.build(s, DungeonSet.OLD.sizes[map], map)[0]

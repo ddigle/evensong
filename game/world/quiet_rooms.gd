@@ -7,7 +7,7 @@ extends RefCounted
 ## elites deep in; DungeonSet.elite_from), then dead ends (rooms without which every other room is still reached), then those far from the boss.
 
 ## How many ambush rooms a dungeon has.
-const AMBUSHES: Dictionary[int, int] = {Config.MAP_DUNGEON: 1, Config.MAP_DUNGEON2: 2}
+const AMBUSHES: Dictionary[int, int] = {Config.MAP_DUNGEON: 1, Config.MAP_DUNGEON2: 2, Config.MAP_DUNGEON3: 2}
 ## PROVISIONAL (not in docs): the buried room is no farther than this (tiles) from ground people walk on, and at least so far from the boss's room.
 const BURIED_NEAR: int = 4
 ## PROVISIONAL (○ 총괄): how far from the arrival (steps) the chapel is at the least where it is nearer than foes come up (_near_chapel): over 200 px as the

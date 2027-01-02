@@ -4,7 +4,7 @@ extends "res://tests/base_test.gd"
 
 const K := preload("res://tests/test_kinds.gd")
 const SaveWorldTest := preload("res://tests/test_save_world.gd")
-const MAPS: Array[int] = [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]
+const MAPS: Array[int] = [Config.MAP_DUNGEON, Config.MAP_DUNGEON2, Config.MAP_DUNGEON3]
 
 var _nodes: Array[Node] = []
 
@@ -61,7 +61,7 @@ func _together(map: int, turn: int) -> int:
 
 func _check_rows() -> void:
 	for map: int in MAPS:
-		var lives: Dictionary = Config.HERETIC_MIX["dungeon" if map == Config.MAP_DUNGEON else "dungeon2"]
+		var lives: Dictionary = Config.HERETIC_MIX[Config.MAP_NAMES[map]]
 		var firsts: Dictionary[StringName, bool] = {}
 		check_eq(Ambush.orders(map), 3, "map %d: three orders" % map)
 		check(Ambush.wave(map, 100) == Ambush.wave(map, 100, 0) and Array(Ambush.wave(map, 100)) == Config.AMBUSH[map], "map %d: the first is AMBUSH's" % map)
