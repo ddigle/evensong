@@ -104,6 +104,12 @@ var last_vitals_mismatch: String = ""
 ## and so what the player sees, while the next state matches the replayed prediction (no correction). These see it.
 var replay_jumps: int = 0
 var max_replay_jump_px: float = 0.0
+## Snares thrown here that the host did not let go (the animal had run off there), and the most such a state was off: this machine stood still for the throw
+## and the host walked on with the frames he held a key in, up to the state that says so (one goes out every third tick: 0, 1 or 2 steps by where in the
+## three the click fell). Not in corrections and max_error_px. The newest state's error, whatever it was for: 0 once he is where the host has him.
+var refused_snares: int = 0
+var max_refused_px: float = 0.0
+var last_error_px: float = 0.0
 
 var _last_dir: Vector2i = Vector2i.ZERO
 var _last_interact: bool = false
@@ -209,6 +215,7 @@ func reconcile(state: NetProtocol.PlayerState) -> float:
 		return -1.0
 	var host: PlayerSim = _sim_of(state)
 	var predicted: PlayerSim = base
+	var snared: bool = pending.any(func(p: Pending) -> bool: return p.frame.seq <= state.ack and p.frame.op == NetProtocol.Op.CAPTURE)
 	if state.ack > base_seq:
 		predicted = host  # a frame we no longer hold: nothing to compare
 		for p: Pending in pending:
@@ -217,6 +224,7 @@ func reconcile(state: NetProtocol.PlayerState) -> float:
 				break
 	var error: float = predicted.pos.distance_to(state.pos)
 	reconciles += 1
+	last_error_px = error
 	# M4b: a hit, a revive (or its progress) is the host's event. M6-fix: the host stepping this player itself (a
 	# quiet client, SessionHost "host_steps") is not told apart here: a state it made counts as a vitals correction
 	# when its timers ran ahead of the prediction's (README "M6b 예측", known issues).
@@ -229,6 +237,11 @@ func reconcile(state: NetProtocol.PlayerState) -> float:
 				or not predicted.vit.same_wire(host.vit):
 			event_corrections += 1
 		max_event_error_px = maxf(max_event_error_px, error)
+		error = 0.0
+	elif snared and predicted.action == Config.CAPTURE_ANIM and state.action != predicted.action:
+		refused_snares += 1
+		action_corrections += 1
+		max_refused_px = maxf(max_refused_px, error)
 		error = 0.0
 	else:
 		if error > 0.0:
@@ -380,4 +393,5 @@ func to_dict() -> Dictionary:
 		"event_corrections": event_corrections, "max_event_error_px": max_event_error_px,
 		"vitals_corrections": vitals_corrections, "respawns": respawns,
 		"replay_jumps": replay_jumps, "max_replay_jump_px": max_replay_jump_px,
+		"refused_snares": refused_snares, "max_refused_px": max_refused_px, "last_error_px": last_error_px,
 	}
