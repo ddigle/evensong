@@ -57,6 +57,8 @@ const BAR_TURNS: int = 4
 ## A low bar nearer than this (px, aside) to the middle of a foe before its own would be taken for that one's. PROVISIONAL (judges): farther aside it is better
 ## left at its own foe's feet than a row away from him.
 const BAR_ON: float = 5.0
+## PROVISIONAL (judges, 01-02): a low bar over another's name keeps so far off it (px): right on it the two were nearly one label.
+const OFF_NAME: float = 4.0
 ## PROVISIONAL (reckoned, to be picked from pictures): how much of its own colours a heretic gives off at night and in a dungeon. The dark elites' middle
 ## tone is a night's ground's, so that they melted into it. 0: none, as it was (--test-night-glow).
 const OWN_LIGHT: float = 1.0
@@ -1259,6 +1261,7 @@ func _part_bars(delta: float) -> void:
 		var with: float = marks - over    # they go with the bar
 		var keep: float = BAR_KEEP if c.row != 0.0 else 0.0    # only where the way back is a jump
 		var y: float = own
+		var rises: bool = false    # a low one that lay on another's name: from there on it goes up
 		for turn: int in BAR_TURNS:
 			var was: float = y
 			for k: int in taken.size():
@@ -1266,7 +1269,10 @@ func _part_bars(delta: float) -> void:
 				var aside: float = absf(it.get_center().x - c.loft_at.x)
 				if aside >= Heretic.BAR_SIZE.x + 2 + keep:
 					continue
-				if c.low or k < lows:
+				if rises:
+					if y > it.position.y - 4.0 and y < it.end.y + 2.0:
+						y = it.position.y - 4.0
+				elif c.low or k < lows:
 					if y < it.end.y + 2.0 and (y > it.position.y - 4.0 - keep or c.low and aside < BAR_ON + keep / 2.0):
 						y = it.end.y + 2.0
 				elif y > it.position.y - 4.0 - (keep if over > 0.0 else 0.0) and y - with < it.end.y + 2.0 + keep:
@@ -1275,6 +1281,12 @@ func _part_bars(delta: float) -> void:
 				if not c.low and absf(it.get_center().x - c.loft_at.x) < (it.size.x + Heretic.BAR_SIZE.x) / 2.0 + 1.0 + keep \
 						and y > it.position.y - 4.0 - (keep if over > 0.0 else 0.0) and y - with < it.end.y + 2.0 + keep:
 					y = minf(y, minf(it.position.y, own - over if over > 0.0 else INF) - 4.0)
+			for other: Card in _named:
+				var it: Rect2 = _name_place(other, 0.0)
+				if c.low and other != c and absf(it.get_center().x - c.loft_at.x) < (it.size.x + Heretic.BAR_SIZE.x) / 2.0 + 1.0 + keep \
+						and y > it.position.y - 4.0 - OFF_NAME and y < it.end.y + 2.0 + keep:    # up, onto his own shins: farther down it would be over the head of him whose name it is
+					y = it.position.y - 4.0 - OFF_NAME
+					rises = true
 			if y == was:
 				break
 		taken.append(Rect2(c.loft_at.x - Heretic.BAR_SIZE.x / 2.0 - 1.0, y - 1.0 - with, Heretic.BAR_SIZE.x + 2, Heretic.BAR_SIZE.y + 2 + with))
@@ -1285,7 +1297,7 @@ func _part_bars(delta: float) -> void:
 			taken.append(Rect2(c.loft_at.x - Heretic.BAR_SIZE.x / 2.0 - 1.0, own - over, Heretic.BAR_SIZE.x + 2, over - 2.0))
 		c.row = y - own
 		if _named.has(c):
-			names.append(_name_place(c, minf(c.row, 0.0)))
+			names.append(_name_place(c, 0.0 if c.low else minf(c.row, 0.0)))
 		if not c.low and c.row_now != 0.0 and c.row_now != INF:    # the bar goes on from where it is seen, though his arm goes up or down
 			c.row_now += c.bar_was - h.bar_y()
 		c.bar_was = h.bar_y()
@@ -1300,7 +1312,7 @@ func _part_bars(delta: float) -> void:
 	for c: Card in _lows:    # hurt or not yet: his first blow's number too
 		var h: Heretic = c.node
 		var foot: float = (c.at - up_of(c.at)).y
-		h.bar_under = BAR_UNDER + (c.row if c.low else 0.0)
+		h.bar_under = BAR_UNDER + (maxf(c.row, 0.0) if c.low else 0.0)
 		var k: int = 0
 		while k < down.size():    # and no other's bar is under its line
 			var it: Rect2 = down[k]
