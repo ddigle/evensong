@@ -5,6 +5,7 @@ extends "res://tests/base_test.gd"
 
 func run() -> Array[String]:
 	_check_nights()
+	_check_first()
 	_check_landing()
 	_check_door()
 	return failures
@@ -22,6 +23,48 @@ func _check_nights() -> void:
 		check(DayClock.phase_at(t) == DayClock.Phase.NIGHT and DayClock.phase_at(t - FallingStar.FALL_TICKS) == DayClock.Phase.NIGHT, "in the dark of the night (%d)" % t)
 		check(Weather.at(1, day, t).rain <= 0.0, "not in the rain")
 	check(nights > days / 6 and nights < days / 2, "some nights have one: %d of %d" % [nights, days])
+
+
+## docs/design/life-hours.md (the first three days): every world has had one by its second night. Only a world with none up to then is given one, in that
+## night alone, and it is the same one in whatever order the nights are asked for and in a world that was closed and opened again.
+func _check_first() -> void:
+	var by: int = FallingStar.BY_NIGHT
+	var given: int = 0
+	for world_seed: int in range(1, 201):
+		var drawn: Array[int] = []
+		var all: Array[int] = []
+		for night: int in range(1, by + 4):
+			drawn.append(FallingStar._drawn(world_seed, night))
+			all.append(FallingStar.tick_of(world_seed, night))
+		var most: int = drawn.slice(0, by).max()
+		var none: bool = most < 0
+		var has: int = all.slice(0, by).max()
+		check(has >= 0, "seed %d: one by the second night" % world_seed)
+		if none:
+			given += 1
+			var t: int = all[by - 1]
+			check(DayClock.phase_at(t) == DayClock.Phase.NIGHT and DayClock.phase_at(t - FallingStar.FALL_TICKS) == DayClock.Phase.NIGHT, "seed %d: in the dark" % world_seed)
+			var w: Weather = Weather.at(world_seed, by, t)
+			check(w.rain <= 0.0 and w.fog <= 0.0, "seed %d: under a clear sky" % world_seed)
+			drawn[by - 1] = t
+		check_eq(all, drawn, "seed %d: every other night as it was drawn" % world_seed)
+		check_eq(FallingStar.tick_of(world_seed, by), all[by - 1], "seed %d: the same, asked after the others" % world_seed)
+	check(given > 50 and given < 150, "some worlds need it: %d of 200" % given)
+	var one: int = range(1, 50).filter(func(s: int) -> bool: return FallingStar._drawn(s, 1) < 0 and FallingStar._drawn(s, by) < 0)[0]
+	var d: WorldData = SurfaceGen.generate(one)
+	var lands: int = FallingStar.tick_of(one, by)
+	var s: FallingStar = FallingStar.new()
+	s.follow(d, by, lands - 10)
+	var again: FallingStar = FallingStar.new()  # the world was closed before it fell, and opened as it falls
+	again.follow(SurfaceGen.generate(one), by, lands - 10)
+	check_eq([again.tick, again.at], [s.tick, s.at], "opened again: the same star on the same tile")
+	var edits: Array[EditLog.WorldEdit] = s.landing(d, lands)
+	if not check(edits.size() == 1, "it lands"):
+		return
+	EditLog.apply_to_data(d, edits[0])
+	var after: FallingStar = FallingStar.new()
+	after.follow(d, by, lands + 50)
+	check(after.landing(d, lands + 50).is_empty() and after.lies(d, lands + 50) == s.at, "opened after it fell: it lies there, and no other comes")
 
 
 func _check_landing() -> void:

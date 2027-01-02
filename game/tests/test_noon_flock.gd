@@ -4,6 +4,7 @@ extends "res://tests/base_test.gd"
 
 const VIEW: Vector2 = Vector2(480.0, 270.0)
 const AT: int = NoonFlock.AT
+const FIRST: int = NoonFlock.FROM_DAY
 
 
 func run() -> Array[String]:
@@ -50,9 +51,9 @@ func _walked(d: WorldData) -> Dictionary[Vector2i, bool]:
 ## On bare fields, a morning and a midday together are a day's share as ever; the place is one he can walk to, and is found on the map till one is left.
 func _check_days(village: int) -> void:
 	for world_seed: int in [1, 2, 3]:
-		var d: WorldData = _bare(world_seed, village, 4)
+		var d: WorldData = _bare(world_seed, village, FIRST - 1)
 		check(NoonFlock.grows(d, AT - 1, AT).is_empty(), "not before day %d" % NoonFlock.FROM_DAY)
-		check_eq(WildGrowth.count_of(WildGrowth.edits(d, 4), &"wild"), 6, "those mornings have it all")
+		check_eq(WildGrowth.count_of(WildGrowth.edits(d, FIRST - 1), &"wild"), 6, "those mornings have it all")
 		var reach: Dictionary[Vector2i, bool] = _walked(d)
 		for day: int in range(NoonFlock.FROM_DAY, NoonFlock.FROM_DAY + 12):
 			d = _bare(world_seed, village, day)
@@ -105,22 +106,22 @@ func _check_sixth() -> void:
 	for only: StringName in [&"wild", &"mushroom_", &"wild_healing"] as Array[StringName]:
 		var d: WorldData = SurfaceGen.generate(5, Config.MAP_SIZE, Village.Kind.OAK)
 		d.progress = WorldProgress.new()
-		for day: int in range(4, 11):
+		for day: int in range(FIRST - 1, FIRST + 6):
 			d.progress.day = day
 			_put(d, WildGrowth.edits(d, day))
 			var his: Array[Vector2i] = WorldItems.gatherable_cells(d).filter(func(c: Vector2i) -> bool:
 				return String(WorldItems.gatherable_at(d, c)).begins_with(only) and Config.GATHER_ON_GRASS.has(WorldItems.gatherable_at(d, c)))
-			check(day == 4 or his.size() == (4 if day == 5 else 6), "who picks %s only, the morning of day %d: %d" % [only, day, his.size()])
+			check(day < FIRST or his.size() == (4 if day == FIRST else 6), "who picks %s only, the morning of day %d: %d" % [only, day, his.size()])
 			for c: Vector2i in his:
 				d.set_value(WorldData.Layer.VEGETATION, c, 0)
 			_put(d, NoonFlock.grows(d, AT - 1, AT))
 	for world_seed: int in [1, 2, 3, 4]:
-		var d: WorldData = _bare(world_seed, Village.Kind.OAK, 5)
-		for day: int in range(5, 9):
+		var d: WorldData = _bare(world_seed, Village.Kind.OAK, FIRST)
+		for day: int in range(FIRST, FIRST + 4):
 			d.progress.day = day
 			_put(d, WildGrowth.edits(d, day))
 			var herbs: Array[Vector2i] = WorldItems.gatherable_cells(d).filter(func(c: Vector2i) -> bool: return WildGrowth.family(WorldItems.gatherable_at(d, c)) == &"wild")
-			check_eq(herbs.size(), 4 if day == 5 else 6, "seed %d, the morning of day %d" % [world_seed, day])
+			check_eq(herbs.size(), 4 if day == FIRST else 6, "seed %d, the morning of day %d" % [world_seed, day])
 			for c: Vector2i in WorldItems.gatherable_cells(d):
 				d.set_value(WorldData.Layer.VEGETATION, c, 0)
 			_put(d, NoonFlock.grows(d, AT - 1, AT))

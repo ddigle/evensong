@@ -154,6 +154,9 @@ static func setup_arena(a: Arena, day: DayClock, spread: CorruptionSpread, o: Cl
 		a.breath = Breath.new()
 	if a.map_id == Config.MAP_DUNGEON2:
 		a.find = DayFind.new()
+	if a.map_id == Config.MAP_DUNGEON3 and Config.LAVA_SPILLS:
+		a.spill = LavaSpill.new()
+		a.spill.setup(a.data.world_seed, DungeonGen.lava_pools(a.data))
 
 
 ## A test flag's heretics on tiles `cells` of arena `a` (--test-heretic, --test-dungeon-heretic), each of its --test-heretic-kind.
