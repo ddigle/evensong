@@ -241,6 +241,7 @@ var _buffer_skill_key: int = -1
 var _buffer_skill_slot: int = -1
 var _skill_walk: int = 0  # so many ticks yet may a skill pressed on the walk wait for somebody it meets (HeldBlow.skill_waits)
 var _skill_walks: bool = false  # and does
+var _walked_ago: int = HeldBlow.LIFT_TICKS + 1  # ticks since a walk key was down
 var _skill_stood: int = 0  # the ticks he has stood since
 var _click_walk: int = 0  # a click by itself (HeldBlow.click_waits), the same way
 var click_waits: bool = false  # and it does so in this tick, for what shows it (AimMark3D)
@@ -795,6 +796,8 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	var f: NetProtocol.InputFrame = NetProtocol.InputFrame.new(0, input)
 	drink = drink and heal_key_on and potions_on
 	var by_pad: bool = Pad.on and test_aim == null
+	_walked_ago = 0 if input != Vector2i.ZERO else _walked_ago + 1
+	var walks_still: bool = _walked_ago <= (0 if by_pad else HeldBlow.LIFT_TICKS)
 	if by_pad:
 		Pad.step(skill or skill_slot >= 0 or _buffer_skill > 0 or aim.slot >= 0)
 	if _keys_taken >= 0:
@@ -861,8 +864,8 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 			_buffer_skill = hold
 			_buffer_skill_key = skill_slot if skill_slot >= 0 else BUFFER_KEY_1
 			_buffer_skill_slot = inventory.selected
-			_skill_walk = HeldBlow.SKILL_TICKS if input != Vector2i.ZERO else 0
-			_skill_stood = 0
+			_skill_walk = HeldBlow.SKILL_TICKS if walks_still else 0
+			_skill_stood = HeldBlow.STOOD_TICKS - HeldBlow.BACK_TICKS if input == Vector2i.ZERO else 0
 		elif _buffer_skill_key == BUFFER_KEY_1 and _buffer_skill_slot != inventory.selected \
 				and Skills.kit_skill(class_id(), Skills.Slot.IDENTITY) == Skills.POTION_THROW:
 			_buffer_skill = 0  # nor was that throw for this potion
@@ -1069,7 +1072,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		if use_pressed:
 			gear_refused.emit("use", Gear.WHY_BROKEN)  # M7a, Config.GEAR_BROKEN_UNUSABLE
 	elif free and (use_pressed or (use_held and not _hold_taken and Config.ACTION_REPEAT_WHILE_HELD)) \
-			and not ((mashes or not use_pressed) and f.dir != Vector2i.ZERO \
+			and not ((mashes or not use_pressed) and walks_still \
 			and (held_blow.waits(fight, self, selected, f.aim, aim_cell) or RightTool.idle(data, sim_position, selected, aim_cell))):
 		var why_use: Array[String] = []
 		var anim: int = WorldItems.use_action(sim_position, inventory, inventory.selected, aim_cell, why_use)

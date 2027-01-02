@@ -462,6 +462,24 @@ REDRAWN = {
 ..kkkkkkkk.k.k..
 ................
 """),
+    # The steadying rune: a broken piece of blue stone with a mark cut into it and filled with gold. For another rune only the mark (s, X, Y) is another.
+    "rune_steady": ({"k": "141722", "H": "c9d6e4", "h": "8297b2", "g": "6d83a0", "c": "586d8b", "b": "3a4a69", "a": "28334d", "s": "33435f", "X": "ffc23c", "Y": "ffeb9c"}, """
+................
+........kkkk....
+......kkHHHhk...
+....kkHHhhhhbk..
+...kHhhYhhhgbak.
+...kHhYhYhggbak.
+..kHhYhshYggbak.
+..kHXhsXhgXgcak.
+.kHhhXhhsXgscak.
+.khhhhXgXgsgcbk.
+.khhgggXgsgccbk.
+..kcggggsccbbak.
+...kbccccbbaak..
+....kkkaaakkk...
+.......kkk......
+................"""),
     # A torch to carry, aslant, its wound head burning; where it is put down it still stands in its stone (04-env/hd2d-props).
     "torch": ({"k": "1a1319", "q": "4a1810", "r": "c43a1c", "o": "f0882c", "y": "fcc04a", "Y": "fff0b0", "T": "c8a878", "5": "8f6a45", "i": "8a8484", "j": "4f4a4c",
             "d": "a8683f", "c": "6e3d24"}, """
