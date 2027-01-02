@@ -4686,8 +4686,8 @@ func _look_at_vows() -> void:
 		hud.crafting.refresh()
 
 
-## A session's _watch_vow, of the fight on this machine's map (`f`; null: none. A guest's is a shadow of the host's: its record is what the host last said
-## of him, _vow_record). Dead, it waits for the word of the win (_vow_won).
+## A session's _watch_vow, of the fight on this machine's map (`f`; null: none, or a guest just come who has heard nothing of it yet: SessionBots.boss_here.
+## A guest's is a shadow of the host's: its record is what the host last said of him, _vow_record). Dead, it waits for the word of the win (_vow_won).
 func _watch_vow_in_session(f: BossFight) -> void:
 	if hud == null or player == null:
 		return
@@ -4697,8 +4697,6 @@ func _watch_vow_in_session(f: BossFight) -> void:
 	if f == null or f.sim == null or f.sim.state == BossSim.State.DEAD or vow.taken.is_empty() or vow.world != _vow_world() \
 			or Vow.boss_of(vow.taken) != f.call_id():
 		return
-	if net.client != null and net.client.combat != null and net.client.combat.last_tick < 0:
-		return  # just come: nothing heard yet of how the host's boss is
 	if not f.sim.awake() or f.sim.state == BossSim.State.RETURN:  # he walks home to begin anew: asleep for one tick only, which a guest may not see
 		_vow_here = true
 		if vow.begun:

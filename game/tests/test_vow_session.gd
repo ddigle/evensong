@@ -236,13 +236,16 @@ func _goes(state: BossSim.State, heard: bool = true, map: int = DOWN_THERE) -> v
 	combat.map = map
 	combat.arena = Arena.mirror(_main.worlds[map].data)
 	combat.arena.boss = BossFight.mirror(combat.arena, _main.arenas[map].boss.site(), false, _main.arenas[map].boss.id)
-	combat.last_tick = 0 if heard else -1
+	combat.known = heard
 	combat.local_slot = ME
 	_main.net.client.combat = combat
 	_main.net.local.map_id = map
 	_main._show_map(map)
 	_f = combat.arena.boss
-	_looks(state)
+	if heard:
+		_looks(state)
+	else:
+		_main._watch_vow_in_session(_main.net.bots.boss_here())
 
 
 func _looks(state: BossSim.State) -> void:
@@ -342,7 +345,7 @@ func _check_absent() -> void:
 			_main._on_fight_won(_record(9999, _p.get_instance_id()), BossSim.LEADER)
 		elif how == "just come":
 			_goes(BossSim.State.SLEEP, false)  # how a shadow stands before the host's first word
-			_main.net.client.combat.last_tick = 0
+			_main.net.client.combat.known = true
 			_looks(BossSim.State.CHASE)
 		else:
 			_goes(BossSim.State.SLEEP)
