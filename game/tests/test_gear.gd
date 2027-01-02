@@ -331,13 +331,15 @@ func _check_silver_in_main() -> void:
 		var room: int = UiText.width(NamesKo.STEADY_ARMOR_NOTE) if anvil else Hud.note_room(Vector2i(480, 270))
 		for text: String in [NamesKo.gear_worn(9, 9, true, anvil), NamesKo.gear_worn(9, 0, true, anvil), NamesKo.gear_worn(0, 9, false, anvil)]:
 			check(UiText.width(text) <= room, "'%s' is a short note" % text)
+		if anvil:
+			check_eq(NamesKo.BROKE_W, room, "what gear_broke holds to")
 		for id: StringName in Config.GEAR_DURABILITY:
 			check(UiText.width(NamesKo.gear_broke(id, true, anvil)) <= room, "%s's note is a short one" % id)
 			for other: StringName in Config.GEAR_DURABILITY:
-				if Gear._stands_in(ItemStack.new(other, 1, 0), id):  # the longest pairs are four px over: rare, and well within the view
+				if Gear._stands_in(ItemStack.new(other, 1, 0), id):
 					for slot: int in [-1, 8]:
 						var text: String = NamesKo.gear_broke(id, true, anvil, other, slot)
-						check(UiText.width(text) <= room + (0 if slot < 0 else 4), "'%s' is a short note (%d of %d)" % [text, UiText.width(text), room])
+						check(UiText.width(text) <= room, "'%s' is a short note (%d of %d)" % [text, UiText.width(text), room])
 	await _check_spare(main, q)
 	main.get_parent().remove_child(main)
 	main.free()

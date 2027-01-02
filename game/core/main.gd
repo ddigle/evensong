@@ -6593,7 +6593,10 @@ static func element_way(inv: Inventory, class_id: String, stores: Dictionary[Str
 		says = NamesKo.HINT_ELEMENT_ALL if up else NamesKo.HINT_ELEMENT_UP
 	elif up and have == Config.ELEMENT_CRYSTALS - 1 and shop != null and shop.left_of(of) > 0 and Shop.money_in(inv) >= Shop.price_of(of):
 		says = NamesKo.HINT_ELEMENT_ONE
-	return says.format({"crystal": NamesKo.item(of), "weapon": NamesKo.item(best.id), "have": have, "need": Config.ELEMENT_CRYSTALS})
+	var words: Dictionary[String, Variant] = {"crystal": NamesKo.item(of), "weapon": NamesKo.item(best.id), "have": have, "need": Config.ELEMENT_CRYSTALS}
+	if UiText.width(says.format(words)) + 2 * Hud.NEXT_STEP_PAD > Hud.NEXT_STEP_W:
+		says = says.trim_suffix(" 입힙니다")  # the longest name there is: as HINT_ELEMENT_UP goes
+	return says.format(words)
 
 
 ## PROVISIONAL (docs/design/balance.md, the leader against each first gear: three help more than the weapon or the armour): the healing potions to

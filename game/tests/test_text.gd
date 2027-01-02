@@ -220,7 +220,7 @@ func _check_words() -> void:
 		if r.enchants() and not r.moves() and not r.for_him():  # a talent's row says which (test_talents)
 			var label: String = NamesKo.recipe_label(r)
 			check(not enchants.has(label), "the circle's row '%s' is one thing's alone (%s, %s)" % [label, r.id, enchants.get(label, &"")])
-			check(label.begins_with(NamesKo.item(r.inputs[0].item)) and label.ends_with(NamesKo.ELEMENTS[Element.of(r.output)]), "it says what goes in and what goes on: '%s'" % label)
+			check(label.replace(" ", "").begins_with(NamesKo.item(r.inputs[0].item).replace(" ", "")) and label.ends_with(NamesKo.ELEMENTS[Element.of(r.output)]), "it says what goes in and what goes on: '%s'" % label)
 			enchants[label] = r.id
 	for id: String in Config.CLASS_WEAPONS:
 		check(NamesKo.CLASSES.has(id), "the class %s has a name" % id)

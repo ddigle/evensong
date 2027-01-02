@@ -517,6 +517,8 @@ var time_step: int = 0
 ## plate as see-through as a refusal's, this far past the text each side.
 const NEXT_STEP_TOP: int = 4
 const NEXT_STEP_PAD: int = 4
+## IMPL (px): the widest that plate may be, the middle half of the view (tests/test_guide.gd).
+const NEXT_STEP_W: int = 240
 ## PROVISIONAL (playtest night-7): the down block's top (its line, then the bars), and under a boss bar this much lower, apart from it.
 const DOWN_BOSS_DROP: int = 6
 ## PROVISIONAL (playtest night-7): the revive bar this much further under the bleed bar, so its name beside it stands clear of the bleed bar.

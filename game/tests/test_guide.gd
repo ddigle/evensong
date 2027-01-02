@@ -709,7 +709,7 @@ func _check_element_row() -> void:
 		inv.add(&"crystal_earth", 1)
 		check(str(said.call(true, false)).begins_with("땅 결정 1/2"), "%s: as many of each: earth, for the bosses" % class_id)
 		inv.add(&"crystal_ice", 2)
-		check_eq([said.call(true, true), said.call(true, false)], ["얼음 결정 2/2 · 마법진에서 %s에 입힙니다" % NamesKo.item(iron), "얼음 결정 2/2 · 지상의 마법진에서 %s에" % NamesKo.item(iron)], "%s: enough of one" % class_id)
+		check_eq([said.call(true, true), said.call(true, false)], ["얼음 결정 2/2 · 마법진에서 %s에%s" % [NamesKo.item(iron), "" if class_id == "cleric" else " 입힙니다"], "얼음 결정 2/2 · 지상의 마법진에서 %s에" % NamesKo.item(iron)], "%s: enough of one" % class_id)
 		check_eq(Crafting.refusal(Crafting.recipe(Element.variant(iron, Element.ICE)), class_id, inv), "", "%s: and it is made of that" % class_id)
 		for text: String in [bought, one, said.call(true, false), said.call(true, true), NamesKo.HINT_CIRCLE_ALL, NamesKo.HINT_CIRCLE.format({"short": NamesKo.HOW_MORE.format({"of": NamesKo.ingredient(stones), "have": 0, "need": stones.count})}), NamesKo.HINT_SILVER_TOO.format({"item": NamesKo.item(&"armor_t2"), "have": 3, "need": 4})] as Array[String]:
 			check(UiText.width(text) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2, "'%s' stays in the middle half (%d px)" % [text, UiText.width(text)])
