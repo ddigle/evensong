@@ -2701,13 +2701,14 @@ const SAINT_DEAD_LIGHT_RADIUS_PX: int = 64
 const SAINT_DEAD_LIGHT_ENERGY: float = 0.75
 
 # --- the third dungeon's boss (docs/design/foes.md 8, ○; its names and its looks are borrowed for now) ---------------------------------------
-## PROVISIONAL (a paper's, not measured yet): the demon, BOSS2's form. It fights with the saint's three kinds of blow (BossSim.like) and leaves fire where
+## PROVISIONAL (measured 01-02, a hand that leaves three warnings of four, silver made as strong as the third tier: 2600 HP was over in 81 s, under the 85 meant for it;
+## 3000 alone lost half the fights, most to the crush, so that went 22 -> 18: 73 of 100 won, 91 s): the demon, BOSS2's form. It fights with the saint's three kinds of blow (BossSim.like) and leaves fire where
 ## the saint leaves pools: that is no ward of its own, it takes the floor from under who fights it. No blow on it is halved.
 ## At half it calls one of each of BOSS3_CALLS, once a fight, as the leader calls his. fires_max: of its fires burning at once (past it a circle still
 ## hits and leaves none). keeps_px: within so many px of a fallen pillar's middle (three tiles round its tile) none of them catches, and those that burn
 ## there go out as it lands.
 const BOSS3: Dictionary[String, float] = {
-	"hp_base": 2600.0, "hp_per_player_pct": 80.0, "players_cap": 9.0,
+	"hp_base": 3000.0, "hp_per_player_pct": 80.0, "players_cap": 9.0,
 	"speed": 40.0, "sight_px": 256.0, "reset_ticks": 480.0, "leash_px": 320.0, "home_stuck_ticks": 120.0,
 	"hit_radius_px": 13.0, "hit_height_px": 45.0, "melee_bonus_px": 4.0,
 	"stun_pct": 40.0, "stun_immune_ticks": 240.0, "slow_pct": 50.0,
@@ -2726,7 +2727,7 @@ const BOSS3_ATTACKS: Dictionary[StringName, Dictionary] = {
 		"fire_ticks": 8 * 60, "fire_interval": 30, "fire_damage": 4, "weight_near": 2, "weight_far": 3},
 	&"fan": {"telegraph": 48, "after": 18, "length_px": 160.0, "half_width_px": 8.0, "lines": 3, "spread_deg": 30.0, "damage": 18, "show_ticks": 18,
 		"weight_near": 2, "weight_far": 3},
-	&"crush": {"telegraph": 60, "after": 24, "radius_px": 56.0, "damage": 22, "trigger_px": 44.0, "weight_near": 3, "weight_far": 0},
+	&"crush": {"telegraph": 60, "after": 24, "radius_px": 56.0, "damage": 18, "trigger_px": 44.0, "weight_near": 3, "weight_far": 0},
 }
 ## What the demon leaves (BOSS_RELIC's rules). PROVISIONAL: its name; what it is for comes with the altar's third tier (docs/design/life-third.md).
 const DEMON_RELIC: StringName = &"demon_relic"
