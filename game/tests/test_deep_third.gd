@@ -113,6 +113,8 @@ func _check_columns() -> void:
 	var walls: int = 0
 	var open: int = 0
 	var behind: int = 0
+	var strays: int = 0
+	var tallest: float = 0.0
 	for y: int in range(2, p.size.y - 2):
 		for x: int in range(2, p.size.x - 2):
 			for side: DeepCut.Facing in [DeepCut.Facing.SOUTH, DeepCut.Facing.EAST, DeepCut.Facing.WEST] as Array[DeepCut.Facing]:
@@ -123,7 +125,8 @@ func _check_columns() -> void:
 				var cut: DeepCut = DeepCut.new(p, shape)
 				var s0: int = x if DeepCut.across(side) else y
 				DeepThird.columns(DeepMason.new(cut), x, y, side, DeepCut.plane_of(x, y, side), s0, Vector2.ZERO)
-				var wide: Dictionary[int, bool] = {}  # by sixteenths of the tile: a front from the floor to the rock's edge
+				var wide: Dictionary[int, float] = {}  # by sixteenths of the tile: how much of the way from the floor to the rock's edge has a front
+				var most: float = 0.0
 				var l: Vector2 = cut.edge(x, y, side)
 				for i: int in range(0, cut.solid.at.size(), 4):
 					var low: float = INF
@@ -136,17 +139,58 @@ func _check_columns() -> void:
 						high = maxf(high, v.y)
 						from = minf(from, (v.x if DeepCut.across(side) else v.z) - s0)
 						to = maxf(to, (v.x if DeepCut.across(side) else v.z) - s0)
-					if cut.solid.uv2[i].y < -0.5 and low < 0.01 and high > minf(l.x, l.y) - 2.0 * DeepCut.DOT:
+						var row: float = cut.solid.uv[i + k].y * DeepCut.SIZE.y
+						strays += int(cut.solid.uv2[i].y == -1.0 and (row < DeepCut.RAW_ROW - 0.01 or row > DeepCut.RAW_ROW + 96.01))
+					if cut.solid.uv2[i].y == -1.0:
+						most = maxf(most, high)
 						for q: int in 16:
 							if from <= (q + 0.5) / 16.0 and to >= (q + 0.5) / 16.0:
-								wide[q] = true
-				open += int(wide.size() < 16)
+								wide[q] = wide.get(q, 0.0) + high - low
+				open += int(wide.size() < 16 or wide.values().any(func(far: float) -> bool: return far < minf(l.x, l.y) - 2.0 * DeepCut.DOT))
+				tallest = maxf(tallest, most)
 				var hangs: DeepCut = DeepCut.new(p, shape)
 				hangs.stamp(side, DeepCut.plane_of(x, y, side), DeepThird.IN_FACE, s0 + 0.5, 0.8, DeepVeins.LUMP_OUT, 1, Color.WHITE)
 				var out: float = absf((hangs.cards.at[0].z if DeepCut.across(side) else hangs.cards.at[0].x) - DeepCut.plane_of(x, y, side))
 				behind += int(out < DeepThird.FRONT)
 	check(walls == 300 and open == 0, "columns close every wall from the floor to the rock's edge (%d of %d do not)" % [open, walls])
 	check_eq(behind, 0, "and what hangs on one hangs before them")
+	check(tallest > 96.0 * DeepCut.DOT and strays == 0, "the highest (%.1f units) are higher than their picture, and still show nothing else (%d corners do)" % [tallest, strays])
+	_check_hung(p)
+
+
+## Chains and soot hang before the columns too, and no stone lies in the lava.
+func _check_hung(p: DeepPlan) -> void:
+	var lent: Array[StringName] = []  # the pieces are the art's
+	for key: StringName in [&"things/chain0", &"things/torch0", &"things/torch1", &"things/brazier"] as Array[StringName]:
+		if not DeepPieces._all.has(key):
+			DeepPieces._all[key] = DeepPieces.Piece.new()
+			DeepPieces._all[key].at = PackedVector3Array([Vector3.ZERO])
+			DeepPieces._all[key].normal = PackedVector3Array([Vector3.UP])
+			lent.append(key)
+	var lot: DeepLot = DeepLot.new(Vector2i.ZERO)
+	DeepThings.new(p, lot)._torch(5, 7)
+	check(lot.soot.size() == 1 and lot.soot[0].z > 7.0 + DeepThird.FRONT, "its lamps' soot is on the columns, not behind them")
+	var hung: float = _hung_at(p)
+	p.third = false
+	check_eq(snappedf(hung - _hung_at(p), 0.001), DeepThird.FRONT, "a chain hangs as far before them as before hewn stones")
+	p.third = true
+	for key: StringName in lent:
+		DeepPieces._all.erase(key)
+	var shape: DeepShape = _shape(p)
+	var cut: DeepCut = DeepCut.new(p, shape)
+	var walls: DeepWalls = DeepWalls.new(cut)
+	for c: Vector2i in p.lava:
+		walls.tile(c.x, c.y)
+	check(p.lava.size() > 50 and cut.cards.at.is_empty(), "no stone fell into the lava (%d corners)" % cut.cards.at.size())
+
+
+static func _hung_at(p: DeepPlan) -> float:
+	var lot: DeepLot = DeepLot.new(Vector2i.ZERO)
+	DeepThings.new(p, lot)._hang(&"chain0", 5, 7)
+	var far: float = -INF
+	for at: Vector3 in lot.things.at:
+		far = maxf(far, at.z)
+	return far
 
 
 static func _shape(p: DeepPlan) -> DeepShape:
@@ -178,6 +222,8 @@ func _check_heads() -> void:
 	var over: float = 0.0
 	var steps: int = 0
 	var open: int = 0
+	var cracks: int = 0
+	var afloat: int = 0
 	for y: int in range(2, p.size.y - 2):
 		for x: int in range(2, p.size.x - 2):
 			if not p.rock(x, y):
@@ -187,6 +233,15 @@ func _check_heads() -> void:
 				broken += 1
 				var cut: DeepCut = DeepCut.new(p, shape)
 				DeepThird.heads(cut, x, y, t, white)
+				var tops: Dictionary[int, bool] = {}  # by dots
+				for i: int in range(0, cut.solid.at.size(), 4):
+					if cut.solid.normal[i].y > 0.5:
+						tops[roundi(cut.solid.at[i].y / DeepCut.DOT)] = true
+				DeepVeins.new(cut).crack(x, y, 2)
+				for i: int in range(0, cut.cards.at.size(), 4):
+					if cut.cards.normal[i].y > 0.5:
+						cracks += 1
+						afloat += int(not tops.has(roundi((cut.cards.at[i].y - 0.02) / DeepCut.DOT)))
 				var wide: float = 0.0
 				var top: float = -INF
 				for k: int in white.size():
@@ -216,7 +271,7 @@ func _check_heads() -> void:
 				DeepWalls.new(cut).tile(x, y)
 				var plane: float = DeepCut.plane_of(x, y, side)
 				var s0: int = x if DeepCut.across(side) else y
-				var closed: Dictionary[int, bool] = {}
+				var closed: Dictionary[int, float] = {}
 				for i: int in range(0, cut.solid.at.size(), 4):
 					var v: PackedVector3Array = cut.solid.at.slice(i, i + 4)
 					if cut.solid.uv2[i].y != -1.0 or absf(cut.solid.normal[i].y) > 0.5:
@@ -225,16 +280,18 @@ func _check_heads() -> void:
 					var b: float = (v[1].x if DeepCut.across(side) else v[1].z) - s0
 					var far: float = absf((v[0].z if DeepCut.across(side) else v[0].x) - plane)
 					var at: float = (a + b) * 0.5
-					if far > DeepThird.FRONT + 0.001 or v[0].y > lerpf(its.x, its.y, at) + 0.001 or v[2].y < lerpf(mine.x, mine.y, at) - 2.0 * DeepCut.DOT - absf(mine.y - mine.x) * 0.3:
+					if far > DeepThird.FRONT + 0.001:
 						continue
+					var gone: float = maxf(v[2].y - maxf(v[0].y, lerpf(its.x, its.y, at)), 0.0) / (lerpf(mine.x, mine.y, at) - lerpf(its.x, its.y, at) - 2.0 * DeepCut.DOT - absf(mine.y - mine.x) * 0.3)
 					for q: int in 16:
 						if minf(a, b) <= (q + 0.5) / 16.0 and maxf(a, b) >= (q + 0.5) / 16.0:
-							closed[q] = true
-				open += int(closed.size() < 16)
+							closed[q] = closed.get(q, 0.0) + gone
+				open += int(closed.size() < 16 or closed.values().any(func(part: float) -> bool: return part < 1.0))
 	check(broken > 500 and heads >= broken * 8, "near a floor and where it falls away columns end (%d tiles, %d halves of heads)" % [broken, heads])
 	check_eq(tall, 0, "none stands far over the rock that was there")
 	check_eq(out, 0, "none lies over a floor")
 	check_eq(thin, 0, "and they cover their tiles")
+	check(cracks >= broken * 4 and afloat == 0, "a crack over them lies on them (%d of %d do not)" % [afloat, cracks])
 	check_between(over / heads, -0.06, 0.06, "on the whole they are as high as that rock")
 	check(steps > 20 and open == 0, "columns close the steps of the rock (%d of %d do not)" % [open, steps])
 
@@ -246,3 +303,7 @@ func _check_drawn_once() -> void:
 	DeepLook._third = 0
 	check(not DeepLook.melts(d), "and not without its art")
 	DeepLook._third = 1
+	var knows: Array[String] = []
+	for u: Dictionary in DeepLook.melting().get_shader_uniform_list():
+		knows.append(str(u["name"]))
+	check(knows.has("melt") and knows.has("ask"), "its floor's shader compiles (%d)" % knows.size())

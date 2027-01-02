@@ -115,7 +115,7 @@ func _torch(x: int, y: int) -> void:
 		lot.put(&"brazier", Vector3(x + 0.5, foot, y + 0.30))
 	else:
 		lot.put(StringName("torch%d" % int(_chance(x, y + 9) * 2)), Vector3(x + 0.5, foot, y + 0.26), _chance(x + 3, y) < 0.5)
-	lot.soot.append(Vector4(x + 0.5, 1.2 if large else 1.75, y + 0.14, minf(plan.high(x, y - 1).y + 0.2, 2.9)))
+	lot.soot.append(Vector4(x + 0.5, 1.2 if large else 1.75, y + 0.14 + (DeepThird.FRONT if plan.third else 0.0), minf(plan.high(x, y - 1).y + 0.2, 2.9)))
 	_lamp(Vector3(x + 0.5, 1.6 * H if large else 1.15 * H, y + 1.05), TORCH_LIGHT, Vector2(TORCH.x, BRAZIER_FORCE if large else TORCH.y))
 
 
@@ -174,7 +174,7 @@ func _place_ordered(what: StringName, x: int, y: int, wall: float) -> void:
 
 
 func _hang(what: StringName, x: int, y: int) -> void:
-	lot.put(what, Vector3(x + 0.5, 0, y), _chance(x, y + 55) < 0.5 and what != &"cloth")
+	lot.put(what, Vector3(x + 0.5, 0, y + (DeepThird.FRONT if plan.third else 0.0)), _chance(x, y + 55) < 0.5 and what != &"cloth")
 
 
 func _taken(x: int, y: int) -> bool:

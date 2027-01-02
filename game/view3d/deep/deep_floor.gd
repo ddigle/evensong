@@ -164,7 +164,7 @@ func _heap(s: DeepSpots.Spot, x: int, y: int) -> void:
 	for i: int in SPLINTERS:
 		var way: Vector2 = Vector2.from_angle(TAU * (i + 0.7 * DeepPlan.hash01(x + i * 17, y + 5)) / SPLINTERS) * Vector2(1.0, 0.75)
 		var p: Vector2 = s.at + way * s.reach * (0.95 + 0.5 * DeepPlan.hash01(x + 9, y + i * 23))
-		if _plan.made_open(floori(p.x), floori(p.y)):
+		if _plan.made_open(floori(p.x), floori(p.y)) and not _plan.lava.has(Vector2i(p.floor())):
 			var pick: float = DeepPlan.hash01(x + i * 31, y + 77)
 			_put(&"stone_a" if pick < 0.25 else &"stone_b" if pick < 0.5 else &"chips" if pick < 0.75 else &"pebbles_a", p, x + i, y)
 

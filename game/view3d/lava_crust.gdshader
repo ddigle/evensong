@@ -15,6 +15,8 @@ const vec3 FROST = vec3(0.300, 0.400, 0.470);
 const vec3 SIDE = vec3(0.008, 0.010, 0.014);
 const vec3 GLOW = vec3(0.420, 0.070, 0.012);
 uniform sampler2D tiles : filter_nearest;    // the map, a px a tile: 0 no lava, 0.5 lava, 1 frozen (Lava3D)
+uniform sampler2D ask : filter_linear, repeat_disable;    // where the floor shows the lava itself (DeepLook.melts): how far within it each place is (DeepGround.ask, its A)
+uniform vec2 land = vec2(0.0);    // and how many tiles that is; none: the pool is round
 instance uniform vec4 own;    // as burning_ground.gdshader has it
 varying vec2 at;    // px from its middle
 varying vec2 map;
@@ -43,7 +45,11 @@ float runs(ivec2 c) {
 void fragment() {
 	vec2 px = floor(map * 2.0) / 2.0;
 	ivec2 c = ivec2(floor(map / 16.0));
-	if (held(c) < 0.75 || length(at) > own.y) {
+	float shore = own.y - length(at);    // toward the floor the pool ends in
+	if (land.x > 0.0) {
+		shore = (textureLod(ask, px / 16.0 / land, 0.0).a - 0.5) * 32.0;
+	}
+	if (held(c) < 0.75 || shore < 0.0) {
 		discard;
 	}
 	vec4 open = vec4(runs(c + ivec2(0, -1)), runs(c + ivec2(1, 0)), runs(c + ivec2(0, 1)), runs(c + ivec2(-1, 0)));
@@ -57,7 +63,6 @@ void fragment() {
 	vec3 look = mix(STONE, PALE, tone) * (0.85 + 0.3 * ice_hash(px + 13.0));
 	float deep = step(0.72, ice_hash(floor(px / 7.0) + 5.0));    // where it has not set to the bottom
 	look = mix(look, mix(SIDE, GLOW * (0.75 + 0.25 * sin(TIME * 1.7 + own.x * 50.0)), deep), floe.y);
-	float shore = own.y - length(at);    // toward the floor the pool ends in
 	float frost = max(step(min(rim, shore), 1.0), step(min(rim, shore), 5.0) * step(0.35 + 0.12 * min(rim, shore), ice_hash(floor(px) + 31.0)));
 	look = mix(look, FROST, 0.85 * frost * (1.0 - floe.y));
 	look = mix(look, SIDE, step(edge.z, 1.5) * open.z);    // its thickness, seen from the south

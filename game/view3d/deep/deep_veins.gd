@@ -57,12 +57,16 @@ func on_top(x: int, y: int, tall: Vector4) -> void:
 		return
 	var ore: int = plan.ore(x, y)
 	var r: Rect2 = DeepCut.pick(VEINS[ore], x + 3, y)
+	var heads: bool = plan.third and DeepThird.broken(cut, x, y, tall)
 	var p: PackedVector3Array = []
 	for q: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)] as Array[Vector2i]:
 		p.append(Vector3(x + q.x, cut.shape.top(tall, x, y, q.x * DeepShape.NET, q.y * DeepShape.NET).y + 0.05, y + q.y))
 	var a: Vector2 = r.position
 	var c: Color = Color(0.75, 0.75, 0.75)
-	cut.cards.quad(p[0], p[1], p[2], p[3], Vector3.UP, DeepCut.uv(a.x, a.y), DeepCut.uv(a.x + VEIN, a.y), DeepCut.uv(a.x + VEIN, a.y + VEIN), DeepCut.uv(a.x, a.y + VEIN), c, c, c, c, true)
+	if heads:
+		DeepThird.lay_on_heads(cut, x, y, tall, Rect2(a, Vector2(VEIN, VEIN)), c)
+	else:
+		cut.cards.quad(p[0], p[1], p[2], p[3], Vector3.UP, DeepCut.uv(a.x, a.y), DeepCut.uv(a.x + VEIN, a.y), DeepCut.uv(a.x + VEIN, a.y + VEIN), DeepCut.uv(a.x, a.y + VEIN), c, c, c, c, true)
 	if on_crest(plan, x, y):
 		_on_crest(x, y, ore)
 		return
@@ -72,7 +76,10 @@ func on_top(x: int, y: int, tall: Vector4) -> void:
 	for k: int in 2:
 		var i: int = 1 + int(DeepPlan.hash01(x + 5, y + 3) * 2) + k
 		var j: int = 2 + int(DeepPlan.hash01(x + k, y + 9) * 2)
-		cut.card(DeepCut.lump(ore, x + k, y * 3 + k), cut.shape.top(tall, x, y, i, j) + Vector3((DeepPlan.hash01(x, y + k) - 0.5) * 0.2, -0.06, 0), Color.WHITE)
+		var at: Vector3 = cut.shape.top(tall, x, y, i, j)
+		if heads:
+			at.y = DeepThird.up_at(cut, x, y, tall, Vector2(at.x - x, at.z - y))
+		cut.card(DeepCut.lump(ore, x + k, y * 3 + k), at + Vector3((DeepPlan.hash01(x, y + k) - 0.5) * 0.2, -0.06, 0), Color.WHITE)
 
 
 static func on_crest(plan: DeepPlan, x: int, y: int) -> bool:
@@ -114,7 +121,10 @@ func crack(x: int, y: int, stage: int) -> void:
 	var w: Color = Color.WHITE
 	if cut.plan.third:
 		cut.cards.brim = Vector4.ONE * DeepThird.CRACK_LIGHT
-	for j: int in DeepShape.NET:
+	var heads: bool = cut.plan.third and DeepThird.broken(cut, x, y, tall)
+	if heads:
+		DeepThird.lay_on_heads(cut, x, y, tall, Rect2(from, Vector2(32.0, 32.0)), w)
+	for j: int in DeepShape.NET if not heads else 0:
 		for i: int in DeepShape.NET:
 			var u: Vector2 = from + Vector2(i, j) * 8.0
 			cut.cards.quad(cut.shape.top(tall, x, y, i, j) + up, cut.shape.top(tall, x, y, i + 1, j) + up, cut.shape.top(tall, x, y, i + 1, j + 1) + up,

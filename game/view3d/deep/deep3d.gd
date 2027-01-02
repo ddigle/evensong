@@ -163,6 +163,11 @@ func take(p_cave: CaveView) -> bool:
 	return true
 
 
+## Where the floor shows the lava (ground.gdshader's `ask`), for what lies on it.
+func shores() -> Texture2D:
+	return _ask
+
+
 func _pictures() -> void:
 	_ask = ImageTexture.create_from_image(work.ask)
 	_more = ImageTexture.create_from_image(work.more)

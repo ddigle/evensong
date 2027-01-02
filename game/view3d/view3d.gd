@@ -516,6 +516,8 @@ func _start() -> void:
 			add_child(cave)
 			cave.setup(world.cave, _floor_mat)
 		if delve != null:
+			if lava != null and DeepLook.melts(world.data):
+				lava.lies_in(delve.shores(), Vector2(world.data.size))
 			delve.lay(flat)  # its damp places and its dust are its own: no Drips3D, no Relics3D
 		else:
 			relics = Relics3D.new()

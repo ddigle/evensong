@@ -7,6 +7,7 @@ extends Node3D
 const NONE: int = 0  ## what the crust's picture of the map says of a tile (lava_crust.gdshader)
 const HOT: int = 128
 const COLD: int = 255
+const SHORE_PX: float = 8.0  ## the tiles of a pool reach so far past its circle (half a tile)
 
 var _crust: ShaderMaterial
 var _looks: Array[ShaderMaterial] = []  # the lava, if it is laid here, and its crust
@@ -33,14 +34,22 @@ func setup(data: WorldData, ground: Ground3D, view: LavaView) -> void:
 	_looks.append(_crust)
 	_tiles = Image.create_empty(data.size.x, data.size.y, false, Image.FORMAT_R8)
 	for i: int in pools.size():
+		var half: float = pools[i].z + (SHORE_PX if DeepLook.melts(data) else 0.0)
 		for with: ShaderMaterial in _looks:
-			var m: MeshInstance3D = BurningGround3D.cloth(ground, Vector2(pools[i].x, pools[i].y), pools[i].z + BurningGround3D.LIGHT_PX, with)
+			var m: MeshInstance3D = BurningGround3D.cloth(ground, Vector2(pools[i].x, pools[i].y), half + BurningGround3D.LIGHT_PX, with)
 			m.sorting_offset = Pools3D.FIRST
 			add_child(m)
-			m.set_instance_shader_parameter(&"own", Vector4(BurningGround3D.phase(i), pools[i].z, 1.0, 0.0))
+			m.set_instance_shader_parameter(&"own", Vector4(BurningGround3D.phase(i), half, 1.0, 0.0))
 			if m.material_override == _crust:
 				m.visible = false
 				_crusts.append(m)
+
+
+## The floor that shows the lava itself: the crust ends where it does.
+func lies_in(ask: Texture2D, tiles: Vector2) -> void:
+	if _crust != null:
+		_crust.set_shader_parameter(&"ask", ask)
+		_crust.set_shader_parameter(&"land", tiles)
 
 
 func follow(flat: Flat3D) -> void:

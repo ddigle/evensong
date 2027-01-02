@@ -11,6 +11,10 @@ const RAW_STEP: float = 0.3125
 const BRIM: float = 0.5  ## PROVISIONAL (by eye): so far (units) down from its upper edge a broken face shows stone and no wide joint (rock.gdshader)
 const DARK_ON_FOOTING: float = 0.186
 const FOOTING: float = 0.62
+## The turned camera, over rock so many units high, does not see so many tiles of the floor beyond, straight away from its side (the slope of its look, along
+## the diagonal); and PROVISIONAL (by eye) so far past that goes the dark there.
+const BEYOND_HID: float = 1.225
+const BEYOND: float = 0.5
 ## The arch over the stairs: the wall behind it begins over it (dots).
 const ARCH_ROWS: float = 70.0
 
@@ -62,7 +66,7 @@ func _top(x: int, y: int, tall: Vector4) -> void:
 			var fr: float = lerpf(lerpf(far.x, far.y, i / float(n)), lerpf(far.z, far.w, i / float(n)), j / float(n))
 			at.append(Vector3(x + i, tall[j * 2 + i], y + j) if out else shape.top(tall, x, y, i * q, j * q))
 			lit.append(tint * (1.0 - 0.10 * clampf(fr, 0.0, 4.0)) * (1.0 if out else shape.hue(x, y, i * q, j * q)) * (1.35 if fr < 0.01 else 1.0))
-	if plan.third and not out and DeepThird.breaks(tall, far):
+	if plan.third and not out and DeepThird.broken(cut, x, y, tall):
 		cut.solid.lift = 0.115 - 0.013 * clampf((far.x + far.y + far.z + far.w) * 0.25, 0.0, 4.0)
 		DeepThird.heads(cut, x, y, tall, lit)
 		for k: int in at.size():  # what is left of the slope closes the rock under them
@@ -123,7 +127,9 @@ func _side(x: int, y: int, side: DeepCut.Facing, tall: Vector4) -> void:
 	if side != DeepCut.Facing.NORTH and not cut.hewn(x, y, side):
 		if plan.ore(x, y) > 0:
 			veins.in_face(x, y, side, plane, s0, minf(tall.z, tall.w) if side == DeepCut.Facing.SOUTH else minf(tall.y, tall.w) if side == DeepCut.Facing.EAST else minf(tall.x, tall.z))
-	if side != DeepCut.Facing.NORTH:
+	if plan.third and plan.turned and side in [DeepCut.Facing.NORTH, DeepCut.Facing.WEST]:
+		_dark_beyond(side, plane, s0, minf(tall.x, tall.y if side == DeepCut.Facing.NORTH else tall.z))
+	elif side != DeepCut.Facing.NORTH:
 		_dark(u, v, side, plane, s0)
 
 
@@ -258,11 +264,26 @@ func _dark(u: int, v: int, side: DeepCut.Facing, plane: float, s0: int) -> void:
 		Vector2(0, 0), Vector2(1, 0), Vector2(1, 0), Vector2(0, 0), c, c, c, c, true)
 
 
+## The same beyond rock one looks over, which hides the floor right behind it: as far again as that. Low rock there went over into the floor, and one could not tell
+## where it began.
+func _dark_beyond(side: DeepCut.Facing, plane: float, s0: int, high: float) -> void:
+	var c: Color = Color.WHITE
+	var hid: float = high * BEYOND_HID
+	if hid > 1.0 - BEYOND:
+		return
+	var far: float = plane - hid - BEYOND
+	var n: Vector2 = Vector2(-hid / BEYOND, 0.0)  # all dark as far as it is hidden
+	var at: PackedVector3Array = [Vector3(s0, 0.014, plane), Vector3(s0 + 1, 0.014, plane), Vector3(s0 + 1, 0.014, far), Vector3(s0, 0.014, far)]
+	if side == DeepCut.Facing.WEST:
+		at = [Vector3(plane, 0.014, s0), Vector3(plane, 0.014, s0 + 1), Vector3(far, 0.014, s0 + 1), Vector3(far, 0.014, s0)]
+	cut.dim.quad(at[0], at[1], at[2], at[3], Vector3.UP, n, n, Vector2(1, 0), Vector2(1, 0), c, c, c, c, true)
+
+
 ## Fallen stones on floor (x, y): on the strip under a face, and grit right at a side wall. Dug floor stays bare: there they would look like something to
 ## pick up.
 func _fallen(x: int, y: int) -> void:
 	var s: Rect2i = plan.stairs
-	if plan.dug(x, y) or s.has_area() and y == s.position.y and x >= s.position.x - 1 and x <= s.end.x:
+	if plan.dug(x, y) or plan.lava.has(Vector2i(x, y)) or s.has_area() and y == s.position.y and x >= s.position.x - 1 and x <= s.end.x:
 		return
 	if plan.kind(x, y) == DeepPlan.Kind.FOOT:
 		var lamp: bool = plan.lamp_over(x, y - 1)
@@ -273,7 +294,7 @@ func _fallen(x: int, y: int) -> void:
 			var at: float = x + (0.1 + 0.8 * DeepPlan.hash01(x + k * 3, y + 5))
 			if lamp:
 				at = x + (0.12 if k == 0 else 0.88)
-			cut.card(DeepCut.RUBBLE[i], Vector3(at, 0.16, y + 0.16 + 0.3 * DeepPlan.hash01(x, y + k)), Color(0.86, 0.86, 0.86))
+			cut.card(DeepCut.RUBBLE[i], Vector3(at, 0.16 if not plan.third else 0.02, y + 0.16 + 0.3 * DeepPlan.hash01(x, y + k)), Color(0.86, 0.86, 0.86))
 	for side: int in [DeepCut.Facing.EAST, DeepCut.Facing.WEST] as Array[int]:
 		if plan.rock(x + DeepShape.STEPS[side].x, y) and DeepPlan.hash01(x + side, y + 91) < 0.35:
 			cut.card(DeepCut.RUBBLE[8 + int(DeepPlan.hash01(x + side, y + 3) * 3)],

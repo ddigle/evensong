@@ -7,6 +7,7 @@ extends RefCounted
 ## Dots from a tile's left edge to where its two columns meet, by where it lies along the picture of the upright faces (raw3.png: whoever draws that draws by these).
 const MEETS: PackedInt32Array = [20, 14, 16, 16, 16, 18, 15, 17, 17, 13, 12, 12, 20, 16, 16, 13, 14, 17, 14, 12, 17, 19, 12, 15]
 const FOOT: float = 92.0  ## the row there that stands on the floor
+const TURNS: float = 88.0  ## so many dots up a wall that picture, which is no higher, turns and goes down again
 ## In the picture of the stones (stones3.png): the columns' tops, and the ore as it grows out of a face and as it stands on the rock.
 const CAPS: Rect2 = Rect2(400, 1232, 20, 20)
 const CAP_LOOKS: int = 6
@@ -14,8 +15,8 @@ const CRYSTALS: int = 8
 const IN_FACE: Rect2 = Rect2(120, 1264, 28, 28)
 const STANDING: Rect2 = Rect2(120, 1232, 28, 30)
 const APART: float = 30.0
-const METAL_LIGHT: float = 0.22  ## of iron and silver: by red lava alone silver was pink, as the third ore
-## Iron and silver lie so together in it: the small ones of DeepCut.LUMPS, and where a few of them and a few of any lie (units).
+const METAL_LIGHT: float = 0.22  ## of copper and iron: by red lava alone iron was pink, as the third ore
+## Copper and iron lie so together in it: the small ones of DeepCut.LUMPS, and where a few of them and a few of any lie (units).
 const LUMPS: PackedInt32Array = [2, 4, 6, 7]
 const LUMPS_AT: Array[Vector2] = [Vector2(-0.26, 0.20), Vector2(0.30, -0.24), Vector2(0.24, 0.16), Vector2(-0.20, -0.16), Vector2(0.10, -0.12), Vector2(-0.02, 0.06)]
 const OWN_LIGHT: float = 0.30  ## of the ore
@@ -103,13 +104,19 @@ static func columns(m: DeepMason, x: int, y: int, side: DeepCut.Facing, plane: f
 
 ## One upright side of a column: from and to along the wall (`p`, dots of its tile), how far out at each, from and to how high.
 static func _face(m: DeepMason, s0: int, p: Vector2i, out: Vector2, high: Vector2, normal: Vector3, picture: int, tint: Color) -> void:
+	var turn: float = TURNS * DeepCut.DOT
+	if high.x < turn - 0.001 and high.y > turn + 0.001:
+		_face(m, s0, p, out, Vector2(high.x, turn), normal, picture, tint)
+		_face(m, s0, p, out, Vector2(turn, high.y), normal, picture, tint)
+		return
+	var over: bool = high.x > turn - 0.001
 	var s: Vector2 = Vector2(s0, s0) + Vector2(p) * DeepCut.DOT
 	var at: PackedVector3Array = [m._on(s.x, high.x, out.x), m._on(s.y, high.x, out.y), m._on(s.y, high.y, out.y), m._on(s.x, high.y, out.x)]
 	var t: PackedVector2Array = []
 	var c: PackedColorArray = []
 	for i: int in 4:
 		var left: bool = i == 0 or i == 3
-		t.append(DeepCut.uv(picture * DeepMason.TILE + (p.x if left else p.y), DeepCut.RAW_ROW + FOOT - at[i].y / DeepCut.DOT))
+		t.append(DeepCut.uv(picture * DeepMason.TILE + (p.x if left else p.y), DeepCut.RAW_ROW + FOOT - (2.0 * TURNS - at[i].y / DeepCut.DOT if over else at[i].y / DeepCut.DOT)))
 		c.append(tint * _dark(m, s.x if left else s.y, at[i].y))
 	m.cut.solid.brim = -Vector4.ONE  # rock.gdshader: the upper half of that picture
 	m.cut.solid.quad(at[0], at[1], at[2], at[3], normal, t[0], t[1], t[2], t[3], c[0], c[1], c[2], c[3], m._turned)
@@ -168,10 +175,13 @@ static func breaks(tall: Vector4, far: Vector4) -> bool:
 	return minf(minf(far.x, far.y), minf(far.z, far.w)) < FAR_FROM or maxf(maxf(tall.x, tall.y), maxf(tall.z, tall.w)) - minf(minf(tall.x, tall.y), minf(tall.z, tall.w)) > STEEP_FROM
 
 
-## The top of rock (x, y) as the flat heads of columns that step down with it: a picture laid on a slope was squeezed there.
-## `lit`: the light painted on the slope, by the points of its net.
-static func heads(cut: DeepCut, x: int, y: int, tall: Vector4, lit: PackedColorArray) -> void:
-	var from: Vector2 = Vector2(-1.0, -1.0)  # how far they may reach past the tile: nowhere the rock ends or steps
+static func broken(cut: DeepCut, x: int, y: int, tall: Vector4) -> bool:
+	return breaks(tall, Vector4(cut.shape.far(x, y), cut.shape.far(x + 1, y), cut.shape.far(x, y + 1), cut.shape.far(x + 1, y + 1)))
+
+
+## How far the heads on rock (x, y) may reach past its tile: nowhere the rock ends or steps.
+static func _reach(cut: DeepCut, x: int, y: int) -> Rect2:
+	var from: Vector2 = Vector2(-1.0, -1.0)
 	var to: Vector2 = Vector2(2.0, 2.0)
 	for side: DeepCut.Facing in [DeepCut.Facing.SOUTH, DeepCut.Facing.EAST, DeepCut.Facing.NORTH, DeepCut.Facing.WEST] as Array[DeepCut.Facing]:
 		var next: Vector2i = Vector2i(x, y) + DeepShape.STEPS[side]
@@ -187,18 +197,59 @@ static func heads(cut: DeepCut, x: int, y: int, tall: Vector4, lit: PackedColorA
 				from.y = 0.0
 			DeepCut.Facing.WEST:
 				from.x = 0.0
+	return Rect2(from, to - from)
+
+
+## How high head `k` of rock (x, y) stands.
+static func head_up(cut: DeepCut, x: int, y: int, k: int, tall: Vector4) -> float:
+	var n: Vector2i = Vector2i((HEADS[k] * DeepShape.NET).floor())
+	var own: float = DeepPlan.hash01(x * 2 + k, y * 3 + 17)
+	return (roundf((cut.shape.top(tall, x, y, n.x, n.y).y + cut.shape.top(tall, x, y, n.x, n.y + 1).y) * 0.5 / DeepCut.DOT / HEAD_STEP + (own - 0.5) * 0.4) * HEAD_STEP + floorf(fposmod(own * 7.0, 1.0) * (HEAD_UP + 1.0)) - 2.0) * DeepCut.DOT
+
+
+## The same of the one that is under `at` (units from the tile's corner).
+static func up_at(cut: DeepCut, x: int, y: int, tall: Vector4, at: Vector2) -> float:
+	var it: int = 0
+	for k: int in HEADS.size():
+		if ((at - HEADS[k]) / HEAD).length() < ((at - HEADS[it]) / HEAD).length():
+			it = k
+	return head_up(cut, x, y, it, tall)
+
+
+## A picture that lies on the rock's top, `of` in the atlas, on those heads instead: on the slope they stand on, it was under some and floated over others.
+static func lay_on_heads(cut: DeepCut, x: int, y: int, tall: Vector4, of: Rect2, tint: Color) -> void:
+	for k: int in HEADS.size():
+		var high: float = head_up(cut, x, y, k, tall) + 0.02
+		var at: PackedVector3Array = []
+		var u: PackedVector2Array = []
+		for i: int in 6:
+			var p: Vector2 = (HEADS[k] + _corner(i)).clampf(0.0, 1.0)
+			at.append(Vector3(x + p.x, high, y + p.y))
+			u.append(DeepCut.uv(of.position.x + p.x * of.size.x, of.position.y + p.y * of.size.y))
+		cut.cards.quad(at[1], at[2], at[3], at[0], Vector3.UP, u[1], u[2], u[3], u[0], tint, tint, tint, tint, true)
+		cut.cards.quad(at[0], at[3], at[4], at[5], Vector3.UP, u[0], u[3], u[4], u[5], tint, tint, tint, tint, true)
+
+
+static func _corner(i: int) -> Vector2:
+	var a: float = PI + i * PI / 3.0
+	return Vector2(cos(a), signf(sin(a)) if i % 3 != 0 else 0.0) * HEAD
+
+
+## The top of rock (x, y) as the flat heads of columns that step down with it: a picture laid on a slope was squeezed there.
+## `lit`: the light painted on the slope, by the points of its net.
+static func heads(cut: DeepCut, x: int, y: int, tall: Vector4, lit: PackedColorArray) -> void:
+	var reach: Rect2 = _reach(cut, x, y)
 	for k: int in HEADS.size():
 		var c: Vector2 = HEADS[k]
 		var n: Vector2i = Vector2i((c * DeepShape.NET).floor())
 		var own: float = DeepPlan.hash01(x * 2 + k, y * 3 + 17)
-		var high: float = (roundf((cut.shape.top(tall, x, y, n.x, n.y).y + cut.shape.top(tall, x, y, n.x, n.y + 1).y) * 0.5 / DeepCut.DOT / HEAD_STEP + (own - 0.5) * 0.4) * HEAD_STEP + floorf(fposmod(own * 7.0, 1.0) * (HEAD_UP + 1.0)) - 2.0) * DeepCut.DOT
+		var high: float = head_up(cut, x, y, k, tall)
 		var tint: Color = Color(lit[n.y * (DeepShape.NET + 1) + n.x] * lerpf(HEAD_LIGHT.x, HEAD_LIGHT.y, clampf(high / HEAD_HIGH, 0.0, 1.0)), 1.0)
 		var cap: Vector2 = HEAD_TOP.position + Vector2(int(DeepPlan.hash01(x * 2 + k, y * 3 + 19) * CAP_LOOKS) * 24.0, 0.0)
 		var at: PackedVector3Array = []
 		var u: PackedVector2Array = []
 		for i: int in 6:
-			var a: float = PI + i * PI / 3.0
-			var p: Vector2 = (c + Vector2(cos(a), signf(sin(a)) if i % 3 != 0 else 0.0) * HEAD).clamp(from, to)
+			var p: Vector2 = (c + _corner(i)).clamp(reach.position, reach.end)
 			at.append(Vector3(x + p.x, high, y + p.y))
 			var b: Vector2 = cap + ((p - c) / HEAD * 0.5 + Vector2(0.5, 0.5)) * HEAD_TOP.size
 			u.append(DeepCut.uv(b.x, b.y))
