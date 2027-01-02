@@ -220,6 +220,11 @@ func outside(id: StringName) -> bool:
 	return false
 
 
+## Whether villager `id` is seen within `within` of `at` (world px).
+func stands_by(id: StringName, at: Vector2, within: float) -> bool:
+	return views.any(func(v: VillagerView) -> bool: return is_instance_valid(v) and v.id == id and v.visible and v.position.distance_to(at) <= within)
+
+
 ## Villager `id`'s name shown in place of the nearest's, as that would be (not while it speaks, nor in the ring), to a player at `player_feet` (world px).
 func name_him(id: StringName, player_feet: Vector2) -> HeadName:
 	for i: int in views.size():

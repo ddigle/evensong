@@ -34,7 +34,7 @@
 
 ## 물건을 더할 때
 - 물건은 `ItemDB` 표의 끝에만 더한다. 그러면 여기서 고칠 것이 없다. 앞이나 가운데에 넣으면 옛 월드가 열리지 않는다("the item table changed"). 파일이나 expect를 고쳐 맞추지 않는다
-- 상인이 그 물건을 팔면(`Config.SHOP_SELLS`의 줄 수가 바뀌면) 옛 파일을 읽을 때마다 "상점을 맞췄다"는 메모의 수가 바뀐다. `_expect.json`의 `fitted`에 있는 `this game's 18 offers`의 18을 새 수로 모두 바꾸고, 그 메모가 아직 없는 파일(지금은 없다)에는 테스트가 보여 준 줄을 새로 넣는다. `test_save_world.gd`의 "the shop's 18 offers" 한 줄도 새 수로 바꾼다. `.evw`와 `_character.json`은 고치지 않는다
+- 상인이 그 물건을 팔면(`Config.SHOP_SELLS`의 줄 수가 바뀌면) 옛 파일을 읽을 때마다 "상점을 맞췄다"는 메모의 수가 바뀐다. `_expect.json`의 `fitted`에 있는 `this game's 19 offers`의 19를 새 수로 모두 바꾸고, 그 메모가 아직 없는 파일(지금은 없다)에는 테스트가 보여 준 줄을 새로 넣는다. `test_save_world.gd`의 "the shop's 19 offers" 한 줄도 새 수로 바꾼다. `.evw`와 `_character.json`은 고치지 않는다
 - `stock`은 이미 팔던 것의 파는 수를 줄일 때만 고친다(이름으로 맞추므로 새 물건은 견주지 않는다)
 
 새 월드 형식이나 캐릭터 형식(`CharacterSave.VERSION`)을 올리면 테스트가 그 형식의 파일을 요구한다. 그 형식을 내는 커밋(main에 머지될 브랜치의 마지막 코드나 머지된 커밋)으로 `make.sh`를 돌려 더한다. 있는 파일은 다시 만들지 않는다(옛 빌드가 쓴 파일이라야 뜻이 있다).

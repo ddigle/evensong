@@ -1060,6 +1060,8 @@ const MERCHANT_BLOCKS: bool = true
 ## (docs/design/gear.md 5): one of each a restock and 20 apiece, so an enchant (ELEMENT_CRYSTALS of one element) is two of his restocks and 40, a
 ## holy water's price: dearer than a gather, which gives an iron ore tile's crystal one time in four and an elite's always. He buys none back.
 ## ● docs/design/spine.md (R113): silver ore, 3 a restock for 30, at the end and once the saint is dead (SHOP_AFTER_SAINT). He buys none back either.
+## ● 2027-01-02: a rune stone, dear and one at a time (RuneStone). The 90 is ○ (docs/design/gear.md "룬"): who has his silver puts by 95 to 130 a day, so it is
+## one a day at the most, or every other day with a boss called back for a name (CALL_RECIPES: 40, 80) between. He buys none back.
 const SHOP_SELLS: Array = [
 	[&"potion_healing", 12, 3],
 	[&"potion_buff", 12, 3],
@@ -1079,10 +1081,11 @@ const SHOP_SELLS: Array = [
 	[&"crystal_ice", 20, 1],
 	[&"crystal_earth", 20, 1],
 	[&"ore_silver", 30, 3],
+	[&"rune_steady", 90, 1],
 ]
 ## ● docs/design/spine.md (R113 "성자를 잡은 뒤"): of SHOP_SELLS, what he has only in a world whose corrupted saint is dead (Shop.sells_now). Until then
 ## his panel does not show it, so these are the table's last rows (tests/test_shop.gd).
-const SHOP_AFTER_SAINT: Array[StringName] = [&"ore_silver"]
+const SHOP_AFTER_SAINT: Array[StringName] = [&"ore_silver", &"rune_steady"]
 ## PROVISIONAL (● R11 "성능 상한" read as no high grade): the grade the shop's graded items (the potions) come in: COMMON
 ## (ItemDB.Grade.COMMON = 1).
 const SHOP_GRADE: int = 1
@@ -2068,6 +2071,9 @@ const GUARD_PCT: int = 50
 ## or that he dashed from while it was on its way, has an ordinary foe stand still so long, or the nearest in COWER px if it falls. WIDE: ticks a pool no farther than POOL px (3 tiles) from him loses beside its own one. SCATTERED: how far a foe sees him so near a pool, in percent. HIDDEN: how far off he is told of an elite. SPITS: so near him a foe's
 ## bolt goes at so much of its speed.
 const TALENT_ELITES: int = 3
+## ○ docs/design/gear.md "룬" (RuneStone): the gear from this tier up has the place for a rune stone, and so many lie in one slot.
+const STONE_TIER: int = 2
+const STACK_RUNE: int = 5
 const TALENT_MARKS_TILES: int = 24
 const TALENT_DRAG_PX: float = 48.0
 const TALENT_DRAG_PCT: int = 60

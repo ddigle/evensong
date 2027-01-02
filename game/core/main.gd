@@ -401,6 +401,8 @@ var _deer_told: int = -1  # the day he was told of the deer (DeerHerd)
 var _deer_at: Vector2 = Vector2.INF  # a session's guest: where the host said they are (NetProtocol.Note.DEER_PASS)
 var _ring_due: bool = false  # a morning has come since: they are told of as soon as he is on the surface
 var _star_said: int = -1
+## The day of whose evening he was, or is still to be, told that many fall that night (_tell_shower).
+var _shower_said: int = -1
 ## The captured creatures that live in the altar's light, on this machine's surface (step_beasts), and the data they were made for.
 var beasts: VillageBeasts
 var _beasts_data: WorldData
@@ -2698,6 +2700,10 @@ func step_folk() -> void:
 		if visit != null:
 			visit.today = sky_day()
 			visit.among_others = _in_session()
+			visit.own_class = player.class_id()
+			visit.pilgrim_tonight = PilgrimRoad.comes(_road_day()) and day_clock.ticks < Config.DAY_TICKS and world_progress() != null and world_progress().road == 0 \
+				and not PilgrimRoad.posts(world.data).is_empty()  # not with the altar by the way down, where no road is left
+			visit.by_altar = folk.stands_by(&"farmer", world.data.altar_center_px(), ORDER_ALTAR_PX)
 			visit.hunts = player.class_id() == Config.HUNTER_CLASS
 			visit.hunter_about = _plays_here(Config.HUNTER_CLASS)
 			if _in_session():
@@ -2721,6 +2727,7 @@ func step_folk() -> void:
 	folk.light(lamp_evening.errands)
 	folk.step(day_clock.ticks, stand, player.sim_position if here else Vector2.INF)
 	_step_hello(here)
+	_step_order(here)
 	_step_straw(here)
 	_step_table(here)
 	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
@@ -2899,6 +2906,8 @@ func _step_hello(here: bool) -> void:
 	if tonight.is_empty():
 		tonight = visit.tells_of_promise()
 	if tonight.is_empty():
+		tonight = visit.tells_of_pilgrim(id, p)
+	if tonight.is_empty():
 		tonight = visit.tells_of_arms(id, p, player.inventory)
 	if tonight.is_empty():
 		tonight = visit.tells_of_new_rare(id, p)
@@ -2912,6 +2921,34 @@ func _step_hello(here: bool) -> void:
 			tonight = visit.remark(id, p, day_clock.phase(), weather().kind())
 	folk.hail(id, tonight)
 	print("EVENSONG_VILLAGE hello id=%s asks=%s" % [id, asks])
+
+
+## PROVISIONAL: the farmer says his word on the altar's nine lamps so near to it, to who is so near him (a hello's reach
+## to who has had none today: that goes first), once it has been still for so long (ticks): a first evening has its warning of the night, a favour's thanks
+## and what he gets ready.
+const ORDER_ALTAR_PX: float = 8.0 * Config.TILE  # his evening places are 3 to 6.6 off, his garden and the way from it 10 and more
+const ORDER_SEES_PX: float = 5.0 * Config.TILE  # he turns to who is this near (VillagerFolk.step)
+const ORDER_STILL_TICKS: int = 3 * 60
+const ORDER_PILGRIM_PX: float = 14.0 * Config.TILE  # the pilgrim, who speaks for himself, walks so far while the farmer's bubble stands
+var _order_still: int = 0
+
+
+## That word (VillagerTalk.Visit.order_due), on this machine only: while no note stands, nobody speaks and he is at nothing else; else on another evening.
+func _step_order(here: bool) -> void:
+	if visit == null or day_clock.phase() == DayClock.Phase.DAY or not visit.order_waits(world_progress()) \
+			or not visit.order_due(world_progress(), day_clock.phase(), weather().kind()):
+		_order_still = 0
+		return
+	var still: bool = here and hud != null and hud.quiet() and not player.carrying_altar and player.prayer_role == Prayer.Role.NONE and not _in_fight(player) \
+		and not hud.fighting and not SpeechBubble.anyone(world.entities) \
+		and not (is_instance_valid(pilgrim.view) and pilgrim.view.position.distance_to(player.sim_position) <= ORDER_PILGRIM_PX)
+	_order_still = _order_still + 1 if still else 0
+	var near: float = ORDER_SEES_PX if hello.has_met(&"farmer", visit.today) else VillagerHello.REACH_PX
+	if _order_still < ORDER_STILL_TICKS or not folk.can_say(&"farmer", player.sim_position, near):
+		return
+	_order_still = 0
+	folk.hail(&"farmer", visit.tells_of_order(&"farmer", world_progress(), day_clock.phase(), weather().kind()))
+	print("EVENSONG_VILLAGE order day=%d" % world_progress().day)
 
 
 ## A number stands over the farmer's scarecrow since the last tick: he may have a word on it (StrawWord).
@@ -3547,6 +3584,30 @@ func _show_daylight() -> void:
 	if _ticks_run % 30 == 0:
 		_note_weather()
 	_note_star()
+	_tell_shower()
+
+
+## The one night many stars fall, told of again that evening (docs/design/life-days.md): the farmer's word of it was in the morning, and nine bots of nine had
+## gone down just before the first. Once, on any map, after a fight or a boss and what else there is to read (Hud.note_while), and not once they are over.
+func _tell_shower() -> void:
+	if hud == null or _shower_said == sky_day() or _shower_words().is_empty():
+		return
+	_shower_said = sky_day()
+	hud.note_while(_shower_words)
+
+
+func _shower_words() -> String:
+	if not _shower_awaited(StarShower.MANY - 1):
+		return ""
+	if day_clock.phase() == DayClock.Phase.DUSK:
+		return NamesKo.SHOWER_SOON
+	return NamesKo.SHOWER_NOW if current_map != Config.MAP_SURFACE or _shower_awaited() else ""  # up here each tells of itself (_note_shower)
+
+
+## Whether it is that evening, or night, and star `n` is still to come.
+func _shower_awaited(n: int = 0) -> bool:
+	var land: GameWorld = _live_world(Config.MAP_SURFACE)
+	return land != null and land.data != null and StarShower.awaits(land.data.world_seed, sky_day(), day_clock.ticks, n)
 
 
 ## The night's star as this machine knows it, and one on its way is told of once, with which way it goes from the player.
@@ -6121,12 +6182,15 @@ func _name_row(named: bool) -> String:
 
 ## The last of all the row has to say (after _tower_says), to who has a name by a vow and the whole suit of silver: the next he has not got, till he has them all. Not
 ## while he has elites to count, on a day he tried (_tried_on), or once he was shown it for NAME_ROW_TICKS that day. Looked for as often as the row's own word (_aside).
+## The merchant's rune stone is told of in its place and its time, for one day in a run of the game (docs/design/gear.md "룬", ○ 총괄: once, and not beside the name).
 var _next_name: String = ""
 ## PROVISIONAL (○, docs/design/gear-late.md): a minute and a half of a day's fifteen. With nothing else to say the row would stand most of some days.
 const NAME_ROW_TICKS: int = 90 * 60
 ## How long it stood before him on `_name_day` (ticks it was seen, not under a window; not in the file).
 var _name_told: int = 0
 var _name_day: String = ""
+## The day the stone was told of ("": not yet).
+var _stone_day: String = ""
 
 
 func _next_name_says(map: int) -> String:
@@ -6137,10 +6201,26 @@ func _next_name_says(map: int) -> String:
 		if _name_day != today:
 			_name_day = today
 			_name_told = 0
-		var says: bool = _named_by_vow() and _tried_on != today and _name_told < NAME_ROW_TICKS and _elites_begun().is_empty() and silver_wanted(player.inventory, player.class_id()).is_empty() \
+		var says: bool = _named_by_vow() and _name_told < NAME_ROW_TICKS and _elites_begun().is_empty() and silver_wanted(player.inventory, player.class_id()).is_empty() \
 			and arena_here() != null and not Breath.in_fight(arena_here(), player)
-		_next_name = _name_row(true) if says else ""
+		var stone: int = stone_to_buy(player.inventory, _station_chests, world_shop(), world_progress()) if says and (_stone_day.is_empty() or _stone_day == today) else RuneStone.NONE
+		if stone > RuneStone.NONE:
+			_stone_day = today
+			_next_name = NamesKo.hint_stone(stone)
+		else:
+			_next_name = _name_row(true) if says and _tried_on != today else ""
 	return _next_name
+
+
+## The rune stone `shop` has for who carries bag `inv` and its price, while none is in a piece of his nor lies with him or in `stores` (RuneStone.NONE: none).
+static func stone_to_buy(inv: Inventory, stores: Dictionary[StringName, Array], shop: Shop, progress: WorldProgress) -> int:
+	if Gear.all_of(inv).any(func(s: ItemStack) -> bool: return s != null and s.stone > RuneStone.NONE):
+		return RuneStone.NONE
+	for stone: int in range(1, RuneStone.ITEMS.size()):
+		var id: StringName = RuneStone.ITEMS[stone]
+		if count_with(stores, &"sword_t2", inv, Crafting.Ingredient.new(id, 1)) == 0 and shop != null and Shop.sells_now(id, progress) and shop.left_of(id) > 0 and Shop.money_in(inv) >= Shop.price_of(id):
+			return stone
+	return RuneStone.NONE
 
 
 ## The first kind whose talents are open to `t`'s character while no silver piece of `class_id`'s own in bag `inv` they go into has one, and what one takes is
@@ -6180,6 +6260,8 @@ func _village_says(own: String = "") -> PackedStringArray:
 		calls = NamesKo.tower_hint(_tower_calls) if not _tower_calls.is_empty() else _field_row
 	elif _village_calls == VillagerTalk.Visit.LAMPS:
 		calls = NamesKo.HINT_LAMPS
+	if _village_calls != VillagerTalk.Visit.LAMPS and _shower_awaited():
+		return [NamesKo.HINT_SHOWER, ""]  # for two minutes of a world's life
 	var brew: String = _brew_says()
 	if brew.is_empty():
 		return [calls, ""]

@@ -199,7 +199,7 @@ static func same_stack(a: ItemStack, b: ItemStack) -> bool:
 	if a == null or b == null:
 		return a == b
 	return a.id == b.id and a.count == b.count and a.grade == b.grade and a.durability == b.durability \
-		and a.rune == b.rune and a.element2 == b.element2 and a.tempered == b.tempered
+		and a.rune == b.rune and a.element2 == b.element2 and a.stone == b.stone and a.tempered == b.tempered
 
 
 ## IMPL (stow): the kinds of item it puts away. Not tools, gear, potions, food, money or relics: those are carried to be used.

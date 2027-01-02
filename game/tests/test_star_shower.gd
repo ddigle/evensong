@@ -178,7 +178,80 @@ func _check_main() -> void:
 	main._feast_wait = 0
 	main.step_folk()
 	check(not main.visit.stars_tonight, "not on the next")
+	await _check_told(main)
 	await _check_guest(main)
+
+
+## Told of again that evening: once, below too, after a fight; and the row under the line till the first falls, but the village's lamps come before it.
+func _check_told(main: Main) -> void:
+	var night: int = StarShower.night_of(main.world.data.world_seed)
+	var dusk: int = Config.DAY_TICKS - Config.DUSK_TICKS
+	var first: int = StarShower.tick_of(0) - FallingStar.FALL_TICKS
+	var last: int = StarShower.tick_of(StarShower.MANY - 1) - FallingStar.FALL_TICKS
+	var at: Callable = func(day: int, t: int) -> void:
+		main.world_progress().day = day
+		main.day_clock.set_ticks(t)
+		main._show_daylight()
+	var said: Callable = func() -> Array:  # what is said of it once he may read
+		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
+		for i: int in main.hud._kept_back.size():
+			main.hud.say_kept_back()
+			main.hud._note_until.fill(0)
+			var is_it: bool = Array(main.hud._note_texts).any(func(x: String) -> bool: return x == NamesKo.SHOWER_SOON or x == NamesKo.SHOWER_NOW)
+			if is_it:
+				return [main.hud._note_texts[0]]
+			main.hud._note_texts.clear()
+			main.hud._note_until.clear()
+		return []
+	var row: Callable = func() -> String: return main._village_says()[0]
+	var calls: StringName = main._village_calls
+	var hour: int = main.day_clock.ticks
+	main._village_calls = &""
+	main.hud.fighting = false
+	for day: int in [night - 1, night + 1]:
+		for t: int in [dusk, first, last]:
+			main._shower_said = -1
+			at.call(day, t)
+			check_eq([said.call(), row.call() == NamesKo.HINT_SHOWER], [[], false], "day %d of a world with its night on %d, %d: nothing" % [day, night, t])
+	at.call(night, dusk - 1)
+	check_eq([said.call(), row.call() == NamesKo.HINT_SHOWER], [[], false], "by day: the farmer's word only")
+	at.call(night, dusk)
+	main.hud.fighting = true
+	check_eq([said.call(), main.hud.keeps(main._shower_words)], [[], true], "in a fight it waits")
+	main.hud.fighting = false
+	check_eq(said.call(), [NamesKo.SHOWER_SOON], "then he is told")
+	at.call(night, dusk + 100)
+	check_eq(said.call(), [], "once")
+	check_eq(row.call(), NamesKo.HINT_SHOWER, "and the row has it")
+	main._village_calls = VillagerTalk.Visit.LAMPS
+	check_eq(row.call(), NamesKo.HINT_LAMPS, "after the lamps")
+	main._village_calls = &"farmer"
+	at.call(night, first)
+	check_eq(row.call(), NamesKo.HINT_SHOWER, "before a request, till the first is seen")
+	at.call(night, first + 1)
+	check_eq(row.call(), Main.asks_row(&"farmer"), "then no more")
+	main._village_calls = calls
+	main._show_map(Config.MAP_DUNGEON)
+	main._shower_said = -1
+	at.call(night, dusk)
+	check_eq(said.call(), [NamesKo.SHOWER_SOON], "below he is told too")
+	main._shower_said = -1
+	at.call(night, dusk)
+	main.hud.fighting = true
+	at.call(night, last)
+	main.hud.fighting = false
+	check_eq(said.call(), [NamesKo.SHOWER_NOW], "out of a long fight, they still fall")
+	main._shower_said = -1
+	at.call(night, dusk)
+	at.call(night, last + 1)
+	check_eq(said.call(), [], "all seen: no word of it")
+	main._show_map(Config.MAP_SURFACE)
+	main._shower_said = -1
+	at.call(night, first + 1)
+	check_eq(said.call(), [], "up here the first tells of itself")
+	main.hud._kept_back.clear()
+	at.call(night, hour)
 
 
 ## The same machine as a session's guest: he works the night out for himself, is told as one alone is, and what falls while he is below is no news to him.

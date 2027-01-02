@@ -59,7 +59,9 @@ const R89: Array[StringName] = [&"crystal_fire", &"crystal_ice", &"crystal_earth
 const SILVER_TOOLS: Array[StringName] = [&"axe_t2"]
 ## The third dungeon's ore (docs/design/foes.md 4), after it.
 const THIRD_ORES: Array[StringName] = [&"ore_third"]
-## What the boss there leaves (docs/design/foes.md 8), after it.
+## The merchant's rune stones (RuneStone), after it.
+const RUNE_STONES: Array[StringName] = [&"rune_steady"]
+## What the boss there leaves (docs/design/foes.md 8), after them.
 const THIRD_RELIC: Array[StringName] = [Config.DEMON_RELIC]
 ## The dishes (docs/design/life.md 7).
 const DISHES: Array[StringName] = [&"roast_meat", &"mushroom_soup", &"pot_stew"]
@@ -98,14 +100,15 @@ func _check_table() -> void:
 	var r89: int = R89.size() + 3 * (M7_WEAPONS.size() + M7_ARMOR.size() + R79_WEAPONS.size() + 2) + Dust.ALL.size()  # armor_rare and armor_t2 too
 	var hats: int = HATS.size() * (1 + Element.ALL.size())
 	check_eq(ids.size(), TOOLS.size() + M4_TOOLS.size() + ART.size() + PLACEABLES.size() + POTIONS.size() + SEEDS.size()
-		+ CONSUMABLES.size() + m7 + m7b + m8 + m11 + m12 + r89 + hats + DISHES.size() + SILVER_TOOLS.size() + THIRD_ORES.size() + THIRD_RELIC.size(),
+		+ CONSUMABLES.size() + m7 + m7b + m8 + m11 + m12 + r89 + hats + DISHES.size() + SILVER_TOOLS.size() + THIRD_ORES.size() + RUNE_STONES.size() + THIRD_RELIC.size(),
 		"item count = 6 tools (M4a: + holy_light) + 3 materials (M3a: 2 ores) + 15 gatherables + 1 placeable (M3a: the torch; M6a: + the alchemy table) + 3 potions (M6a) + 3 seeds (M5a) + holy water (M5b) + 14 (M7a) + 5 (M7b) + money (M8a) + 3 (M11a) + 3 (M11b) + the relic (M12a)")
-	var before_m7: int = ids.size() - m7 - m7b - m8 - m11 - m12 - r89 - hats - DISHES.size() - SILVER_TOOLS.size() - THIRD_ORES.size() \
+	var before_m7: int = ids.size() - m7 - m7b - m8 - m11 - m12 - r89 - hats - DISHES.size() - SILVER_TOOLS.size() - THIRD_ORES.size() - RUNE_STONES.size() \
 		- THIRD_RELIC.size()
 	check_eq(ids.slice(124, 127), DISHES, "the dishes after the 124 there were")
 	check_eq(ids.slice(127, 128), SILVER_TOOLS, "the silver axe after the 127 there were")
 	check_eq(ids.slice(128, 129), THIRD_ORES, "the third ore after the 128 there were")
-	check_eq(ids.slice(129), THIRD_RELIC, "the third relic after the 129 there were")
+	check_eq(ids.slice(129, 130), RUNE_STONES, "the rune stones after the 129")
+	check_eq(ids.slice(130), THIRD_RELIC, "the third relic after the 130")
 	check_eq(ids.slice(116, 124), [&"hat_t1", &"hat_t2", &"hat_t1_fire", &"hat_t1_ice", &"hat_t1_earth", &"hat_t2_fire", &"hat_t2_ice", &"hat_t2_earth"]
 		as Array[StringName], "the hats and theirs with an element after the 116 before them")
 	check_eq(ItemDB.index_of(&"armor_t1"), 47, "M7b: the M7a items keep their wire indices")
@@ -167,6 +170,9 @@ func _check_table() -> void:
 				"M7b: %s is put down by the building rules, not as a placeable or an action" % id)
 			check_eq(def.stack_max, Config.STACK_MATERIAL, "M7b: %s stack size" % id)
 			check(Building.is_piece(id), "M7b: Building knows %s" % id)
+			continue
+		if RUNE_STONES.has(id):
+			check(def.kind == ItemDB.Kind.MATERIAL and def.stack_max == Config.STACK_RUNE and not def.graded and def.action == -1 and def.durability == 0, "%s is a material, a few to a slot" % id)
 			continue
 		if M11_HIDES.has(id):
 			check_eq(def.kind, ItemDB.Kind.MATERIAL, "M11a: %s is a material" % id)
@@ -272,7 +278,7 @@ func _check_table() -> void:
 		kinds.get(ItemDB.Kind.PLACEABLE, 0), kinds.get(ItemDB.Kind.POTION, 0), kinds.get(ItemDB.Kind.SEED, 0),
 		kinds.get(ItemDB.Kind.CONSUMABLE, 0), kinds.get(ItemDB.Kind.ARMOR, 0), kinds.get(ItemDB.Kind.BUILD, 0),
 		kinds.get(ItemDB.Kind.MONEY, 0), kinds.get(ItemDB.Kind.FOOD, 0)],
-		[49, 16, 15, 7, 3, 3, 5, 20, 4, 1, 4],  # the silver axe, a tool; the third ore, a material. The hats: + 8 worn. R89: + 3 dusts, 30 tools and 9 armours with an element, 3 crystals, the magic circle
+		[49, 17, 15, 7, 3, 3, 5, 20, 4, 1, 4],  # the silver axe, a tool; the third ore and a rune stone, materials. The hats: + 8 worn. R89: + 3 dusts, 30 tools and 9 armours with an element, 3 crystals, the magic circle
 		"items per kind (tool (M4a: 7, M7a: + 5 tier-1, M7b: + axe; R79: + 5 silver), material (M7a: + wood, ingots; R79: + silver), gatherable, placeable (M6a: + table, M7a: + 3 stations, chest), potion (M6a), seed (M5a), consumable (M5b, M11b: + the snare), armour (M7a, M11b: + the rare one, R79: + silver), build (M7b), money (M8a), food (M11a))")
 	# Every action with a hand tool has exactly one tool; throw has none (README). M4a: magic has the
 	# cleric's holy light.
@@ -530,7 +536,9 @@ func _check_same_stack() -> void:
 ## that check then says which of the places drops it.
 const STACK_FIELDS: Dictionary[String, Array] = {
 	"id": ["piece", &"bow_t1"], "count": ["pile", 7], "grade": ["pile", ItemDB.Grade.FINE], "durability": ["piece", 17],
-	"tempered": ["piece", 7], "rune": ["piece", 9], "element2": ["piece", 2]}
+	"tempered": ["piece", 7], "rune": ["piece", 9], "element2": ["piece", 2], "stone": ["piece", 3]}
+## Those that no place carries on purpose: a new stack begins again (ItemStack.spared, whose loss costs one use at the most).
+const STACK_PASSING: PackedStringArray = ["spared"]
 const STACK_PLACES: String = "ItemStack.copy (part() goes through it), Storage.same_stack, EditLog.write_stack, read_stack and valid_stack (a chest's cell), " \
 	+ "NetProtocol.write_slot and read_slot (the bag's slot on the wire), CharacterSave._stack_json and _read_stack (the character file)"
 
@@ -558,6 +566,8 @@ func _check_stack_fields() -> void:
 		if (usage & PROPERTY_USAGE_SCRIPT_VARIABLE) == 0:
 			continue
 		var field: String = prop["name"]
+		if STACK_PASSING.has(field):
+			continue
 		found.append(field)
 		if not check(STACK_FIELDS.has(field), ("ItemStack has a field `%s` this test does not know. Add it to STACK_FIELDS (tests/test_items.gd) with a value, "
 				+ "and carry it in every place that lists a stack's fields by hand: %s") % [field, STACK_PLACES]):
