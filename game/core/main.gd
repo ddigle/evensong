@@ -8763,7 +8763,7 @@ func craft_row(i: int) -> void:
 			_strike(hud.crafting.hammer)
 			return
 		hud.crafting.hammer = null  # another row pressed, or a pot that was stirred
-	var first: bool = not r.is_repair() and not r.enchants() and Gear.first_silver(player.inventory, r.output)
+	var first: bool = not r.is_repair() and not r.enchants() and Gear.first_made(player.inventory, r.output)
 	if _in_session() and not r.vow.is_empty() and world_progress() != null and world_progress().vow_held == r.vow:
 		say_refused(Crafting.WHY_VOW_HELD, "recipe")  # his own to know: the host hears of the call alone
 		return
@@ -8849,7 +8849,7 @@ var _made_at: Vector2 = Vector2.ZERO
 var _made_waits: int = 0
 
 
-## In a session: `r` was asked for, `first` the first silver. While one is waited for the next has no moment of its own.
+## In a session: `r` was asked for, `first` the first of its kind (Gear.first_made). While one is waited for the next has no moment of its own.
 func _await_made(r: Crafting.Recipe, first: bool) -> void:
 	var up: bool = _goes_up(r)
 	if _made_asked != null or not first and not _names_wait(r) and not up:
@@ -9019,18 +9019,19 @@ func _names_wait(r: Crafting.Recipe) -> bool:
 	return Vow.is_iron(r.output, player.class_id()) and vow.goes_by(r.output, player.class_id()).is_empty() and not r.is_repair() and not r.enchants()
 
 
-## `r` was made at a station that stands at `at`, `first` the first silver.
+## `r` was made at a station that stands at `at`, `first` the first of its kind (Gear.first_made).
 func _say_made(r: Crafting.Recipe, first: bool, at: Vector2) -> void:
 	if first:
-		_first_silver(r.output, at)
+		_first_made(r.output, at)
 	if _names_wait(r):
 		_names_said[r.output] = _today()
 		_look_for_next()
 		hud.note(NamesKo.FIRST_MADE.format({"asks": NamesKo.vow_asks(hud.next_deed, player.class_id())}), Config.NOTE_GOAL_MS)
 
 
-## IMPL: the bell comes this long after the blow (_first_silver).
+## IMPL: the bell comes this long after the blow (_first_made), and the third dungeon's lower one after that.
 const FIRST_BELL_SEC: float = 0.22
+const THIRD_BELL_SEC: float = 0.75
 
 
 ## The blow a session's host was asked to take, and the uses its piece's kind then has in all (_await_blow; null: none waits).
@@ -9174,14 +9175,18 @@ func _move_words(item: StringName) -> String:
 	return NamesKo.move_note(move)
 
 
-## The first silver gear made (Gear.first_silver) at an anvil whose foot is at `at`: it rings, a bell after it, and sparks all about. View only.
-func _first_silver(item: StringName, at: Vector2) -> void:
-	print("EVENSONG_CRAFT first silver item=%s" % item)
+## The first silver gear made (Gear.first_silver) at an anvil whose foot is at `at`: it rings, a bell after it, and sparks all about. The first of the third
+## dungeon's for a part of him (first_third) too, with a second bell and what it does about fire. View only.
+func _first_made(item: StringName, at: Vector2) -> void:
+	print("EVENSONG_CRAFT first %s item=%s" % ["third" if Gear.is_third(item) else "silver", item])
 	Sfx.ui(&"hammer_hit")
 	Sfx.later(FIRST_BELL_SEC, &"gear_first")
 	var top: Vector2i = FixtureView.anvil_top()
 	Feel.first_silver(player, at - Vector2(0, top.x), top.y)
 	hud.note(NamesKo.first_silver(item))
+	if Gear.is_third(item):
+		Sfx.later(THIRD_BELL_SEC, &"gear_third")
+		hud.note(NamesKo.third_does(item), Config.NOTE_GOAL_MS)
 
 
 ## The offline world's altar went up a tier by upgrade `r`: its light and picture, 2-3 (● R79) the land its craft `o` cleans, the surface's

@@ -161,6 +161,11 @@ func _check_as_silver() -> void:
 	inv.put_on(Gear.PART_HAT, ItemStack.new(&"hat_t3", 1, 0))
 	check(Gear.steady(inv) and Gear.firm_shot(inv.piece(Gear.PART_HAT)) and Gear.dash_cost(inv.armor) == Config.DASH_STAMINA, "the coat stands in a pool, the hat against what flies")
 	check(not Gear.first_silver(inv, &"sword_t2"), "who has it is past his first silver")
+	check([&"sword_t3", &"armor_t3", &"hat_t3", &"sword_t2"].map(func(id: StringName) -> bool: return Gear.first_third(inv, id)) == [true, false, false, false], "a first for each part of him")
+	inv.slots[7] = ItemStack.new(&"bow_t3_ice", 1, 0, 0)
+	check(not Gear.first_made(inv, &"sword_t3") and Gear.first_made(Inventory.new(), &"sword_t2") and not Gear.first_made(Inventory.new(), &"sword_t1"), "broken and in the bag he has it")
+	for third: StringName in _pieces():
+		check(UiText.width(NamesKo.third_does(third)) <= Hud.note_room(Vector2i(480, 270)), "%s: what it does is one line of a note" % third)
 
 
 ## Burning ground under who wears `coat` and `hat` (&"": none, "-": broken): what it stops. [whether he walked on, whether his arrow flew, whether he

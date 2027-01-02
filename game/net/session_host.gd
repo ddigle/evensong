@@ -1603,7 +1603,7 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	var before: Array[Array] = []
 	for chest: WorldData.Chest in chests:
 		before.append(Storage.copy_slots(chest))
-	var first: bool = not r.is_repair() and not r.enchants() and Gear.first_silver(p.inventory, r.output)  # as Main asks of his own
+	var first: bool = not r.is_repair() and not r.enchants() and Gear.first_made(p.inventory, r.output)  # as Main asks of his own
 	# Whether a name has its gleam (WorldProgress.name_gleams) is known to each machine of its own player alone: here it is the host's, and not asked.
 	var o: Crafting.Outcome = Crafting.craft(r, m.class_id, p.inventory, null if r.gleams else world_progress(), s.world.data, chests)
 	if not o.ok():
