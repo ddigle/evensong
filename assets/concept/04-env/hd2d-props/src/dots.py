@@ -14,7 +14,6 @@ TOP = rgb("d6cfca", "c9c0b9", "b9aea7", "a4978f")          # the cloth where it 
 FRONT = rgb("f4e8d2", "e8d8bd", "d3bf9f", "b59d7f", "927b66")       # where it hangs: the front, and the side away from the sun
 SIDE = rgb("f8e9cb", "eedcbb", "dcc6a3", "bfa686", "9c856c")
 THREAD = rgb("f0cf74", "d8a943", "b57f3a", "8a5a34")         # its gold
-WOOD = rgb("a06a45", "875539", "6c4130", "4d2d26")
 LIP, GROOVE = rgb("d2c4ae", "b5a794"), rgb("5a4a48", "453838", "3a2f31")          # the lines between the crystals: the edge in the sun, the groove
 HUES = rgb("462610", "243618", "1e323e").astype(float)          # and what shines in them, fire, poison and ice: dark by day, for it is lit as well
 HALF, BACK = 20.2, -19.8          # the cloth: X to both sides, Y to the back; its front edge is at .2, its top at 13
@@ -35,7 +34,7 @@ def hem(u, ends):
 
 def hangs(o, axis, sign, p, shape):
     if (axis, sign) not in ((1, 1), (0, 1)): return nothing(o, axis, sign, p, shape)
-    front = axis == 1; u, z = p[:, 0] if front else p[:, 1], p[:, 2]; ends = (-HALF, HALF) if front else (BACK, .2); ramp = FRONT if front else SIDE
+    front = axis == 1; u, z = p[:, 0] if front else p[:, 1], p[:, 2]; ends = (o.get("left", -HALF), HALF) if front else (BACK, .2); ramp = FRONT if front else SIDE
     low = hem(u, ends); up = z - low; down = 13 - z; v = np.full(len(p), 1.1)
     for k, at in enumerate(GATHERS[0 if front else 1]):      # a fold: a lit ridge with a shade beside it, from a little under the edge, wider and deeper toward the hem
         deep = np.clip((down - .5 - .8 * (k % 3)) / 4, 0, 1); x = u - at - .05 * down * (-1) ** k; wide = .5 + .9 * deep
@@ -52,7 +51,7 @@ def hangs(o, axis, sign, p, shape):
 
 def lies(o, axis, sign, p, shape):
     if (axis, sign) != (2, 1): return nothing(o, axis, sign, p, shape)
-    x, y = p[:, 0], p[:, 1]; edge = np.minimum(np.minimum(x + HALF, HALF - x), np.minimum(y - BACK, .2 - y)); v = np.full(len(p), .8)
+    x, y = p[:, 0], p[:, 1]; edge = np.minimum(np.minimum(x - o.get("left", -HALF), HALF - x), np.minimum(y - BACK, .2 - y)); v = np.full(len(p), .8)
     for at, along in ((-10.2, x), (.1, x), (10.3, x), (-9.8, y)):      # how it lay folded: a crease, one side of it lit, the other not
         d = along - at - .12 * np.sin((x + y) * .5); v += ((d > 0) & (d < .5)) * .9 - ((d < 0) & (d > -.5)) * .8
     v += (edge < .5) * 1.2; c = level(TOP, v)
@@ -70,30 +69,6 @@ def lit(candle, r0):
         a = lies(o, axis, sign, p, shape); q = np.array([*candle[:2], p[0, 2]])
         a[..., 3] *= (near(p, q, r0) & (np.abs(p[:, 0]) < HALF) & (p[:, 1] < .2) & (p[:, 1] > BACK)).reshape(shape); return a
     return f
-
-
-def again(of, candle, r0):
-    """the side of the box `of` toward a candle once more, as far as its light reaches"""
-    def f(o, axis, sign, p, shape):
-        if (axis, sign) != (0, 1): return nothing(o, axis, sign, p, shape)
-        nv, nu = shape; q = p.reshape(nv, nu, 3)[2::4, 2::4].reshape(-1, 3) - .125 - of["c"]; q[:, 0] = of["h"][0]
-        a = finer.finer(mesh3d.paint(of, np.zeros(len(q), int), q, (nv // 4, nu // 4))); a[..., 3] *= near(p, candle, r0).reshape(shape); return a
-    return f
-
-
-def disc(c, r, ramp, candle, r0):
-    """the same of a round end: what of it is within r of its middle c (Y, Z), paler above"""
-    def f(o, axis, sign, p, shape):
-        if (axis, sign) != (0, 1): return nothing(o, axis, sign, p, shape)
-        d = np.hypot(p[:, 1] - c[0], p[:, 2] - c[1]); return rgba(shape, level(ramp, (d > r - .5) * 1.), (d < r) & near(p, candle, r0))
-    return f
-
-
-def leg(o, axis, sign, p, shape):
-    """turned wood: a streak or two down it, its edge worn bright, a darker foot, and the shade of the cloth over it"""
-    u = p[:, 0] if axis == 1 else p[:, 1]; w = u - o["c"][0 if axis == 1 else 1]; z = p[:, 2]; n = hsh(fl(u * 2 + 90), fl(z / 2.3 + hsh(fl(u * 2 + 90), 4) * 3), axis)
-    v = 1 + (n < .3) * .9 - (n > .88) * .7 + (w * (1 if axis == 1 else -1) > o["h"][0 if axis == 1 else 1] - .5) * -1. + (z > 4.4) * 1.2 + (z < .9) * 1. + ((z > .9) & (z < 1.2)) * -1.
-    return rgba(shape, level(WOOD, v))
 
 
 def along(p, corners, i):
