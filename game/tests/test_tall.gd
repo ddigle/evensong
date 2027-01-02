@@ -18,6 +18,7 @@ func run() -> Array[String]:
 	_check_sheets()
 	_check_ways()
 	_check_gait()
+	_check_sets_out()
 	_check_falls()
 	_check_rite()
 	_check_acts()
@@ -305,6 +306,40 @@ func _check_gait() -> void:
 	for i: int in 12:
 		g.went(step * 0.3, 1.0 / 60.0, Vector2.RIGHT)
 	check_eq(g.move, TallSheet.WALK, "slowly it walks")
+
+
+## It sets out as it goes on: who runs shows no step of a walk first and who walks none of a run, however fast the screen is, whenever in a tick or a stand it begins, and
+## whether it is drawn between the ticks (oneself, a villager) or on whole px (a friend).
+func _check_sets_out() -> void:
+	for row: Array in [["a player", Config.WALK_SPEED, TallSheet.RUN], ["along a wall", Config.WALK_SPEED * sqrt(0.5), TallSheet.RUN], ["a villager", Config.VILLAGER_SPEED, TallSheet.WALK],
+			["a swollen one", HereticSim.kind_num(HereticSim.BLOATED, "speed"), TallSheet.WALK]] as Array[Array]:
+		var pace: float = row[1]
+		var own: StringName = row[2]
+		for hz: int in [30, 60, 75, 144, 240]:
+			for whole_px: bool in [false, true]:
+				var wrong: int = 0
+				var gone: int = 0
+				for begins: int in 24:
+					var g: TallGait = TallGait.new()
+					g.used = Config.WALK_SPEED if own == TallSheet.RUN else pace
+					var start: float = (18 + begins) * 1.0 / Config.NET_TICK_RATE
+					var at: float = 0.0
+					for i: int in hz * 2:  # he stands, goes for half a second, stands, and goes again
+						var t: float = float(i) / hz
+						var x: float = pace * (clampf(t - start, 0.0, 0.5) + maxf(t - start - 1.0, 0.0))
+						x = floorf(x) if whole_px else x
+						g.went(Vector2(x - at, 0.0), 1.0 / hz, Vector2.RIGHT)
+						at = x
+						wrong += int(g.move != own and g.move != TallSheet.IDLE)
+						gone += int(g.move == own)
+				check(wrong == 0 and gone > hz * 24 / 2, "%s at %d pictures a second%s: %d of the other steps, %d of its own" % [row[0], hz, ", on whole px" if whole_px else "", wrong, gone])
+	# Who last ran and now walks is seen to soon enough.
+	var h: TallGait = TallGait.new()
+	var late: int = 0
+	for i: int in 60:
+		h.went(Vector2(Config.VILLAGER_SPEED / 60.0, 0.0), 1.0 / 60.0, Vector2.RIGHT)
+		late += int(h.move != TallSheet.WALK)
+	check(late <= 9 and h.move == TallSheet.WALK, "the first slow walk of one who ran: %d ticks late" % late)
 
 
 ## Its body in frame `i` of the side.

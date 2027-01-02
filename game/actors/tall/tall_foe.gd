@@ -82,6 +82,8 @@ static func warm(kinds: Array) -> void:
 func show_sim(h: HereticSim, pose: String, side: int, off: Vector2) -> void:
 	if _was != Vector2.INF:
 		gait.went(h.pos - _was, float(CombatView.steps) / Config.NET_TICK_RATE, Vector2(PlayerSim.facing_vector(h.facing)))
+	else:
+		gait.used = h.base_speed()
 	_was = h.pos
 	var name_of: StringName = sheet.shows(gait.move if pose == "walk" else TallSheet.IDLE)
 	for m: StringName in SHOWN.get(pose, []):

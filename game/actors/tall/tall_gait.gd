@@ -18,6 +18,9 @@ var move: StringName = TallSheet.IDLE
 ## How far it has gone in this movement (dots; back again where it goes backwards).
 var way: float = 0.0
 var speed: float = 0.0
+## How fast it has gone of late (px a second): it sets out so again, for its first step tells nothing: that may be part of a tick's, or a whole px which several pictures
+## waited for. At first a player's; whoever shows another one says how fast that one goes.
+var used: float = Config.WALK_SPEED
 var _rest: float = 0.0
 
 
@@ -27,16 +30,20 @@ func went(by: Vector2, sec: float, ahead: Vector2, leaps: bool = false) -> void:
 	var far: float = by.length()
 	if _rest <= 0.0 or far < 0.01 and _rest < REST and not leaps:
 		return
+	var out: bool = move == TallSheet.IDLE and far >= 0.01
 	var now: float = far / _rest
+	var ease: float = 1.0 - exp(-_rest * EASE)
 	_rest = 0.0
 	if now > JUMP_PX:
 		return
-	speed = now if move == TallSheet.IDLE or now < STILL_PX else lerpf(speed, now, 1.0 - exp(-sec * EASE))
+	speed = now if now < STILL_PX else used if out else lerpf(speed, now, ease)
+	if speed >= STILL_PX and not leaps:
+		used = lerpf(used, speed, ease)
 	var next: StringName = TallSheet.IDLE
 	if leaps:
 		next = TallSheet.RUN
 	elif speed >= STILL_PX:
-		next = TallSheet.RUN if speed >= RUN_PX - (EITHER_PX if move == TallSheet.RUN else -EITHER_PX if move == TallSheet.WALK else 0.0) else TallSheet.WALK
+		next = TallSheet.RUN if speed >= RUN_PX - (EITHER_PX if move == TallSheet.RUN else -EITHER_PX) else TallSheet.WALK
 	if next != move:
 		move = next
 		way = 0.0
