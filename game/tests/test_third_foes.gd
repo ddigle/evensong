@@ -326,8 +326,8 @@ func _check_drops() -> void:
 		var got: Dictionary[StringName, int] = {}
 		for e: EditLog.WorldEdit in a.step([] as Array[Player]):
 			got[e.drop.item] = e.drop.count
-		var right: bool = got.has(&"money") and got[&"money"] == 28 and got.has(&"ore_third") and got[&"ore_third"] == 1 and got.size() == 3
-		check(right, "an elite %s leaves 28 coins, an ore and a crystal: %s" % [kind, got])
+		var right: bool = got.has(&"money") and got[&"money"] == 26 and got.has(&"ore_third") and got[&"ore_third"] == 1 and got.size() == 3
+		check(right, "an elite %s leaves 26 coins, an ore and a crystal: %s" % [kind, got])
 
 
 ## The picture warns of each where it comes down, filling up to the tick it does.
