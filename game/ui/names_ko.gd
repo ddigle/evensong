@@ -2594,6 +2594,7 @@ const REFUSALS: Dictionary[String, String] = {
 	Crafting.WHY_TIER_PAST: "제단이 이미 1단계입니다 · 다음은 성자의 성유물이 필요합니다",
 	Crafting.WHY_TIER_LOW1: "제단이 아직 1단계입니다 · 먼저 성자의 성유물이 필요합니다",
 	Crafting.WHY_TIER_PAST2: "제단이 이미 2단계입니다 · 다음은 가장 깊은 곳의 성유물이 필요합니다",
+	Crafting.WHY_TIER_NEVER: "이 월드의 제단은 3단계까지 오르지 않습니다",  # 임시
 	Crafting.WHY_ALTAR_CARRIED: "제단을 내려놓은 다음 올리세요", Crafting.WHY_VOW_HELD: "이미 걸었습니다",
 	# The fields.
 	Farming.WHY_NO_GROUND: "밭으로 만들 수 없는 땅입니다", Farming.WHY_TILLED: "이미 갈아 둔 땅입니다", Farming.WHY_DARK: "제단 빛 안에서만 됩니다",

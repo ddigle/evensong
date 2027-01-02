@@ -114,6 +114,8 @@ const WHY_TIER_PAST: String = "the altar is past this relic's tier"
 ## The same with the altar at tier 1 and at tier 2: another relic is named as the next.
 const WHY_TIER_LOW1: String = "the altar is below this relic's tier, at tier 1"
 const WHY_TIER_PAST2: String = "the altar is past this relic's tier, at tier 2"
+## In this world the altar never goes as high as that relic raises it (WorldProgress.top_of): it was brought from another.
+const WHY_TIER_NEVER: String = "the altar of this world never goes that high"
 const WHY_ALTAR_CARRIED: String = "the altar is carried"
 
 
@@ -1451,6 +1453,8 @@ static func _upgrade_refusal(r: Recipe, progress: WorldProgress, surface: WorldD
 		return WHY_NO_ALTAR
 	if not progress.can_raise(surface):
 		return WHY_TIER_MAX
+	if r.from_tier() >= WorldProgress.top_of(surface):
+		return WHY_TIER_NEVER
 	if progress.altar_tier < r.from_tier():
 		return WHY_TIER_LOW if progress.altar_tier == 0 else WHY_TIER_LOW1
 	if progress.altar_tier > r.from_tier():

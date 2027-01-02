@@ -255,7 +255,7 @@ func first_pick(from: int = 0, to: int = -1) -> int:
 		if not r.is_upgrade() or r.inputs.any(func(ing: Crafting.Ingredient) -> bool: return Crafting.have_input(inventory, ing) < ing.count):
 			continue
 		var why: String = Crafting.refusal(r, class_id, inventory, progress, surface, chests)
-		if why != Crafting.WHY_TIER_PAST and why != Crafting.WHY_TIER_PAST2 and why != Crafting.WHY_TIER_MAX:
+		if not why in [Crafting.WHY_TIER_PAST, Crafting.WHY_TIER_PAST2, Crafting.WHY_TIER_MAX, Crafting.WHY_TIER_NEVER]:
 			return i
 	for turn: int in TURNS:
 		for exact: bool in [true, false]:  # R83: a row its inputs meet at their own grade first (fine herbs open on the fine potion), or the ore of its bars

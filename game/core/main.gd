@@ -2972,7 +2972,8 @@ func _step_order(here: bool) -> void:
 
 ## A number stands over the farmer's scarecrow since the last tick: he may have a word on it (StrawWord).
 func _step_straw(here: bool) -> void:
-	var straw: Straw = combat_views[Config.MAP_SURFACE].straw if combat_views.has(Config.MAP_SURFACE) else null
+	var view: CombatView = combat_view_here() if current_map == Config.MAP_SURFACE else null  # a session's is its own, and a guest's a new one each time he comes up
+	var straw: Straw = view.straw if view != null else null
 	if straw == null or straw.shown == _straw_shown:
 		return
 	_straw_shown = straw.shown
@@ -6150,11 +6151,14 @@ var _potion_asked: StringName = &""
 
 
 ## The row under the line, and by turns with it what the leader is to be beaten for, till he has been in his room (Errand.why; docs/design/life-first.md, ○):
-## nothing else says so before he is beaten, and a first-time reader of the first half hour asked it. Alone where the row has nothing to say.
+## nothing else says so before he is beaten, and a first-time reader of the first half hour asked it. Alone where the row has nothing to say; and not by the
+## dungeon's way in while he is short of potions: who goes down there is to have read of them.
 func _row_under(e: Errand) -> String:
 	var says: String = _row_of(e)
 	if not e.why or says.is_empty():
 		return NamesKo.HINT_WHY_LEADER if e.why else says
+	if e.way.is_empty() and not e.wants.is_empty():
+		return says
 	var turns: int = 2 if e.in_turn.is_empty() else 3
 	@warning_ignore("integer_division")
 	var now: bool = _ticks_run / HINT_TURN_TICKS % turns == 0
