@@ -1,7 +1,7 @@
 class_name PilgrimRoad
 extends RefCounted
-## The lamps of the pilgrims' road (docs/design/life.md "발굴", ○): from the altar's light to the way down, and once that opens (Config.ENTRANCE2_TIER) to
-## the second one, there are places where a lamp is wanted. A lantern anybody built by such a place lights it, each the place it is nearest to. They lie a
+## The lamps of the pilgrims' road (docs/design/life.md "발굴", ○): from the altar's light to the way down, and as each of them opens
+## (Config.tier_to) to the second and the third, there are places where a lamp is wanted. A lantern anybody built by such a place lights it, each the place it is nearest to. They lie a
 ## set way apart from the entrance inwards, over ground that takes a lantern (a village's paving takes none), and end at the altar's light. A light grown
 ## larger, or an altar set down nearer, takes some in: those are asked for no more, the others stay where they are and in the stretch they were. Every COMES_EVERY days a pilgrim comes in by the lamps that stand (Pilgrim). Round the
 ## lamps he would come by nobody of the night is to rise: `guards` answers that for the arena's spawns.
@@ -24,8 +24,12 @@ const SHORTEST: int = 2
 const COMES_EVERY: int = 4
 const FIRST_DAY: int = 3
 
+## The dungeon each road comes from, the first first: there is a road as soon as its way down is open (Config.tier_to), and its stretches are counted with
+## the light as wide as it is at that tier.
+const FROM: Array[int] = [Config.MAP_DUNGEON, Config.MAP_DUNGEON2, Config.MAP_DUNGEON3]
+
 static var _nearest_first: Array[Vector2i] = []
-## The places of the map asked for last (_places), and what they are for: the map, the altar's tier and whether the second way is open.
+## The places of the map asked for last (_places), and what they are for: the map, how wide the light is, the altar's tier (which ways are open) and where it stands.
 static var _kept: Array[Post] = []
 static var _kept_for: Array = []
 ## The lamps that keep the night off (guards), and the lanterns and places they were found by.
@@ -33,7 +37,12 @@ static var _guarding: PackedVector2Array = []
 static var _guarding_for: Array = []
 
 
-## One place for a lamp: about which tile, on which road (0: to the first way down, 1: to the second), and which stretch of it.
+## The way down road `road` comes from on surface `data` (no area: that world has none, or it is sealed yet).
+static func way_down(data: WorldData, road: int) -> Rect2i:
+	return SurfaceGen.way_to(data, FROM[road]) if data.open_to(FROM[road]) else Rect2i()
+
+
+## One place for a lamp: about which tile, on which road (of FROM), and which stretch of it.
 class Post:
 	extends RefCounted
 	var at: Vector2i
@@ -117,7 +126,7 @@ static func _nearest(all: Array[Post], c: Vector2i) -> Post:
 static func _places(data: WorldData) -> Array[Post]:
 	if data == null or data.map_id != Config.MAP_SURFACE or not Village.grows(Village.kind_of(data)):
 		return []
-	var asked: Array = [data.get_instance_id(), data.size, WorldProgress.radius_px(data), data.entrance2_open(), data.altar_rect]
+	var asked: Array = [data.get_instance_id(), data.size, WorldProgress.radius_px(data), WorldProgress.tier_of(data), data.altar_rect]
 	if asked == _kept_for:
 		return _kept
 	_kept_for = asked
@@ -125,18 +134,16 @@ static func _places(data: WorldData) -> Array[Post]:
 	var from: Vector2 = Vector2(Village.altar_home(data).get_center())
 	var stands: Vector2 = Vector2(data.altar_rect.get_center()) if data.altar_rect.has_area() else from
 	var light: float = WorldProgress.radius_px(data) / Config.TILE + FROM_LIGHT
-	var ways: Array[Rect2i] = [SurfaceGen.entrance_rect(data)]
-	if data.entrance2_open():
-		ways.append(SurfaceGen.entrance2_rect(data))
-	for road: int in ways.size():
-		if not ways[road].has_area():
+	for road: int in FROM.size():
+		var down: Rect2i = way_down(data, road)
+		if not down.has_area():
 			continue
-		var to: Vector2 = Vector2(ways[road].position) + Vector2(ways[road].size.x / 2.0, 1.0)
+		var to: Vector2 = Vector2(down.position) + Vector2(down.size.x / 2.0, 1.0)
 		var long: float = from.distance_to(to)
 		var along: Array[Vector2i] = []
 		var off: int = FROM_WAY
 		# as many as there are while the light is at its smallest: the stretches are told by those
-		var least: float = Config.ALTAR_TIER_RADIUS_TILES[Config.ENTRANCE2_TIER if road == 1 else 0] + FROM_LIGHT
+		var least: float = Config.ALTAR_TIER_RADIUS_TILES[Config.tier_to(FROM[road])] + FROM_LIGHT
 		while off < long - least:
 			var c: Vector2i = Vector2i(to.lerp(from, off / long).round())
 			if _takes_lamps(data, c):
@@ -195,11 +202,21 @@ static func lit(all: Array[Post], road: int) -> Array[Post]:
 	return out
 
 
-## The lamps the pilgrim of day `day` follows: by the two roads in turn, if both have some (empty: it is too dark, nobody comes).
+## The roads a pilgrim can come in by (lit), the first first.
+static func lit_roads(all: Array[Post]) -> Array[int]:
+	var out: Array[int] = []
+	for p: Post in all:
+		if not out.has(p.road) and not lit(all, p.road).is_empty():
+			out.append(p.road)
+	return out
+
+
+## The lamps the pilgrim of day `day` follows: by those roads in turn (empty: it is too dark, nobody comes).
 static func followed(all: Array[Post], day: int) -> Array[Post]:
-	var turn: int = (day - FIRST_DAY) / COMES_EVERY % 2
-	var out: Array[Post] = lit(all, turn)
-	return out if not out.is_empty() else lit(all, 1 - turn)
+	var roads: Array[int] = lit_roads(all)
+	if roads.is_empty():
+		return []
+	return lit(all, roads[(day - FIRST_DAY) / COMES_EVERY % roads.size()])
 
 
 ## Which place of its road `p` (one of `all`: posts()) is, counted from the way down: 0 the outermost. An altar that takes the inner ones in changes none.
@@ -257,8 +274,9 @@ static func guards(data: WorldData, feet: Vector2) -> bool:
 		_guarding_for = by
 		_guarding = []
 		var all: Array[Post] = _with_lamps(places, lanterns, data.size.x)
-		for p: Post in lit(all, 0) + lit(all, 1):
-			_guarding.append(Villagers.feet(p.lamp))
+		for road: int in lit_roads(all):
+			for p: Post in lit(all, road):
+				_guarding.append(Villagers.feet(p.lamp))
 	for lamp: Vector2 in _guarding:
 		if lamp.distance_to(feet) <= GUARD * Config.TILE:
 			return true
