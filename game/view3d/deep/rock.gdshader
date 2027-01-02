@@ -48,8 +48,8 @@ void fragment() {
 		vec2 uv = UV * vec2(textureSize(atlas, 0)) / 768.0;
 		if (wn.y < 0.6) { uv = (abs(wn.x) > abs(wn.z) ? vec2(at.z, -at.y) : vec2(at.x, -at.y)) / 24.0 + 0.37; }    // steep: laid on from the side, never stretched
 		c = crisp(top_, uv);
-		float steep = smoothstep(0.90, 0.62, wn.y);
-		c.rgb = mix(c.rgb, mix(textureLod(top_, uv, 5.0).rgb, c.rgb, 0.6), steep);    // the cracks fade where the rock falls away: no crack cut off at an edge
+		float steep = smoothstep(0.96, 0.76, wn.y);
+		c.rgb = mix(c.rgb, mix(textureLod(top_, uv, 5.0).rgb, c.rgb, 0.3), steep);    // the cracks fade where the rock falls away: no crack cut off at an edge
 		d = mix(texture(top_n, uv).xyz * 2.0 - 1.0, vec3(0.0, 0.0, 1.0), steep * 0.25);
 		own = 0.10 * lift * near_;
 	} else {

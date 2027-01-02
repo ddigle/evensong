@@ -18,6 +18,8 @@ const LOW: float = 3.0 / 32.0
 const COURSE: float = 20.0 / 32.0
 const MOST: int = 4
 const MORE: int = 1
+## PROVISIONAL (by eye): tiles of rock that meet at a corner and are so far apart (units) keep their own heights there (tops).
+const CLIFF: float = 1.6
 ## What take() found new on a tile: nothing; its lamp, its sickness or the shrine's fire; the rock itself.
 enum News {NONE, LITTLE, ROCK}
 const WATCHED: Array[int] = [WorldData.Layer.WALL, WorldData.Layer.ORE, WorldData.Layer.PLACEABLE, WorldData.Layer.CORRUPTION, WorldData.Layer.FLOOR_PIECE]
@@ -271,6 +273,58 @@ func high(x: int, y: int) -> Vector2:
 	if past < n:
 		w = mini(w, past)
 	return out if w == MOST else out.min(Vector2.ONE * (FIRST + w * COURSE if w > 0 else LOW))
+
+
+## How high rock (x, y) is at its corners: north-west, north-east, south-west, south-east. With the ground turned a tile goes by the floors to its west as well as by
+## those to its north, and where the edge of a room turns, a tile stood up to a tile over the one beside it, cut off upright right before whoever walked there.
+## So the tiles of rock that meet at a corner have the lowest of their heights there. Each has its own where a floor it was made with lies at the corner, for the
+## stones of a hewn wall go by it, and where they are more than CLIFF apart: that is the end of a high wall, and a slope of it would be one broad bare slab.
+## `high_of`: who tells high(), for he may have it at hand.
+func tops(x: int, y: int, high_of: Callable = high) -> Vector4:
+	var own: Vector2 = high_of.call(x, y)
+	if not turned:
+		return Vector4(own.x, own.x, own.y, own.y)
+	var n: Vector2 = high_of.call(x, y - 1)
+	var e: Vector2 = high_of.call(x + 1, y)
+	var s: Vector2 = high_of.call(x, y + 1)
+	var w: Vector2 = high_of.call(x - 1, y)
+	var nw: Vector2 = high_of.call(x - 1, y - 1)
+	var ne: Vector2 = high_of.call(x + 1, y - 1)
+	var sw: Vector2 = high_of.call(x - 1, y + 1)
+	var se: Vector2 = high_of.call(x + 1, y + 1)
+	return Vector4(_met(x, y, own.x, nw.y, n.y, w.x), _met(x + 1, y, own.x, n.y, ne.y, e.x), _met(x, y + 1, own.y, w.y, sw.x, s.x), _met(x + 1, y + 1, own.y, e.y, s.x, se.x))
+
+
+## The height of a tile at corner (x, y), `own` if it goes by itself, where the other three have `a`, `b` and `c` (0: a floor). Past the map's edge nobody lays
+## the face of a cliff (DeepWalls): there is none there.
+func _met(x: int, y: int, own: float, a: float, b: float, c: float) -> float:
+	var most: float = maxf(own, maxf(a, maxf(b, c)))
+	var least: float = own
+	for h: float in [a, b, c] as Array[float]:
+		least = minf(least, h if h > 0.0 else least)
+	if least == own or _stone_by(x, y):
+		return own
+	return own if most - least > CLIFF and x > 0 and y > 0 and x < size.x and y < size.y else least
+
+
+## Whether the stones of a hewn wall or of the arch (by_the_arch: full height) come to corner (x, y).
+func _stone_by(x: int, y: int) -> bool:
+	if stairs.has_area() and x >= stairs.position.x - 1 and x <= stairs.end.x + 1 and y >= stairs.position.y - 2 and y <= stairs.position.y:
+		return true
+	for v: int in [y - 1, y] as Array[int]:
+		for u: int in [x - 1, x] as Array[int]:
+			if not rock(u, v) and not dug(u, v):
+				return true
+	return false
+
+
+## How high the rock stands over a place on the ground (units; 0: floor).
+func high_at(p: Vector2) -> float:
+	var c: Vector2i = Vector2i(p.floor())
+	if not rock(c.x, c.y):
+		return 0.0
+	var h: Vector4 = tops(c.x, c.y)
+	return lerpf(lerpf(h.x, h.y, p.x - c.x), lerpf(h.z, h.w, p.x - c.x), p.y - c.y)
 
 
 ## So many tiles of rock lie between rock (x, y) and the nearest floor that `way`, `most` at most.

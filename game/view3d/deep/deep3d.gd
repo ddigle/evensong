@@ -523,9 +523,7 @@ func body_at(solid: StringName, c: Vector2i) -> Vector3:
 
 ## How high the rock stands over a place on the ground (units; 0: floor).
 func high_at(p: Vector2) -> float:
-	var c: Vector2i = Vector2i(p.floor())
-	var h: Vector2 = plan.high(c.x, c.y)
-	return lerpf(h.x, h.y, p.y - c.y)
+	return plan.high_at(p)
 
 
 func solid(g: Vector2) -> bool:
@@ -555,7 +553,8 @@ func hit(from: Vector3, dir: Vector3) -> Vector2:
 	while p.y > 0.0:
 		var g: Vector2 = Vector2(p.x, p.z)
 		var c: Vector2i = Vector2i(g.floor())
-		if plan.rock(c.x, c.y) and p.y <= high_at(g):
+		var most: Vector2 = plan.high(c.x, c.y)  # it is never higher, and this is soon asked
+		if p.y <= maxf(most.x, most.y) and p.y <= high_at(g):
 			var was: Vector2i = Vector2i(last.floor())
 			if was.y == c.y + 1 and plan.kind(was.x, was.y) == DeepPlan.Kind.FOOT:  # through the face
 				return Vector2(g.x, was.y + clampf(1.0 - p.y, 0.05, 0.95)) * Config.TILE
