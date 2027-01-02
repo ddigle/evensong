@@ -1206,6 +1206,7 @@ func tick(action: NetBot.Action) -> void:
 	if f.cuts:
 		me.owe()
 	var frame: NetProtocol.InputFrame = prediction.step_frame(f, me.dash_cost())
+	me.strolls = f.strolls  # as far as the host is told: his picture goes as he does
 	_select_again(frame)
 	if frame != null and frame.op == NetProtocol.Op.LEAVE:
 		leave_seq = frame.seq  # M13 review: the host's inventory message acknowledging this frame ends the leave (on_inventory)
@@ -1280,6 +1281,7 @@ func draw_others(now: float = Interpolation.RemoteClock.now_ticks()) -> void:
 			m.player.shown_casts = cast >= 0
 			m.player.shown_land = smp.action_tick + cast - floori(t) if cast >= 0 else -1
 			m.player.look_told(smp)
+			m.player.strolls = smp.strolls
 			m.player.show_state(smp.pos, smp.facing, smp.walking, false, smp.action, smp.action_tick, smp.vitals, smp.channel)
 			if m.player.carrying_altar != smp.carrying:
 				m.player.set_carrying_altar(smp.carrying)  # M5c: the altar over its head

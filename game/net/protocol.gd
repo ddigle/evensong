@@ -100,7 +100,8 @@ extends RefCounted
 ## State batch   u32 host_tick, u8 count, count x state (17 B):
 ##               u8 slot, f32 x, f32 y, u8 flags (bits 0-1 facing, bit 2 walking, bits 3-6 body
 ##               action: 0 = none, else the RigData action anim), u32 ack, u8 action frames so far (bits 0-5; bits 6-7 the way of the
-##               blow of eight, from the facing: 0 the same, 1 the way after it, 2 the one before, 3 refused; view only),
+##               blow of eight, from the facing: 0 the same, 1 the way after it, 2 the one before, 3 refused; view only; v29: with no action
+##               1 = he walks and does not run, STATE_STROLLS, only with flags bit 2; else 0),
 ##               u8 held item (0 = empty hand, else item index + 1), u8 map (M3b: the map the player
 ##               is on; a client draws only the players on its own map)
 ##               M4b: flags bit 7 = a vitals block follows (16 B, VITALS_SIZE): u8 hp, u8 stamina, u8
@@ -517,6 +518,8 @@ const CHANNEL_ACTION: int = 15
 ## An action's frames so far take six bits of their byte (the longest is 48); over them which way of eight its blow goes (PlayerState.turn).
 const STATE_TICK_MASK: int = 0x3F
 const STATE_TURN_AT: int = 6
+## v29: that byte of who plays none, while he walks and does not run (PlayerState.strolls).
+const STATE_STROLLS: int = 1
 const CARRYING_FLAG: int = 0x80
 const STATE_MAP_MASK: int = 0x0F
 const STATE_MAP_SPARE: int = 0x70
@@ -1012,6 +1015,8 @@ class PlayerState:
 	var pos: Vector2 = Vector2.ZERO
 	var facing: int = RigData.Dir.SOUTH
 	var walking: bool = false
+	## He walks and does not run (Player.strolls), and plays no action. For the others' picture of him; no rule reads it.
+	var strolls: bool = false
 	var ack: int = 0
 	## M2b: the body action playing (RigData action anim, -1 = none), its frames so far, the held item.
 	var action: int = -1
@@ -1029,7 +1034,7 @@ class PlayerState:
 	var carrying: bool = false
 
 	func same_as(o: PlayerState) -> bool:
-		return o != null and slot == o.slot and pos == o.pos and facing == o.facing and walking == o.walking \
+		return o != null and slot == o.slot and pos == o.pos and facing == o.facing and walking == o.walking and strolls == o.strolls \
 			and ack == o.ack and action == o.action and action_tick == o.action_tick and turn == o.turn and held == o.held and map == o.map \
 			and NetProtocol.same_vitals(vitals, o.vitals) and channel == o.channel and carrying == o.carrying
 
@@ -2061,6 +2066,8 @@ static func _put_state(out: PackedByteArray, at: int, s: PlayerState) -> void:
 	if action == 0 and s.channel > 0:
 		action = CHANNEL_ACTION  # M5c: the channel rides in the action bits (it never runs with a body action)
 		tick = clampi(s.channel, 1, 255)
+	elif action == 0 and s.walking and s.strolls:
+		tick = STATE_STROLLS
 	var with_vitals: bool = s.vitals != null and not s.vitals.at_rest()
 	out.encode_u8(at, s.slot)
 	out.encode_float(at + 1, s.pos.x)
@@ -2107,8 +2114,10 @@ static func _get_state(bytes: PackedByteArray, at: int) -> PlayerState:
 		action = 0
 		tick = 0
 	elif action == 0:
-		if tick != 0:
+		s.strolls = tick == STATE_STROLLS and s.walking
+		if tick != 0 and not s.strolls:
 			return null
+		tick = 0
 	else:
 		var turn: int = tick >> STATE_TURN_AT
 		tick &= STATE_TICK_MASK

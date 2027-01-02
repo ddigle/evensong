@@ -115,6 +115,22 @@ func _check_picture() -> void:
 	for t: int in 40:
 		g.went(Vector2(Config.STROLL_SPEED * TICK, 0.0), TICK, Vector2.RIGHT)
 	check_eq(g.move, TallSheet.WALK, "and from a stand")
+	# Where it is known that he walks, from his first step on and however fast the screen is; where it is not, soon enough.
+	for hz: int in [60, 144] as Array[int]:
+		for known: bool in [true, false] as Array[bool]:
+			for stands: bool in [false, true] as Array[bool]:
+				g = TallGait.new()
+				var late: int = 0
+				for row: Array in [[Config.WALK_SPEED, 1.0, false], [0.0, 0.5 if stands else 0.0, false], [Config.STROLL_SPEED, 1.0, true]] as Array[Array]:
+					var pace: float = row[0]
+					var sec: float = row[1]
+					var walks: bool = row[2]
+					g.strolls = known and walks
+					for t: int in int(sec * hz):
+						g.went(Vector2(pace / hz, 0.0), 1.0 / hz, Vector2.RIGHT)
+						late += int(walks and g.move != TallSheet.WALK)
+				check(late == 0 if known else late * 1000 / hz <= 210, "%d pictures a second, %s, %s: %d that run" % [hz, "from a stand" if stands else "from a run",
+					"known" if known else "by his speed", late])
 
 
 ## A click on the walk waits only for whom he gets to in that time (HeldBlow.click_waits): half as far.

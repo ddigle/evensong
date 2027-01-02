@@ -30,6 +30,7 @@ class Snap:
 	var pos: Vector2 = Vector2.ZERO
 	var facing: int = RigData.Dir.SOUTH
 	var walking: bool = false
+	var strolls: bool = false
 	var action: int = -1
 	var action_tick: int = 0
 	var turn: int = 0
@@ -45,6 +46,7 @@ class Snap:
 		s.pos = pos
 		s.facing = facing
 		s.walking = walking
+		s.strolls = strolls
 		s.action = action
 		s.action_tick = action_tick
 		s.turn = turn
@@ -70,6 +72,7 @@ func push(tick: int, state: NetProtocol.PlayerState) -> void:
 	s.pos = state.pos
 	s.facing = state.facing
 	s.walking = state.walking
+	s.strolls = state.strolls
 	s.action = state.action
 	s.action_tick = state.action_tick
 	s.turn = state.turn
@@ -119,6 +122,7 @@ func sample(t: float) -> Snap:
 	if b != null and t > a.tick:
 		var w: float = clampf((t - a.tick) / (b.tick - a.tick), 0.0, 1.0)
 		out.pos = a.pos.lerp(b.pos, w)
+		out.strolls = b.strolls  # what he goes by from the one to the other is the newer's
 	_action_at(a, b, t, out)
 	_channel_at(a, b, t, out)
 	return out

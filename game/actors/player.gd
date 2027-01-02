@@ -1210,6 +1210,7 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 	own_clock += 1
 	last_input = frame.dir
 	interact_held = frame.interact
+	strolls = frame.strolls
 	var before: int = action_anim
 	var poison_amount: int = vitals.poison_damage
 	var was_channel: bool = channel_tick > 0
@@ -1797,7 +1798,7 @@ static func _buffer_fires(left: int, ready: bool) -> bool:
 func _process(delta: float) -> void:
 	update_draw(Engine.get_physics_interpolation_fraction())
 	if character.tall != null:  # its steps go by the way it is drawn
-		character.tall.went(Cards3D.between(self), delta, Vector2(looks()), vitals.dashing())
+		character.tall.went(Cards3D.between(self), delta, Vector2(looks()), vitals.dashing(), strolls)
 
 
 ## R84: this (another) player's name over its head, shown when `near` (HeadName). Over the one at this machine: a word to him, in its own `ink`, whole.
