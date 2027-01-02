@@ -6,13 +6,16 @@ extends RefCounted
 ## (_boss_sees: whoever fought in there had woken it too). Those deep enough for an elite first (● R70:
 ## elites deep in; DungeonSet.elite_from), then dead ends (rooms without which every other room is still reached), then those far from the boss.
 
-## How many ambush rooms a dungeon has.
+## How many ambush rooms a dungeon has (the third: at most).
 const AMBUSHES: Dictionary[int, int] = {Config.MAP_DUNGEON: 1, Config.MAP_DUNGEON2: 2, Config.MAP_DUNGEON3: 2}
 ## PROVISIONAL (not in docs): the buried room is no farther than this (tiles) from ground people walk on, and at least so far from the boss's room.
 const BURIED_NEAR: int = 4
 ## PROVISIONAL (○ 총괄): how far from the arrival (steps) the chapel is at the least where it is nearer than foes come up (_near_chapel): over 200 px as the
 ## crow flies, farther than one sees the prayer begin from (Config.CHAPEL_SEEN_PX).
 const CHAPEL_NEAR: int = 18
+## PROVISIONAL (○ docs/design/foes.md 8): in the third dungeon a room fewer tiles than this from the boss's, through the rock too, is none of them, if there is another: those who
+## come there are slow, and who went out to meet them stood in his door (8 of 180 fights, a bot's).
+const THIRD_OFF_BOSS: int = 12
 
 class Picks:
 	extends RefCounted
@@ -128,6 +131,9 @@ static func _pick(world_seed: int, size: Vector2i, map: int) -> Picks:
 		out.door = _door(out.chapel, from_arrival)
 	if map == Config.MAP_DUNGEON2:
 		out.roams = _joined(gen, rows, from_arrival, by, boss)
+	if map == Config.MAP_DUNGEON3:
+		var off: Array[Array] = rows.filter(func(row: Array) -> bool: return _off(boss, gen.rooms[row[3]]) >= THIRD_OFF_BOSS)
+		rows = rows.slice(0, 1) if off.is_empty() else off
 	var most: int = AMBUSHES.get(map, 0)
 	if map == Config.MAP_DUNGEON2 and rows.size() > most:
 		# A tomb lies deep in: where the ambushes would have every deep room, the last of those is its own.
@@ -151,6 +157,11 @@ static func _pick(world_seed: int, size: Vector2i, map: int) -> Picks:
 		if not out.chapel.has_area():
 			_near_chapel(data, gen, boss, out, from_arrival)
 	return out
+
+
+## How many tiles lie between rooms `a` and `b`, whatever is there.
+static func _off(a: Rect2i, b: Rect2i) -> int:
+	return maxi(maxi(a.position.x - b.end.x, b.position.x - a.end.x), maxi(maxi(a.position.y - b.end.y, b.position.y - a.end.y), 0))
 
 
 ## The tile of room `r` nearest its middle that has no lava within a tile (its middle, if it is lava wherever one looks).

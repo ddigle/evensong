@@ -72,11 +72,12 @@ func _check_rooms() -> void:
 				var gen: DungeonGen.Layout = built[1]
 				var boss: BossRoom.Layout = BossRoom.for_saint(s, size) if map == Config.MAP_DUNGEON2 else BossRoom.for_demon(s, size) if map == Config.MAP_DUNGEON3 else BossRoom.for_seed(s, size)
 				var rooms: Array[Rect2i] = QuietRooms.ambushes(s, size, map)
-				var ok: bool = rooms.size() == QuietRooms.AMBUSHES[map] and rooms == QuietRooms._pick(s, size, map).ambushes
+				var ok: bool = (rooms.size() == QuietRooms.AMBUSHES[map] or map == Config.MAP_DUNGEON3 and rooms.size() == 1) and rooms == QuietRooms._pick(s, size, map).ambushes
 				var middles: Array[Vector2i] = QuietRooms.middles(s, size, map)
 				for i: int in rooms.size():
 					var r: Rect2i = rooms[i]
 					check(r.has_point(middles[i]) and (map == Config.MAP_DUNGEON3 or middles[i] == r.get_center()), "map %d, %s seed %d: sprung in the room, on its middle where there is no lava" % [map, size, s])
+					check(map != Config.MAP_DUNGEON3 or rooms.size() == 1 or QuietRooms._off(gen.rooms[gen.boss_room], r) >= QuietRooms.THIRD_OFF_BOSS, "map %d, %s seed %d: off the boss's" % [map, size, s])
 					for k: int in 9:
 						check(not WorldData.is_lava(d.get_value(WorldData.Layer.PLACEABLE, middles[i] + Vector2i(k % 3 - 1, k / 3 - 1))), "map %d, %s seed %d: no lava where it is sprung" % [map, size, s])
 					ok = ok and not r.intersects(boss.room) and not r.intersects(gen.rooms[gen.arrival_room]) \
