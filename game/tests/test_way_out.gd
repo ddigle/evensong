@@ -187,6 +187,7 @@ func _check_ways() -> void:
 		var on: Vector2 = b.boss.sim.pos + (Vector2.RIGHT if plus else Vector2(1, 1).normalized()) * 30.0
 		var way: Vector2i = WayOut.of(b, on, Vector2i.LEFT if plus else Vector2i(-1, -1))
 		check(way != (Vector2i.LEFT if plus else Vector2i(-1, -1)) and absf(Vector2(way).cross(on - b.boss.sim.pos)) > 1.0, "%s: off the line (%s)" % ["+" if plus else "x", way])
+	_check_burning()
 	# The small circles of the breath leave their pool there, and are left on foot: as he looks. So is the great one from so near its middle that no dash ends out of it.
 	var d: WorldData = C.open_world(Vector2i(60, 40))
 	var calm: Arena = Kinds.kind_arena(d)
@@ -204,3 +205,29 @@ func _check_ways() -> void:
 	check(not h.alive() and h.burst_in > 0, "setup: killed, about to burst")
 	k.step([] as Array[Player])
 	check_eq(WayOut.of(k, h.pos + Vector2(0, 20), Vector2i.UP), Vector2i.DOWN, "from a body about to burst")
+
+
+## Out of a beam the way he looks would do, but the floor burns there (of 200 tries 145 to 175 ended so among the third boss's fires): another way out, if one is dry.
+func _check_burning() -> void:
+	var a: Arena = Saint.saint_on()
+	var at: Vector2 = a.boss.sim.pos
+	a.boss.beams = a.boss.cross_beams(Combat.body_point(at), true)
+	var on: Vector2 = at + Vector2(60, 0)
+	var beside: Vector2 = on + Vector2(0, -24)
+	check_eq(WayOut.of(a, on, Vector2i.UP), Vector2i.UP, "off the beam: as he looks")
+	var fire: Arena.Fire = Arena.Fire.new()
+	fire.radius = 22.0
+	fire.pos = on + Vector2(0, -44)
+	a.fires.append(fire)
+	var way: Vector2i = WayOut.of(a, on, Vector2i.UP)
+	var ends: Vector2 = on + Vector2(way).normalized() * Config.DASH_SPEED * Config.DASH_TICKS * TICK
+	check(way.y != 0 and ends.distance_to(fire.pos) > fire.radius, "it burns there: off the beam another way (%s)" % way)
+	check_eq(WayOut.of(a, beside, Vector2i.UP), Vector2i.UP, "but who stands in no beam goes as he looks, into the fire too")
+	fire.pos = on
+	fire.radius = 60.0
+	check_eq(WayOut.of(a, on, Vector2i.UP), Vector2i.UP, "it burns all about: as he looks, for that is off the beam")
+	var s: Arena = _slams()
+	var feet: Vector2 = s.boss.sim.pos + Vector2(24, 0)
+	fire.pos = feet
+	s.fires.append(fire)
+	check_eq(WayOut.of(s, feet, Vector2i.LEFT), Vector2i.RIGHT, "it burns all about, and the way he looks ends in the slam: out of that")
