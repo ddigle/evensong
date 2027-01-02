@@ -12,6 +12,8 @@ const SEEN: float = 0.1  ## How much toward the camera a face looks that is seen
 const APART: float = 0.28  ## PROVISIONAL (by eye): how far from each other (units).
 const OUT: float = 0.1  ## and how far off the mass, out and toward the camera.
 
+const LEAF: int = Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT  ## `_leaf`, as the engine keeps it.
+
 static var _made: Dictionary[Mesh, Felled] = {}
 
 var mesh: ArrayMesh
@@ -84,7 +86,7 @@ func _make(tree: Mesh, stump: Mesh) -> void:
 	out[Mesh.ARRAY_CUSTOM0] = _leaf
 	out[Mesh.ARRAY_INDEX] = _index
 	mesh = ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out, [], {}, LEAF)
 	mesh.surface_set_material(0, tree.surface_get_material(0))
 	_close(stump)
 	mesh.custom_aabb = tree.get_aabb()

@@ -19,6 +19,7 @@ enum On {
 	CARD,  ## Cards3D.unit
 	BUILT,  ## CastFx.voxels and CastFx.Maker
 	SOLID,  ## Solids3D.mesh
+	FELLED,  ## Felled.mesh
 	SPRITE,  ## Sprite3D
 }
 ## What is drawn in 2D: the engine has a way of its own for each of these.
@@ -55,6 +56,7 @@ const ON: Dictionary[String, Array] = {
 	"res://view3d/raise_ring.gdshader": [On.CLOTH],
 	"res://view3d/rite.gdshader": [On.PLACE],
 	"res://view3d/snare.gdshader": [On.CLOTH],
+	"res://view3d/solid.gdshader": [On.FELLED],  # on SOLID it is there
 	"res://view3d/speck.gdshader": [On.ENGINE],
 	"res://view3d/star.gdshader": [On.CLOTH],
 	"res://view3d/ward.gdshader": [On.CLOTH],
@@ -72,7 +74,7 @@ const THERE: PackedStringArray = [
 	"res://view3d/fog.gdshader", "res://view3d/fog_dots.gdshader", "res://view3d/foot_shade.gdshader", "res://view3d/ground.gdshader", "res://view3d/gust.gdshader",
 	"res://view3d/lens.gdshader", "res://view3d/lens_sharp.gdshader", "res://view3d/over.gdshader", "res://view3d/over_far.gdshader",
 	"res://view3d/over_near.gdshader", "res://view3d/petals.gdshader", "res://view3d/rain.gdshader", "res://view3d/signs.gdshader",
-	"res://view3d/solid.gdshader", "res://view3d/splash.gdshader", "res://view3d/stuck.gdshader", "res://view3d/water.gdshader",
+	"res://view3d/splash.gdshader", "res://view3d/stuck.gdshader", "res://view3d/water.gdshader",
 	"res://world/ice_flat.gdshader", "res://world/patch.gdshader", "res://world/paved_flat.gdshader", "res://world/wet_shade.gdshader", "res://world/wild_edge.gdshader",
 ]
 ## And all in these: a whole village's, a wide dungeon's.
@@ -157,14 +159,16 @@ static func _corner(on: On) -> ArrayMesh:
 	var a: Array = []
 	a.resize(Mesh.ARRAY_MAX)
 	a[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3.ZERO, Vector3.RIGHT, Vector3.UP])
-	if on == On.CLOTH or on == On.SOLID:
+	if on == On.CLOTH or on == On.SOLID or on == On.FELLED:
 		a[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2.ZERO, Vector2.RIGHT, Vector2.DOWN])
-	if on == On.BUILT or on == On.SOLID:
+	if on == On.BUILT or on == On.SOLID or on == On.FELLED:
 		a[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.BACK, Vector3.BACK, Vector3.BACK])
 		a[Mesh.ARRAY_COLOR] = PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE])
 		a[Mesh.ARRAY_TEX_UV2] = PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+	if on == On.FELLED:
+		a[Mesh.ARRAY_CUSTOM0] = PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 	var m: ArrayMesh = ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Felled.LEAF if on == On.FELLED else 0)
 	return m
 
 

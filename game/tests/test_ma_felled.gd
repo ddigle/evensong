@@ -2,20 +2,39 @@ extends "res://tests/base_test.gd"
 ## View only: a tree that goes over (Solids3D). Where the picture is of whole dots it breaks off its stump, its leaves keep the picture they had, and no bare mass
 ## shows where its crown's underside was; through every other camera it goes over as it did.
 
-const TREES: Array[StringName] = [&"tree_0", &"tree_3", &"tree_5", &"tree_7"]
 const FOOT: Vector3 = Vector3(20.0, 0.5, 12.0)
 
 
 func run() -> Array[String]:
 	MapCam.use(MapCam.MA)
-	for key: StringName in TREES:
-		_check_cut(key)
-		_check_leaves(key)
-	_check_fall(true)
+	var was: bool = Solids3D.crowned
+	for crowned: bool in [false, true] as Array[bool]:
+		Solids3D.crowned = false
+		if crowned:
+			Solids3D.crown(Village.Kind.RIVER)
+			if not Solids3D.crowned:
+				continue  # a build without the river village's art
+		for i: int in SolidArt.TREES:
+			_check_cut(StringName("tree_%d" % i))
+			_check_leaves(StringName("tree_%d" % i))
+		_check_fall(true)
+	Solids3D.crowned = false
+	_check_ahead()
 	MapCam.use(MapCam.LAND)
 	_check_fall(false)
+	Solids3D.crowned = was
 	MapCam.use(MapCam.OLD)
 	return failures
+
+
+## They are made as a map is opened: reading a model back makes the picture wait.
+func _check_ahead() -> void:
+	Felled._made.clear()
+	var s: Solids3D = Solids3D.new()
+	add_node(s)
+	s.setup(SolidStage.new(), Ground3D.new())
+	for i: int in SolidArt.TREES:
+		check(Felled._made.has(Solids3D.mesh(StringName("tree_%d" % i))), "tree %d is ready to go over" % i)
 
 
 func _felled(key: StringName) -> Felled:

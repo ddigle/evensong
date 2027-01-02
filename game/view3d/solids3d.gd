@@ -242,6 +242,8 @@ func setup(p_stage: SolidStage, p_ground: Ground3D) -> void:
 	ground = p_ground
 	_rev = -1
 	stage.struck.clear()  # rung with nobody to see it
+	for i: int in SolidArt.TREES if MapCam.now.dotted else 0:
+		Felled.of(mesh(StringName("tree_%d" % i)), mesh(&"stump"))  # now, not as the first goes over: a model is read back, and the picture waits for that
 
 
 ## Follows the list (at once when it changed) and, a part of it a frame, whether each still shows.
