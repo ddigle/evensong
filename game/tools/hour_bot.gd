@@ -3,7 +3,7 @@ extends "res://tools/fight_bot.gd"
 ## the game sends (its own cap, pace and elites). Fallen, he starts again whole and with his potions where he came in, as one does who walks back from the
 ## village (that walk takes no time here; at night the middle of the ash); with --stays where he fell, amid those who felled him, who then do it again: the tables up to 2026-12-30. Nobody digs, picks up or rests in between, so an
 ## hour here holds more fights than a person's: what each foe costs is the number to take along.
-##   godot --headless --path game --script res://tools/hour_bot.gd -- [--where=dungeon|dungeon2|night] [--minutes=20] [--no-pack] [--no-roof] [--stays] [--hears=leaves|drinks] [--mixed=none|knife] (and fight_bot.gd's flags)
+##   godot --headless --path game --script res://tools/hour_bot.gd -- [--where=dungeon|dungeon2|dungeon3|night] [--minutes=20] [--no-pack] [--no-roof] [--stays] [--hears=leaves|drinks] [--mixed=none|knife] (and fight_bot.gd's flags)
 ## Its lines end with the wear of his weapon (a point a swing or a skill of it, hit or miss) and of each piece he wears (a point a hit), without what a fall costs, how many fell,
 ## how many of those were elites and how many of them left iron, how often he fell and what he drank (no more than his potions a life: what he lost, `taken`, is the cost of a foe), and
 ## what the deeds of his class's page of the collection came to (deeds=row:count of it, @ the second it was full, where the count ends).
@@ -23,7 +23,7 @@ extends "res://tools/fight_bot.gd"
 ## downs= how often each put him down.
 ## --no-roof: the first dungeon without its loose roof (roof= how often it fell, on how many foes, on him). He keeps from under it and never lures anybody there.
 
-const PLACES: Dictionary[String, int] = {"dungeon": Config.MAP_DUNGEON, "dungeon2": Config.MAP_DUNGEON2, "night": Config.MAP_SURFACE}
+const PLACES: Dictionary[String, int] = {"dungeon": Config.MAP_DUNGEON, "dungeon2": Config.MAP_DUNGEON2, "dungeon3": Config.MAP_DUNGEON3, "night": Config.MAP_SURFACE}
 const WAY_FAR: int = 20000  # the largest map is 12,288 tiles: short of them he finds no way from end to end, and stands there
 
 var where: String = "dungeon"

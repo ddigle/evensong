@@ -43,6 +43,7 @@ func run() -> Array[String]:
 	Combat.look_from(null)
 	_check_corners()
 	_check_tilt()
+	_check_lava()
 	_check_back()
 	_check_fire()
 	_check_torn()
@@ -118,6 +119,25 @@ func _check_corners() -> void:
 			p.free()
 	check(tried > 40, "%d ways round the block" % tried)
 	check(hung.is_empty(), "he hangs on the corner: %s" % ", ".join(hung.slice(0, 6)))
+
+
+## Nor does an eye or a shot stop at lava, and a walk does: he goes round a long pool to one he sees over it, and does not turn back at the sight of it.
+func _check_lava() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 40))
+	d.put_placeable(Rect2i(18, 10, 3, 20), WorldData.PLACEABLE_LAVA)
+	var a: Arena = K.kind_arena(d)
+	var h: HereticSim = a.spawn_heretic(Vector2.ZERO, HereticSim.ROOT)
+	for y: int in [14, 20, 25] as Array[int]:
+		var p: Player = Player.new()
+		p.setup(d, "paladin", Arena.spawn_feet(Vector2i(16, y)))
+		h.pos = Arena.spawn_feet(Vector2i(23, y))
+		p.inventory.add(&"sword", 1)
+		PlayerBot.dress(p, "basic", {})
+		var bot: PlayerBot = PlayerBot.new(null, a, p, "novice", "basic", 1)
+		bot.way_tiles = 1600  # all of it, as who walks a dungeon (hour_bot.gd)
+		check(Combat.line_clear(d, Combat.body_point(p.sim_position), Combat.body_point(h.pos)), "he sees over the lava")
+		check(bot.walks_up(15 * Config.NET_TICK_RATE), "from row %d he gets round the lava to whom he sees over it" % y)
+		p.free()
 
 
 ## The line whose feet he takes a bolt to hurt lies in the middle of those it does hurt (Combat.shot_hits_body), and is as wide.
