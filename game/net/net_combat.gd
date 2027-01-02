@@ -438,6 +438,9 @@ const OWN_PASS_PX: float = 12.0
 const OWN_HAND_PX: float = 14.0
 const OWN_BLOW_TICKS: int = 1
 const OWN_KEEP_TICKS: int = 12
+## IMPL: a batch comes every third tick; a foe moves no farther in that time.
+const GUARDED_SEEN_TICKS: int = 6
+const GUARDED_SEEN_PX: float = 8.0
 const OWN_STOPS: PackedStringArray = ["heretic", "creature", "boss"]
 const OWN_BURSTS: Dictionary[int, HereticSim.Struck] = {Arena.BurstKind.HOLY: HereticSim.Struck.AFAR_SKILL, Arena.BurstKind.RAIN: HereticSim.Struck.SIGNATURE,
 	Arena.BurstKind.ROCKS: HereticSim.Struck.SIGNATURE, Arena.BurstKind.SLAM: HereticSim.Struck.HAND_SKILL, Arena.BurstKind.CRUSH: HereticSim.Struck.HAND_SKILL,
@@ -863,7 +866,7 @@ func reset(p_map: int, p_data: WorldData) -> void:
 		# M12c: the fight as the snapshot left it (asleep at home, or dead), the pillars as it said; the keyframe and events follow. 2-4c: the
 		# boss of this map (the saint on the second dungeon), dead by its own flag (bit 1 of the world message, which came before the entry).
 		var who: StringName = BossSim.who_on(p_map)
-		var dead: bool = WorldProgress.boss2_dead(p_data) if who == BossSim.SAINT else WorldProgress.boss_dead(p_data)
+		var dead: bool = WorldProgress.won(p_data, who)
 		arena.boss = BossFight.mirror(arena, p_data.boss_site, dead, who)
 		boss = NetBoss.new(arena.boss)
 	creatures.clear()
@@ -1285,19 +1288,22 @@ func _on_foe_event(e: NetProtocol.ShotEvent) -> void:
 				ash_hit[e.cell] = e.tick
 
 
-## 2-4a: the map's data says where the pools lie (WorldData.pools, as the host's Arena._sync_pools: this client's purify checks ask it).
+## 2-4a: the map's data says where the pools and the fires lie (WorldData.pools, fires, as the host's Arena._sync_pools: this client's purify and dust
+## checks ask it).
 func _note_pools() -> void:
 	data.pools.clear()
+	data.fires.clear()
 	for id: int in grounds:
 		var g: GroundTrack = grounds[id]
-		if g.sub != NetProtocol.Ground.FIRE and g.end_tick < 0 and not g.over(floori(_t_fresh)):
-			data.pools.append(Vector3(g.pos.x, g.pos.y, g.radius))
+		if g.end_tick < 0 and not g.over(floori(_t_fresh)):
+			(data.fires if g.sub == NetProtocol.Ground.FIRE else data.pools).append(Vector3(g.pos.x, g.pos.y, g.radius))
 
 
 ## 2-4a: no pool lies on the map's data any more (this client leaves the map, or the host is gone).
 func clear_pools() -> void:
 	if data != null:
 		data.pools.clear()
+		data.fires.clear()
 
 
 ## M6b: a thrown potion's event: thrown (a track and its path), broke (its end; a track of its own when the
@@ -1572,6 +1578,14 @@ func drawn_at() -> float:
 	return _t_draw
 
 
+## Whether a shield was told to have taken half of a blow (Arena.BurstKind.GUARDED) there just before `t_draw`: a foe's lost HP is seen at most a batch after it.
+func _guarded_at(at: Vector2, t_draw: float) -> bool:
+	for b: BurstTrack in bursts.values():
+		if b.kind == Arena.BurstKind.GUARDED and b.tick <= t_draw and t_draw - b.tick <= GUARDED_SEEN_TICKS and b.pos.distance_to(at) <= GUARDED_SEEN_PX:
+			return true
+	return false
+
+
 ## Fills the mirror arena for drawing at host time `t_fresh` (the newest this client knows) with positions
 ## `delay` ticks behind it (see the class comment). M9c: `positions` = the players on this map as drawn here, by slot (a burst
 ## or a zone that follows one is drawn around it). `mine`: this machine's own ticks (Interpolation.RemoteClock.now_ticks; INF: t_fresh goes by them).
@@ -1608,6 +1622,7 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 				h.hurt_by = bodies.get(local_slot, -1) if o != null else -1
 				h.hurt_how = o.how if o != null else HereticSim.Struck.AFAR
 				h.hurt_from = o.from if o != null else Vector2.INF
+				h.hurt_guarded = h.kind == HereticSim.HORNED and _guarded_at(h.pos, t_draw)
 			foes[id].hp_drawn = h.hp
 			foes[id].flash_drawn = h.flash_ticks
 			_spoil(foes[id], h)

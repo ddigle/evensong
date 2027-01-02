@@ -104,7 +104,7 @@ func _init(p_data: WorldData, lair: BossRoom.Layout, p_buried: Buried) -> void:
 			_made[y * size.x + x] = 0 if Walls.is_natural(made, c) else 2 if made.get_value(WorldData.Layer.CORRUPTION, c) != 0 else 1
 			if made.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_WALL_TORCH:
 				first_lamps.append(c)
-			elif made.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_LAVA:
+			elif WorldData.is_lava(made.get_value(WorldData.Layer.PLACEABLE, c)):
 				lava[c] = true
 			if not second:
 				_decor_of(made, c)

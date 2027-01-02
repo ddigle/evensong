@@ -50,6 +50,9 @@ const ASH_CLEARANCE_TILES: int = 4
 ## PROVISIONAL (not in docs; M1 spec asks for ~64-80 px/s): walk speed in px/s, the same in all
 ## 8 directions (diagonals are normalised). 72 px/s = 4.5 tiles/s.
 const WALK_SPEED: float = 72.0
+## PROVISIONAL (which keys: ● R139; docs/design/combat.md "걷기"): with Shift held, or the stick pushed half way, he walks and does not run. No potion makes that quicker:
+## over about 40 his picture runs (TallGait.RUN_PX).
+const STROLL_SPEED: float = 36.0
 ## PROVISIONAL (? surface light: day/night vs eternal dusk, gameplay-design §3.1, game-concept §7).
 ## M1 shows one constant evening (no cycle), switchable off with F4. Warm grey so shadows stay
 ## brown, never blue (game-concept §10). Spike light module value.
@@ -280,6 +283,9 @@ const DASH_TICKS: int = 10
 const DASH_SPEED: float = 240.0
 const DASH_COOLDOWN_TICKS: int = 30
 const DASH_INVULNERABLE: bool = true
+## PROVISIONAL (docs/design/combat.md "늦게 누른 방향"): Space and a way pressed together do not go down in one tick. A way that comes within so many ticks after Space
+## turns what is left of the dash (PlayerSim.turns_dash). With a fourth tick he who stood is hit more often than without it. No real hand was measured.
+const DASH_TURN_TICKS: int = 3
 ## PROVISIONAL (docs/design/combat.md "아슬아슬하게 비키기"): a blow that would have landed on somebody in the DASH_TICKS of a dash (Arena.near_miss,
 ## once a dash; not burning ground or a pool) gives back this much stamina, less than the dash cost; who struck at arm's length reels this long
 ## (a leader and one that charges or shoots do not).
@@ -1640,7 +1646,8 @@ const STACK_SNARE: int = 20
 ## the row's class did (Collection.did: `what`). `page`: whose page it is on ("": everybody's) and `tier`: the altar's tier it is meant for
 ## (docs/design/life.md 1 and 3). `pic`: the item's or the skill's icon it shows (else that of `what`). `left`: what the world may run out of
 ## (Collection.settle: a world with none left has the row, whatever was counted). `at`: the only map where it is counted; it lies behind the altar's
-## tier `tier` - 1 (Collection.shut). Each class has one such of its second tier's two, a trip or two long: the fifth row lights its benefit.
+## tier `tier` - 1 (Collection.shut). `after`: it counts from that tier of the altar on. Those of tier 3 are only in a world with the third way down
+## (Collection.third). Each class has one such of its second tier's two, a trip or two long: the fifth row lights its benefit.
 ## The rows' numbers are what files and messages hold: new ones go at the end. Counted for two of them: a channel beside a broken shrine takes 116 tiles
 ## (PURIFY_SEAL_RADIUS_TILES), a holy burst three of the pools of one breath of the saint's (Breath): no row is to be full after one or two of those.
 const COLLECTION_ENTRIES: Array = [
@@ -1686,6 +1693,25 @@ const COLLECTION_ENTRIES: Array = [
 	{"id": &"herbalist_reap", "page": "herbalist", "tier": 2, "unit": "resource", "how": "deed", "what": &"reap", "count": 40, "pic": &"seed_healing"},
 	{"id": &"herbalist_poison", "page": "herbalist", "tier": 2, "unit": "achievement", "how": "deed", "what": &"venom", "count": 10, "pic": &"potion_poison",
 		"at": MAP_DUNGEON2},
+	# PROVISIONAL (○ docs/design/life-third.md 3), to be measured once its boss stands. The elites' picture is the one they borrow.
+	{"id": &"paladin_third", "page": "paladin", "tier": 3, "unit": "achievement", "how": "deed", "what": &"taunt", "count": 20, "pic": &"armor_t2",
+		"at": MAP_DUNGEON3},
+	{"id": &"paladin_third_elite", "page": "paladin", "tier": 3, "unit": "achievement", "how": "deed", "what": &"elite", "count": 3,
+		"img": "res://art/enemies/heretic_firebomb_f01_idle_elite.png", "at": MAP_DUNGEON3},
+	{"id": &"archer_third", "page": "archer", "tier": 3, "unit": "achievement", "how": "deed", "what": &"capture", "count": 10, "pic": RARE_MATERIAL, "after": 2},
+	{"id": &"archer_third_elite", "page": "archer", "tier": 3, "unit": "achievement", "how": "deed", "what": &"elite", "count": 3,
+		"img": "res://art/enemies/heretic_firebomb_f01_idle_elite.png", "at": MAP_DUNGEON3},
+	{"id": &"miner_third", "page": "miner", "tier": 3, "unit": "resource", "how": "deed", "what": &"dig", "count": 300, "pic": &"ore_third", "at": MAP_DUNGEON3},
+	{"id": &"miner_third_elite", "page": "miner", "tier": 3, "unit": "achievement", "how": "deed", "what": &"elite", "count": 3,
+		"img": "res://art/enemies/heretic_firebomb_f01_idle_elite.png", "at": MAP_DUNGEON3},
+	{"id": &"cleric_third", "page": "cleric", "tier": 3, "unit": "achievement", "how": "deed", "what": &"heal", "count": 200, "pic": &"holy_light_t2",
+		"at": MAP_DUNGEON3},
+	{"id": &"cleric_third_elite", "page": "cleric", "tier": 3, "unit": "achievement", "how": "deed", "what": &"elite", "count": 3,
+		"img": "res://art/enemies/heretic_firebomb_f01_idle_elite.png", "at": MAP_DUNGEON3},
+	{"id": &"herbalist_third", "page": "herbalist", "tier": 3, "unit": "achievement", "how": "deed", "what": &"throw", "count": 8, "pic": &"potion_buff",
+		"at": MAP_DUNGEON3},
+	{"id": &"herbalist_third_elite", "page": "herbalist", "tier": 3, "unit": "achievement", "how": "deed", "what": &"elite", "count": 3,
+		"img": "res://art/enemies/heretic_firebomb_f01_idle_elite.png", "at": MAP_DUNGEON3},
 ]
 ## Rows of a class that is only being tried (the thief, --test-thief): "deed" rows like the table's, numbered from Collection.TEST_ROWS_AT on, so
 ## that they never take a number of the table's. They count for no benefit. PROVISIONAL (○ docs/design/combat.md "시프"): his first three.
@@ -2699,6 +2725,40 @@ const SAINT_LIGHT_RADIUS_PX: int = 136
 const SAINT_LIGHT_ENERGY: float = 0.85
 const SAINT_DEAD_LIGHT_RADIUS_PX: int = 64
 const SAINT_DEAD_LIGHT_ENERGY: float = 0.75
+
+# --- the third dungeon's boss (docs/design/foes.md 8, ○; its names and its looks are borrowed for now) ---------------------------------------
+## PROVISIONAL (measured 01-02, a hand that leaves three warnings of four, silver made as strong as the third tier: 2600 HP was over in 81 s, under the 85 meant for it;
+## 3000 alone lost half the fights, most to the crush, so that went 22 -> 18: 73 of 100 won, 91 s): the demon, BOSS2's form. It fights with the saint's three kinds of blow (BossSim.like) and leaves fire where
+## the saint leaves pools: that is no ward of its own, it takes the floor from under who fights it. No blow on it is halved.
+## At half it calls one of each of BOSS3_CALLS, once a fight, as the leader calls his. fires_max: of its fires burning at once (past it a circle still
+## hits and leaves none). keeps_px: none of them catches with its middle within so many px of a fallen pillar's, and those that burn
+## there go out as it lands: with their radius of 22 the floor is clear for 34 px round it.
+const BOSS3: Dictionary[String, float] = {
+	"hp_base": 3000.0, "hp_per_player_pct": 80.0, "players_cap": 9.0,
+	"speed": 40.0, "sight_px": 256.0, "reset_ticks": 480.0, "leash_px": 320.0, "home_stuck_ticks": 120.0,
+	"hit_radius_px": 13.0, "hit_height_px": 45.0, "melee_bonus_px": 4.0,
+	"stun_pct": 40.0, "stun_immune_ticks": 240.0, "slow_pct": 50.0,
+	"recover_ticks": 60.0, "phase2_hp_pct": 50.0, "phase2_cadence_pct": 65.0, "phase2_circles": 5.0,
+	"exposed_ticks": 300.0, "exposed_damage_pct": 150.0, "debris_damage_pct": 12.0, "debris_stun_ticks": 180.0,
+	"wake_px": INF, "fires_max": 8.0, "keeps_px": 56.0,
+}
+const BOSS3_CALLS: Array[StringName] = [&"horned", &"shadow"]
+## PROVISIONAL (the paper's times and damages; the rest the saint's): its attacks, BOSS2_ATTACKS' form.
+## embers: the scatter; a circle leaves a fire of its own size (fire_ticks, a pulse of fire_damage every fire_interval), no pool.
+## fan: the cross's beams, three of them from its body toward who it goes for, spread_deg apart. Too near there is no room between them: beside or behind it.
+## crush: the slam, wider and slower.
+const BOSS3_ATTACKS: Dictionary[StringName, Dictionary] = {
+	&"embers": {"telegraph": 54, "after": 0, "cast_ticks": 36, "throw_tick": 24, "circles": 3, "radius_px": 22.0, "damage": 14,
+		"spread_min_px": 30.0, "spread_max_px": 84.0, "gap_px": 34.0,
+		"fire_ticks": 8 * 60, "fire_interval": 30, "fire_damage": 4, "weight_near": 2, "weight_far": 3},
+	&"fan": {"telegraph": 48, "after": 18, "length_px": 160.0, "half_width_px": 8.0, "lines": 3, "spread_deg": 30.0, "damage": 18, "show_ticks": 18,
+		"weight_near": 2, "weight_far": 3},
+	&"crush": {"telegraph": 60, "after": 24, "radius_px": 56.0, "damage": 18, "trigger_px": 44.0, "weight_near": 3, "weight_far": 0},
+}
+## What the demon leaves (BOSS_RELIC's rules). PROVISIONAL: its name; what it is for comes with the altar's third tier (docs/design/life-third.md).
+const DEMON_RELIC: StringName = &"demon_relic"
+## IMPL: SAINT_SALT's use, with the third dungeon's map id.
+const DEMON_SALT: int = 0xDE3012
 
 # --- 2-3 (the altar's tier 2 and the silver gear, ● gameplay-design §7 R79) ------------------------------------------------------------
 # ● decided: the saint's relic raises a tier-1 altar (its light 12 tiles; the corruption in the new light and at its edge goes), the silver

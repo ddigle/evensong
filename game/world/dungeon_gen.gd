@@ -625,13 +625,19 @@ static func shrine_rect(data: WorldData) -> Rect2i:
 	return all[0] if not all.is_empty() else Rect2i()
 
 
-## The pools of lava in `data`: each one's middle and how far it reaches (px), the whole of every tile's side it has and a little more.
+## The pools of lava in `data`, whatever of them is frozen over: each one's middle and how far it reaches (px), the whole of every tile's side it has and a little more.
 static func lava_pools(data: WorldData) -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	var grid: PackedByteArray = data.layers[WorldData.Layer.PLACEABLE]
 	var seen: Dictionary[Vector2i, bool] = {}
-	var i: int = grid.find(WorldData.PLACEABLE_LAVA)
-	while i >= 0:
+	var at: PackedInt32Array = []
+	for kind: int in [WorldData.PLACEABLE_LAVA, WorldData.PLACEABLE_LAVA_COLD] as Array[int]:
+		var i: int = grid.find(kind)
+		while i >= 0:
+			at.append(i)
+			i = grid.find(kind, i + 1)
+	at.sort()
+	for i: int in at:
 		var first: Vector2i = Vector2i(i % data.size.x, i / data.size.x)
 		if not seen.has(first):
 			var area: Rect2i = Rect2i(first, Vector2i.ONE)
@@ -641,12 +647,11 @@ static func lava_pools(data: WorldData) -> Array[Vector3]:
 				var c: Vector2i = queue.pop_back()
 				area = area.merge(Rect2i(c, Vector2i.ONE))
 				for d: Vector2i in STEPS:
-					if not seen.has(c + d) and data.get_value(WorldData.Layer.PLACEABLE, c + d) == WorldData.PLACEABLE_LAVA:
+					if not seen.has(c + d) and WorldData.is_lava(data.get_value(WorldData.Layer.PLACEABLE, c + d)):
 						seen[c + d] = true
 						queue.append(c + d)
 			var middle: Vector2 = (Vector2(area.position) + Vector2(area.size) / 2.0) * Config.TILE
 			out.append(Vector3(middle.x, middle.y, maxi(area.size.x, area.size.y) * Config.TILE / 2.0 + LAVA_OVER_PX))
-		i = grid.find(WorldData.PLACEABLE_LAVA, i + 1)
 	return out
 
 

@@ -174,7 +174,7 @@ func _check_boss(main: Main) -> void:
 	var b: BossSim = f.sim
 	check(main.boss_fight() == f, "the mirror is the fight this machine draws")
 	var said: Callable = func() -> int:
-		return main.hud._note_texts.count(NamesKo.PILLAR_DEBRIS) + main.hud._note_texts.count(NamesKo.boss_reset(false))
+		return main.hud._note_texts.count(NamesKo.PILLAR_DEBRIS) + main.hud._note_texts.count(NamesKo.boss_reset(BossSim.LEADER))
 	_clear_notes(main)
 	_session_tick(main)
 	b.state = BossSim.State.CHASE
@@ -197,7 +197,7 @@ func _check_boss(main: Main) -> void:
 	b.state = BossSim.State.SLEEP
 	b.hp = b.hp_max
 	_session_tick(main)
-	check_eq(main.hud._note_texts.count(NamesKo.boss_reset(false)), 1, "back home whole after blows landed: said (%s)" % [main.hud._note_texts])
+	check_eq(main.hud._note_texts.count(NamesKo.boss_reset(BossSim.LEADER)), 1, "back home whole after blows landed: said (%s)" % [main.hud._note_texts])
 	b.state = BossSim.State.CHASE
 	_session_tick(main)
 	f.set_pillar_state(2, 1, -1, false)
@@ -214,14 +214,14 @@ func _check_boss(main: Main) -> void:
 		b.hp = b.hp_max
 		_session_tick(main)
 		_session_tick(main)
-		check_eq(main.hud._note_texts.count(NamesKo.boss_grown(false, n, 1.0 + 0.8 * (n - 1))), 1, "woken by %d: said once (%s)" % [n, main.hud._note_texts])
+		check_eq(main.hud._note_texts.count(NamesKo.boss_grown(BossSim.LEADER, n, 1.0 + 0.8 * (n - 1))), 1, "woken by %d: said once (%s)" % [n, main.hud._note_texts])
 	_clear_notes(main)
 	b.state = BossSim.State.SLEEP
 	_session_tick(main)
 	check(not " ".join(main.hud._note_texts).contains("배입니다"), "asleep again, for nine as it was: not said")
 	b.state = BossSim.State.CHASE
 	_session_tick(main)
-	check_eq(main.hud._note_texts.count(NamesKo.boss_grown(false, 9, 7.4)), 1, "woken by the same nine again: said again")
+	check_eq(main.hud._note_texts.count(NamesKo.boss_grown(BossSim.LEADER, 9, 7.4)), 1, "woken by the same nine again: said again")
 	b.state = BossSim.State.SLEEP
 	b.hp_max = b.own_hp_for(2)
 	_session_tick(main)
@@ -231,7 +231,7 @@ func _check_boss(main: Main) -> void:
 	b.hp_max = b.own_hp_for(3)
 	_session_tick(main)
 	_session_tick(main)
-	check_eq(main.hud._note_texts.count(NamesKo.boss_grown(false, 3, 2.6)), 1, "a third joins the fight: said again (%s)" % [main.hud._note_texts])
+	check_eq(main.hud._note_texts.count(NamesKo.boss_grown(BossSim.LEADER, 3, 2.6)), 1, "a third joins the fight: said again (%s)" % [main.hud._note_texts])
 	main._watched_fight = null
 	_clear_notes(main)
 	_session_tick(main)
@@ -299,7 +299,7 @@ func _check_call(main: Main, p: Player) -> void:
 	_clear_notes(main)
 	main._fell_said_ms.fill(-Main.FELL_SAID_MS - 1)  # the leader's first fall was said a moment ago here
 	main._on_told(NetProtocol.Note.CALL_WON, Walls.NO_CELL, 0, Config.MAP_DUNGEON)
-	main._say_fall(false)
+	main._say_fall(BossSim.LEADER)
 	check_eq(main.hud._note_texts.size(), 1, "its fall is said once, seen or told")
 	_clear_notes(main)
 	main._fell_said_ms.fill(-Main.FELL_SAID_MS - 1)
@@ -505,7 +505,7 @@ func _check_bag(main: Main, p: Player) -> void:
 	# loop 12-24: a new entry of the world's collection is said in a session as it is alone.
 	_clear_notes(main)
 	main._note_entry(&"take_lamp_fox", 3)
-	check_eq(main.hud._note_texts, PackedStringArray(["컬렉션 3/%d · %s" % [Collection.total(), NamesKo.entry(&"take_lamp_fox")]]), "a new entry is said")
+	check_eq(main.hud._note_texts, PackedStringArray(["컬렉션 3/%d · %s" % [main.world_collection().there_are(), NamesKo.entry(&"take_lamp_fox")]]), "a new entry is said")
 	_clear_notes(main)
 	p.vitals.life = Vitals.Life.DEAD
 	_session_tick(main)
@@ -614,7 +614,7 @@ func _check_calm(main: Main) -> void:
 	check_eq(calms.call(Config.NOTE_CALM_TICKS - 1), none, "then a pause")
 	calms.call(1, true)
 	check_eq(calms.call(Config.NOTE_CALM_TICKS - 1), none, "a new one from the last blow on")
-	var both: String = "컬렉션 4/%d · %s 외 하나" % [Collection.total(), NamesKo.entry(&"take_lamp_fox")]
+	var both: String = "컬렉션 4/%d · %s 외 하나" % [main.world_collection().there_are(), NamesKo.entry(&"take_lamp_fox")]
 	check_eq(calms.call(1), [both] as Array[String], "the oldest first: two entries in one line")
 	check(hud._note_until[0] - Time.get_ticks_msec() <= Config.NOTE_MS, "as long as an entry's note always stays")
 	calms.call(Config.NOTE_CALM_TICKS * 2)
@@ -640,5 +640,5 @@ func _check_calm(main: Main) -> void:
 	for id: StringName in NamesKo.ENTRIES:
 		var ids: Array[StringName] = [id]
 		ids.resize(10)
-		var words: String = NamesKo.entries_new(ids, Collection.total())
+		var words: String = NamesKo.entries_new(ids, Collection.total(), Collection.total())
 		check(UiText.width(words) <= Hud.note_room(Vector2i(480, 270)), "'%s' in one line" % words)

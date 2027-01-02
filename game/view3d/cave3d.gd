@@ -112,7 +112,7 @@ func setup(p_cave: CaveView, p_drawn: ShaderMaterial) -> void:
 	drawn = p_drawn
 	_stone = ShaderMaterial.new()
 	_stone.shader = View3D.shader("res://view3d/solid.gdshader")
-	var png: Texture2D = load(STONE_PNG[data.map_id]) as Texture2D
+	var png: Texture2D = load(STONE_PNG[Config.look_of(data.map_id)]) as Texture2D
 	_stone_size = png.get_size()
 	_stone.set_shader_parameter(&"atlas", png)
 	var q: int = Config.GROUND_QUADRANT
@@ -318,7 +318,7 @@ func _top(x0: float, y0: float, x1: float, y1: float) -> void:
 
 func _side(at: PackedVector3Array, n: Vector3, share: float) -> void:
 	var size: Vector2 = _stone_size
-	var r: Rect2 = STONE[data.map_id].grow(-0.02)
+	var r: Rect2 = STONE[Config.look_of(data.map_id)].grow(-0.02)
 	var w: float = r.size.x * minf(share, 1.0)
 	_b.quad(at, n, [r.position / size, (r.position + Vector2(w, 0)) / size, (r.position + Vector2(w, r.size.y)) / size,
 		(r.position + Vector2(0, r.size.y)) / size])

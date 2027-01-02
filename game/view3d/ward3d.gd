@@ -10,6 +10,13 @@ const TOP_PX: float = 19.0
 const TOP_BACK: float = 0.75
 const ALTAR_TOP_PX: float = 29.0
 const ALTAR_TOP_BACK: float = 0.5
+## PROVISIONAL (by eye): how high the two are (px) over the middle of what they stand on where the picture is of whole dots, and the ground turned.
+const TOP_MA: float = 16.0
+const ALTAR_TOP_MA: float = 30.0
+## PROVISIONAL (by eye): how far it hangs through there, of its length and at most (units), and how many straight pieces it is of.
+const SAG: float = 0.1
+const SAG_MOST: float = 0.4
+const PIECES: int = 16
 ## PROVISIONAL (by eye): how much of its colours there is in a picture of whole dots, out on the grass and below ground.
 const DIM_OUT: float = 0.8
 const DIM_BELOW: float = 0.6
@@ -33,12 +40,15 @@ func follow(a: Arena) -> void:
 		if n == _ties.size():
 			_ties.append(_tie())
 		var small: bool = at.size == Vector2i.ONE
-		var top: Vector3 = _ground.at(Vector2(ShrineWatch.middle(at).x, at.end.y * Config.TILE), (TOP_PX if small else ALTAR_TOP_PX) / MapCam.now.rise) \
-			+ Vector3(0.0, 0.0, -TOP_BACK if small else -ALTAR_TOP_BACK)
+		var top: Vector3 = _ground.at(ShrineWatch.middle(at), TOP_MA if small else ALTAR_TOP_MA) if MapCam.now.dotted \
+			else _ground.at(Vector2(ShrineWatch.middle(at).x, at.end.y * Config.TILE), (TOP_PX if small else ALTAR_TOP_PX) / MapCam.now.rise) \
+				+ Vector3(0.0, 0.0, -TOP_BACK if small else -ALTAR_TOP_BACK)
 		var m: ShaderMaterial = _ties[n].material_override
 		m.set_shader_parameter(&"head", top)
 		m.set_shader_parameter(&"dim", DIM_OUT if a.data.map_id == Config.MAP_SURFACE else DIM_BELOW)
-		m.set_shader_parameter(&"back", _ground.at(h.pos, CHEST_PX / MapCam.now.rise) - top)
+		var back: Vector3 = _ground.at(h.pos, CHEST_PX / MapCam.now.rise) - top
+		m.set_shader_parameter(&"back", back)
+		m.set_shader_parameter(&"sag", minf(back.length() * SAG, SAG_MOST) if MapCam.now.dotted else 0.0)
 		_ties[n].visible = true
 		n += 1
 	for i: int in range(n, _ties.size()):
@@ -51,7 +61,7 @@ func shown() -> int:
 
 
 func _tie() -> MeshInstance3D:
-	var t: MeshInstance3D = Star3D.strip(0.0)
+	var t: MeshInstance3D = Star3D.strip(0.0, PIECES)
 	var m: ShaderMaterial = ShaderMaterial.new()
 	m.shader = View3D.shader("res://view3d/ward.gdshader")
 	t.material_override = m

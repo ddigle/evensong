@@ -57,6 +57,8 @@ const BAR_TURNS: int = 4
 ## A low bar nearer than this (px, aside) to the middle of a foe before its own would be taken for that one's. PROVISIONAL (judges): farther aside it is better
 ## left at its own foe's feet than a row away from him.
 const BAR_ON: float = 5.0
+## PROVISIONAL (judges, 01-02): a low bar over another's name keeps so far off it (px): right on it the two were nearly one label.
+const OFF_NAME: float = 4.0
 ## PROVISIONAL (reckoned, to be picked from pictures): how much of its own colours a heretic gives off at night and in a dungeon. The dark elites' middle
 ## tone is a night's ground's, so that they melted into it. 0: none, as it was (--test-night-glow).
 const OWN_LIGHT: float = 1.0
@@ -201,6 +203,7 @@ class Card:
 	var slope: Basis = Basis.IDENTITY
 	var slope_at: Vector2 = Vector2.INF
 	var turns: Vector2 = Vector2.ZERO  # card.gdshader's
+	var laid: float = 0.0  # too
 
 
 var ground: Ground3D
@@ -482,7 +485,7 @@ func _dress(n: Node2D) -> void:
 	for k: String in OVERLAYS:
 		if n.name.begins_with(k):
 			c.loft = _new_loft()
-			c.high = OVERLAYS[k]
+			c.high = n.get_meta(&"high", OVERLAYS[k])
 			RenderingServer.canvas_item_set_parent(n.get_canvas_item(), c.loft)
 			_of[n] = c
 			_over.append(c)
@@ -1157,6 +1160,10 @@ func _shade(c: Card, at: Vector2, much: float, delta: float) -> void:
 	if c.node is BossView:  # its picture's own was a black disc here; the tint that says it is exposed stays
 		(c.node as BossView).shadow.visible = (c.node as BossView).exposed
 	var now: Array = [b.texture, b.region_rect, b.frame, b.global_transform.x.x, b.global_position - c.node.global_position] if not c.tall else c.step
+	var laid_: float = c.figure.lies() if c.tall else 0.0
+	if laid_ != c.laid:
+		c.laid = laid_
+		c.mesh.set_instance_shader_parameter(&"laid", laid_)
 	if c.tall:
 		c.feet = c.figure.feet()
 		if c.feet == FootShade3D.UNKNOWN:
@@ -1169,7 +1176,7 @@ func _shade(c: Card, at: Vector2, much: float, delta: float) -> void:
 		elif c.step.is_empty():
 			return
 	var to: Vector4 = Vector4(c.feet.x, -c.feet.z, c.feet.y, 1.0 if c.feet.y > 0.0 else 0.0)
-	if c.feet.z > FootShade3D.AIR_PX and not FootShade3D.fallen(c.node):
+	if c.feet.z > FootShade3D.AIR_PX and c.laid == 0.0 and not FootShade3D.fallen(c.node):
 		to = Vector4(c.feet.x, 0.0, c.feet.y * FootShade3D.AIR_WIDER, FootShade3D.AIR)
 	c.shade = to if c.shade.x == INF else c.shade.lerp(to, 1.0 - exp(-delta * FootShade3D.FOLLOW))
 	var turns: Vector2 = Vector2(c.shade.x / c.box.size.x, 1.0)  # the node's foot is in the middle of its cell
@@ -1180,7 +1187,7 @@ func _shade(c: Card, at: Vector2, much: float, delta: float) -> void:
 	if on.distance_squared_to(c.slope_at) > FootShade3D.SLOPE_PX * FootShade3D.SLOPE_PX:
 		c.slope_at = on
 		c.slope = ground.lies(on, FootShade3D.SLOPE_PX) * Basis(Vector3.UP, MapCam.now.yaw)  # wide along the picture, not along the map
-	shades.put(_foot(c, on), c.slope, c.shade.z * Ground3D.PX, c.shade.w * much)
+	shades.put(_foot(c, on), c.slope, c.shade.z * Ground3D.PX, c.shade.w * much, c.figure.deep() * Ground3D.PX if c.laid > 0.0 else 0.0)
 
 
 ## card.gdshader that marks its px in the stencil with a 2, for card_behind.gdshader and what lies on the ground (a sign's dark leaves a 1 there, warn_under.gdshader): the cards of the sheet alone (the folk's, and what else is drawn there). To mark
@@ -1260,6 +1267,7 @@ func _part_bars(delta: float) -> void:
 		var with: float = marks - over    # they go with the bar
 		var keep: float = BAR_KEEP if c.row != 0.0 else 0.0    # only where the way back is a jump
 		var y: float = own
+		var rises: bool = false    # a low one that lay on another's name: from there on it goes up
 		for turn: int in BAR_TURNS:
 			var was: float = y
 			for k: int in taken.size():
@@ -1267,7 +1275,10 @@ func _part_bars(delta: float) -> void:
 				var aside: float = absf(it.get_center().x - c.loft_at.x)
 				if aside >= Heretic.BAR_SIZE.x + 2 + keep:
 					continue
-				if c.low or k < lows:
+				if rises:
+					if y > it.position.y - 4.0 and y < it.end.y + 2.0:
+						y = it.position.y - 4.0
+				elif c.low or k < lows:
 					if y < it.end.y + 2.0 and (y > it.position.y - 4.0 - keep or c.low and aside < BAR_ON + keep / 2.0):
 						y = it.end.y + 2.0
 				elif y > it.position.y - 4.0 - (keep if over > 0.0 else 0.0) and y - with < it.end.y + 2.0 + keep:
@@ -1276,6 +1287,12 @@ func _part_bars(delta: float) -> void:
 				if not c.low and absf(it.get_center().x - c.loft_at.x) < (it.size.x + Heretic.BAR_SIZE.x) / 2.0 + 1.0 + keep \
 						and y > it.position.y - 4.0 - (keep if over > 0.0 else 0.0) and y - with < it.end.y + 2.0 + keep:
 					y = minf(y, minf(it.position.y, own - over if over > 0.0 else INF) - 4.0)
+			for other: Card in _named:
+				var it: Rect2 = _name_place(other, 0.0)
+				if c.low and other != c and absf(it.get_center().x - c.loft_at.x) < (it.size.x + Heretic.BAR_SIZE.x) / 2.0 + 1.0 + keep \
+						and y > it.position.y - 4.0 - OFF_NAME and y < it.end.y + 2.0 + keep:    # up, onto his own shins: farther down it would be over the head of him whose name it is
+					y = it.position.y - 4.0 - OFF_NAME
+					rises = true
 			if y == was:
 				break
 		taken.append(Rect2(c.loft_at.x - Heretic.BAR_SIZE.x / 2.0 - 1.0, y - 1.0 - with, Heretic.BAR_SIZE.x + 2, Heretic.BAR_SIZE.y + 2 + with))
@@ -1286,7 +1303,7 @@ func _part_bars(delta: float) -> void:
 			taken.append(Rect2(c.loft_at.x - Heretic.BAR_SIZE.x / 2.0 - 1.0, own - over, Heretic.BAR_SIZE.x + 2, over - 2.0))
 		c.row = y - own
 		if _named.has(c):
-			names.append(_name_place(c, minf(c.row, 0.0)))
+			names.append(_name_place(c, 0.0 if c.low else minf(c.row, 0.0)))
 		if not c.low and c.row_now != 0.0 and c.row_now != INF:    # the bar goes on from where it is seen, though his arm goes up or down
 			c.row_now += c.bar_was - h.bar_y()
 		c.bar_was = h.bar_y()
@@ -1301,7 +1318,7 @@ func _part_bars(delta: float) -> void:
 	for c: Card in _lows:    # hurt or not yet: his first blow's number too
 		var h: Heretic = c.node
 		var foot: float = (c.at - up_of(c.at)).y
-		h.bar_under = BAR_UNDER + (c.row if c.low else 0.0)
+		h.bar_under = BAR_UNDER + (maxf(c.row, 0.0) if c.low else 0.0)
 		var k: int = 0
 		while k < down.size():    # and no other's bar is under its line
 			var it: Rect2 = down[k]
@@ -1753,7 +1770,7 @@ func pointed_at(from: Vector3, dir: Vector3, at: Vector2) -> Vector2:
 static func figure(n: Node2D) -> Vector2:
 	var row: Dictionary = {}
 	if n is BossView:
-		row = Config.BOSS2 if n is SaintView else Config.BOSS
+		row = BossSim.table_of((n as BossView).who())
 	elif n is CreatureView:
 		row = Config.CREATURES.get((n as CreatureView).kind, {})
 	if not row.is_empty():

@@ -1170,6 +1170,9 @@ func _check_renown() -> void:
 
 func _check_lines() -> void:
 	check_eq(Config.ENTRANCE2_TIER, 1, "the lines say the second dungeon opens at tier 1")
+	var split: WorldData = WorldData.new(Vector2i(8, 8))
+	split.progress = _progress(Config.ENTRANCE3_TIER, true, true)
+	split.put_placeable(Rect2i(2, 2, 2, 2), WorldData.PLACEABLE_ENTRANCE3)
 	for id: StringName in VillagerTalk.IDS:
 		var rows: Array = NamesKo.VILLAGER_LINES[id]
 		check(rows.size() >= 6 and not NamesKo.villager(id).is_empty(), "%s has its name and %d lines" % [id, rows.size()])
@@ -1192,6 +1195,8 @@ func _check_lines() -> void:
 							heard[text] = true
 						if sky != Weather.Kind.CLEAR:
 							check(not VillagerTalk.lines_for(id, phase, p).has(fits[0]), "%s speaks of the %s first: %s" % [id, Weather.NAMES[sky], fits[0]])
+		for text: String in VillagerTalk.lines_for(id, DayClock.Phase.DAY, split.progress, split):  # of the third way down, where there is one
+			heard[text] = true
 		check_eq(heard.size(), rows.size(), "%s: every line comes up some time" % id)
 		var visit: VillagerTalk.Visit = VillagerTalk.Visit.new(1, false)
 		for talks: int in 3:

@@ -112,8 +112,17 @@ static func choose(data: WorldData, gen: DungeonGen.Layout, world_seed: int) -> 
 ## 2-3: the saint's room of world seed `world_seed`: the second dungeon (of `size`) generated again (whatever was dug or built there since changes neither
 ## its home tile nor its pillars, so a saved pillar keeps its number).
 static func for_saint(world_seed: int, size: Vector2i = Config.DUNGEON2_SIZE) -> Layout:
+	return _made(world_seed, size, Config.MAP_DUNGEON2, Config.SAINT_SALT)
+
+
+## The demon's, the third dungeon's, the same way.
+static func for_demon(world_seed: int, size: Vector2i) -> Layout:
+	return _made(world_seed, size, Config.MAP_DUNGEON3, Config.DEMON_SALT)
+
+
+static func _made(world_seed: int, size: Vector2i, map: int, salt: int) -> Layout:
 	var out: Layout = Layout.new()
-	var built: Array = DungeonGen.as_made(world_seed, size, Config.MAP_DUNGEON2)
+	var built: Array = DungeonGen.as_made(world_seed, size, map)
 	var data: WorldData = built[0]
 	var gen: DungeonGen.Layout = built[1]
 	if gen.boss_room < 0:
@@ -124,7 +133,7 @@ static func for_saint(world_seed: int, size: Vector2i = Config.DUNGEON2_SIZE) ->
 	out.distance = room_distance(out.room, Arena.arrival_distances(data))
 	out.home_tile = out.walk.position + out.walk.size / 2
 	out.doors = doorways(data, out.walk)
-	out.pillars = pick_pillars(data, out, world_seed, hash([world_seed, Config.MAP_DUNGEON2, Config.SAINT_SALT, 1]))
+	out.pillars = pick_pillars(data, out, world_seed, hash([world_seed, map, salt, 1]))
 	return out
 
 

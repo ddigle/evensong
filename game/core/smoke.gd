@@ -362,7 +362,7 @@ static func _check_items(r: Report) -> void:
 	r.expect_eq(tools, 69, "tools (M4a: + holy_light; M7a: + 5 tier-1 weapons; M7b: + the axe; R79: + 5 silver weapons; R89: the 10 with an element; the silver axe; the third dungeon's: 5, and 15 with an element)")
 	for action: String in ["use_item", "hotbar_prev", "hotbar_next", "toggle_inventory", "debug_give", "debug_action",
 			"interact", "drop", "dash", "skill_1", "demolish", "craft_hand", "skill_2", "skill_3", "skill_signature", "collection",
-			"hotbar_swap", "drink_heal"]:
+			"hotbar_swap", "drink_heal", "walk"]:
 		r.expect(InputMap.has_action(action), "input action %s missing" % action)
 	# M2b: every gatherable's world picture (the gatherable count is checked with the world).
 	for id: StringName in WorldItems.GATHERABLES:
@@ -966,7 +966,7 @@ static func _check_collection(r: Report) -> void:
 	r.expect(snares == 1 and material == Config.CAPTURE_MATERIAL_COUNT, "one snare out, the material in")
 	archer.free()
 	r.fields.append("rare_zone=%s rare=%d capture=%d/%d collection=%d/%d" % [data.rare_zone.describe(), rare, snares, material,
-		data.collection.count(), Collection.total()])
+		data.collection.count(), data.collection.there_are()])
 
 
 ## 2-3 (R77): the corrupted saint of seed 1 in the second dungeon: its room and pillars, asleep, a scatter that leaves pools, half damage on one

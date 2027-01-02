@@ -144,17 +144,17 @@ func _check_vow(main: Main) -> void:
 	main.vow.taken = &"few_wounds"
 	main._vow_broken("reset", FightRecord.new())
 	check_eq(_heard(&"vow_broken"), 1, "a vow broken")
-	main._vow_won(FightRecord.new(), false)
+	main._vow_won(FightRecord.new(), BossSim.LEADER)
 	check(not _sfx.played.has(&"vow_kept") and not _sfx.played.has(&"vow_broken"), "no vow: nothing")
 	main.vow.taken = &"few_wounds"
 	main.vow.world = main.world_name
 	var r: FightRecord = FightRecord.new()
 	r.called = true
-	main._vow_won(r, false)
+	main._vow_won(r, BossSim.LEADER)
 	await _check_after(main, &"vow_kept", &"vow_broken")
 	main.vow.taken = &"few_wounds"
 	main.player.vitals.life = Vitals.Life.DOWN
-	main._vow_won(r, false)
+	main._vow_won(r, BossSim.LEADER)
 	await _check_after(main, &"vow_broken", &"vow_kept")
 
 

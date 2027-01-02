@@ -151,7 +151,7 @@ static func draw_ground(ci: CanvasItem, fight: BossFight) -> void:
 
 ## His slam is on its way.
 static func slams(b: BossSim) -> bool:
-	return b.state == BossSim.State.ATTACK and b.attack == BossSim.Attack.SLAM and not b.stunned() and b.state_ticks < BossSim.strike_tick(b.attack)
+	return b.state == BossSim.State.ATTACK and BossSim.like(b.attack) == BossSim.Attack.SLAM and not b.stunned() and b.state_ticks < BossSim.strike_tick(b.attack)
 
 
 ## Over the figures: the scatter's blobs coming down on their circles, or, of one whose hand is known (BossFightView.thrown), from there.
@@ -207,7 +207,7 @@ static func _line(ci: CanvasItem, m: BossFight.Beam) -> void:
 ## A struck beam's light, going out over its show ticks.
 static func _light(ci: CanvasItem, m: BossFight.Beam) -> void:
 	var share: float = float(m.shown) / maxi(m.show, 1)
-	var slant: bool = absf(m.dir.x) > 0.1 and absf(m.dir.y) > 0.1
+	var slant: bool = is_equal_approx(absf(m.dir.x), absf(m.dir.y))  # the strip of a slant lies at just 45 degrees; the demon's go every way
 	var fx: String = SaintArt.BEAM_DIAG if slant else SaintArt.BEAM
 	var tex: Texture2D = SaintArt.strip(fx)
 	var n: int = SaintArt.fx_frames(fx)
@@ -292,6 +292,14 @@ static func show_rise(n: Node2D, f: BossFight.Flash) -> bool:
 const FLASH_SOUNDS: Dictionary[StringName, StringName] = {&"slam": &"saint_slam", &"rise": &"root_rise", &"land": &"pool_land"}
 
 
+func flash_sound(what: StringName) -> StringName:
+	return FLASH_SOUNDS.get(what, &"")
+
+
+func beam_sound() -> StringName:
+	return &"saint_light"
+
+
 ## The sounds of what its blows did since the last sync (view only; its warnings, waking and phase: SfxEars) and the slam's shake near the
 ## local player. Several circles landing on one tick are one sound (Sfx). R84 (사람이 정함): a flash or a beam already older than
 ## HereticKindsView.LATE_TICKS when first seen (a player who came in during the fight: the map entry's landed circles) makes no sound.
@@ -299,8 +307,7 @@ func hear(fight: BossFight) -> void:
 	var last: int = _heard
 	for f: BossFight.Flash in fight.flashes:
 		if f.id > _heard and is_visible_in_tree() and f.age <= HereticKindsView.LATE_TICKS:
-			var ev: StringName = FLASH_SOUNDS.get(f.what, &"")
-			Sfx.play(ev, f.pos)
+			Sfx.play(flash_sound(f.what), f.pos)
 			var me: Player = Feel.local_player()
 			if f.what == &"slam" and me != null and me.sim_position.distance_to(f.pos) <= Config.SHAKE_NEAR_PX:
 				PlayerCamera.add_trauma(Config.SHAKE_HURT)
@@ -308,6 +315,6 @@ func hear(fight: BossFight) -> void:
 	for m: BossFight.Beam in fight.beams:
 		if m.struck and m.id > _heard:
 			if is_visible_in_tree() and m.id == fight.beams[0].id and m.shown <= HereticKindsView.LATE_TICKS:
-				Sfx.play(&"saint_light", m.from)
+				Sfx.play(beam_sound(), m.from)
 			last = maxi(last, m.id)
 	_heard = last
