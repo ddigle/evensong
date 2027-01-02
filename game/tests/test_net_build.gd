@@ -75,6 +75,7 @@ func run() -> Array[String]:
 	await _check_suit_requests()
 	await _check_suit_flow()
 	await _check_craft_from_chest()
+	await _check_work_told()
 	await _check_craft_from_two()
 	await _check_made_in_one()
 	await _check_gear_flow()
@@ -1607,6 +1608,56 @@ static func craft_click(id: StringName) -> NetBot.Action:
 static func _fill(r: Rig, key: Vector2i, stacks: Array[ItemStack]) -> void:
 	for i: int in Config.CHEST_SLOTS:
 		r.host.apply_world_edit(EditLog.WorldEdit.chest_slot(key, i, stacks[i] if i < stacks.size() else null))
+
+
+## What one makes at a station is told to the others on that map once in a while (BenchWork): where it stands, whose, which, a blow in time and the first silver
+## always. Another map hears nothing.
+func _check_work_told() -> void:
+	var r: Rig = _rig("paladin")
+	await await_frames(1)
+	var data: WorldData = r.surface.data
+	data.put_placeable(Rect2i(Vector2i(62, 51), Config.ANVIL_FOOTPRINT), WorldData.PLACEABLE_ANVIL)
+	r.s.local.player.teleport(feet_in(Vector2i(58, 47)))
+	var a: Client = _join(r, 101, "miner", feet_in(Vector2i(62, 52)), false)
+	var b: Client = _join(r, 102, "herbalist", feet_in(Vector2i(63, 52)), false)
+	var ma: NetMember = hm(r, a)
+	var foot: Vector2 = Vector2(62 * Config.TILE + Config.ANVIL_FOOTPRINT.x * Config.TILE / 2.0, (51 + Config.ANVIL_FOOTPRINT.y) * Config.TILE)
+	var host: Arena = r.host.arenas[Config.MAP_SURFACE]
+	ma.player.inventory.clear()
+	for id: StringName in [&"ingot_iron", &"planks", &"ingot_silver"] as Array[StringName]:
+		ma.player.inventory.add(id, 20)
+	ma.inventory_dirty = true
+	_tick(r, 3)
+	press(r, null, a, craft_click(&"sword_t1"))
+	_tick(r, 2)
+	check_eq(_told_work(host, foot), "MADE craft_anvil", "a sword made, told at the anvil's foot (%s)" % ma.ops_refused)
+	_tick(r, 3)
+	var there: Array = b.s.client.combat.bursts.values().filter(func(one: NetCombat.BurstTrack) -> bool: return one.kind == Arena.BurstKind.WORKED)
+	var one: NetCombat.BurstTrack = there[0] if there.size() == 1 else null
+	check(one != null and one.pos == foot and one.owner == ma.slot and one.aim == BenchWork.HEARD.find(BenchWork.ANVIL), "the other's machine has it, and whose (%d)" % there.size())
+	_tick(r, Config.SKILL_BURST_TICKS)
+	press(r, null, a, craft_click(&"sword_t1"))
+	_tick(r, 2)
+	check(ma.player.inventory.count_of(&"sword_t1") == 2 and _told_work(host, foot).is_empty(), "the next, right after it: made, and not told (%s)" % ma.ops_refused)
+	_tick(r, BenchWork.GAP_TICKS)
+	press(r, null, a, craft_click(&"armor_t2"))
+	_tick(r, 2)
+	check_eq(_told_work(host, foot), "FIRST craft_anvil", "his first silver (%s)" % ma.ops_refused)
+	_tick(r, (Config.HAMMER_FROM_TICKS + Config.HAMMER_UNTIL_TICKS) / 2)
+	var blow: NetBot.Action = NetBot.Action.new()
+	blow.op = Main.craft_request(Crafting.index_of(&"armor_t2"), true)
+	press(r, null, a, blow)
+	_tick(r, 2)
+	check(_told_work(host, foot).contains("STRUCK craft_anvil"), "the blow in time (%s, %s)" % [_told_work(host, foot), ma.ops_refused])
+
+
+## What is told of the work at the station with its foot at `foot` in arena `a` now.
+static func _told_work(a: Arena, foot: Vector2) -> String:
+	var out: PackedStringArray = []
+	for b: Arena.Burst in a.bursts:
+		if b.kind == Arena.BurstKind.WORKED and b.pos == foot:
+			out.append("%s %s" % [BenchWork.Did.find_key(roundi(b.radius)), BenchWork.HEARD[b.aim]])
+	return ", ".join(out)
 
 
 ## Two clients at one anvil, the chest beside it: SessionHost._craft takes what the bag lacks out of the chest.

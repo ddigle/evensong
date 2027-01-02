@@ -177,8 +177,9 @@ class Hit:
 ## a corruption pool cleared (POOL_CLEAN, `radius` the pool's), a bloated one bursting (BODY_BURST, `radius` its burst's), a root dug out by
 ## the miner's pickaxe (ROOT_DUG, on the root). GULP: a root swallows its spit (Gulp; at its mouth).
 ## BREATH: the saint's breath lands in its one great circle (Breath.great_on, `radius` its reach).
+## WORKED is no fight's: what one of a session does at a station, told to the others (BenchWork).
 enum BurstKind { TAUNT, SLAM, HEAL, OATH, HOLY, RAIN, ROCKS, CRUSH, HEAVY, SWEEP, CAPTURE, SHIELD_BREAK, FIRE_OUT, DAZE, POOL_CLEAN,
-	BODY_BURST, ROOT_DUG, GULP, BREATH, GUARDED }
+	BODY_BURST, ROOT_DUG, GULP, BREATH, GUARDED, WORKED }
 
 
 class Burst:
@@ -460,6 +461,7 @@ var striking_rune: int = Talents.NONE
 ## The heretics and leaders the last arc or circle met (no creature): what a class's meter fills by.
 var foes_met: int = 0
 var bursts: Array[Burst] = []
+var worked: Dictionary[int, int] = {}  # a station, or who works by hand (BenchWork.place) -> the tick it was last told of
 ## M9b: the strikes waiting to land and the healing zones.
 var strikes: Array[Strike] = []
 ## The choice skills (slot 3) at work.

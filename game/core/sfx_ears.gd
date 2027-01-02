@@ -115,6 +115,11 @@ func hear(a: Arena, aloud: bool) -> void:
 	_now.clear()
 	_hear_foes(a, play)
 	for b: Arena.Burst in a.bursts:
+		if b.kind == Arena.BurstKind.WORKED:  # its sound is the station's
+			_new(_key(Thing.BURST, b.id), &"", b.pos, false)
+			if play and not _seen.has(_key(Thing.BURST, b.id)):
+				BenchWork.hear(b)
+			continue
 		var pulse: bool = b.kind == Arena.BurstKind.HEAL and (_in_beat(a.zones, b) or _in_beat(_zones, b) or _in_window(a.casts, b))
 		_new(_key(Thing.BURST, b.id), &"heal_pulse" if pulse else _of(BURSTS, b.kind), b.pos, play)
 	_zones.assign(a.zones)

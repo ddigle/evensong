@@ -349,6 +349,22 @@ static func first_silver(p: Player, at: Vector2, up: int) -> void:
 	PlayerCamera.add_trauma(Config.SHAKE_OWN_KILL)
 
 
+## Another's work at the anvil with its top `up` px over the ground at `at` (BenchWork.Did `did`): a pair of embers for a piece made, two and their light for a
+## blow in time, all of first_silver's for that. It shakes nobody else's view.
+static func forged(host: CanvasItem, at: Vector2, up: int, did: int) -> void:
+	if not shown(host):
+		return
+	var pairs: int = [0, 1, 2, FIRST_ORDER.size()][clampi(did, 0, 3)]
+	for i: int in pairs:
+		_live._count(&"forged")
+		if i == 0 or not _live.is_inside_tree():
+			_live._ember_pair(i, at, up)
+		else:
+			_live.get_tree().create_timer(FIRST_GAP_SEC * i).timeout.connect(_live._ember_pair.bind(i, at, up))
+	if did >= BenchWork.Did.STRUCK:
+		_live._hammer_light(at, up, FIRST_GAP_SEC * (pairs - 1) + Glints3D.SEC)
+
+
 ## The light of all that flies off metal struck `up` px over the ground at `at`, for `sec`.
 func _hammer_light(at: Vector2, up: int, sec: float) -> void:
 	_count(&"hammer_light")
