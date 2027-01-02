@@ -523,9 +523,7 @@ func body_at(solid: StringName, c: Vector2i) -> Vector3:
 
 ## How high the rock stands over a place on the ground (units; 0: floor).
 func high_at(p: Vector2) -> float:
-	var c: Vector2i = Vector2i(p.floor())
-	var h: Vector2 = plan.high(c.x, c.y)
-	return lerpf(h.x, h.y, p.y - c.y)
+	return plan.high_at(p)
 
 
 func solid(g: Vector2) -> bool:
@@ -552,10 +550,20 @@ func hit(from: Vector3, dir: Vector3) -> Vector2:
 	var p: Vector3 = from + dir * ((from.y - top) / -dir.y)
 	var step: Vector3 = dir * (RAY / -dir.y)
 	var last: Vector2 = Vector2(p.x, p.z)
+	var of: Vector2i = Vector2i.MAX  # the tile these are of: it takes some ten steps over each
+	var most: float = 0.0  # it is never higher, and this is soon asked
+	var its: Vector4 = Vector4.INF
 	while p.y > 0.0:
 		var g: Vector2 = Vector2(p.x, p.z)
 		var c: Vector2i = Vector2i(g.floor())
-		if plan.rock(c.x, c.y) and p.y <= high_at(g):
+		if c != of:
+			of = c
+			var own: Vector2 = plan.high(c.x, c.y)
+			most = maxf(own.x, own.y)
+			its = Vector4.INF
+		if p.y <= most and its == Vector4.INF:
+			its = plan.tops(c.x, c.y)
+		if p.y <= most and p.y <= DeepPlan.between(its, g - Vector2(c)):
 			var was: Vector2i = Vector2i(last.floor())
 			if was.y == c.y + 1 and plan.kind(was.x, was.y) == DeepPlan.Kind.FOOT:  # through the face
 				return Vector2(g.x, was.y + clampf(1.0 - p.y, 0.05, 0.95)) * Config.TILE

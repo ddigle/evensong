@@ -609,6 +609,7 @@ const WEAR_FROM_BAG: String = "가방에서"
 const CALL_STANDS: String = "{boss}가 제 방에 다시 섰습니다"
 const CALL_FRIEND: String = "{who} 님이 {boss}를 다시 불렀습니다"
 const CALL_EACH: String = "깨어나기 전에 성물 제작대에서 값을 낸 사람만 보상을 받습니다"
+const CALL_EACH_HERE: String = "깨어나기 전에 값을 낸 사람만 보상을 받습니다"  # by his door with a broken vow: F there pays too (Main._press_again)
 const CALL_PAID: String = "값을 냈습니다 · {boss}를 쓰러뜨리면 보상을 받습니다"
 const CALL_PAID_FRIEND: String = "{who} 님도 {boss}의 값을 냈습니다"
 const CALL_REFUSED: String = "지금은 부를 수 없습니다"
@@ -631,8 +632,10 @@ const VOW_ROWS: Dictionary[StringName, String] = {&"few_wounds": "덜 맞기 다
 	&"dry_flask": "물약 끊기 다짐", &"remembers_iron": "철 장비 다짐"}
 const VOW_DOES: String = "{asks}. 지키면 {weapon}에 '{name}' 이름만 붙습니다."  # a name for the one he has: no other weapon, and none stronger
 ## By the door of a boss who fell with the vow on him broken (Main._press_again; PROVISIONAL words): what F does, once and once more; what the first says, and short of money.
-const PROMPT_AGAIN: Array[String] = ["깨진 {row} 다시 하기 · {price}닢", "{price}닢 내고 다시 부르기"]
+## Once a friend has called him back he pays for his own alone: PROMPT_AGAIN's last, AGAIN_JOIN.
+const PROMPT_AGAIN: Array[String] = ["깨진 {row} 다시 하기 · {price}닢", "{price}닢 내고 다시 부르기", "{price}닢 내고 함께하기"]
 const AGAIN_OFFER: String = "다시 부릅니다: {asks} · {price}닢 · 한 번 더 누르세요"
+const AGAIN_JOIN: String = "함께합니다: {asks} · {price}닢 · 한 번 더 누르세요"
 const AGAIN_SHORT: String = "다시 부르는 데 {price}닢이 듭니다 · 지금 {have}닢"
 const VOW_TAKEN: String = "다짐: {asks} · 깨지면 이번에는 이름만 못 얻습니다"  # one try with each call (the bench: the boss waits already), and nothing else is lost
 const VOW_DOES_SHORT: String = "{asks}. 지키면 '{name}' 이름만 붙습니다."  # in a session, whose card has more to ask (VOW_SHARE_SHORT)
@@ -3049,6 +3052,10 @@ const TOWER_FULL: String = "종루에 들 몫이 모두 찼습니다 · 새벽�
 const TOWER_AXE: String = "종루에 보탤 나무를 더 빨리 모읍니다."
 const TOWER_LEFT: PackedStringArray = ["", "하나", "둘", "셋"]
 const HINT_TOWER: String = "종루에 보탤 것이 가방에 다 모였습니다 · {who}"
+## How far he is with a share (life.md, 52): the note as more of it comes into the bag, and the row when it has nothing else to say.
+const TOWER_COUNT: String = "종루에 보탤 {item} {have}/{n}"
+const TOWER_COUNT_MONEY: String = TOWER_COUNT + "닢"
+const HINT_TOWER_COUNT: String = "{count} · {who}"
 ## What the dawn brought of it, by the stage that begins then (Belfry.stage).
 const TOWER_DAWN: PackedStringArray = ["", "마을에 종루를 지을 터를 잡았습니다 · {way}", "종루의 터를 닦았습니다", "종루의 뼈대가 섰습니다", "종루에 지붕을 올렸습니다",
 	"종루를 다 지었습니다 · 해 질 녘마다 종이 울립니다"]
@@ -3394,6 +3401,15 @@ static func tower_by_other(id: StringName, left: int) -> String:
 
 static func tower_dawn(stage: int, way: Vector2) -> String:
 	return TOWER_DAWN[stage].format({"way": _compass(way)})
+
+
+static func tower_count(e: VillagerTalk.Errand) -> String:
+	var words: String = (TOWER_COUNT_MONEY if e.item == ItemDB.MONEY else TOWER_COUNT).format({"item": item(e.item), "have": mini(e.have, e.need), "n": e.need})
+	return words + (ERRAND_WHOLE if e.have >= e.need else "")
+
+
+static func tower_count_row(e: VillagerTalk.Errand) -> String:
+	return HINT_TOWER_COUNT.format({"count": tower_count(e), "who": villager(e.who[0])})
 
 
 static func tower_hint(who: StringName) -> String:

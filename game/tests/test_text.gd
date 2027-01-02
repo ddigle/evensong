@@ -575,6 +575,8 @@ func _check_milestone_fits() -> void:
 		for left: int in 4:
 			lines.append_array([NamesKo.tower_gave(share, left), NamesKo.tower_by_other(id, left)])
 		lines.append(NamesKo.tower_hint(id))
+		for have: int in [share.count - 1, share.count] as Array[int]:
+			lines.append(NamesKo.tower_count(VillagerTalk.Visit._errand_of(id, share, have)))
 	for stage: int in range(1, Belfry.STAGES + 2):
 		lines.append(NamesKo.tower_dawn(stage, Vector2(1, 1)))
 	lines.append(NamesKo.TOWER_BELL)
@@ -583,6 +585,7 @@ func _check_milestone_fits() -> void:
 		for ore: StringName in [&"ore_copper", &"ore_iron", &"ore_silver"] as Array[StringName]:
 			lines.append_array([NamesKo.sensed(99, 98, ore, turn, 12), NamesKo.sensed(99, 99, ore, turn, 12)])
 	lines.append(NamesKo.CALL_EACH)
+	lines.append(NamesKo.CALL_EACH_HERE)
 	lines.append(NamesKo.PACK_ROAMS)
 	lines.append_array(PackedStringArray(NamesKo.MIXED.values()))
 	lines.append_array(PackedStringArray(NamesKo.PAIRS.values()))

@@ -119,6 +119,10 @@ void vertex() {
 		gone_k = look_dots > 1.5 ? float(sunk_to(gone_k, from_top(at.y - heart.y, CROWN_HIGH))) : gone_k;
 		VERTEX = gone_k > 0.99 ? CAMERA_POSITION_WORLD : CAMERA_POSITION_WORLD + (wp - CAMERA_POSITION_WORLD) * (1.0 - back / (VIEW_MATRIX * vec4(at, 1.0)).z);
 	}
+	if (heart == vec3(0.0) && left_out(at.xz)) {
+		gone_k = 1.0;
+		VERTEX = at;
+	}
 	NORMAL = INV_VIEW_MATRIX[2].xyz;
 }
 vec3 dusky(vec3 c) {

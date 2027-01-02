@@ -51,12 +51,12 @@ func _fire(f: DeepLot.Fire) -> void:
 	flames.dot(f.at, Color(f.sort * 0.5, 0, 0), Vector2(f.size, phase))
 	var tint: Color = FIRE_LIGHT[f.sort].srgb_to_linear() * HALO_TINT
 	tint.a = HALO_FORCE[f.sort]
-	halos.dot(f.at + Vector3(0, 0.05 if f.sort == Fire.CANDLE else 0.24 * f.size, 0), tint, Vector2(HALO_SIZE[f.sort] * f.size, phase))
+	halos.disc(f.at + Vector3(0, 0.05 if f.sort == Fire.CANDLE else 0.24 * f.size, 0), tint, Vector2(HALO_SIZE[f.sort] * f.size, phase))
 
 
 func _warm(g: DeepLot.Glow) -> void:
 	if g.in_air:
-		halos.dot(g.at, SICK_AIR, Vector2(g.reach * 1.6, g.at.x))
+		halos.disc(g.at, SICK_AIR, Vector2(g.reach * 1.6, g.at.x))
 	var r: float = g.reach
 	paint.flat(Vector3(g.at.x, DeepThings.FOOTING + 0.03, g.at.z + 0.12), Vector2(r, r * 0.8), g.tint, Vector2(g.strength, Paint.ALWAYS))
 	var c: Vector3 = g.at + Vector3(0, 0.35, 0.02)
