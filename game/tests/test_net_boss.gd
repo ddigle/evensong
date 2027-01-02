@@ -1194,6 +1194,9 @@ func _check_upgrade_flow() -> void:
 		check_eq(c2.surface.data.content_hash(), data.content_hash(), "peer %d: the surface = the host's (the tier in its hash)" % c2.peer)
 		check(SafeZone.for_world(c2.surface.data).is_in_safe_zone(ring), "peer %d: the ring in its light too" % c2.peer)
 	check_eq(pal.s.local.player.inventory.count_of(Config.BOSS_RELIC), 0, "the paladin's own inventory: the relic gone")
+	for c3: Client in [pal, arch] as Array[Client]:
+		check_eq(Crafting.shown_recipes(Crafting.RELIC, c3.s.local.player.inventory, c3.s.client.progress).has(Crafting.recipe(Config.ALTAR_UPGRADE)), c3 == arch,
+			"peer %d: no row of it any more, but for who has a relic yet" % c3.peer)
 	arch.action = NetBot.Action.new()
 	arch.action.op = Main.craft_request(Crafting.index_of(Config.ALTAR_UPGRADE))
 	_tick(r, 4)
