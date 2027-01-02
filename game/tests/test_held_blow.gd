@@ -551,7 +551,16 @@ func _check_keys_lifted() -> void:
 				var reach: float = Skills.num_f(id, "reach_px")
 				check(t > 0 and far <= reach and far > reach - 4.0, "%s: and it goes as he comes to it (tick %d, %.1f of %.0f px)" % [what, t, far, reach])
 			_gone(p)
-	Pad.on = false
+		Pad.on = false
+		var c: Arena = K.kind_arena(C.open_world(Vector2i(60, 20)))
+		var near: Player = _caster(c, id)
+		var there: HereticSim = c.spawn_heretic(near.sim_position + Vector2(100, 0))
+		var on_him: Callable = func() -> Vector2: return Combat.body_centre(there.pos)
+		_press(near, -1, 12, on_him)
+		_press(near, -1, 3, on_him, Vector2i.ZERO)
+		there.pos = near.sim_position + Vector2(Skills.num_f(id, "reach_px") - 6.0, 0)
+		check_eq(_press(near, _slot(id), 2, on_him, Vector2i.ZERO), 0, "%s, the keys up 4 ticks before, and somebody under it already: at once" % id)
+		_gone(near)
 	for off: float in [60.0, 20.0] as Array[float]:
 		var b: Arena = K.kind_arena(C.open_world(Vector2i(60, 20)))
 		var q: Player = _hand(b, &"sword")

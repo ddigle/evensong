@@ -45,6 +45,7 @@ const SHOOT_IN_PX: float = 8.0
 const STOOD_TICKS: int = 6
 ## PROVISIONAL: the finger that holds W or S is the one that presses 2, and in between no key is down: who let go of them no longer ago than this (ticks) walks still,
 ## and a skill he presses then waits so long for them to come down again, before it goes where he stands. Not with a controller: there it is another thumb.
+## By no hand measured: how long a finger takes from W to 2 and back is a guess. Should it feel slow to who stops and presses, LIFT_TICKS is the first to be less.
 const LIFT_TICKS: int = 8
 const BACK_TICKS: int = 14
 ## PROVISIONAL: whose feet got no farther than this (px) in so many ticks of walking one way is up against something: he walks to nobody, and his blows come.
