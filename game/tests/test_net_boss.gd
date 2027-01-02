@@ -58,6 +58,7 @@ func run() -> Array[String]:
 	await _check_hand_foreseen()
 	await _check_pillar_foreseen()
 	await _check_shrine_foreseen()
+	await _check_shrine_grazed()
 	return failures
 
 
@@ -1840,6 +1841,57 @@ func _check_hand_foreseen() -> void:
 		_free_rig(r)
 	feel.get_parent().remove_child(feel)
 	feel.free()
+
+
+## A guest's arrow that passes close by a small shrine stops there on his own screen too, before the host's word of it is here: never drawn farther on than where the host stops it.
+func _check_shrine_grazed() -> void:
+	var spreads: bool = rig_spread
+	rig_spread = true
+	for row: Array in [[3, 14.0, true], [8, 14.0, true], [8, -14.0, true], [8, 27.0, false]]:
+		var delay: int = row[0]
+		var aside: float = row[1]
+		var what: String = "an arrow %.0f px beside a small shrine's middle, %d ticks away" % [aside, delay]
+		var r: Rig = _rig(CLERIC)
+		r.delay = delay
+		await await_frames(1)
+		var c: Client = _join(r, 101, "archer")
+		var a: Arena = r.host.arenas[Config.MAP_SURFACE]
+		var src: CorruptionSpread.Source = a.spread.sources[a.spread.standing_shrines()[0]]
+		var mid: Vector2 = src.centre_px()
+		for w: WorldData in [a.data, c.s.client.combat.data] as Array[WorldData]:  # bare ground round it
+			for i: int in 15 * 15:
+				var t: Vector2i = src.rect.position + Vector2i(i % 15 - 7, i / 15 - 7)
+				if t != src.rect.position:
+					w.set_value(WorldData.Layer.PLACEABLE, t, WorldData.PLACEABLE_NONE)
+					w.set_value(WorldData.Layer.WALL, t, 0)
+		var feet: Vector2 = mid + Vector2(-72, aside + Config.FEET_HEIGHT / 2.0)
+		hm(r, c).player.teleport(feet)
+		_tick(r, 20 + 2 * delay)
+		var me: Player = c.s.local.player
+		var nc: NetCombat = c.s.client.combat
+		nc.bodies[c.s.local.slot] = me.get_instance_id()
+		var left: int = src.hp
+		var farthest: float = -INF
+		var stopped: float = INF
+		var lost: int = 0
+		for t: int in 90:
+			a.heretics.clear()
+			c.action = swing_at(feet + Vector2(80, 0) + Combat.lifted(Config.SHOT_DRAW_LIFT_PX) - Vector2(0, Config.FEET_HEIGHT / 2.0)) if t < 20 else NetBot.Action.new()
+			_tick(r)
+			for s: Arena.Shot in a.shots:
+				stopped = s.pos.x - mid.x if s.done and s.stopped_by == "shrine" else stopped
+			lost = left - src.hp
+			nc.sample(float(r.s.tick - delay), SessionClient.interp_delay_ticks())
+			for s: Arena.Shot in nc.arena.shots:
+				farthest = maxf(farthest, s.pos.x - mid.x)
+		var hits: bool = row[2]
+		check_eq(lost > 0, hits, "%s: whether it strikes" % what)
+		if hits:
+			check_between(farthest, -12.0, 8.0, "%s: how far past it his own screen has it" % what)
+		else:
+			check(farthest > 40.0, "%s: it flies on (%s)" % [what, farthest])
+		_free_rig(r)
+	rig_spread = spreads
 
 
 ## A guest at the altar below and at a small shrine above: each blow of his is told as his and how he struck, to the last one, his pose holds as it comes down here, and a

@@ -2341,6 +2341,16 @@ func hung(p: Vector2, high: float, up: float) -> Vector2:
 	return cam.unproject_position(cards.lies(p - cards.up_of(p, high) - Vector2(0.0, up)) + position)
 
 
+## Where the numbers and words of blows are in the picture now (Feel.told_of).
+func numbers() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	if cam != null and cam.is_inside_tree() and cards != null:
+		for r: Rect2 in Feel.told_of(null):
+			var from: Vector2 = cam.unproject_position(cards.lies(r.position) + position)
+			out.append(Rect2(from, cam.unproject_position(cards.lies(r.end) + position) - from))
+	return out
+
+
 ## The picture's size in px of the window, without its black bars.
 func _whole_picture() -> Vector2:
 	var w: Viewport = get_viewport()
