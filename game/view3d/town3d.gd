@@ -61,6 +61,8 @@ const FIRES: PackedStringArray = ["flame.gdshader", "glow.gdshader"]
 const AIR: String = "shaft.gdshader"
 const AIR_NEAR: float = 0.75
 const AIR_BEFORE: float = 0.3
+## What such a light is told to be from then on (1: any lamp's, air.gdshaderinc): it leaves out what is as deep as its lamp (shaft.gdshader).
+const AIR_LAMP: float = 0.9
 const AIR_BELOW: float = 1.25  # a little longer downward, as told
 const AIR_OF_DOOR: Array[Vector3] = [Vector3(2.26, 1.22, -1.94), Vector3(2.26, 1.2, -5.0)]
 ## The lamps' halos, one square each in few meshes; and the dark box before a lamp's glass that is out: a little larger than that (units; by eye).
@@ -348,6 +350,7 @@ static func air_about(mesh: Mesh, lights: PackedVector3Array, cam: MapCam) -> Ar
 	var uv: PackedVector2Array = all[Mesh.ARRAY_TEX_UV]
 	var by: PackedInt32Array = all[Mesh.ARRAY_INDEX]
 	var out: PackedVector3Array = at.duplicate()
+	var tells: PackedColorArray = told.duplicate()
 	var back: Vector3 = cam.back()
 	var right: Vector3 = cam.turned(Vector3.RIGHT)
 	var up: Vector3 = back.cross(right)
@@ -368,8 +371,10 @@ static func air_about(mesh: Mesh, lights: PackedVector3Array, cam: MapCam) -> Ar
 		home += back * AIR_BEFORE
 		for k: int in 3:
 			var q: Vector2 = uv[by[t + k]]
+			tells[by[t + k]].g = AIR_LAMP
 			out[by[t + k]] = home + (right * q.x + up * q.y * (1.0 if q.y > 0.0 else AIR_BELOW)) * across.length()
 	all[Mesh.ARRAY_VERTEX] = out
+	all[Mesh.ARRAY_COLOR] = tells
 	var hung: ArrayMesh = ArrayMesh.new()
 	hung.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, all)
 	return hung
