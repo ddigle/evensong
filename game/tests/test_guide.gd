@@ -1811,6 +1811,11 @@ func _check_next_step_line(main: Main) -> void:
 	main.net.role = NetSession.Role.CLIENT
 	main.world.data.altar_rect = Rect2i()
 	check(main._altar_ground().altar_rect.has_area(), "put down again since: it stands, whatever his copy has")
+	check_eq(SurfaceGen.opened_by(main._altar_ground(), Config.ENTRANCE3_TIER), SurfaceGen.opened_by(main.world.data, Config.ENTRANCE3_TIER), "no third way down up there: none on the raise's card")
+	var corner: int = main.world.data.get_value(WorldData.Layer.PLACEABLE, Vector2i(1, 1))
+	main.world.data.set_value(WorldData.Layer.PLACEABLE, Vector2i(1, 1), WorldData.PLACEABLE_ENTRANCE3)
+	check_eq(SurfaceGen.opened_by(main._altar_ground(), Config.ENTRANCE3_TIER), [Config.MAP_DUNGEON3], "one up there: on it")
+	main.world.data.set_value(WorldData.Layer.PLACEABLE, Vector2i(1, 1), corner)
 	main.world.data.altar_rect = as_left
 	var friend: NetMember = NetMember.new()
 	friend.player = Player.new()

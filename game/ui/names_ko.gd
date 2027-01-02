@@ -3395,7 +3395,7 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["제단을 더 올리려면 성자의 성유물이 있어야 한답니다.", {"tier": 1, "below": 2, "saint": false}],
 		["성자를 쓰러뜨린 무기라니, 언제 한번 구경시켜 주십시오.", {"saint": true}],
 		["이제 상인도 은광석을 조금 들여옵니다. 급할 때 들러 보십시오.", {"saint": true}],
-		["갈라진 땅 속 돌은 은보다 단단하답니다.", {"ground": true}],  # till the anvil has a row for it: 캐 오시면 모루에서 벼려 보십시오
+		["갈라진 땅 속 돌은 은보다 단단하답니다. 캐 오시면 모루에서 벼려 보십시오.", {"ground": true}],
 		["비 오는 날은 쇠가 빨리 식습니다. 손을 재게 놀려야지요.", {"sky": [Weather.Kind.RAIN]}],
 		["이 비에 장작까지 젖으면 큰일입니다.", {"sky": [Weather.Kind.RAIN]}],
 		["안개가 끼면 망치 소리가 멀리 못 갑니다. 조용해서 좋다는 사람도 있더군요.", {"sky": [Weather.Kind.FOG]}],
