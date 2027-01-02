@@ -661,7 +661,7 @@ const HINTS: Dictionary[String, String] = {
 	"pad_sweep_sure_short": "{pad_pin}: 모두 팔기 +{n}닢",
 	"stay": "우클릭: 가방에 남겨 두기", "unstay": "우클릭: 남겨 두지 않기", "pad_stay": "{pad_mark}: 가방에 남겨 두기", "pad_unstay": "{pad_mark}: 남겨 두지 않기",
 	"drop": "{drop}: 내려놓기 · Shift+{drop}: 반",  # R83 (together-8): the held stack's card
-	"pad_drop": "{pad_mark}: 내려놓기",
+	"pad_drop": "{pad_mark}: 내려놓기", "pad_drop_half": "{pad_mark}: 내려놓기 · {pad_pin}: 반",
 	"heal": "{heal_key}: 무기를 든 채 마시기",  # ● R124
 }
 ## Where a Shift+click on armour puts it on at once (Main.wear_slot), before its hint on the empty armour slot's card (InfoCard.of_armor):

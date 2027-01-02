@@ -13,7 +13,7 @@ extends Node
 ##   an open window   (the bag, a station, the chest, the shop, the collection) left stick or cross = the next place that takes a click
 ##                    (Hud.pad_targets, a gold frame), A = click, X = Shift+click, B = close, Y in a crafting window = keep the recipe
 ##                    on the screen (PIN), in the chest = stow what is alike, LT there = what the frame is on is to stay (MARK), at the merchant's likewise (Y = sell all that was picked up), in the bag
-##                    alone = it goes down on the ground, in a crafting window = the next station within reach;
+##                    alone = it goes down on the ground (Y = half of it), in a crafting window = the next station within reach;
 ##                    the player stands still meanwhile, and a button held as the window closes does nothing until it is let go
 ##   menus of buttons (the start menu, the pause menu, the settings) Godot's own focus: cross or left stick, A, B
 ##
@@ -684,6 +684,11 @@ static func can_drop() -> bool:
 	return not _opens(MARK)
 
 
+## Whether PIN puts half of that down there.
+static func can_halve() -> bool:
+	return not _opens(PIN)
+
+
 ## Whether MARK goes on to the next station within reach in the crafting panel (Main.turn_bench).
 static func can_turn() -> bool:
 	return not _opens(MARK)
@@ -726,6 +731,9 @@ func _window_button(code: String) -> void:
 		return
 	if code == MARK and can_drop() and main.bag_alone():
 		main.drop_slot(main.hud.slot_at(main.hud.pad_at))
+		return
+	if code == PIN and can_halve() and main.bag_alone():
+		main.drop_slot(main.hud.slot_at(main.hud.pad_at), true)
 		return
 	match code:
 		"b:0":
