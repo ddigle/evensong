@@ -2309,6 +2309,18 @@ const BREATH_FIGHT_PX: float = 192.0
 const BREATH_APART_PX: float = 30.0
 const BREATH_SPOTS: int = 8
 const BREATH_MOST: int = 16
+## PROVISIONAL (○ docs/design/foes.md "큰 숨"): on half of the days (Breath.great_on) it comes up in one circle instead, as wide as the saint's slam and as far from him as
+## the saint then stands: whoever fights from afar met that circle for the first time in the saint's room. It fills up as long as the small ones, strikes once and
+## leaves nothing. Its middle lies NEAR to FAR px from him, where the straight way out is open, for ROOM px beyond the rim too, and ends at nobody asleep
+## (FOES_PX). Its harm and how seldom it comes: counted, so that who heeds no circle loses in ten minutes of such a day what he does on a day of the small ones, going
+## about (4.6 HP for 3.2, an error of 1.2 on the difference) as well as digging in one place (28 for 65).
+const BREATH_GREAT_PX: float = 48.0
+const BREATH_GREAT_DAMAGE: int = 6
+const BREATH_GREAT_EVERY_TICKS: int = 80 * 60
+const BREATH_GREAT_NEAR_PX: float = 20.0
+const BREATH_GREAT_FAR_PX: float = 34.0
+const BREATH_GREAT_ROOM_PX: float = 16.0
+const BREATH_GREAT_FOES_PX: float = 80.0
 ## PROVISIONAL (○ docs/design/foes.md, 발굴 4): the first dungeon's chapel (Chapel): an elite priest and CHAPEL_FLOCK (one
 ## more for every two players after the first) pray in a ring of CHAPEL_RING_PX and see nobody until one of them is hit or someone comes within
 ## CHAPEL_WAKE_PX. From the first time someone sees them the prayer takes CHAPEL_PRAYER_TICKS: the priest dead before that, the others stand
