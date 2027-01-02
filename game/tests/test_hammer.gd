@@ -504,9 +504,9 @@ func _wait(main: Main, s: NetSession, n: int) -> void:
 ## one the host did not make, nor of the next one.
 func _check_made(main: Main, m: NetMember, s: NetSession, role: NetSession.Role, who: String) -> void:
 	var bag: Inventory = m.player.inventory
-	var said: Callable = func() -> int: return Array(main.hud._note_texts).filter(func(t: String) -> bool: return t == NamesKo.first_silver(&"armor_t2") or t.contains(NamesKo.FIRST_MADE.get_slice("{", 0))).size()
+	var said: Callable = func() -> int: return Array(main.hud._note_texts).filter(func(t: String) -> bool: return t == NamesKo.first_silver(&"armor_t2") or t == NamesKo.first_silver(&"armor_t3") or t.contains(NamesKo.FIRST_MADE.get_slice("{", 0))).size()
 	main.vow.names.clear()
-	for id: StringName in [&"sword_t1", &"armor_t2"] as Array[StringName]:
+	for id: StringName in [&"sword_t1", &"armor_t2", &"armor_t3"] as Array[StringName]:
 		var r: Crafting.Recipe = Crafting.recipe(id)
 		for how: String in ["made", "again", "made late", "refused", "none to make it of"]:
 			if how != "again":

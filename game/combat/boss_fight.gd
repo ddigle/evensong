@@ -78,6 +78,9 @@ class Pillar:
 	## Display: the refused mark's ticks left, a hit's flash.
 	var refused_ticks: int = 0
 	var flash_ticks: int = 0
+	## Whose the last landed blow was (node instance id) and how he struck, as HereticSim's hurt_by and hurt_how (Feel.pillar_hit). A guest's machine works it out.
+	var struck_by: int = 0
+	var struck_how: HereticSim.Struck = HereticSim.Struck.AFAR
 	## R83: its fall circle's radius (BossFight.fall_radius_for: the leader's Config.BOSS_PILLARS, the others' SAINT_FALL_RADIUS_PX).
 	var fall_radius: float = 32.0
 
@@ -2223,6 +2226,8 @@ func blow(i: int, by: int, miner: bool) -> bool:
 	var before: int = p.look()
 	p.hits += 1
 	p.flash_ticks = Config.HIT_FLASH_TICKS
+	p.struck_by = by
+	p.struck_how = arena().striking
 	count("pillar_hits")
 	if p.hits >= Pillar.hits_per_state() * 3:
 		p.falling = roundi(Config.BOSS_PILLARS["telegraph_ticks"])

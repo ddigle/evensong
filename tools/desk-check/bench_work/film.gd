@@ -30,9 +30,14 @@ func _go() -> void:
 	var anvil: Rect2i = _put_anvil() if _who == "host" else Rect2i()  # before the other comes in: he gets it with the world
 	while _main.net.slots().size() < 2:
 		await physics_frame
-	await _wait(240)
+	if _who == "client":
+		await _wait(60)
+		_main._select_slot(0)  # his window is up: the host waits for this
 	if _who == "host":
 		var guest: NetMember = _main.net.members[1]
+		while guest.player.inventory.selected != 0:
+			await physics_frame
+		await _wait(120)
 		_main.player.teleport(_below(anvil, 1))
 		guest.player.teleport(_below(anvil, 0))
 		await _wait(60)

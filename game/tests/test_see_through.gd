@@ -186,6 +186,7 @@ func _check_roof(cards: Cards3D, his: Cards3D.Card, foes: Array[Cards3D.Card]) -
 	cards.town.roofs = Roofs.ALL & ~(1 << 2)
 	_stand(cards, foes, [Vector2(10, -2), far, far])
 	check(not his.roofed and not foes[0].roofed and cards._past == 0.0, "where no inn stands yet there is no roof")
+	_check_posts(cards, his, foes, at)
 	cards.town.roofs = Roofs.ALL
 	# a foe at the end of what is near him, behind a roof all the while: he shows until he is well past it
 	_stand(cards, foes, [far, far, far])
@@ -221,6 +222,33 @@ func _check_roof(cards: Cards3D, his: Cards3D.Card, foes: Array[Cards3D.Card]) -
 		check(FileAccess.get_file_as_string("res://view3d/" + path).contains(" + past_roof"), "%s is drawn over the roof too" % path)
 		if path != "deep/warn.gdshaderinc":
 			check(FileAccess.get_file_as_string("res://view3d/" + path).contains("stencil_mode read, compare_not_equal, 2;"), "%s: but not over the folk" % path)
+
+
+## The same behind what is no building: a pier of the gate hid all of him. Where each stands is told here again, its middle and how high it is: one step behind it he shows, before it, beside it
+## and where it is too low to reach him in the picture he is as anywhere, and there is no arch before the altar's second tier. `at`: where he is.
+func _check_posts(cards: Cards3D, his: Cards3D.Card, foes: Array[Cards3D.Card], at: Vector3) -> void:
+	var far: Vector2 = Vector2(150, 60)
+	var away: Array[Vector2] = [far, far, far]
+	var back: Vector3 = Vector3(MapCam.now.back().x, 0.0, MapCam.now.back().z).normalized()
+	var side: Vector3 = back.cross(Vector3.UP)
+	var posts: Dictionary[String, Vector3] = {"the gate's western pier": Vector3(-0.8, 2.95, 20.05), "the gate's eastern pier": Vector3(3.75, 2.95, 20.05), "the arch": Vector3(9.0, 2.5, 13.4),
+		"the wayside shrine": Vector3(-11.6, 1.75, 2.0), "the board": Vector3(8.5, 1.8, 5.3), "the well": Vector3(17.5, 1.9, 6.9), "the haystack": Vector3(-21.0, 1.8, 0.8)}
+	cards.town.roofs = 0
+	for who: String in posts:
+		var post: Vector3 = posts[who]
+		var foot: Vector3 = Vector3(post.x, 0.0, post.z)
+		var seen: Array[bool] = []
+		for off: Vector3 in [back * 1.6, back * -1.8, back * 1.6 + side * 3.6, back * (post.y * 1.732 + 2.5)] as Array[Vector3]:
+			cards.town._tier = 1
+			cards.town.position = at - foot + off
+			_stand(cards, foes, away)
+			seen.append(his.roofed)
+			check_eq(cards._past, Roofs.PAST if his.roofed else 0.0, "%s: what warns is drawn over it as well" % who)
+		check_eq(seen, [true, false, false, false] as Array[bool], "%s: behind it, before it, beside it, far behind it" % who)
+		cards.town._tier = 0
+		cards.town.position = at - foot + back * 1.6
+		_stand(cards, foes, away)
+		check_eq(his.roofed, who != "the arch", "%s before the altar's second tier" % who)
 
 
 ## With the trunk of a tree of the field right before him, or a little to a side, what it hides of him is drawn over it; two tiles behind it and before it not.

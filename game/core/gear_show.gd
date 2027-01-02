@@ -23,7 +23,8 @@ extends Node
 ##   mend     a worn sword's repair, its iron in a chest beside the anvil and none in the bag: the chest's mark on the row
 ##   many     the silver ingot's row after a Shift+click: five made at once
 ##   batch    the silver ingot's row with Shift held: how many times, and what all of them take, some of it out of a chest
-##   first    the first silver gear made at the anvil, its sparks (made at frame FIRST_AT at the latest: a later --frames is later in their flight)
+##   first    the first silver gear made at the anvil, its sparks (made at frame FIRST_AT at the latest: a later --frames is later in their flight);
+##            _third the third dungeon's first weapon, of his silver one; _third_top its armour
 ##   shop     the merchant's goods in the first gear: the iron marked better, the iron sword's card
 ##   sell     an iron sword in the bag about to be sold, the first one in hand
 ##   slots    six parts in the panel beside the bag (WornPanel.Look), of which the rules know the hat and the top: those two; _empty none, _full all
@@ -45,7 +46,7 @@ extends Node
 ##            _kept he has fallen and the silver weapon goes by its new name, _names the card of its row in the worn gear's panel, with two to choose from;
 ##            _held taken, the same card says what it asks; _row taken, the bench again: its own row says so;
 ##            _saint the bench on the saint's call in iron alone, silver on him: the card says what breaks it; _tomb that bench on the tomb's vow; _told the same by his room, he asleep
-const SHOWS: PackedStringArray = ["vow", "vow_many", "vow_fight", "vow_broken", "vow_again", "vow_again_sure", "vow_kept", "vow_names", "vow_held", "vow_row", "vow_saint", "vow_tomb", "vow_told", "marks", "marks_card", "marks_fight", "compare", "low", "broke", "broke_spare", "pin", "pinned", "hammer", "hammered", "talents", "talents_over", "talents_hat", "wear", "light", "light_on", "worn", "hint", "door", "door_bottle", "first", "chest", "many", "batch", "stow", "refill", "refilled", "stow_left", "beside", "mend", "peek", "shop", "sell",
+const SHOWS: PackedStringArray = ["vow", "vow_many", "vow_fight", "vow_broken", "vow_again", "vow_again_sure", "vow_kept", "vow_names", "vow_held", "vow_row", "vow_saint", "vow_tomb", "vow_told", "marks", "marks_card", "marks_fight", "compare", "low", "broke", "broke_spare", "pin", "pinned", "hammer", "hammered", "talents", "talents_over", "talents_hat", "wear", "light", "light_on", "worn", "hint", "door", "door_bottle", "first", "first_third", "first_third_top", "chest", "many", "batch", "stow", "refill", "refilled", "stow_left", "beside", "mend", "peek", "shop", "sell",
 	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two", "slots_pad_empty", "slots_named_empty", "slots_named_pad",
 	"hat", "hat_iron", "hat_silver", "hat_ice", "hat_earth", "hat_on", "hat_none", "hat_sell",
 	"makes", "makes_chest", "makes_sell", "makes_pad", "makes_many", "makes_named", "makes_log", "makes_log_own", "cost", "cost_worn", "better", "better_chest", "better_pad", "better_sell", "better_tool", "find", "find_chest", "find_shop"]
@@ -268,6 +269,12 @@ func set_up() -> void:
 		"first":
 			p.inventory.add(&"ingot_silver", 10)
 			open_on(&"armor_t2")
+		"first_third", "first_third_top":
+			p.inventory.slots[p.inventory.selected] = ItemStack.new(Vow.silver(p.class_id()), 1, 0)
+			p.inventory.wear(ItemStack.new(&"armor_t2", 1, 0))
+			p.inventory.add(&"ingot_third", 10)
+			p.inventory.add(&"crystal_fire", 20)
+			open_on(Vow.third(p.class_id()) if what == "first_third" else &"armor_t3")
 		"hint", "door", "door_bottle":
 			p.inventory.stack_at(p.inventory.selected).durability = 40
 			p.inventory.armor.durability = 30
@@ -589,7 +596,7 @@ func _back_in_hand(p: Player) -> void:
 
 func _process(_delta: float) -> void:
 	_since += 1
-	if _since >= AFTER and Engine.get_process_frames() >= (mini(FIRST_AT, frames - BEFORE) if what == "first" else frames - BEFORE):
+	if _since >= AFTER and Engine.get_process_frames() >= (mini(FIRST_AT, frames - BEFORE) if what.begins_with("first") else frames - BEFORE):
 		set_process(false)
 		_moment()
 
@@ -659,7 +666,7 @@ func _moment() -> void:
 		Input.parse_input_event(shift)
 	if what == "many" and panel.is_open():
 		main.craft_many(panel.selected)
-	if what == "first" and panel.is_open():
+	if what.begins_with("first") and panel.is_open():
 		main.craft_row(panel.selected)
 	if what.begins_with("hammer") and panel.is_open():
 		main.craft_row(panel.selected)

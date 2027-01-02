@@ -172,7 +172,8 @@ func _check_third() -> void:
 				if not ok:
 					var said: String = NamesKo.refusal(o.why, "recipe")
 					check(said != NamesKo.REFUSED_ANY and (o.why == Crafting.WHY_TIER_MAX) == (tier >= WorldProgress.top_of(d)), "%s: told why: %s" % [at, said])
-					check(o.why == Crafting.WHY_TIER_MAX or said.contains("%d단계" % tier), "%s: with the tier it is at: %s" % [at, said])
+					check_eq(o.why == Crafting.WHY_TIER_NEVER, k == 2 and not third and tier < 2, "%s: never here, and told so" % at)
+					check(o.why in [Crafting.WHY_TIER_MAX, Crafting.WHY_TIER_NEVER] or said.contains("%d단계" % tier), "%s: with the tier it is at: %s" % [at, said])
 				elif k == 2:
 					check(not o.cleansed.is_empty() and o.cleansed == CorruptionSpread.cleanse_cells(d, 3), "%s: the new light's land is cleaned" % at)
 		d.progress.altar_tier = 2
