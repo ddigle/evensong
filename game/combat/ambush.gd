@@ -7,6 +7,7 @@ extends RefCounted
 class Place:
 	extends RefCounted
 	var floor: Rect2i
+	var middle: Vector2i  ## where it is sprung (QuietRooms.middles)
 	var rest: int = 0  ## ticks before it can be sprung again
 	var shut: bool = false  ## quiet for who is in it (FirstVisit)
 
@@ -45,11 +46,13 @@ var sprung: int = 0
 var beaten: int = 0
 
 
-func setup(rooms: Array[Rect2i]) -> void:
+## `middles`: where each is sprung (none: its middle).
+func setup(rooms: Array[Rect2i], middles: Array[Vector2i] = []) -> void:
 	places.clear()
-	for r: Rect2i in rooms:
+	for i: int in rooms.size():
 		var p: Place = Place.new()
-		p.floor = r
+		p.floor = rooms[i]
+		p.middle = middles[i] if i < middles.size() else rooms[i].get_center()
 		places.append(p)
 
 
@@ -131,13 +134,13 @@ func step(a: Arena, players: Array[Player]) -> void:
 		if p.rest > 0 or p.shut:
 			continue
 		for who: Player in players:
-			if who.vitals.alive() and _on_middle(p.floor, Aim.feet_cell(who.sim_position)):
+			if who.vitals.alive() and _on_middle(p.middle, Aim.feet_cell(who.sim_position)):
 				_spring(a, players, p, who)
 				return
 
 
-static func _on_middle(r: Rect2i, c: Vector2i) -> bool:
-	return BossRoom.cheb(c, r.get_center()) <= Config.AMBUSH_MIDDLE_TILES
+static func _on_middle(at: Vector2i, c: Vector2i) -> bool:
+	return BossRoom.cheb(c, at) <= Config.AMBUSH_MIDDLE_TILES
 
 
 ## Only once the wave's last can be an elite (Arena.elite_rest: the income's ceilings) and there is a way in for it.
@@ -186,7 +189,7 @@ func _leave_ring(a: Arena, players: Array[Player]) -> void:
 	_said_apart = false
 	_stood.clear()
 	for who: Player in players:
-		if _on_middle(at, Aim.feet_cell(who.sim_position)):
+		if _on_middle(at.get_center(), Aim.feet_cell(who.sim_position)):
 			_stood[who.get_instance_id()] = true
 	_tell_ring(a, at, Ring.OPEN)
 
@@ -202,7 +205,7 @@ func _step_ring(a: Arena, players: Array[Player]) -> void:
 		ring_left -= 1
 		var who: Player = null
 		for p: Player in standing:
-			if not _on_middle(at, Aim.feet_cell(p.sim_position)):
+			if not _on_middle(at.get_center(), Aim.feet_cell(p.sim_position)):
 				_stood.erase(p.get_instance_id())
 			elif not _stood.has(p.get_instance_id()):
 				who = p
@@ -338,7 +341,7 @@ func _one(a: Arena, players: Array[Player], room: Rect2i, from: Vector2i) -> voi
 			kind = HereticSim.BLOATED if last else HereticSim.HOUND
 		else:
 			at = Arena.spawn_feet(ground)
-	var deep: bool = a.deep_cells().has(room.get_center())
+	var deep: bool = a.deep_cells().has(_middle_of(room))
 	var h: HereticSim = a.spawn_heretic(at, kind, last and deep)
 	h.bearer = last and not deep
 	h.fierce = Config.AMBUSH_TOGETHER.has(a.map_id)
@@ -361,6 +364,13 @@ func _one(a: Arena, players: Array[Player], room: Rect2i, from: Vector2i) -> voi
 	came.append(h)
 	if last:  # the bearer too: its crystal counts against the same ceiling
 		a.elite_rest = Config.HERETIC_ELITE_REST_TICKS
+
+
+func _middle_of(room: Rect2i) -> Vector2i:
+	for p: Place in places:
+		if p.floor == room:
+			return p.middle
+	return room.get_center()
 
 
 func _room() -> Rect2i:

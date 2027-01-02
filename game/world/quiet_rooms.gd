@@ -19,6 +19,8 @@ class Picks:
 	## The floor of the room the first dungeon's altar stands in, for those who keep it alone (ShrineWatch).
 	var altar: Rect2i = Rect2i()
 	var ambushes: Array[Rect2i] = []
+	## Where each of those is sprung: its middle, or the nearest place with no lava on it or beside it (the third dungeon's).
+	var middles: Array[Vector2i] = []
 	## The first dungeon's room farthest from its boss (no area: none).
 	var chapel: Rect2i = Rect2i()
 	## The side of it the way from the arrival comes in by.
@@ -43,6 +45,11 @@ static var _known: Dictionary[Vector4i, Picks] = {}
 ## The floors of dungeon `map`'s ambush rooms (`size`: DungeonGen.build's).
 static func ambushes(world_seed: int, size: Vector2i, map: int) -> Array[Rect2i]:
 	return of(world_seed, size, map).ambushes.duplicate()
+
+
+## Where each of them is sprung.
+static func middles(world_seed: int, size: Vector2i, map: int) -> Array[Vector2i]:
+	return of(world_seed, size, map).middles.duplicate()
 
 
 ## The floor of dungeon `map`'s chapel (Chapel).
@@ -131,6 +138,7 @@ static func _pick(world_seed: int, size: Vector2i, map: int) -> Picks:
 	for row: Array in rows.slice(0, most):
 		var at: int = row[3]
 		out.ambushes.append(BossRoom.walk_of(gen.rooms[at]))
+		out.middles.append(_off_lava(data, out.ambushes[-1]))
 	if map == Config.MAP_DUNGEON2:
 		out.tombs = _tombs(gen, rows.slice(most))
 		for row: Array in rows.slice(most):
@@ -143,6 +151,24 @@ static func _pick(world_seed: int, size: Vector2i, map: int) -> Picks:
 		if not out.chapel.has_area():
 			_near_chapel(data, gen, boss, out, from_arrival)
 	return out
+
+
+## The tile of room `r` nearest its middle that has no lava within a tile (its middle, if it is lava wherever one looks).
+static func _off_lava(data: WorldData, r: Rect2i) -> Vector2i:
+	var best: Vector2i = r.get_center()
+	var least: int = 1 << 30
+	for i: int in r.get_area():
+		var c: Vector2i = r.position + Vector2i(i % r.size.x, i / r.size.x)
+		var off: int = (c - r.get_center()).length_squared()
+		if off >= least or Movement.is_blocked(data, c) and c != r.get_center():
+			continue
+		var dry: bool = true
+		for k: int in 9:
+			dry = dry and not WorldData.is_lava(data.get_value(WorldData.Layer.PLACEABLE, c + Vector2i(k % 3 - 1, k / 3 - 1)))
+		if dry:
+			best = c
+			least = off
+	return best
 
 
 ## Where the ambush has the only room there was: the chapel is in one nearer the arrival than foes come up, a dead end if there is one, the farthest in

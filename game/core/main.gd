@@ -5168,7 +5168,7 @@ func put_test_room(options: CliOptions) -> void:
 		player.teleport(a.runner.end_of_fight_for_test(a))
 	else:
 		a.ambush.always = options.test_room.get_slice(":", 1).to_int() if options.test_room.contains(":") else -1
-		player.teleport(Arena.spawn_feet(a.ambush.places[0].floor.get_center()))
+		player.teleport(Arena.spawn_feet(a.ambush.places[0].middle))
 	camera.follow()
 
 
