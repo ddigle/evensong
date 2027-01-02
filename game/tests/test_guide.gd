@@ -632,7 +632,7 @@ func _check_silver_row() -> void:
 		check_eq([row.call(inv, class_id, Config.MAP_SURFACE), row.call(inv, class_id, Config.MAP_DUNGEON2)], ["", NamesKo.HINT_SILVER.format({"have": need - 1, "need": need})], "%s: a bar counts as its ore" % class_id)
 		for piece: StringName in [silver, &"armor_t2", &"hat_t2"] as Array[StringName]:
 			var far: String = Main.silver_way(Inventory.new(), piece, none, Config.MAP_SURFACE, true)
-			check(far.begins_with(NamesKo.item(piece) + "의 은광석 0/") and far.contains("타락한 던전에서"), "%s: with nothing else to say, where it is (%s)" % [class_id, far])
+			check(far.begins_with(NamesKo.both(Main.silver_with(Inventory.new(), piece)) + "의 은광석 0/") and far.contains("타락한 던전에서"), "%s: with nothing else to say, where it is (%s)" % [class_id, far])
 			check(UiText.width(far) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2, "'%s' stays in the middle half (%d px)" % [far, UiText.width(far)])
 		inv.add(&"ore_silver", 1)
 		var short: String = "은이 모였습니다 · %s에는 널빤지 0/1" % NamesKo.item(silver)
@@ -646,22 +646,34 @@ func _check_silver_row() -> void:
 			check(UiText.width(text) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2, "'%s' stays in the middle half (%d px)" % [text, UiText.width(text)])
 		check_eq(Crafting.refusal(Crafting.recipe(silver), class_id, inv), "", "%s: and there it is made of that" % class_id)
 		inv.add(silver, 1)
-		for piece: StringName in [&"armor_t2", &"hat_t2"] as Array[StringName]:  # he had one: what silver guards him with, one after the other
-			_without(inv, [&"ore_silver", &"ingot_silver"])
-			var bars: int = Crafting.recipe(piece).inputs[0].count
-			inv.add(&"ore_silver", bars - 1)
-			check_eq([row.call(inv, class_id, Config.MAP_SURFACE), row.call(inv, class_id, Config.MAP_DUNGEON2)],
-				["", NamesKo.HINT_SILVER_TOO.format({"item": NamesKo.item(piece), "have": bars - 1, "need": bars})], "%s: %s next, not enough yet" % [class_id, piece])
-			inv.add(&"ore_silver", 1)
-			var enough: String = row.call(inv, class_id, Config.MAP_SURFACE)
-			check(enough.ends_with(" · 모루에서 " + NamesKo.item(piece) + NamesKo.with_key(NamesKo.item(piece)).trim_prefix(NamesKo.item(piece))), "%s: enough for it (%s)" % [class_id, enough])
-			check(Crafting.refusal(Crafting.recipe(piece), class_id, inv) in ["", Crafting.WHY_MISSING], "setup: his to make")
-			inv.add(piece, 1)
+		# He had one: what silver guards him with, the armour and its hat counted as one down there; up here what may be made by now.
+		_without(inv, [&"ore_silver", &"ingot_silver"])
+		var two: Array[StringName] = [&"armor_t2", &"hat_t2"]
+		for have: int in 7:
+			var up: String = "은이 모였습니다 · 모루에서 은 갑옷과 모자로" if have == 6 else "은이 모였습니다 · 모루에서 은 갑옷으로" if have >= 4 else ""
+			var down: String = "은이 모였습니다 · 지상 모루에서 은 갑옷과 모자로" if have == 6 else "이곳 은광석으로 은 갑옷과 모자도 만듭니다 · %d/6" % have
+			check_eq([row.call(inv, class_id, Config.MAP_SURFACE), row.call(inv, class_id, Config.MAP_DUNGEON2)], [up, down], "%s: %d ores for the two" % [class_id, have])
+			var last: String = Main.silver_way(inv, &"armor_t2", none, Config.MAP_SURFACE, true)
+			check_eq(last, up if have >= 4 else "은 갑옷과 모자의 은광석 %d/6 · 타락한 던전에서" % have, "%s: and with nothing else to say" % class_id)
+			for text: String in [up, down, last]:
+				check(UiText.width(text) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2, "'%s' stays in the middle half (%d px)" % [text, UiText.width(text)])
+			if have < 6:
+				inv.add(&"ore_silver", 1)
+		for piece: StringName in two:
+			check(Crafting.craft(Crafting.recipe(piece), class_id, inv, progress).ok(), "%s: of the six the %s" % [class_id, piece])
+			check_eq(row.call(inv, class_id, Config.MAP_SURFACE), "은이 모였습니다 · 모루에서 은 모자로" if piece == &"armor_t2" else "", "%s: after the %s" % [class_id, piece])
 		check_eq([row.call(inv, class_id, Config.MAP_SURFACE), row.call(inv, class_id, Config.MAP_DUNGEON2)], ["", ""], "%s: he had all three: no more of it" % class_id)
 	var rare: Inventory = Inventory.new()
 	rare.add(&"bow_t2", 1)
 	rare.add(&"armor_rare", 1)
 	check_eq(Main.silver_wanted(rare, "archer"), &"hat_t2", "the rare coat is as good: the hat alone")
+	rare.add(&"ore_silver", 1)
+	check_eq(row.call(rare, "archer", Config.MAP_DUNGEON2), "이곳 벽의 은광석으로 은 모자도 만듭니다 · 1/2", "and its two ores alone")
+	var hat: Inventory = Inventory.new()
+	hat.add(&"bow_t2", 1)
+	hat.add(&"hat_t2", 1)
+	hat.add(&"ore_silver", 3)
+	check_eq(row.call(hat, "archer", Config.MAP_DUNGEON2), "이곳 벽의 은광석으로 은 갑옷도 만듭니다 · 3/4", "he has the hat: the armour's four alone")
 	check(NamesKo.HINT_SILVER_ALL.format({"where": "", "item": NamesKo.with_key(NamesKo.item(&"bow_t2"))}).ends_with("은 활로"), "the particle after ㄹ")
 
 
@@ -765,6 +777,19 @@ func _check_aside(main: Main, line: Callable) -> void:
 	check(not str(alone.call()).contains("은광석"), "the way down shut: not a word of silver")
 	main.world_progress().altar_tier = Config.ENTRANCE2_TIER
 	check(str(alone.call()).contains("의 은광석 0/"), "open: what is next of it and where it is (%s)" % alone.call())
+	# What lies by the anvil counts for who is alone; in a session his own bag does (a friend's chest is not his to be told of).
+	var role: NetSession.Role = main.net.role
+	bag.note_seen(&"ore_silver")
+	var chest: Array[WorldData.Chest] = [box([ItemStack.new(&"ore_silver", 1, 0)])]
+	for alone_here: bool in [true, false]:
+		main.net.role = role if alone_here else NetSession.Role.HOST
+		main._gone_at = main._ticks_run
+		main._station_chests = {Crafting.ANVIL: [chest]}
+		main._aside_looked = -Main.ERRAND_LOOK_TICKS
+		var counted: String = main._aside(true)
+		check(counted.contains("은광석 1/" if alone_here else "은광석 0/"), "one in the chest, %s (%s)" % ["alone" if alone_here else "a session", counted])
+	main.net.role = role
+	main._station_chests = {}
 	main.vow.take(&"remembers_iron", main._vow_world())
 	check(Vow.number(&"remembers_iron", "iron", main.player.class_id()) > 0 and not str(alone.call()).contains("은광석"), "held to iron: none of it")
 	main.vow.drop()
