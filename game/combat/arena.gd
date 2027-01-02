@@ -225,6 +225,8 @@ class Fire:
 	var saint: bool = false
 	## A fire of the demon's embers (BossFight._leave_fire): the same, among the fires.
 	var demon: bool = false
+	## The third dungeon's lava run over (LavaSpill): the circle that rises, and the fire it becomes. It burns foes too, and as the demon's shields nobody.
+	var lava: bool = false
 	## The saint's breath (Breath): so many of its first ticks it only comes up and hurts nobody.
 	var rise: int = 0
 	## Talents.WIDE: how many ticks it has lost to that, and whether the clients heard of it (_tell_dry).
@@ -337,6 +339,8 @@ var mark: DayMark = null
 var tomb: Tomb = null
 ## The second dungeon's breath (as ambush; null: none).
 var breath: Breath = null
+## The third dungeon's lava (the same).
+var spill: LavaSpill = null
 ## The surface's procession (as chapel; null: none).
 var procession: Procession = null
 ## The surface's (as procession): who puts out the lamps of the pilgrims' road.
@@ -1011,6 +1015,8 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	_step_zones(players)
 	if breath != null and spawning and not players.is_empty():
 		breath.step(self, players)  # before the ground's tick, as whatever else leaves a pool
+	if spill != null and spawning and not players.is_empty():
+		spill.step(self, players)
 	_step_kind_fx(players)  # 2-3: the bolts, the firebombs' flasks, the burning ground
 	swat.step()  # after the bolts, and with none in the air as well: a swing is over in its time
 	if boss != null:
@@ -2035,6 +2041,7 @@ func _comes_from(h: HereticSim, by: int) -> Vector2:
 ## R84: `h` notices who hit it or poisoned it (`by`, the player's node instance id), from farther than it sees, and looks at once (R85). An elite is among
 ## those he fought.
 func _noticed(h: HereticSim, by: int) -> void:
+	h.struck_at = now
 	h.alert_by = by
 	h.alert_ticks = Config.HERETIC_ALERT_TICKS
 	h.look_now = true
@@ -4618,6 +4625,11 @@ func hush() -> void:
 		_drop_pools(func(pool: Fire) -> bool: return pool.rise > 0)
 
 
+## Pool `pool` is gone before its time.
+func drop_pool(pool: Fire) -> void:
+	_drop_pools(func(one: Fire) -> bool: return one == pool)
+
+
 func _drop_pools(gone: Callable) -> void:
 	if logging:
 		for pool: Fire in pools:
@@ -5080,6 +5092,8 @@ func _step_kind_fx(players: Array[Player]) -> void:
 		if fire.age % maxi(fire.interval, 1) == 0:
 			pulsing = true
 			_burn(fire, players)
+			if fire.lava:
+				_scald(fire)
 			pulsing = false
 		fire.age += 1
 		if fire.age < fire.ticks:
@@ -5099,6 +5113,9 @@ func _step_kind_fx(players: Array[Player]) -> void:
 		pool.dried += dry
 		if pool.age < pool.ticks:
 			lying.append(pool)
+		elif pool.lava:
+			_lay_fire(pool.pos, Config.LAVA_SPILL_DAMAGE, Config.LAVA_SPILL_BURN_TICKS, pool.radius, Config.LAVA_SPILL_INTERVAL_TICKS)
+			fires[-1].lava = true
 		elif pool.great():
 			_breath_lands(pool, players)
 		if logging and pool.dried > 0:
@@ -5139,7 +5156,7 @@ func _step_bolts(list: Array[BossFight.Bolt], players: Array[Player]) -> Array[B
 ## too (`key`: what its hits count as). R79: `pool` = a corruption pool's pulse (Player.take_hit: the silver armour's wearer does not flinch).
 ## A pool's pulse gives nobody invulnerability (● R84), so a second pool lying over the first waits here (for everyone, silver or not) as long
 ## as invulnerability would have lasted: pools over each other hurt and hold no faster than one, and any other blow still lands in between.
-## So does the floor the demon sets burning (Fire.demon; ○ 총괄): who stands in it is open to his blows. A bomb's, a heretic's still shields for a moment.
+## So does the floor the demon or the lava sets burning (Fire.demon, Fire.lava; ○ 총괄): who stands in it is open to his blows. A bomb's, a heretic's still shields for a moment.
 ## Audit 1211: nothing between = Combat.ground_clear (a middle left at feet flush on a wall's line, or a player standing there, still counts).
 func _burn(fire: Fire, players: Array[Player], key: String = "fire_hits", pool: bool = false) -> void:
 	for p: Player in players:
@@ -5147,10 +5164,11 @@ func _burn(fire: Fire, players: Array[Player], key: String = "fire_hits", pool: 
 			continue
 		var pid: int = p.get_instance_id()
 		var steady: bool = pool and p.gear_on and Gear.steady(p.inventory)
-		if (pool or fire.demon) and _pool_next.get(pid, 0) > _pool_clock:
+		var bare: bool = pool or fire.demon or fire.lava
+		if bare and _pool_next.get(pid, 0) > _pool_clock:
 			continue
 		var ev: int = p.take_hit(fire.damage, true, pool, Element.Hit.FIRE if key == "fire_hits" else Element.Hit.NONE, fire.pos if key == "burst_hits" else Vector2.INF)
-		if (pool or fire.demon) and ev & PlayerSim.HURT:
+		if bare and ev & PlayerSim.HURT:
 			_pool_next[pid] = _pool_clock + Config.HURT_INVULN_TICKS
 			p.vitals.invuln_ticks = 0
 			if steady:
@@ -5164,6 +5182,18 @@ func _burn(fire: Fire, players: Array[Player], key: String = "fire_hits", pool: 
 		p.struck_by(StringName(key), ev)
 		if ev & PlayerSim.DOWNED:
 			count("downed")
+
+
+## A pulse of lava that ran over on the foes in it: nobody's blow, so none of them turns or reels. What an elite leaves it leaves to who fought it just now.
+func _scald(fire: Fire) -> void:
+	for h: HereticSim in heretics:
+		if in_circle(fire.pos, fire.radius, h):
+			h.unearned = now - h.struck_at > Config.LAVA_LOOT_TICKS
+			hit_heretic(h, Config.LAVA_SPILL_FOES, 0, false)
+			h.unearned = h.unearned and not h.alive()
+			count("lava_foes")
+			if not h.alive():
+				count("lava_kills")
 
 
 func _burns_at(fire: Fire, feet: Vector2) -> bool:
@@ -5374,7 +5404,7 @@ func drop_on(c: Vector2i, item: StringName, n: int) -> void:
 ## spread; at Config.MAX_DROPS on the map the rest is lost), put down with the next step's edits (audit #19: fitted to the cap again then,
 ## _fit_drops_due). An ordinary heretic drops nothing.
 func _drop_elite_reward(h: HereticSim) -> void:
-	if not kinds_on or not (h.elite or h.bearer or h.laden):
+	if not kinds_on or not (h.elite or h.bearer or h.laden) or h.unearned:
 		return
 	count("elite_kills" if h.elite else "bearer_kills" if h.bearer else "laden_kills")
 	var c: Vector2i = WorldItems.bag_cell(data, h.pos)

@@ -2658,6 +2658,21 @@ const WIDE_LAVA_POOLS: int = 16
 const LAVA_RADII: Array[float] = [1.5, 1.5, 2.3]
 const LAVA_OFF_WAY_TILES: int = 2
 const LAVA_APART_TILES: int = 2
+## PROVISIONAL (○ 총괄, docs/design/foes.md 8): the lava runs over while the boss sleeps (LavaSpill). Each pool with somebody within LAVA_SPILL_NEAR_PX every
+## LAVA_SPILL_EVERY_TICKS, one at a time round anybody: LAVA_SPILL_GAP_TICKS after one has burnt out the next. A circle LAVA_SPILL_PX wider than the pool fills up for
+## BREATH_RISE_TICKS, then the ground in it burns LAVA_SPILL_BURN_TICKS: a pulse every LAVA_SPILL_INTERVAL_TICKS, of LAVA_SPILL_DAMAGE on a player (as the demon's floor: no
+## shield of skill or arm stops what burns underfoot, armour and a ward lessen it) and LAVA_SPILL_FOES on a foe. An elite it kills leaves what it has if a player struck it
+## within LAVA_LOOT_TICKS.
+const LAVA_SPILLS: bool = true
+const LAVA_SPILL_NEAR_PX: float = 160.0
+const LAVA_SPILL_EVERY_TICKS: int = 30 * 60
+const LAVA_SPILL_GAP_TICKS: int = 4 * 60
+const LAVA_SPILL_PX: float = 24.0
+const LAVA_SPILL_BURN_TICKS: int = 5 * 60
+const LAVA_SPILL_INTERVAL_TICKS: int = 30
+const LAVA_SPILL_DAMAGE: int = 4
+const LAVA_SPILL_FOES: int = 8
+const LAVA_LOOT_TICKS: int = 10 * 60
 
 # --- PROVISIONAL, 2-3 (boss 2, the corrupted saint: the second dungeon's kept room; offline first) -----------------------------------------
 # ● decided (R77, docs/gameplay-design.md §9): three attacks (the scattered corruption, the inverted cross, the kneeling slam), half damage while

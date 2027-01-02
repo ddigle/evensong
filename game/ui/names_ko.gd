@@ -2302,6 +2302,8 @@ const DENS_QUIET: String = "마지막 굴이 영영 조용해졌습니다 · 이
 const WALL_RINGS: String = "벽 안쪽이 울립니다"
 ## The first breath of the second dungeon's ground in view (Breath; 임시 글).
 const GROUND_BREATHES: String = "땅이 숨을 쉽니다. 정화한 자리는 조용합니다"
+## The first lava that runs over in view (LavaSpill; 임시 글).
+const LAVA_SPILLS: String = "용암이 넘칩니다. 적도 데고, 얼리면 넘치지 않습니다"
 ## The first root that swallowed its spit (Gulp; 임시 글).
 const ROOT_GULPED: String = "침이 찬 입을 때리면 제 침을 삼킵니다 · 뱉는 때는 일정합니다"
 ## The first bloated one that a root's spit burst (Config.SPIT_BURSTS_BLOATED; 임시 글).
