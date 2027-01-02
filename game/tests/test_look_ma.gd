@@ -153,11 +153,14 @@ func _check_rock_closed() -> void:
 	var ledges: int = 0
 	var open: Array[Vector2i] = []
 	var off: Array[Vector2i] = []
-	var parted: Array[Vector2i] = []
+	var parted: Array[Vector2i] = []  # where whoever digs comes to, no tile is cut off upright either
+	var dug: int = 0
 	for y: int in range(-8, plan.size.y + 8):
 		for x: int in range(-8, plan.size.x + 8):
 			if not plan.rock(x, y):
 				continue
+			for o: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i.ONE] as Array[Vector2i]:
+				dug += int(not _stone_at(plan, Vector2i(x, y) + o) and [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i.ZERO].any(func(q: Vector2i) -> bool: return plan.dug(x + o.x + q.x, y + o.y + q.y)))
 			var its: Vector4 = shape.tops(x, y)
 			if plan.inside(x, y) and absf(plan.high_at(Vector2(x + 0.5, y + 0.5)) - (its.x + its.y + its.z + its.w) / 4.0) > 0.001:
 				off.append(Vector2i(x, y))
@@ -171,9 +174,9 @@ func _check_rock_closed() -> void:
 				if mine.distance_to(theirs) < 0.02:
 					continue
 				ledges += 1
-				for k: int in 2:  # where whoever digs comes to, no tile is cut off upright either
+				for k: int in 2:
 					var at: Vector2i = Vector2i(next.x, y + k) if east else Vector2i(x + k, next.y)
-					if absf(mine[k] - theirs[k]) < 0.02 or plan._stone_by(at.x, at.y):
+					if absf(mine[k] - theirs[k]) < 0.02 or _stone_at(plan, at):
 						continue
 					var heights: PackedFloat32Array = [plan.high(at.x - 1, at.y - 1).y, plan.high(at.x, at.y - 1).y, plan.high(at.x - 1, at.y).x, plan.high(at.x, at.y).x]
 					heights.sort()
@@ -187,10 +190,20 @@ func _check_rock_closed() -> void:
 					walls._side(next.x, next.y, DeepCut.Facing.WEST if east else DeepCut.Facing.NORTH, other)
 				if cut.solid.at.size() == had:
 					open.append(Vector2i(x, y))
+	check(dug > 50, "there are corners where only dug earth lies: %d" % dug)
 	check(parted.is_empty(), "where it was dug its tiles meet, but for %d corners: %s" % [parted.size(), parted.slice(0, 5)])
 	check(ledges > 20, "rock stands over rock here and there: %d" % ledges)
 	check(open.is_empty(), "and the face between them is laid, %d are open: %s" % [open.size(), open.slice(0, 5)])
 	check(off.is_empty(), "what points at it finds it as high as it is drawn, but for %d: %s" % [off.size(), off.slice(0, 5)])
+
+
+## Whether a floor that was there from the start lies at corner `at`, or the arch over the stairs.
+func _stone_at(plan: DeepPlan, at: Vector2i) -> bool:
+	for o: Vector2i in [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i.ZERO] as Array[Vector2i]:
+		var c: Vector2i = at + o
+		if plan.by_the_arch(c.x, c.y) or not plan.rock(c.x, c.y) and not plan.dug(c.x, c.y):
+			return true
+	return false
 
 
 ## The screen's layout fills the window's height as well as the flat game's would, the finer one wherever both do.
