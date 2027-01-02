@@ -1,6 +1,6 @@
 class_name NoonFlock
 extends RefCounted
-## The sparrows of midday (docs/design/life-first.md, "막히는 곳" 4, ○): from day FROM_DAY on a share of what the morning would bring back to the fields (KEPT) waits
+## The sparrows of midday (docs/design/life-first.md, "막히는 곳" 4; from the third day: life-hours.md, ○): from day FROM_DAY on a share of what the morning would bring back to the fields (KEPT) waits
 ## till midday and comes up then in one place, and a flock comes down on it (Wild3D): something to go and see when the morning's things are done. By count, the
 ## day's things came within three minutes of the dawn, and the five after them were empty.
 ## Counted anew at midday (WildGrowth.short): what he picked that morning makes room, there is never more than a new world has, and with no two of a family to
@@ -11,7 +11,7 @@ extends RefCounted
 
 ## PROVISIONAL (○ by the lead; by count on the recorded days: at 4 to 5 minutes the longest empty stretch is shortest): the first such day, the tick of the day,
 ## until when it is told of and the birds stay (the dusk), and how many of a family wait for it.
-const FROM_DAY: int = 5
+const FROM_DAY: int = 3
 const AT: int = 270 * 60
 const UNTIL: int = Config.DAY_TICKS - Config.DUSK_TICKS
 const KEPT: Dictionary[StringName, int] = {&"wild": 2, &"mushroom": 2}

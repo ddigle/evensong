@@ -69,8 +69,16 @@ var hold_ticks: int = 0
 var held_from: Vector2 = Vector2.ZERO
 ## M11c: the node instance id of the player whose snare holds it (0 = nobody): the batches name its slot, the rope is drawn to it.
 var held_by: int = 0
-## M11b: display: ticks left of the refused mark (a blow that does nothing to it, Creatures.refuse).
+## M11b: display: ticks left of the refused mark (a blow that does nothing to it, Creatures.refuse), and whose blow that was (node instance id; 0: it was none, a
+## snare that may not be thrown at it). A guest's machine knows his own alone.
 var refused_ticks: int = 0
+var refused_by: int = 0
+
+
+## It shows the refused mark, for a blow of `by`'s (0: for none).
+func show_refused(by: int = 0) -> void:
+	refused_ticks = Config.CREATURE_REFUSED_SHOW_TICKS
+	refused_by = by
 
 
 func alive() -> bool:

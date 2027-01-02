@@ -39,6 +39,7 @@ func run() -> Array[String]:
 	_check_pack()
 	_check_held()
 	_check_shield()
+	_check_refused()
 	_check_skills()
 	_check_zones()
 	_check_arrows()
@@ -974,6 +975,47 @@ func _check_arrows() -> void:
 	client.arena.casts.list.clear()
 	view.get_parent().queue_free()
 	far.get_parent().queue_free()
+
+
+## A blow that does nothing to a rare one rings as it does off a pillar, once; a snare that may not be thrown at it only shows its mark.
+func _check_refused() -> void:
+	var holder: Node2D = Node2D.new()
+	add_node(holder)
+	var v: CreatureView = CreatureView.new()
+	holder.add_child(v)
+	var c: CreatureSim = CreatureSim.new()
+	c.kind = &"lamp_fox"
+	c.hp = c.hp_max()
+	c.show_refused(7)
+	forget()
+	v.show_sim(c)
+	check_eq(count(&"clink"), 0, "what was struck before it was first seen is not heard")
+	for by: int in [7, 0, 7]:
+		c.refused_ticks = 0
+		v.show_sim(c)
+		forget()
+		c.show_refused(by)
+		for i: int in 3:
+			v.show_sim(c)
+			c.refused_ticks -= 1
+		check_eq(count(&"clink"), int(by != 0), "refused for %s: %s" % ["a blow" if by != 0 else "a snare", heard()])
+	# one blow over two of them: one ring
+	var v2: CreatureView = CreatureView.new()
+	holder.add_child(v2)
+	var c2: CreatureSim = CreatureSim.new()
+	c2.id = 2
+	c2.kind = &"ash_owl"
+	c2.hp = c2.hp_max()
+	c.refused_ticks = 0
+	for refused: bool in [false, true]:
+		forget()
+		if refused:
+			c.show_refused(7)
+			c2.show_refused(7)
+		v.show_sim(c)
+		v2.show_sim(c2)
+	check_eq(count(&"clink"), 1, "two at once: %s" % [heard()])
+	holder.queue_free()
 
 
 func _check_leader() -> void:

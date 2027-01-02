@@ -16,7 +16,7 @@ ROSE = [(255, 250, 255), (255, 196, 234), (255, 143, 208)]
 GOLD = [(255, 250, 228), (255, 236, 160), (251, 214, 96)]
 FIRE = [(255, 243, 200), (255, 210, 98), (240, 150, 44), (204, 92, 22), (140, 44, 16)]    # the first two as the old flame's
 HEARTH = [(255, 214, 124), (234, 146, 44), (190, 80, 18), (136, 44, 14), (86, 27, 14)]    # darker: it is so wide that by night the other was one yellow patch
-HERESY = [(255, 154, 58), (255, 122, 26), (216, 66, 28), (163, 34, 26), (90, 16, 16)]    # the heretics' fire, as the old one's
+HERESY = [(255, 158, 62), (255, 104, 30), (222, 66, 26), (170, 36, 26), (98, 20, 20)]    # the heretics' fire: redder than the torch's, by night too, when all of it is twice as light
 CANDLE = [(255, 246, 220), (244, 201, 93), (201, 147, 43)]
 WOOD = [(128, 84, 58), (94, 60, 44), (64, 40, 34)]    # as dark as the one in his hand
 WRAP = [(84, 72, 66), (52, 44, 44)]    # charred
@@ -129,6 +129,20 @@ def hearth(k):
         for d in range(-1, 2):
             on.setdefault((FIRE_CELL // 2 + x + d, foot - up), glow)
         on.setdefault((FIRE_CELL // 2 + x, foot - up - 1), HEARTH[2])
+    return shown(on)
+
+
+PYRE = ((-2, 1, 0.84), (4, 1, 0.68), (-6, 2, 0.48), (7, 2, 0.38), (1, 0, 0.44), (-3, 0, 0.34))    # its tongues: from the middle, over the foot, how big
+PYRE_SMALL = ((0, 1, 0.56), (-4, 0, 0.34), (4, 0, 0.30))
+
+
+def pyre(k, tongues):
+    """The heretics' bowl: two tongues that rise by turns, lower ones before them. One tongue with a dark line round it was the picture of a flame on a button."""
+    foot, on = FIRE_CELL // 2 + FOOT, {}
+    for i, (x, up, big) in enumerate(tongues):
+        for q, c in tongue(foot - up, FIRE_CELL / 2 - 0.5 + x, (k + i * 3) % FRAMES, big, HERESY).items():
+            if q[1] <= foot and (q not in on or HERESY.index(c) < HERESY.index(on[q])):
+                on[q] = c
     return shown(on)
 
 
@@ -476,7 +490,7 @@ def lamp():
 def sheets():
     return {
         "fire_f01": [[flame(k) for k in range(FRAMES)] + [thrown(k) for k in range(FRAMES)],
-                     [flame(k, 1.06, HERESY) for k in range(FRAMES)] + [flame(k, 0.62, HERESY) for k in range(FRAMES)],
+                     [pyre(k, PYRE) for k in range(FRAMES)] + [pyre(k, PYRE_SMALL) for k in range(FRAMES)],
                      [hearth(k) for k in range(FRAMES)] + [candle(k) for k in range(FRAMES)],
                      [shown(small(k, 11, 5.4, CANDLE)) for k in range(FRAMES)] + [shown(asked(k)) for k in range(FRAMES)],
                      [shown(smoke(k, small(k, (6, 3, 7, 4, 2, 6, 3, 5)[k], 4.4, FIRE[2:]), SMOKE, 0.7)) for k in range(FRAMES)] + [shown(smoke(k, {}, SMOKE)) for k in range(FRAMES)],
