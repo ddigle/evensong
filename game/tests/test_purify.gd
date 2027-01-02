@@ -915,7 +915,7 @@ func _check_main() -> void:
 	check_eq(q.channel_tick, 0, "a cleric's F next to the ash starts no channel (paladin only)")
 	main.hud._note_texts.clear()
 	main.hud._note_until.clear()
-	main._note_broken(WorldData.PLACEABLE_ASH_SHRINE_BROKEN)
+	main._note_broken(WorldData.PLACEABLE_ASH_SHRINE_BROKEN, Vector2i.ZERO)
 	check(main.hud._note_texts.size() == 1 and not main.hud.noting(NamesKo.SEAL_HERE), "nor is a cleric told of the paladin's as a shrine falls")
 
 
