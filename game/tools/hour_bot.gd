@@ -13,7 +13,7 @@ extends "res://tools/fight_bot.gd"
 ## herbalist's throws and poisoned, which end with the bottles brought (--poison; a fall fills the healing ones only): count those by the bottle.
 ## --hears: what he does while a pack growls within hearing and is not after him yet (its leader as it walks, every 4 s: SfxEars; the screen says so only the
 ## first time): leaves = he goes round it to a place it does not see, AWAY_PX farther from it than he is, stays there till it is quiet or
-## comes near, and fights only who comes at him; drinks = a potion at HEARD_DRINKS rather than at 50. Without
+## comes near, and fights only who comes at him; drinks = a potion at HEARD_DRINKS rather than at 50 (a herbalist, whose own gives 50: at 55). Without
 ## it he goes on as if he heard nothing. ~ in met= is how long before a pack saw him he
 ## first and last heard it (seconds; ~-: he did not), hear= how many packs he heard, the seconds he kept away from one and the bottles he drank at more than 50.
 ## Whoever is after him he fights first.
@@ -273,7 +273,8 @@ func _hear(a: Arena, bot: PlayerBot, packs: Array[int]) -> void:
 	if hears.is_empty():
 		return
 	var minds_it: bool = lead != null and packs.is_empty() and _ticks - _heard_last < HEARD_TICKS
-	bot.drink_below = HEARD_DRINKS if hears == "drinks" and minds_it else PlayerBot.DRINK_BELOW
+	var spills_from: int = Config.PLAYER_HP_MAX - Potions.heal_hp(maxi(PlayerBot.grade_of(_player, &"potion_healing"), ItemDB.Grade.COMMON))
+	bot.drink_below = mini(HEARD_DRINKS, spills_from + 5) if hears == "drinks" and minds_it else PlayerBot.DRINK_BELOW
 	if hears != "leaves":
 		return
 	if not minds_it:

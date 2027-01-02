@@ -131,7 +131,7 @@ class BossPlayer:
 	var _f: BossFight
 	## The pillar the miner works on now (-1: none).
 	var _pillar: int = -1
-	## The kinds of its attacks (SAINTS, LEADERS) he minds every time.
+	## The kinds of its attacks (HEEDS) he minds every time.
 	var heeds: PackedInt64Array = []
 	## The volley under way, or its bolts in the air: one decision to dash for all of them.
 	var _volley: int = 0
