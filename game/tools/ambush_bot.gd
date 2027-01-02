@@ -32,6 +32,7 @@ var corner: bool = false
 var order: int = -1
 var peek: PackedInt32Array = []
 var snipe: PackedInt32Array = []
+var shut: bool = false
 
 
 func own_flag(flag: String, value: String) -> bool:
@@ -74,12 +75,19 @@ func map() -> int:
 
 
 func set_up(a: Arena, p: Player, _world_seed: int) -> String:
-	if a.ambush == null or a.ambush.places.is_empty():
-		return "this dungeon has no ambush room"
+	var why: String = _lacks(a)
+	if not why.is_empty():
+		return why
 	a.spawning = true
 	a.ambush.always = order
 	p.teleport(Arena.spawn_feet(a.ambush.places[0].floor.get_center()))
 	return ""
+
+
+func _lacks(a: Arena) -> String:
+	if a.ambush == null or a.ambush.places.is_empty():
+		return "this dungeon has no ambush room"
+	return "" if order < Ambush.orders(dungeon) else "its ambushes come in no such order"
 
 
 func each_tick(a: Arena, bot: PlayerBot) -> void:
@@ -100,15 +108,19 @@ func _go() -> void:
 		await super()
 		return
 	for s: String in seeds:
+		if shut:
+			return
 		if not peek.is_empty():
 			await _peek(s.to_int())
 		elif not snipe.is_empty():
 			await _snipe(s.to_int())
 		else:
 			await _stand(s.to_int())
-	quit(0)
+	if not shut:
+		quit(0)
 
 
+## The world's game, or none: what is to be counted there is not in it.
 func _open(c: String, world_seed: int) -> Main:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	main.save_flags = CliOptions.parse(PackedStringArray(["--world=AmbushBot", "--no-save", "--seed=%d" % world_seed, "--class=%s" % c,
@@ -118,6 +130,12 @@ func _open(c: String, world_seed: int) -> Main:
 	await process_frame
 	main.travel(dungeon)
 	main.player.local_input = false
+	var why: String = _lacks(main.arenas[dungeon])
+	if not why.is_empty():
+		shut = true
+		_wrong(why)
+		_close(main)
+		return null
 	return main
 
 
@@ -128,6 +146,8 @@ func _close(main: Main) -> void:
 
 func _stand(world_seed: int) -> void:
 	var main: Main = await _open("paladin", world_seed)
+	if main == null:
+		return
 	var a: Arena = main.arenas[dungeon]
 	var p: Player = main.player
 	var stands: int = 0
@@ -211,6 +231,8 @@ func _stand(world_seed: int) -> void:
 
 func _peek(world_seed: int) -> void:
 	var main: Main = await _open("paladin", world_seed)
+	if main == null:
+		return
 	var a: Arena = main.arenas[dungeon]
 	var p: Player = main.player
 	var ps: Array[Player] = [p]
@@ -271,6 +293,8 @@ func _peek(world_seed: int) -> void:
 
 func _snipe(world_seed: int) -> void:
 	var main: Main = await _open("archer", world_seed)
+	if main == null:
+		return
 	var a: Arena = main.arenas[dungeon]
 	var p: Player = main.player
 	for i: int in p.inventory.hotbar_size:

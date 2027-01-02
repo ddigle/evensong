@@ -383,7 +383,21 @@ class BossPlayer:
 				return false  # these hold him twice as long as his blade
 			if id == &"star_rain":
 				return _a.casts.marked(_p, _f.sim) and _shows(_f.sim.pos)
-		return super(id, sees) if _pillar < 0 else digs and _worth_both(id)
+		return not _wastes(id) and (super(id, sees) if _pillar < 0 else digs and _worth_both(id))
+
+	## It would bring down the pillar he keeps (_ripe) with the boss not under it: these meet the pillars too, whoever they are for.
+	func _wastes(id: StringName) -> bool:
+		var ripe: int = _ripe() if digs and _at_leader() else -1
+		if ripe < 0 or _f.pillars[ripe].centre().distance_to(_f.sim.pos) <= _f.pillars[ripe].fall_radius - 4.0:
+			return false
+		match id:
+			&"ground_slam":
+				return _f.pillars_in_circle(_p.sim_position, Skills.num_f(id, "radius_px") + 2.0).has(ripe)
+			&"heavy_strike":
+				return _f.pillars_in_arc(_p.sim_position, _p.sim_position.direction_to(_feet()), Skills.num_f(id, "reach_px"), Skills.num_f(id, "arc_deg")).has(ripe)
+			&"rockfall":
+				return _f.pillars[ripe].centre().distance_to(_f.sim.pos) <= Skills.num_f(id, "radius_px") + 12.0
+		return false
 
 	## The cell to pour holy water on so that the pools under the saint go (no cell: none left, or out of reach).
 	func _pour_at() -> Vector2i:
