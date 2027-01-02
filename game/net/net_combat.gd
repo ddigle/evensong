@@ -374,6 +374,7 @@ class GroundTrack:
 	var ticks: int = 0
 	## The tick it went early (put out, cleansed, cleared; -1 = it did not).
 	var end_tick: int = -1
+	var quelled: bool = false
 
 	func over(t: int) -> bool:
 		return t >= tick + ticks - 1 or (end_tick >= 0 and t >= end_tick)
@@ -388,6 +389,7 @@ class GroundTrack:
 		g.born = tick
 		g.age = t - tick + 1 + pool
 		g.ticks = ticks + pool
+		g.quelled = quelled
 		g.rise = Config.BREATH_RISE_TICKS if sub == NetProtocol.Ground.BREATH else 0
 		return g
 
@@ -1276,6 +1278,7 @@ func _on_foe_event(e: NetProtocol.ShotEvent) -> void:
 			g.pos = e.pos
 			g.radius = e.radius
 			g.ticks = e.ticks
+			g.quelled = e.sub == NetProtocol.Ground.FIRE and grounds.has(e.id) and e.ticks < grounds[e.id].ticks  # told again: a part of it was taken (Arena._quell)
 			grounds[e.id] = g
 			_note_pools()
 		NetProtocol.ShotEvent.Kind.GROUND_END:
