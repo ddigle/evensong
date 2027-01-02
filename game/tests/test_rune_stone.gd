@@ -7,7 +7,8 @@ const TalentsTest := preload("res://tests/test_talents.gd")
 const SessionHostScript := preload("res://net/session_host.gd")
 const STEADY: int = RuneStone.STEADY
 const ID: StringName = &"rune_steady"
-const PIECES: Array[StringName] = [&"sword_t2", &"bow_t2", &"holy_light_t2", &"pickaxe_t2", &"sickle_t2", &"armor_rare", &"armor_t2", &"hat_t2"]
+const PIECES: Array[StringName] = [&"sword_t2", &"bow_t2", &"holy_light_t2", &"pickaxe_t2", &"sickle_t2", &"armor_rare", &"armor_t2", &"hat_t2",
+	&"sword_t3", &"bow_t3", &"holy_light_t3", &"pickaxe_t3", &"sickle_t3", &"armor_t3", &"hat_t3"]
 
 var _seq: int = 0
 
@@ -57,7 +58,7 @@ func _check_rows() -> void:
 	of.sort()
 	var want: Array[StringName] = PIECES.duplicate()
 	want.sort()
-	check_eq(of, want, "the silver and the rare armour")
+	check_eq(of, want, "the silver, what that is forged to, and the rare armour")
 	for row: Array in [[&"axe_t2", false], [&"sword_t1", false], [&"sword", false], [&"hat_t1", false], [&"armor_t1", false], [&"sword_t2_fire", true], [&"armor_rare_ice", true], [ID, false]]:
 		var of_id: StringName = row[0]
 		check_eq(RuneStone.fits(of_id, STEADY), row[1], "%s" % row[0])

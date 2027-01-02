@@ -153,13 +153,15 @@ class Recipe:
 
 	## R89: an enchant (its first input the piece of gear, its output the same with the element on it).
 	func enchants() -> bool:
-		return not inputs.is_empty() and inputs[0].stays
+		return not inputs.is_empty() and inputs[0].stays and not forges
 
 	## What it cuts into that piece (Talents; 0 = none), whose element stays. The panel shows such a row only to whom it is open (CraftingPanel.talents), and a
 	## host is never asked for one.
 	var rune: int = 0
 	## The rune stone it sets into that piece (RuneStone; 0 = none), which is its second input. The panel shows such a row to whoever has one there.
 	var stone: int = RuneStone.NONE
+	## It makes a better piece of the one he has, its first input, where that is and with all that is in it: the third dungeon's gear of the silver (forged).
+	var forges: bool = false
 	## It puts the gleam on the name that piece goes by (Vow.put_gleam), nothing on the piece.
 	var gleams: bool = false
 
@@ -309,13 +311,13 @@ static func _build_chain() -> void:
 	_add_upgrades(Config.ALTAR_UPGRADE2_RECIPES)
 	_add_rows(Config.FARM_RECIPES)
 	_add_rows(Config.CIRCLE_RECIPES)  # R89
-	_add_enchants(Element.gear().filter(func(id: StringName) -> bool: return Gear.part_of(id) != Gear.PART_HAT and not Config.THIEF_GEAR.has(id)))
+	_add_enchants(Element.gear().filter(func(id: StringName) -> bool: return Gear.part_of(id) != Gear.PART_HAT and not Config.THIEF_GEAR.has(id) and not Gear.is_third(id)))
 	_add_rows(Config.DUST_RECIPES)
 	_add_calls(Config.CALL_RECIPES.slice(0, 2))
 	_add_rows(Config.HAT_RECIPES)  # the hats, after everything
 	for hat: StringName in Config.GEAR_REPAIR_HAT:
 		_add_repair(hat, Config.GEAR_REPAIR_HAT[hat], Config.GEAR_REPAIR_HAT_COST)
-	_add_enchants(Element.gear().filter(func(id: StringName) -> bool: return Gear.part_of(id) == Gear.PART_HAT))
+	_add_enchants(Element.gear().filter(func(id: StringName) -> bool: return Gear.part_of(id) == Gear.PART_HAT and not Gear.is_third(id)))
 	var dishes: int = _recipes.size()
 	_add_rows(Config.FOOD_RECIPES)
 	for dish: Recipe in _recipes.slice(dishes):
@@ -335,17 +337,18 @@ static func _build_chain() -> void:
 		_recipes[-1].call = _recipes[plain].call
 		_recipes[-1].vow = vow
 		_recipes[-1].id = vow
-	_add_moves(Element.gear().filter(func(id: StringName) -> bool: return not Config.THIEF_GEAR.has(id)))
+	_add_moves(Element.gear().filter(func(id: StringName) -> bool: return not Config.THIEF_GEAR.has(id) and not Gear.is_third(id)))
 	for vow: StringName in Config.DAY_VOWS:
 		_add_rows([["relic", Vow.boss_of(vow), 1, []]])
 		_recipes[-1].day = true
 		_recipes[-1].vow = vow
 		_recipes[-1].id = vow
-	_add_talents()
+	_add_talents([&"armor_t2", &"hat_t2"], Vow.silver)
 	for class_id: String in Config.CLASSES:
 		_add_gleam(Vow.silver(class_id), class_id)
 	_add_rows(Config.SILVER_TOOL_RECIPES)
-	_add_stones()
+	_add_stones(Element.gear().filter(func(id: StringName) -> bool: return not Config.THIEF_GEAR.has(id) and not Gear.is_third(id)))
+	_build_third()
 	_add_calls(Config.CALL_RECIPES.slice(2))  # the third boss's: a CRAFT index keeps its meaning
 	if ItemDB.trial():
 		_build_blades()
@@ -358,12 +361,49 @@ static func _add_calls(rows: Array) -> void:
 		r.call = r.output
 
 
-## A talent cut into a piece of silver gear, at the anvil (Talents): a row for each class's own weapon, for the armour and for the hat.
-static func _add_talents() -> void:
+## The third dungeon's, after everything (docs/design/gear-third.md): its bar, its gear forged of the silver, and for that what the silver has, mended,
+## enchanted, cut and set as it. No element is moved onto it: the silver's comes with it.
+static func _build_third() -> void:
+	_add_rows(Config.THIRD_RECIPES)
+	var before: int = _recipes.size()
+	_add_rows(Config.THIRD_FORGES)
+	for r: Recipe in _recipes.slice(before):
+		r.forges = Gear.is_silver(r.inputs[0].item)  # a row with no silver piece in it just makes one
+		if not r.forges:
+			continue
+		r.inputs[0].stays = true
+		for element: StringName in Element.ALL:
+			r.inputs[0].others.append(Element.variant(r.inputs[0].item, element))
+	for item: StringName in Config.GEAR_REPAIR_THIRD:
+		_add_repair(item, Config.GEAR_REPAIR_THIRD[item], Config.GEAR_REPAIR_THIRD_COST)
+	var gear: Array[StringName] = Element.gear().filter(Gear.is_third)
+	_add_enchants(gear)
+	_add_talents([&"armor_t3", &"hat_t3"], Vow.third)
+	for class_id: String in Config.CLASSES:
+		_add_gleam(Vow.third(class_id), class_id)
+	_add_stones(gear)
+
+
+## Whether `r` is the row that made `item`: what it gives, or what it forged with an element on it.
+static func gives(r: Recipe, item: StringName) -> bool:
+	return not r.is_repair() and (r.output == item or r.forges and r.output == Element.plain(item))
+
+
+## What `piece` becomes when `r` forges it (docs/design/gear-third.md 3): its element, its talent, its stone and its tempered uses stay, and it is whole.
+static func forged(r: Recipe, piece: ItemStack) -> ItemStack:
+	var out: ItemStack = piece.copy()
+	out.id = r.output if Element.of(piece.id).is_empty() else Element.variant(r.output, Element.of(piece.id))
+	out.durability = out.max_durability()
+	return out
+
+
+## A talent cut into a piece of silver gear, at the anvil (Talents): a row for each class's own weapon (`weapon` of the class), for the armour and for the hat (`worn`).
+static func _add_talents(worn: Array[StringName], weapon: Callable) -> void:
 	for rune: int in range(1, Talents.LAST + 1):
 		var owners: Dictionary[StringName, PackedStringArray] = {}
 		for class_id: String in Config.CLASSES:
-			for item: StringName in [Vow.silver(class_id), &"armor_t2", &"hat_t2"] as Array[StringName]:
+			var own: StringName = weapon.call(class_id)
+			for item: StringName in [own] + worn:
 				if Talents.fits(item, rune):
 					owners[item] = PackedStringArray([class_id]) if not Gear.is_armor(item) else PackedStringArray()
 		for item: StringName in owners:
@@ -383,10 +423,10 @@ static func _add_talents() -> void:
 			_recipes.append(r)
 
 
-## A rune stone set into a piece of the better gear, at the anvil, anyone's: a row for each piece.
-static func _add_stones() -> void:
+## A rune stone set into a piece of the better gear, at the anvil, anyone's: a row for each piece of `gear` it may be in.
+static func _add_stones(gear: Array[StringName]) -> void:
 	for stone: int in range(1, RuneStone.ITEMS.size()):
-		for item: StringName in Element.gear().filter(func(id: StringName) -> bool: return RuneStone.fits(id, stone) and not Config.THIEF_GEAR.has(id)):
+		for item: StringName in gear.filter(func(id: StringName) -> bool: return RuneStone.fits(id, stone)):
 			var r: Recipe = Recipe.new()
 			r.id = StringName("stone_%d_%s" % [stone, item])
 			r.station = ANVIL
@@ -738,7 +778,7 @@ static func makes(id: StringName, class_id: String, inv: Inventory, chests: Arra
 	makes_counted += 1
 	var now: Dictionary[StringName, bool] = {}
 	for r: Recipe in recipes():
-		if r.is_repair() or r.enchants() or r.is_upgrade() or r.sets_fight() or not unlocked(r, inv) \
+		if r.is_repair() or r.enchants() or r.is_upgrade() or r.sets_fight() or not unlocked(r, inv) or r.forges and r.inputs[0].items().has(id) \
 				or not r.inputs.any(func(i: Ingredient) -> bool: return i.items().has(id)):
 			continue
 		now[r.output] = now.get(r.output, false) or r.allows(class_id) and r.inputs.all(func(i: Ingredient) -> bool: return have_input(inv, i, chests) >= i.count)
@@ -1011,9 +1051,9 @@ static func ores_of(short: Array[Ingredient], inv: Inventory, chests: Array[Worl
 	return out
 
 
-## Whether stack `s` of a chest or the merchant's does for one of `needs` (short_of).
-static func does_any(s: ItemStack, needs: Array[Ingredient]) -> bool:
-	return needs.any(func(i: Ingredient) -> bool: return _does(s, i))
+## Whether stack `s` of a chest or the merchant's does for one of `needs` (short_of). `pieces`: a piece to be forged anew as well, which he takes out himself.
+static func does_any(s: ItemStack, needs: Array[Ingredient], pieces: bool = false) -> bool:
+	return needs.any(func(i: Ingredient) -> bool: return pieces and i.items().has(s.id) if i.stays else _does(s, i))
 
 
 ## Whether stack `s` of a chest does for input `i`.
@@ -1266,7 +1306,7 @@ static func takes_from(r: Recipe, other: Recipe, class_id: String, inv: Inventor
 	var boxes: Array[WorldData.Chest] = _copies(chests)
 	var on: Array[WorldData.Chest] = []
 	_make_first(steps(r, class_id, inv, progress, surface, chests), bag, boxes, on)
-	if r.is_repair() or r.enchants():
+	if r.is_repair() or r.enchants() or r.forges:
 		_take_inputs(r, bag, on)
 	else:
 		_make(r, bag, on)
@@ -1296,7 +1336,7 @@ static func _chain(r: Recipe, class_id: String, inv: Inventory, progress: WorldP
 	c.why = _refusal(r, class_id, bag, progress, surface, boxes, false)
 	if c.why.is_empty():
 		_take_inputs(r, bag, boxes)
-		if not tray.slots.is_empty() or not (r.is_repair() or r.enchants()) and bag.room_for(r.output, r.out_grade) < r.out_count:
+		if not tray.slots.is_empty() or not (r.is_repair() or r.enchants() or r.forges) and bag.room_for(r.output, r.out_grade) < r.out_count:
 			c.why = WHY_NO_ROOM
 	return c
 
@@ -1350,7 +1390,7 @@ static func _refusal(r: Recipe, class_id: String, inv: Inventory, progress: Worl
 		return ""
 	if r.enchants() and r.inputs.any(func(i: Ingredient) -> bool: return i.stays and Gear.to_enchant(inv, i.items(), r.rune, r.stone).broken()):
 		return WHY_BROKEN_PIECE  # R89: no element works on it, and the crystals would be gone
-	if r.is_upgrade() or r.enchants() or not room:
+	if r.is_upgrade() or r.enchants() or r.forges or not room:
 		return ""  # no item out (R89: or none new): no room needed
 	var trial: Inventory = copy_of(inv)
 	_take_inputs(r, trial, chests, true)  # the bag's share of the same plan: what comes from a chest frees no room
@@ -1451,6 +1491,18 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 		inv.note_seen(r.output)
 		o.item = r.output
 		o.count = 1
+		return o
+	if r.forges:
+		var of: ItemStack = piece_for(r, inv)
+		o.stored += _take_inputs(r, inv, chests)
+		var anew: ItemStack = forged(r, of)
+		of.id = anew.id
+		of.durability = anew.durability
+		inv.note_seen(of.id)
+		inv.changed.emit()
+		o.item = of.id
+		o.count = 1
+		o.piece = of
 		return o
 	var had: Array[ItemStack] = Gear.all_of(inv)
 	o.stored += _make(r, inv, chests)

@@ -18,6 +18,7 @@ func run() -> Array[String]:
 	_check_keeps_off()
 	_check_click()
 	_check_fire()
+	_check_round_shield()
 	_check_as_ever()
 	_check_what_stands()
 	_check_past_walls()
@@ -256,6 +257,53 @@ func _check_fire() -> void:
 	b._lay_fire(q.sim_position, 4)
 	check(b.burns(q), "a fire does, whatever he wears")
 	_gone(q)
+
+
+## The horned one at its attack, its shield to him: with the button held he strikes it if he walks at it, and walks on if he goes round it, till its back is to him.
+func _check_round_shield() -> void:
+	for row: Array in [[&"sword", "paladin"], [&"pickaxe", "miner"], [&"sickle", "herbalist"]] as Array[Array]:
+		var id: StringName = row[0]
+		var class_id: String = row[1]
+		var a: Arena = K.kind_arena(C.open_world(Vector2i(30, 20)))
+		var p: Player = _hand(a, id, class_id)
+		var foe: HereticSim = a.spawn_heretic(p.sim_position + Vector2(17, 7), HereticSim.HORNED)  # 22 degrees off straight right
+		var at: Callable = func() -> Vector2: return Combat.body_centre(foe.pos)
+		for c: Array in [["it turns with him yet", HereticSim.State.CHASE, RigData.Dir.WEST, 0, Vector2i(1, -1), 1], ["past its front", HereticSim.State.ATTACK, RigData.Dir.WEST, 0, Vector2i(1, -1), 0],
+				["straight at it", HereticSim.State.ATTACK, RigData.Dir.WEST, 0, Vector2i.RIGHT, 1], ["its back to him", HereticSim.State.ATTACK, RigData.Dir.EAST, 0, Vector2i(1, -1), 1],
+				["stunned", HereticSim.State.ATTACK, RigData.Dir.WEST, 30, Vector2i(1, -1), 1], ["he stands", HereticSim.State.ATTACK, RigData.Dir.WEST, 0, Vector2i.ZERO, 1]] as Array[Array]:
+			_fresh(p)
+			foe.state = c[1]
+			foe.facing = c[2]
+			foe.stun_ticks = c[3]
+			var way: Vector2i = c[4]
+			var wanted: int = c[5]
+			check_eq(_hold(p, 4 if way != Vector2i.ZERO else HeldBlow.LIFT_TICKS + 2, way, at, false), wanted, "%s, %s: held" % [id, c[0]])
+			if c[0] == "past its front":
+				_fresh(p)
+				check_eq(_one_click(p, way, at), 1, "%s: a click by itself strikes the shield" % id)
+				_fresh(p)
+				var other: HereticSim = a.spawn_heretic(p.sim_position + Vector2(16, 10))
+				check_eq(_hold(p, 4, way, at, false), 1, "%s: and who stands beside it is struck" % id)
+				a.heretics.erase(other)
+		_gone(p)
+
+
+## As he stood at first, no blow and no click of his behind him.
+func _fresh(p: Player) -> void:
+	for t: int in 60:
+		p.begin_tick()
+		p.tick_controls(Vector2i.ZERO, p.sim_position, true, false, false, TICK)
+	p.teleport(C.feet(HERE))
+
+
+## One tick with the button, `dir` held, and three without: the blows begun.
+func _one_click(p: Player, dir: Vector2i, at: Callable) -> int:
+	var was: int = _begun
+	for t: int in 4:
+		var mouse: Vector2 = at.call()
+		p.begin_tick()
+		p.tick_controls(dir, mouse, true, t == 0, t == 0, TICK)
+	return _begun - was
 
 
 ## What waits for nobody.

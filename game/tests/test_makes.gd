@@ -69,6 +69,8 @@ func _check_lists() -> void:
 		for id: StringName in ItemDB.ids():
 			var want: Dictionary[StringName, bool] = {}
 			for r: Crafting.Recipe in listed:
+				if r.forges and r.inputs[0].items().has(id):  # the piece itself: a card of gear has no such row
+					continue
 				if not r.is_repair() and not r.enchants() and not r.is_upgrade() and r.inputs.any(func(i: Crafting.Ingredient) -> bool: return i.items().has(id)):
 					want[r.output] = true
 			var got: Array[StringName] = _named(Crafting.makes(id, "paladin", inv))

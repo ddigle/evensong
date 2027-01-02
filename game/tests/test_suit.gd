@@ -272,6 +272,7 @@ func _check_cut_coats() -> void:
 ## The line's words fit beside the window's edges, of every coat, whole or broken, and with every talent.
 func _check_says() -> void:
 	var room: int = 8 * Hud.SLOT + 7 * Hud.GAP - 4
+	check_eq(NamesKo.SUIT_COAT_W, room, "the room its words are measured by")
 	for id: StringName in ItemDB.ids():
 		if Gear.part_of(id) == Gear.PART_TOP:
 			for left: int in [-1, 0]:

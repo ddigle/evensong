@@ -61,7 +61,9 @@ const SILVER_TOOLS: Array[StringName] = [&"axe_t2"]
 const THIRD_ORES: Array[StringName] = [&"ore_third"]
 ## The merchant's rune stones (RuneStone), after it.
 const RUNE_STONES: Array[StringName] = [&"rune_steady"]
-## What the boss there leaves (docs/design/foes.md 8), after them.
+## The third dungeon's bar and gear (docs/design/gear-third.md), after them; then those seven with each element on them.
+const THIRD_GEAR: Array[StringName] = [&"ingot_third", &"sword_t3", &"bow_t3", &"holy_light_t3", &"pickaxe_t3", &"sickle_t3", &"armor_t3", &"hat_t3"]
+## What the boss there leaves (docs/design/foes.md 8), after those.
 const THIRD_RELIC: Array[StringName] = [Config.DEMON_RELIC]
 ## The dishes (docs/design/life.md 7).
 const DISHES: Array[StringName] = [&"roast_meat", &"mushroom_soup", &"pot_stew"]
@@ -100,15 +102,17 @@ func _check_table() -> void:
 	var r89: int = R89.size() + 3 * (M7_WEAPONS.size() + M7_ARMOR.size() + R79_WEAPONS.size() + 2) + Dust.ALL.size()  # armor_rare and armor_t2 too
 	var hats: int = HATS.size() * (1 + Element.ALL.size())
 	check_eq(ids.size(), TOOLS.size() + M4_TOOLS.size() + ART.size() + PLACEABLES.size() + POTIONS.size() + SEEDS.size()
-		+ CONSUMABLES.size() + m7 + m7b + m8 + m11 + m12 + r89 + hats + DISHES.size() + SILVER_TOOLS.size() + THIRD_ORES.size() + RUNE_STONES.size() + THIRD_RELIC.size(),
+		+ CONSUMABLES.size() + m7 + m7b + m8 + m11 + m12 + r89 + hats + DISHES.size() + SILVER_TOOLS.size() + THIRD_ORES.size() + RUNE_STONES.size() + THIRD_GEAR.size() + 7 * Element.ALL.size() + THIRD_RELIC.size(),
 		"item count = 6 tools (M4a: + holy_light) + 3 materials (M3a: 2 ores) + 15 gatherables + 1 placeable (M3a: the torch; M6a: + the alchemy table) + 3 potions (M6a) + 3 seeds (M5a) + holy water (M5b) + 14 (M7a) + 5 (M7b) + money (M8a) + 3 (M11a) + 3 (M11b) + the relic (M12a)")
-	var before_m7: int = ids.size() - m7 - m7b - m8 - m11 - m12 - r89 - hats - DISHES.size() - SILVER_TOOLS.size() - THIRD_ORES.size() - RUNE_STONES.size() \
+	var before_m7: int = ids.size() - m7 - m7b - m8 - m11 - m12 - r89 - hats - DISHES.size() - SILVER_TOOLS.size() - THIRD_ORES.size() - RUNE_STONES.size() - THIRD_GEAR.size() - 7 * Element.ALL.size() \
 		- THIRD_RELIC.size()
 	check_eq(ids.slice(124, 127), DISHES, "the dishes after the 124 there were")
 	check_eq(ids.slice(127, 128), SILVER_TOOLS, "the silver axe after the 127 there were")
 	check_eq(ids.slice(128, 129), THIRD_ORES, "the third ore after the 128 there were")
 	check_eq(ids.slice(129, 130), RUNE_STONES, "the rune stones after the 129")
-	check_eq(ids.slice(130), THIRD_RELIC, "the third relic after the 130")
+	check_eq(ids.slice(130, 138), THIRD_GEAR, "the third dungeon's bar and gear after the 130")
+	check(ids.slice(138, 159).all(func(id: StringName) -> bool: return THIRD_GEAR.has(Element.plain(id)) and not Element.of(id).is_empty()), "and then with an element on it: 159 (%s)" % [ids.slice(138, 159)])
+	check_eq(ids.slice(159), THIRD_RELIC, "the third relic after the 159")
 	check_eq(ids.slice(116, 124), [&"hat_t1", &"hat_t2", &"hat_t1_fire", &"hat_t1_ice", &"hat_t1_earth", &"hat_t2_fire", &"hat_t2_ice", &"hat_t2_earth"]
 		as Array[StringName], "the hats and theirs with an element after the 116 before them")
 	check_eq(ItemDB.index_of(&"armor_t1"), 47, "M7b: the M7a items keep their wire indices")
@@ -170,6 +174,11 @@ func _check_table() -> void:
 				"M7b: %s is put down by the building rules, not as a placeable or an action" % id)
 			check_eq(def.stack_max, Config.STACK_MATERIAL, "M7b: %s stack size" % id)
 			check(Building.is_piece(id), "M7b: Building knows %s" % id)
+			continue
+		if THIRD_GEAR.has(id):
+			var silver: ItemDB.ItemDef = ItemDB.get_def(StringName(String(id).replace("_third", "_silver").replace("_t3", "_t2")))
+			check_eq([def.kind, def.action, def.base, def.part, def.stack_max, def.graded, def.tier, def.durability], [silver.kind, silver.action, silver.base, silver.part, silver.stack_max, silver.graded,
+				silver.tier + int(silver.tier > 0), Config.GEAR_DURABILITY.get(id, 0)], "%s: the silver one's like, a tier above" % id)
 			continue
 		if RUNE_STONES.has(id):
 			check(def.kind == ItemDB.Kind.MATERIAL and def.stack_max == Config.STACK_RUNE and not def.graded and def.action == -1 and def.durability == 0, "%s is a material, a few to a slot" % id)
@@ -278,7 +287,7 @@ func _check_table() -> void:
 		kinds.get(ItemDB.Kind.PLACEABLE, 0), kinds.get(ItemDB.Kind.POTION, 0), kinds.get(ItemDB.Kind.SEED, 0),
 		kinds.get(ItemDB.Kind.CONSUMABLE, 0), kinds.get(ItemDB.Kind.ARMOR, 0), kinds.get(ItemDB.Kind.BUILD, 0),
 		kinds.get(ItemDB.Kind.MONEY, 0), kinds.get(ItemDB.Kind.FOOD, 0)],
-		[49, 17, 15, 7, 3, 3, 5, 20, 4, 1, 4],  # the silver axe, a tool; the third ore and a rune stone, materials. The hats: + 8 worn. R89: + 3 dusts, 30 tools and 9 armours with an element, 3 crystals, the magic circle
+		[69, 18, 15, 7, 3, 3, 5, 28, 4, 1, 4],  # the silver axe, a tool; the third ore, its bar and a rune stone, materials; its gear, 20 tools and 8 worn. The hats: + 8 worn. R89: + 3 dusts, 30 tools and 9 armours with an element, 3 crystals, the magic circle
 		"items per kind (tool (M4a: 7, M7a: + 5 tier-1, M7b: + axe; R79: + 5 silver), material (M7a: + wood, ingots; R79: + silver), gatherable, placeable (M6a: + table, M7a: + 3 stations, chest), potion (M6a), seed (M5a), consumable (M5b, M11b: + the snare), armour (M7a, M11b: + the rare one, R79: + silver), build (M7b), money (M8a), food (M11a))")
 	# Every action with a hand tool has exactly one tool; throw has none (README). M4a: magic has the
 	# cleric's holy light.
@@ -347,7 +356,11 @@ func _check_icons() -> void:
 		if not Element.of(id).is_empty():  # R89: composed from its plain item's (test_element)
 			continue
 		var path: String = ItemIcons.fable_path(id)
-		check_eq(tex.resource_path, path, "%s draws its own file" % id)
+		if THIRD_GEAR.has(id) or THIRD_ORES.has(id):  # till they have their own: the silver one's with its metal red
+			var silver_icon: Texture2D = load(path)
+			check(tex.resource_path.is_empty() and ItemIcons.BORROWED.has(id) and tex.get_image().get_data() != LightGen.to_rgba8(silver_icon.get_image()).get_data(), "%s is not to be taken for the silver one" % id)
+		else:
+			check_eq(tex.resource_path, path, "%s draws its own file" % id)
 		var src: String = src_dir.path_join(path.get_file())
 		check(FileAccess.file_exists(src) and FileAccess.get_md5(path) == FileAccess.get_md5(src),
 			"the icon of %s is a byte copy of fable-icons/%s" % [id, path.get_file()])

@@ -829,11 +829,15 @@ const GEAR_T1_BASE: Dictionary[StringName, StringName] = {
 const GEAR_T1_DAMAGE_PCT: int = 150
 ## 2-3 (● R79): a silver weapon's; GEAR_DAMAGE_PCT: every better weapon's percent by item (Gear.attack_damage; an item not in it: 100).
 const GEAR_T2_DAMAGE_PCT: int = 200
+## ● docs/design/spine.md 2 (the third dungeon's gear).
+const GEAR_T3_DAMAGE_PCT: int = 250
 const GEAR_DAMAGE_PCT: Dictionary[StringName, int] = {
 	&"sword_t1": GEAR_T1_DAMAGE_PCT, &"bow_t1": GEAR_T1_DAMAGE_PCT, &"holy_light_t1": GEAR_T1_DAMAGE_PCT,
 	&"pickaxe_t1": GEAR_T1_DAMAGE_PCT, &"sickle_t1": GEAR_T1_DAMAGE_PCT,
 	&"sword_t2": GEAR_T2_DAMAGE_PCT, &"bow_t2": GEAR_T2_DAMAGE_PCT, &"holy_light_t2": GEAR_T2_DAMAGE_PCT,
 	&"pickaxe_t2": GEAR_T2_DAMAGE_PCT, &"sickle_t2": GEAR_T2_DAMAGE_PCT,
+	&"sword_t3": GEAR_T3_DAMAGE_PCT, &"bow_t3": GEAR_T3_DAMAGE_PCT, &"holy_light_t3": GEAR_T3_DAMAGE_PCT,
+	&"pickaxe_t3": GEAR_T3_DAMAGE_PCT, &"sickle_t3": GEAR_T3_DAMAGE_PCT,
 }
 ## PROVISIONAL (○ gameplay-design §2.4 "HP + 방어력(피해 감소)"; numbers and slots are not in the docs): one armour piece,
 ## worn in the inventory's one armour slot (equipped with a click while it is selected in the hotbar). While worn and not
@@ -852,6 +856,7 @@ const GEAR_DURABILITY: Dictionary[StringName, int] = {
 	&"armor_rare": 140,
 	&"sword_t2": 160, &"bow_t2": 160, &"holy_light_t2": 160, &"pickaxe_t2": 160, &"sickle_t2": 160, &"armor_t2": 130,
 	&"hat_t1": 100, &"hat_t2": 130,
+	&"sword_t3": 200, &"bow_t3": 200, &"holy_light_t3": 200, &"pickaxe_t3": 200, &"sickle_t3": 200, &"armor_t3": 160, &"hat_t3": 160,
 }
 ## PROVISIONAL (not in docs): use wear. A weapon loses GEAR_WEAR_PER_ATTACK on every attack it lands on its hit frame (a
 ## swing or a shot let go, hit or miss; not a mining or harvest swing of the tier-1 pickaxe / sickle, whose mining power is
@@ -1104,6 +1109,7 @@ const SHOP_BUYS: Dictionary[StringName, int] = {
 	&"potion_healing": 4, &"potion_buff": 4, &"potion_poison": 4,
 	&"sword_t1": 8, &"bow_t1": 6, &"holy_light_t1": 6, &"pickaxe_t1": 8, &"sickle_t1": 6, &"armor_t1": 8, &"hat_t1": 4,
 	&"hide_worn": 3, &"hide_fine": 7, &"meat": 2, &"rare_essence": 12,
+	&"ore_third": 4,  # ○ 총괄 (docs/design/gear-third.md 7): nothing else is left to do with it after a set
 }
 ## PROVISIONAL (○ docs/design/life.md "4. 벌이의 천장"): the lanes of what he buys, and the money he pays for each in a day by the altar's tier (a tier
 ## past the last: the last's). One purse for the whole world, full again at dawn (WorldProgress.bought); the thing that reaches the end of it is still
@@ -1116,7 +1122,7 @@ const SHOP_LANES: Dictionary[StringName, Array] = {
 	&"potion": [&"potion_healing", &"potion_buff", &"potion_poison"],
 	&"wood": [&"log", &"planks"],
 	&"ore": [&"ore_copper", &"ore_iron", &"ingot_copper", &"ingot_iron",
-		&"sword_t1", &"bow_t1", &"holy_light_t1", &"pickaxe_t1", &"sickle_t1", &"armor_t1", &"hat_t1"],
+		&"sword_t1", &"bow_t1", &"holy_light_t1", &"pickaxe_t1", &"sickle_t1", &"armor_t1", &"hat_t1", &"ore_third"],
 	&"hunt": [&"hide_worn", &"hide_fine", &"meat", &"rare_essence"],
 }
 const SHOP_DAY_BUYS: Array[int] = [100, 200]
@@ -1719,8 +1725,8 @@ const COLLECTION_RECIPES: Array = [
 ## (Gear.defence); the rare armour's full durability is in GEAR_DURABILITY. Its repair materials are apart from GEAR_REPAIR_MATERIAL so
 ## that a CRAFT index keeps its meaning (appended after COLLECTION_RECIPES); any of them does, the first taken first (docs/design/gear.md 3:
 ## only the archer gets whole hides, so with those alone a party without one could not repair it).
-## With the hats (docs/design/gear.md 1) a set's is what the one armour's was: iron 3 + 1, silver 3 + 2 (● R79's 5), rare 3 + the silver hat's 2 (● R116's 5).
-const ARMOR_DEFENCE: Dictionary[StringName, int] = {&"armor_t1": ARMOR_T1_DEFENCE, &"armor_rare": 3, &"armor_t2": 3, &"hat_t1": 1, &"hat_t2": 2}
+## With the hats (docs/design/gear.md 1) a set's is what the one armour's was: iron 3 + 1, silver 3 + 2 (● R79's 5), rare 3 + the silver hat's 2 (● R116's 5), the third 4 + 3 (● spine.md's 7).
+const ARMOR_DEFENCE: Dictionary[StringName, int] = {&"armor_t1": ARMOR_T1_DEFENCE, &"armor_rare": 3, &"armor_t2": 3, &"hat_t1": 1, &"hat_t2": 2, &"armor_t3": 4, &"hat_t3": 3}
 const GEAR_REPAIR_RARE: Dictionary[StringName, Array] = {&"armor_rare": [&"hide_worn", &"hide_fine"]}
 
 # --- PROVISIONAL, M12a (the boss: the heretic leader, its arena, the cracked pillars, its relic, the altar's tier 1; offline first) ---
@@ -2697,13 +2703,14 @@ const SAINT_DEAD_LIGHT_RADIUS_PX: int = 64
 const SAINT_DEAD_LIGHT_ENERGY: float = 0.75
 
 # --- the third dungeon's boss (docs/design/foes.md 8, ○; its names and its looks are borrowed for now) ---------------------------------------
-## PROVISIONAL (a paper's, not measured yet): the demon, BOSS2's form. It fights with the saint's three kinds of blow (BossSim.like) and leaves fire where
+## PROVISIONAL (measured 01-02, a hand that leaves three warnings of four, silver made as strong as the third tier: 2600 HP was over in 81 s, under the 85 meant for it;
+## 3000 alone lost half the fights, most to the crush, so that went 22 -> 18: 73 of 100 won, 91 s): the demon, BOSS2's form. It fights with the saint's three kinds of blow (BossSim.like) and leaves fire where
 ## the saint leaves pools: that is no ward of its own, it takes the floor from under who fights it. No blow on it is halved.
 ## At half it calls one of each of BOSS3_CALLS, once a fight, as the leader calls his. fires_max: of its fires burning at once (past it a circle still
 ## hits and leaves none). keeps_px: within so many px of a fallen pillar's middle (three tiles round its tile) none of them catches, and those that burn
 ## there go out as it lands.
 const BOSS3: Dictionary[String, float] = {
-	"hp_base": 2600.0, "hp_per_player_pct": 80.0, "players_cap": 9.0,
+	"hp_base": 3000.0, "hp_per_player_pct": 80.0, "players_cap": 9.0,
 	"speed": 40.0, "sight_px": 256.0, "reset_ticks": 480.0, "leash_px": 320.0, "home_stuck_ticks": 120.0,
 	"hit_radius_px": 13.0, "hit_height_px": 45.0, "melee_bonus_px": 4.0,
 	"stun_pct": 40.0, "stun_immune_ticks": 240.0, "slow_pct": 50.0,
@@ -2722,7 +2729,7 @@ const BOSS3_ATTACKS: Dictionary[StringName, Dictionary] = {
 		"fire_ticks": 8 * 60, "fire_interval": 30, "fire_damage": 4, "weight_near": 2, "weight_far": 3},
 	&"fan": {"telegraph": 48, "after": 18, "length_px": 160.0, "half_width_px": 8.0, "lines": 3, "spread_deg": 30.0, "damage": 18, "show_ticks": 18,
 		"weight_near": 2, "weight_far": 3},
-	&"crush": {"telegraph": 60, "after": 24, "radius_px": 56.0, "damage": 22, "trigger_px": 44.0, "weight_near": 3, "weight_far": 0},
+	&"crush": {"telegraph": 60, "after": 24, "radius_px": 56.0, "damage": 18, "trigger_px": 44.0, "weight_near": 3, "weight_far": 0},
 }
 ## What the demon leaves (BOSS_RELIC's rules). PROVISIONAL: its name; what it is for comes with the altar's third tier (docs/design/life-third.md).
 const DEMON_RELIC: StringName = &"demon_relic"
@@ -2740,7 +2747,7 @@ const GEAR_T2_BASE: Dictionary[StringName, StringName] = {
 }
 ## ● R79: the armour whose wearer does not flinch from a corruption pool's pulses while it is not broken (Gear.steady: no stagger, nothing it
 ## does breaks off, and no moment of invulnerability either). The heretics' fire and every other blow stagger as before.
-const STEADY_ARMOR: Array[StringName] = [&"armor_t2"]
+const STEADY_ARMOR: Array[StringName] = [&"armor_t2", &"armor_t3"]
 ## ● R116: the armour that makes a dash cost less than DASH_STAMINA (Gear.dash_cost): the silver holds, the rare one evades. ○ Not while broken.
 const DASH_ARMOR: Dictionary[StringName, int] = {&"armor_rare": 28}
 ## PROVISIONAL (○ R79; a second dungeon holds about 30 silver tiles that never come back, a corrupted elite drops one): STATION_RECIPES' form. The
@@ -2771,20 +2778,44 @@ const GEAR_REPAIR_HAT: Dictionary[StringName, StringName] = {&"hat_t1": &"ingot_
 const GEAR_REPAIR_HAT_COST: int = 1
 ## ○ What a hat does while it is not broken: no blow breaks off what its wearer does with the hands (Player.hands_busy: drinks, pours holy water, purifies,
 ## gets a fallen one up), and with HATS_SHOT nothing that flies at him breaks off anything at all. The damage and the moment of invulnerability are any blow's.
-const HATS_HANDS: Array[StringName] = [&"hat_t1", &"hat_t2"]
+const HATS_HANDS: Array[StringName] = [&"hat_t1", &"hat_t2", &"hat_t3"]
 ## PROVISIONAL (○ 총괄 2027-01-02, docs/design/gear-late.md; its name too): the silver axe, a tool and no weapon: anyone's, once, and like the stone one it never
 ## wears (so no repair, no element). A tree that is left with so many of its TREE_CHOP_HITS or fewer falls: 5 -> 3, as a wall before the silver pickaxe
 ## (SILVER_PICK_LEFT_HITS). Silver is left over from the fifth day on, when the bell tower asks for 120 logs and 120 planks. Nobody sells or buys it.
 const SILVER_TOOL_BASE: Dictionary[StringName, StringName] = {&"axe_t2": &"axe"}
 const SILVER_TOOL_RECIPES: Array = [["anvil", &"axe_t2", 1, [[&"ingot_silver", 4], [&"planks", 1]]]]
 const SILVER_AXE_LEFT_HITS: int = 2
-const HATS_SHOT: Array[StringName] = [&"hat_t2"]
+const HATS_SHOT: Array[StringName] = [&"hat_t2", &"hat_t3"]
+## PROVISIONAL (docs/design/gear-third.md 2, 3; the names too): the third dungeon's gear, each forged anew of its silver piece (Crafting.Recipe.forges): that piece, so many
+## bars of the third ore and so many crystals of any element. It does all that the silver did (Gear.is_silver), what is in it stays, and silver mends it. In tables of
+## their own at the end of every list. Nobody sells any of it; the merchant buys the ore (SHOP_BUYS).
+const GEAR_T3_BASE: Dictionary[StringName, StringName] = {
+	&"sword_t3": &"sword", &"bow_t3": &"bow", &"holy_light_t3": &"holy_light", &"pickaxe_t3": &"pickaxe", &"sickle_t3": &"sickle",
+}
+const THIRD_RECIPES: Array = [["anvil", &"ingot_third", 1, [[&"ore_third", 1]]]]
+## Any does; the ice last, which puts out fire as dust.
+const FORGE_CRYSTALS: Array = [&"crystal_fire", &"crystal_earth", &"crystal_ice"]
+const THIRD_FORGES: Array = [
+	["anvil", &"sword_t3", 1, [[&"sword_t2", 1], [&"ingot_third", 4], [FORGE_CRYSTALS, 4]]],
+	["anvil", &"bow_t3", 1, [[&"bow_t2", 1], [&"ingot_third", 4], [FORGE_CRYSTALS, 4]]],
+	["anvil", &"holy_light_t3", 1, [[&"holy_light_t2", 1], [&"ingot_third", 4], [FORGE_CRYSTALS, 4]]],
+	["anvil", &"pickaxe_t3", 1, [[&"pickaxe_t2", 1], [&"ingot_third", 4], [FORGE_CRYSTALS, 4]]],
+	["anvil", &"sickle_t3", 1, [[&"sickle_t2", 1], [&"ingot_third", 4], [FORGE_CRYSTALS, 4]]],
+	["anvil", &"armor_t3", 1, [[&"armor_t2", 1], [&"ingot_third", 4], [FORGE_CRYSTALS, 8]]],
+	["anvil", &"hat_t3", 1, [[&"hat_t2", 1], [&"ingot_third", 2], [FORGE_CRYSTALS, 4]]],
+]
+const GEAR_REPAIR_THIRD: Dictionary[StringName, StringName] = {
+	&"sword_t3": &"ingot_silver", &"bow_t3": &"ingot_silver", &"holy_light_t3": &"ingot_silver", &"pickaxe_t3": &"ingot_silver",
+	&"sickle_t3": &"ingot_silver", &"armor_t3": &"ingot_silver", &"hat_t3": &"ingot_silver",
+}
+const GEAR_REPAIR_THIRD_COST: int = 1
 ## The hat that goes with an armour: a character from before the hats is given the one of its best armour, once (CharacterSave.give_hat), so its
 ## defence is what it was.
-const HAT_OF: Dictionary[StringName, StringName] = {&"armor_t1": &"hat_t1", &"armor_rare": &"hat_t2", &"armor_t2": &"hat_t2"}
+const HAT_OF: Dictionary[StringName, StringName] = {&"armor_t1": &"hat_t1", &"armor_rare": &"hat_t2", &"armor_t2": &"hat_t2", &"armor_t3": &"hat_t3"}
 ## IMPL: the rows a panel shows under another though they are later in the list (Crafting.recipes_for): each hat's under its armour's.
 const RECIPES_UNDER: Dictionary[StringName, StringName] = {
 	&"hat_t1": &"armor_t1", &"hat_t2": &"armor_t2", &"repair_hat_t1": &"repair_armor_t1", &"repair_hat_t2": &"repair_armor_t2",
+	&"hat_t3": &"armor_t3", &"repair_hat_t3": &"repair_armor_t3",
 }
 ## PROVISIONAL (○ docs/design/gear.md "망치질", items/hammer.gd): physics ticks from the repair. The moment is 26 of the 62 that count, so even a
 ## press at any time meets it about two times in five; a press in the first GRACE is a double click. HAMMER_KEEPS uses are 6 to 10 % of a piece.
@@ -2817,7 +2848,7 @@ const GLANCE_KEEP_PX: Vector2 = Vector2(24.0, 24.0)
 const ALTAR2_TEST_KIT: Dictionary[StringName, int] = {SAINT_RELIC: 1, &"ore_silver": 30, &"planks": 10, &"ingot_iron": 4, &"ingot_copper": 4}
 const ALTAR2_TEST_ASH_TILES: Vector2i = Vector2i(13, 4)
 ## IMPL (--boss2-gear): the gear sets Main.ready_kit gives (the weapon's suffix after the class's, the armour and its hat).
-const READY_GEAR: Dictionary[String, Array] = {"iron": ["_t1", &"armor_t1", &"hat_t1"], "silver": ["_t2", &"armor_t2", &"hat_t2"]}
+const READY_GEAR: Dictionary[String, Array] = {"iron": ["_t1", &"armor_t1", &"hat_t1"], "silver": ["_t2", &"armor_t2", &"hat_t2"], "third": ["_t3", &"armor_t3", &"hat_t3"]}
 
 # --- PROVISIONAL, R89 (the basic enchant, items/element.gd) --------------------------------------------------------------
 ## PROVISIONAL (docs/loop.md B "무기나 갑옷의 능력이 조금 달라지는 것으로"; no number is in the docs). Weapons, a basic attack's damage in percent
