@@ -29,7 +29,7 @@ class Picks:
 	var roams: Array[Rect2i] = []
 	## The second dungeon's rooms the ambushes left, for the quiet thing of the day (DayFind); the tomb is in one of them, so there are two at the least.
 	var finds: Array[DayFind.Nook] = []
-	## The first dungeon's places for the elite of the day (DayMark), the roomiest first, and the arrival's tile.
+	## The places for the elite of the day (DayMark), the roomiest first, and the arrival's tile.
 	var marks: Array[Vector2i] = []
 	var arrival: Vector2i = Vector2i.ZERO
 	## The first dungeon's buried room (BuriedRoom), the ore in the rock round it, and all the rock near it as generated.
@@ -137,8 +137,8 @@ static func _pick(world_seed: int, size: Vector2i, map: int) -> Picks:
 			var at: int = row[3]
 			out.finds.append(DayFind.nook(data, BossRoom.walk_of(gen.rooms[at])))
 	out.arrival = start
+	out.marks = _marks(data, map, boss, out, from_arrival, by.elite_from)
 	if map == Config.MAP_DUNGEON:
-		out.marks = _marks(data, map, boss, out, from_arrival, by.elite_from)
 		_bury(data, boss, out, from_arrival, by.spawn_from)
 		if not out.chapel.has_area():
 			_near_chapel(data, gen, boss, out, from_arrival)
@@ -168,6 +168,9 @@ static func _near_chapel(data: WorldData, gen: DungeonGen.Layout, boss: Rect2i, 
 static func _marks(data: WorldData, map: int, boss: Rect2i, picks: Picks, from_arrival: Dictionary[Vector2i, int], deep: int) -> Array[Vector2i]:
 	var shut: Array[Rect2i] = [boss, picks.chapel]
 	shut.append_array(picks.ambushes)
+	shut.append_array(picks.tombs)
+	for nook: DayFind.Nook in picks.finds:
+		shut.append(nook.room)  # what lies there is for who comes without a fight
 	var rows: Array[Array] = []
 	for c: Vector2i in from_arrival:
 		if from_arrival[c] < deep or shut.any(func(r: Rect2i) -> bool: return r.has_area() and r.grow(1).has_point(c)) \

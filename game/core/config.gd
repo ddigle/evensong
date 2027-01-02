@@ -1353,8 +1353,9 @@ const PALADIN_CONVICTION_TAUNT_MAX: int = 15
 const PALADIN_CONVICTION_DECAY_DELAY_TICKS: int = 5 * 60
 const PALADIN_CONVICTION_DECAY_TICKS: int = 30
 ## PROVISIONAL (○ §2.2 "아처: 집중 (정지 상태에서 쌓임)", §2.5 "정지 시 집중이 쌓이고 이동하면 빠진다"): focus +1 every
-## ARCHER_FOCUS_GAIN_TICKS standing (alive, not walking or dashing; an action played standing counts: 0 -> 100 in 10 s), -1 every
-## ARCHER_FOCUS_DRAIN_TICKS moving (100 -> 0 in about 3.3 s).
+## ARCHER_FOCUS_GAIN_TICKS standing (alive, not walking; an action played standing counts: 0 -> 100 in 10 s), -1 every
+## ARCHER_FOCUS_DRAIN_TICKS walking (100 -> 0 in about 3.3 s). A dash counts as standing (Player.on_foot; ○ combat.md): with it draining, who
+## dashed out of everything had no arrow rain left before a leader.
 const ARCHER_FOCUS_GAIN_TICKS: int = 6
 const ARCHER_FOCUS_DRAIN_TICKS: int = 2
 ## PROVISIONAL (○ §2.2 "성직자: 신앙 (기도·성물·봉헌으로 쌓임)"; prayer is M10, relics and offerings are not in the slice): in M9a faith
@@ -2336,7 +2337,7 @@ const CHAPEL_SEEN_PX: float = 12.0 * TILE
 const CHAPEL_PRAYER_TICKS: int = 12 * 60
 const CHAPEL_LOST_TICKS: int = 3 * 60
 const CHAPEL_REST_TICKS: int = 10 * 60 * 60
-## PROVISIONAL (docs/design/foes.md, 발굴 "오늘의 표적", ○): DayMark: how many places of the first dungeon the elite of the day has to stand on by turns,
+## PROVISIONAL (docs/design/foes.md, 발굴 "오늘의 표적", ○): DayMark: how many places of each dungeon the elite of the day has to stand on by turns,
 ## and how far apart (tiles). It shares the elites' rest (HERETIC_ELITE_REST_TICKS) and comes once a day.
 const DAY_MARK_PLACES: int = 5
 const DAY_MARK_APART_TILES: int = 8

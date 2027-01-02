@@ -58,6 +58,8 @@ const SQUARE: int = 16
 const AROUND: int = 3
 var revision: int = 0
 var changed: Dictionary[Vector2i, int] = {}
+## Told of each of `sprites` that gets a picture, while another draws some of them in its own way (Decor3D).
+var shown: Callable = Callable()
 
 static var _textures: Array[Texture2D] = []
 static var _cave_textures: Array[AtlasTexture] = []
@@ -175,6 +177,8 @@ func _update_grass(c: Vector2i) -> void:
 	var size: Vector2i = Vector2i(tex.get_size())
 	s.position = Vector2(c.x * Config.TILE + Config.TILE / 2 + ox - size.x / 2,
 		(c.y + 1) * Config.TILE - FOOT_LIFT + oy - size.y)
+	if shown.is_valid():
+		shown.call(s)
 
 
 ## Tile `c` may look different now.

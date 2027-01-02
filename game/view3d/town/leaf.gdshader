@@ -59,6 +59,7 @@ varying flat float gone_k;
 #include "far.gdshaderinc"
 #include "res://view3d/window.gdshaderinc"
 #include "res://view3d/halves.gdshaderinc"
+#include "res://view3d/gale.gdshaderinc"
 const vec3 ALIKE = vec3(11.0, 0.0, 0.0);    // PROVISIONAL (by eye, as EDGE): halves.gdshaderinc's `by`: tones of a leaf no farther apart than one in so many are one
 const float EDGE = 0.14;    // how much tone a leaf's brink has more or less
 float crown_gone(vec3 heart) {
@@ -97,7 +98,7 @@ void vertex() {
 	UV = (r.xy + vec2(p.x * fl + 0.5, 0.5 - p.y) * r.zw) / sheet;
 	vec2 o = p * r.zw / 32.0 * vec2(MODEL_MATRIX[0].x, MODEL_MATRIX[1].y);
 	float ph = fract(at.x * 7.31 + at.y * 3.17);
-	float w = sin(town_clock * 2.244 - at.x * 0.36 + ph * 1.6) + 0.3 * sin(town_clock * 5.1 + ph * 6.28);
+	float w = sin(town_clock * 2.244 - at.x * 0.36 + ph * 1.6) + 0.3 * sin(town_clock * 5.1 + ph * 6.28) * (1.0 + gale * windy()) + 2.5 * windy() * bent(at.xz, TIME);
 	off = COLOR;
 	cu = INSTANCE_CUSTOM;
 	wp = at + INV_VIEW_MATRIX[0].xyz * (o.x + w * sway) + INV_VIEW_MATRIX[1].xyz * o.y;

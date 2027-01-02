@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap, depth_draw_never;
 #include "zone.gdshaderinc"
 #include "by_look.gdshaderinc"
+#include "gale.gdshaderinc"
 // View3D._specks through a camera whose picture is of whole dots (MapCam.dotted): each a small picture of its own, dot for dot, where a plain square was four times
 // as coarse as whoever it flies past. ShotArt's "bits": a cell to each of 8 pictures, a row for what it is; they say how light a dot is, the colour is the speck's.
 const int CELL = 15;
@@ -12,6 +13,7 @@ uniform int rows = 1;    // some are of the next one
 uniform float turns = 0.0;    // so many pictures a second, over and over; 0: once in its life
 uniform float glows = 1.0;    // 0: by the light that falls on it, as a leaf
 uniform float much = 1.0;    // of its colour (CastFx.crowded)
+uniform float flocks = 0.0;    // 1: a front of the wind brings them, between two there are few
 uniform vec3 other = vec3(1.0);    // times this is the colour of some of them
 instance uniform vec3 tint = vec3(1.0);    // of all of one throw (Debris3D._tint)
 varying flat vec2 middle;
@@ -25,6 +27,10 @@ void vertex() {
 	cell = ivec2(shown, row + int(odd * 5.0) % rows);
 	hue = COLOR.rgb * tint * mix(vec3(1.0), other, fract(odd * 7.0));
 	stands = flat_px(MODEL_MATRIX[3].xyz);
+	if (flocks > 0.5) {
+		float least = fract(odd * 11.0) * 0.9;
+		COLOR.a *= smoothstep(least, least + 0.1, front_at(MODEL_MATRIX[3].xz, TIME));
+	}
 	vec4 m = PROJECTION_MATRIX * VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0);
 	middle = floor((m.xy / m.w * 0.5 + 0.5) * VIEWPORT_SIZE);
 	POSITION = vec4((middle + (UV - 0.5) * float(CELL) + 0.5) / VIEWPORT_SIZE * 2.0 - 1.0, m.z / m.w, 1.0);

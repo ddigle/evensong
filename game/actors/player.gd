@@ -1197,7 +1197,7 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 		# M9a: the game clock (cooldowns, the refusal mark) and the class meter; a poison tick is damage taken (the paladin's
 		# conviction), a death loses the meter. M9c: a session host's members count their clock on host time instead.
 		if not skills_clock_external:
-			skills.tick(class_id(), walking or vitals.dashing(), vitals.alive())
+			skills.tick(class_id(), on_foot(), vitals.alive())
 		if events & PlayerSim.POISON_TICK:
 			skills.on_hurt(class_id(), maxi(hp_before - vitals.hp, 0))
 		if events & PlayerSim.DIED:
@@ -1293,6 +1293,11 @@ func pace() -> int:
 	if not action_skill.is_empty():
 		return maxi(Skills.num_i(action_skill, "pace"), 1)
 	return Config.THIEF_PACE if Thief.blades(self, action_item) else 1
+
+
+## Whether he walks, for his meter (SkillState.tick): a dash is no walking, so an archer out of a blow's way keeps his focus.
+func on_foot() -> bool:
+	return walking and not vitals.dashing()
 
 
 ## Its action will still play on the next frame, so none can start then.

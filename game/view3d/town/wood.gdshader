@@ -24,6 +24,7 @@ varying flat vec2 foot_;    // the middle of its crown: of most trees the trunk 
 varying float goes_;    // how much of the tree is gone before this is (from_top)
 #include "far.gdshaderinc"
 #include "res://view3d/window.gdshaderinc"
+#include "res://view3d/gale.gdshaderinc"
 float crown_gone(vec3 heart) {
 	vec2 to = by_look(heart.xz - FEET.xz);
 	return smoothstep(-2.2, -1.8, to.y - PLAY_EDGE.x - PLAY_EDGE.y * (heart.y - FEET.y)) * (1.0 - smoothstep(5.0, 6.0, abs(to.x)));
@@ -34,7 +35,7 @@ void vertex() {
 	foot_ = CUSTOM0.xz;
 	goes_ = from_top(VERTEX.y - CUSTOM0.y, kind > 1.5 && kind < 2.5 ? 2.0 * (CUSTOM0.y - CUSTOM0.w) : CROWN_HIGH);    // a conifer is a crown from its foot up
 	if (UV2.x > 1.5 && UV2.x < 2.5) {
-		VERTEX.x += pow(max(VERTEX.y, 0.0) / 5.0, 1.5) * 0.04 * sin(town_clock * 2.244 - VERTEX.x * 0.36);
+		VERTEX.x += pow(max(VERTEX.y, 0.0) / 5.0, 1.5) * 0.04 * (sin(town_clock * 2.244 - VERTEX.x * 0.36) + 2.5 * windy() * bent(foot_, TIME));
 	}
 	if (PROJECTION_MATRIX[3][3] < 0.5) {
 		float near = max(crisp.x + (VIEW_MATRIX * vec4(CUSTOM0.xyz, 1.0)).z, 0.0);    // soft start: a crown only a little too near hardly moves, so it keeps its order against its neighbours

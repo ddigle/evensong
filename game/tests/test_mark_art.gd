@@ -19,7 +19,7 @@ const FILES: Dictionary[String, Array] = {
 	"shots/fine": ["03-pixel/fable-shots", Vector2i(96 * 32, 96 * 7)], "shots/flare": ["03-pixel/fable-shots", Vector2i(144 * 8, 144 * 2)], "shots/blaze": ["03-pixel/fable-shots", Vector2i(160 * 8, 160 * 3)],
 	"shots/gather": ["03-pixel/fable-shots", Vector2i(160 * 8, 160)], "shots/fall_rock": ["03-pixel/fable-shots", Vector2i(27, 9)],
 	"shots/fire": ["03-pixel/fable-shots", Vector2i(64 * 16, 64 * 6)], "shots/star": ["03-pixel/fable-shots", Vector2i(41 * 5, 41)],
-	"shots/call": ["03-pixel/fable-shots", Vector2i(192 * 8, 192)], "shots/bits": ["03-pixel/fable-shots", Vector2i(15 * 8, 15 * 15)],
+	"shots/call": ["03-pixel/fable-shots", Vector2i(192 * 8, 192)], "shots/bits": ["03-pixel/fable-shots", Vector2i(15 * 8, 15 * 17)],
 	"shots/lamp": ["03-pixel/fable-shots", Vector2i(12, 22)], "shots/smash": ["03-pixel/fable-shots", Vector2i(224 * 8, 224 * 3)], "shots/sack": ["03-pixel/fable-shots", Vector2i(288 * 8, 288)], "shots/splat": ["03-pixel/fable-shots", Vector2i(192 * 8, 192)],
 	"shots/dug": ["03-pixel/fable-shots", Vector2i(192 * 8, 192)], "shots/clear_small": ["03-pixel/fable-shots", Vector2i(176 * 8, 176)], "shots/clear": ["03-pixel/fable-shots", Vector2i(224 * 8, 224)],
 	"shots/clear_big": ["03-pixel/fable-shots", Vector2i(320 * 8, 320)], "shots/doused": ["03-pixel/fable-shots", Vector2i(224 * 8, 224)],

@@ -11,6 +11,7 @@ uniform sampler2D sheet : source_color, filter_linear, repeat_disable;
 uniform float sway = 0.0;
 global uniform float shine;
 #include "by_look.gdshaderinc"
+#include "gale.gdshaderinc"
 #ifdef THROUGH
 // PROVISIONAL (judges, by still pictures): as he is anywhere, half clear, he stood on the roof for them; a dark shape with a pale edge is who is hidden behind it, and with
 // something of his face in it he is still himself. An edge as bright down to his feet was a sticker on the roof.
@@ -26,7 +27,6 @@ global uniform float past_roof;    // over 0: he is behind a roof (Cards3D._look
 const vec2 OVER_ROOTS = vec2(6.0, 20.0);
 const vec2 SHAPE_LOW = vec2(0.25, 56.0);    // of that, at his feet; and how far over them it is all of it (dots)
 #endif
-global uniform float gale;    // the wind over the ordinary (Weather)
 global uniform float folk_lift;    // more of the light for who and what stands there, not for what grows (Town3D.lift)
 instance uniform vec4 cell : instance_index(0);    // x, y, w, h in px of the sheet
 instance uniform float rim : instance_index(1) = 0.0;    // how much of the moon its edge catches: whoever is to be seen coming in the dark
@@ -39,6 +39,7 @@ instance uniform vec3 body : instance_index(7) = vec3(0.0);    // the light it h
 instance uniform vec3 brand : instance_index(8) = vec3(0.0);    // the red of the coal he carries at night (Embers3D): where on his picture (px of the cell), how much
 instance uniform vec2 turns : instance_index(10) = vec2(0.0);    // who stands on feet (Cards3D._shade): x where on the card their middle is (-0.5 .. 0.5), y 1; y -1: it throws no shadow in the sun
 global uniform vec3 town_sun;    // where the sun or the moon stands, on every map; the shorter, the less they turn to it (View3D._light)
+const float LOW = 12.0;    // dots: what lies still and is no higher than this, a fallen leaf, is not trodden down
 uniform bool many = false;    // a MultiMesh: each has its cell in its custom data, and for the cell's y (0) when it comes up, if it is new
 uniform float now = 0.0;    // Decor3D's clock
 uniform float fine_from = 1e6;    // from this px of the sheet on: the river village's own plants (FieldPlants) and the fine dead ones, in their own colours
@@ -81,7 +82,7 @@ void vertex() {
 	box = many ? INSTANCE_CUSTOM : cell;
 	float hand = as_far < 0.0 && dot(MODEL_MATRIX[0].xz, look_turn) < 0.0 ? -1.0 : 1.0;    // one that is turned over leans with the wind all the same
 	bool still = many && INSTANCE_CUSTOM.x >= still_from;
-	VERTEX.x += hand * (still ? 0.0 : sway) * VERTEX.y * (sin(TIME * 1.6 - at.x * 0.5 - at.z * 0.3) * (1.0 + 0.8 * gale) + gale * (1.1 + 0.7 * sin(TIME * 5.3 - at.x * 0.9)));
+	VERTEX.x += hand * (still ? 0.0 : sway) * VERTEX.y * (sin(TIME * 1.6 - at.x * 0.5 - at.z * 0.3) * (1.0 + 0.8 * gale) + mix(gale * (1.1 + 0.7 * sin(TIME * 5.3 - at.x * 0.9)), bent(at.xz, TIME) * (1.6 + 0.4 * sin(TIME * 5.3 - at.x * 0.9)), windy()));
 	if (many) {
 		box.y = 0.0;
 		if (INSTANCE_CUSTOM.y > 0.0) {
@@ -110,7 +111,7 @@ void vertex() {
 		}
 		VERTEX.y *= still ? 1.0 : 1.0 - 0.85 * down_;    // PROVISIONAL (by eye)
 		VERTEX.x += clamp(lean, -1.0, 1.0) * VERTEX.y * (still ? 0.0 : fine ? 0.25 : 0.6);
-		VERTEX.y *= 1.0 - (fine ? 0.75 : 0.5) * low;
+		VERTEX.y *= still && INSTANCE_CUSTOM.w < LOW ? 1.0 : 1.0 - (fine ? 0.75 : 0.5) * low;
 		VERTEX.x *= fine ? 1.0 - 0.65 * max(low, down_) : 1.0;    // smaller, not flat: pressed flowers lay round his feet like plates
 	}
 	beside = 0.0;
@@ -190,6 +191,9 @@ void fragment() {
 		float lit = brink(c, up, down, fract(bare), ALIKE);
 		c = quarter(c, up, down, beside_it(p - ivec2(1, 0), ivec4(box)), beside_it(p + ivec2(1, 0), ivec4(box)), fract(bare), ALIKE);
 		c.rgb *= 1.0 + EDGE * lit;
+	}
+	if (many && box.x >= still_from && !IN_SHADOW_PASS) {
+		c = px_of(sheet, ivec2(floor(bare)), ivec4(box));    // a leaf two dots high was gone where two rows of it were mixed
 	}
 	if (many && !IN_SHADOW_PASS && c.a >= 0.5 && warned(ground_behind(spot, CAMERA_POSITION_WORLD, root, flat_origin, ground_depth)) > 0.4) {
 		discard;    // the grass leaves out the dots before a warning (Flat3D.signs)

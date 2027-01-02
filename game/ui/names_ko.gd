@@ -315,6 +315,18 @@ static func item_does(id: StringName, grade: int = ItemDB.Grade.NONE, drawn: boo
 	return text.format(facts(id, grade))
 
 
+## How the card of a station begins (ITEM_INFO). In its own window he stands there and it is open: station_does leaves it out.
+const STATION_BESIDE: String = "곁에서 {tab}: "
+
+
+## What a station of `kind` is for: the first sentence of its thing's card ("": that card does not say it).
+static func station_does(kind: StringName) -> String:
+	var id: StringName = Crafting.station_icon(kind)
+	var text: String = item_does(id)
+	var beside: String = STATION_BESIDE.format(facts(id, ItemDB.Grade.NONE))
+	return text.trim_prefix(beside).get_slice(". ", 0).trim_suffix(".") + "." if text.begins_with(beside) else ""
+
+
 ## Of item_does what a comparison's numbers do not say: what follows its first sentence (the tier-1 sickle also reaps); "" = nothing.
 static func item_does_too(id: StringName, grade: int = ItemDB.Grade.NONE) -> String:
 	var text: String = item_does(id, grade)
@@ -2062,7 +2074,7 @@ const CHAPEL_SEEN: String = "이단들이 등을 돌리고 기도합니다 · �
 const CHAPEL_BROKEN: String = "기도가 끊겨 남은 이단들이 비틀거립니다"
 const CHAPEL_DONE: String = "기도가 끝나 이단들이 보호막을 둘렀습니다"
 ## The elite of the day has fallen (DayMark; 임시 글), to who was told of it.
-const DAY_MARK_FELL: String = "결정을 지녔다던 자가 쓰러졌습니다"
+const DAY_MARK_FELL: String = "결정을 지녔다던 적이 쓰러졌습니다"
 ## The last one of a fight runs for help (Runner; 임시 글).
 const RUNNER_RUNS: String = "하나가 알리러 뛰어갑니다 · 닿기 전에 쓰러뜨리세요"
 const RUNNER_CAUGHT: String = "아무도 부르지 못했습니다"
@@ -2872,7 +2884,7 @@ const CHOICE_INFO: Dictionary[StringName, String] = {
 ## How each class meter fills, on its signature's card (Config "M9a 자원"; {per} = the miner's rate; the paladin's and the cleric's "만큼" is
 ## their rate of 1 a HP, which tests/test_text.gd holds them to; faith comes of the skill of key 1 alone, no other heal gives any). The herbalist's is the healing herb he carries.
 const RESOURCE_HOW: Dictionary[String, String] = {
-	"paladin": "신념 · 받은 피해만큼 차고, 도발하면 적 하나마다 {pull}(한 번에 {most}까지) 찹니다. {calm} 동안 맞지 않으면 빠집니다", "archer": "집중 · 멈춰 서면 차고 움직이면 빠집니다",
+	"paladin": "신념 · 받은 피해만큼 차고, 도발하면 적 하나마다 {pull}(한 번에 {most}까지) 찹니다. {calm} 동안 맞지 않으면 빠집니다", "archer": "집중 · 멈춰 서면 차고 걸으면 빠집니다. 대시로는 줄지 않습니다",
 	"cleric": "신앙 · 치유 스킬로 채운 체력만큼 차고, 성광 폭발로 적을 맞혀도 찹니다", "miner": "지구력 · 벽 한 칸을 캐면 {per}, 곡괭이로 적을 치면 {blow} 찹니다",
 	"herbalist": "회복 약초 · 들에서 캐거나 밭에서 기릅니다",
 }
@@ -3313,10 +3325,19 @@ const VILLAGER_MARKS: Dictionary[StringName, String] = {
 	&"smith": "던전 층계에서 {way} 깊은 곳에 {trick} 쓰는 자가 있답니다. 그자의 결정을 가져오시면 은화 {money}닢 드리지요.",
 	&"innkeeper": "던전 층계에서 {way} 깊은 곳에 {trick} 쓰는 자가 있대요. 그 결정을 가져다주시면 은화 {money}닢 드릴게요.",
 }
+## Of one in the second dungeon, where none of them is a person: {trick} its trick's name with 이라 or 라.
+const VILLAGER_MARKS_BELOW: Dictionary[StringName, String] = {
+	&"smith": "타락한 던전 층계에서 {way} 깊은 곳에 {trick} 불리는 것이 있답니다. 그 결정을 가져오시면 은화 {money}닢 드리지요.",
+	&"innkeeper": "타락한 던전 층계에서 {way} 깊은 곳에 {trick} 불리는 게 있대요. 그 결정을 가져오시면 은화 {money}닢 드릴게요.",
+}
 ## The same from the second who asks for one that day: he has heard of that elite already.
 const VILLAGER_MARKS_TOO: Dictionary[StringName, String] = {
 	&"smith": "던전 {way}의 그자 얘기는 들으셨지요? 저도 결정이 하나 필요합니다. 은화 {money}닢 드리지요.",
 	&"innkeeper": "던전 {way}의 그자 얘기는 들으셨죠? 저도 결정이 하나 필요해요. 은화 {money}닢 드릴게요.",
+}
+const VILLAGER_MARKS_BELOW_TOO: Dictionary[StringName, String] = {
+	&"smith": "타락한 던전 {way}의 그것 얘기는 들으셨지요? 저도 결정이 하나 필요합니다. 은화 {money}닢 드리지요.",
+	&"innkeeper": "타락한 던전 {way}의 그것 얘기는 들으셨죠? 저도 결정이 하나 필요해요. 은화 {money}닢 드릴게요.",
 }
 ## The farmer to who tries a weapon on his scarecrow (StrawWord): the first time in a day (in this order, then the one heard longest ago), and the once that
 ## another weapon of the same kind did more, or less, than the one before it. PROVISIONAL words.
@@ -3456,6 +3477,8 @@ static func wanted(item_id: StringName) -> String:
 static func villager_ask(id: StringName, item_id: StringName, n: int, money: int, mark: DayMark.Spot = null, heard: bool = false) -> String:
 	if mark != null and Element.CRYSTALS.has(item_id) and VILLAGER_MARKS.has(id):
 		var trick_name: String = TRICKS[mark.kind][1 if mark.trick else 0]
+		if mark.map == Config.MAP_DUNGEON2:
+			return (VILLAGER_MARKS_BELOW_TOO if heard else VILLAGER_MARKS_BELOW)[id].format({"way": side(mark.way), "trick": josa(trick_name, "이라", "라"), "money": money})
 		return (VILLAGER_MARKS_TOO if heard else VILLAGER_MARKS)[id].format({"way": side(mark.way), "trick": josa(trick_name, "을", "를"), "money": money})
 	var asks: Dictionary = VILLAGER_ASKS.get(id, {})
 	var text: String = asks.get(item_id, "")
