@@ -354,6 +354,7 @@ func setup(entities: Node2D, p_ground: Ground3D, p_solids: Solids3D) -> void:
 		_behind = ShaderMaterial.new()
 		_behind.shader = View3D.shader("res://view3d/card_behind.gdshader")
 		_behind.set_shader_parameter(&"sheet", sheet.get_texture())
+		_behind.set_shader_parameter(&"marked", MapCam.now.dotted)
 		_behind.render_priority = 1
 	elif deep != null and MapCam.now.dotted:
 		_sheet_mat.shader = marking()    # for through(): who is behind a pillar
@@ -1362,7 +1363,7 @@ func _brand(c: Card, h: Heretic, at: Vector2, there: float) -> void:
 		c.brand = brand
 		c.mesh.set_instance_shader_parameter(&"brand", brand)
 	if much > 0.0:
-		embers.carry(h, _foot(c, at), there)
+		embers.carry(h, _foot(c, at), there, c.fore)
 
 
 ## Foe `c` before this machine's player, whose figure is `him` (null: he has none, or is not seen), is made see-through while he stands there and hides too much of him,

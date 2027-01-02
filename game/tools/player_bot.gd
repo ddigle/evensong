@@ -676,7 +676,8 @@ func _best_dir(threats: Array[Threat], sees: bool) -> Vector2i:
 		_round_till = _tick + 3 * WAY_TICKS
 		_nearer_till = _round_till
 		_foe_hp_at = _tick
-	if _clear(stay) if waits and not lifts else sees and _tick >= _round_till:
+	var apart: bool = _p.sim_position.distance_to(goal) > want + 4.0 and _low_between(_p.sim_position, goal)  # he sees over it and does not walk over it
+	if not apart and (_clear(stay) if waits and not lifts else sees and _tick >= _round_till):
 		_way.clear()
 	else:  # round the corner
 		var to: Vector2i = Aim.feet_cell(goal)
@@ -684,7 +685,7 @@ func _best_dir(threats: Array[Threat], sees: bool) -> Vector2i:
 			_way_to = to
 			_way = _way_there(to)
 			_way_again = _tick + WAY_TICKS
-			if _way.is_empty() and _foe != null and not lifts and not waits:
+			if _way.is_empty() and _foe != null and not lifts and not waits and not (sees and _in_reach()):
 				_no_way[_foe.id] = _tick + NO_WAY_TICKS
 			if not _way.is_empty() and (_tick - _was_at > HUNG_TICKS or not _walks_to(_way[0])):  # by the middle of his own tile first
 				_way.insert(0, (Vector2(Vector2i((_p.sim_position / Config.TILE).floor())) + Vector2(0.5, 0.5)) * Config.TILE)
@@ -732,6 +733,18 @@ func _best_dir(threats: Array[Threat], sees: bool) -> Vector2i:
 		best = _off_fire()
 	_goes = best
 	return best
+
+
+## Whether water or lava (WorldData.BLOCK_WATER) lies on the straight line from `a` to `b`, feet both: an eye and a shot pass over it, a walk does not. Without this he
+## walked at whom he saw across a pool of lava, a step round it and back again, for minutes.
+func _low_between(a: Vector2, b: Vector2) -> bool:
+	var bits: PackedByteArray = _p.data.blocked_grid()
+	var steps: int = ceili(a.distance_to(b) / (Config.TILE / 4.0))
+	for i: int in steps + 1:
+		var c: Vector2i = Vector2i((a.lerp(b, float(i) / maxi(steps, 1)) / Config.TILE).floor())
+		if _p.data.in_bounds(c) and (bits[c.y * _p.data.size.x + c.x] & WorldData.BLOCK_WATER) != 0:
+			return true
+	return false
 
 
 ## With nobody to fight: the shortest way off ground that burns (ZERO: it does not, or there is none).

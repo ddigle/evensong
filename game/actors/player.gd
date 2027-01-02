@@ -1073,7 +1073,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 			gear_refused.emit("use", Gear.WHY_BROKEN)  # M7a, Config.GEAR_BROKEN_UNUSABLE
 	elif free and (use_pressed or (use_held and not _hold_taken and Config.ACTION_REPEAT_WHILE_HELD)) \
 			and not ((mashes or not use_pressed) and walks_still \
-			and (held_blow.waits(fight, self, selected, f.aim, aim_cell) or RightTool.idle(data, sim_position, selected, aim_cell))):
+			and (held_blow.waits(fight, self, selected, f.aim, aim_cell, input) or RightTool.idle(data, sim_position, selected, aim_cell))):
 		var why_use: Array[String] = []
 		var anim: int = WorldItems.use_action(sim_position, inventory, inventory.selected, aim_cell, why_use)
 		if anim >= 0:

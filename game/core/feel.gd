@@ -61,7 +61,7 @@ const HELD_MS: int = 260
 ## the colour of an element (SPARK_ELEMENT) where one he wears took more off this very blow: the ice off what flies, the earth off a blow by hand (_guarded;
 ## on a guest's machine as far as it can tell how the blow came). PROVISIONAL (by eye; nobody has listened): which ways (MAIL_TURNS: radians from straight up, by the side's x), and the colours.
 const MAIL: Dictionary[StringName, StringName] = {&"armor_t1": &"mail_iron", &"hat_t1": &"mail_iron", &"armor_rare": &"mail_hide",
-	&"armor_t2": &"mail_silver", &"hat_t2": &"mail_silver"}
+	&"armor_t2": &"mail_silver", &"hat_t2": &"mail_silver", &"armor_t3": &"mail_silver", &"hat_t3": &"mail_silver"}
 const MAIL_COLOURS: Dictionary[StringName, Color] = {&"mail_iron": Color8(0xb4, 0xb8, 0xc0), &"mail_hide": Color8(0xd0, 0x9a, 0x5c),
 	&"mail_silver": Color8(0xe4, 0xf2, 0xff)}
 const MAIL_BITS: Array[Rect2] = [Rect2(31, 13, 4, 3), Rect2(56, 14, 2, 1)]
@@ -80,7 +80,7 @@ const MAIL_TURNS: Dictionary[int, Vector2] = {-1: Vector2(-0.85, -0.4), 0: Vecto
 ## (silver_shot). METAL_HEARD: false = none of it. PROVISIONAL (measured, nobody has listened): the sounds are far over the thud (3 kHz and 6 kHz, 0.1 s) and far from
 ## a shield's (0.4 kHz), a turn (semitones) off the last one each time.
 const METAL_HEARD: bool = true
-const METAL: Dictionary[int, StringName] = {1: &"blow_iron", 2: &"blow_silver"}
+const METAL: Dictionary[int, StringName] = {1: &"blow_iron", 2: &"blow_silver", 3: &"blow_silver"}
 const METAL_WEAPONS: Array[StringName] = [&"sword", &"pickaxe", &"sickle"]
 const METAL_PITCHES: Array[float] = [0.0, -1.0, 1.0]
 const METAL_BITS: PackedFloat32Array = [-0.5, 0.5]

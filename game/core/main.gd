@@ -1287,15 +1287,16 @@ func _altar_ground() -> WorldData:
 	if world == null or net == null or net.role != NetSession.Role.CLIENT or player == null or player.data == null or player.data.map_id == Config.MAP_SURFACE:
 		return world.data if world != null else null
 	if _altar_known == null:
-		_altar_known = WorldData.new()
+		_altar_known = WorldData.new(Vector2i(8, 8))
 	_altar_known.altar_rect = Rect2i(0, 0, 3, 3)
+	_altar_known.set_value(WorldData.Layer.PLACEABLE, Vector2i(4, 0), WorldData.PLACEABLE_ENTRANCE3 if SurfaceGen.entrance3_rect(world.data).has_area() else WorldData.PLACEABLE_NONE)
 	for m: NetMember in net.members.values():
 		if m.player != null and is_instance_valid(m.player) and m.player.carrying_altar:
 			_altar_known.altar_rect = Rect2i()
 	return _altar_known
 
 
-var _altar_known: WorldData = null  # _altar_ground's answer: nothing but an altar that stands, or none
+var _altar_known: WorldData = null  # _altar_ground's answer: nothing but an altar that stands, or none, and whether there is a third way down (the raise's card)
 
 
 ## 2-3: whether F with nothing to pick up on tile `c` means something else for player `p` (let go it is the prayer's tap, held it lifts
@@ -6019,7 +6020,8 @@ func _update_next_step() -> void:
 	var empty: int = 0
 	_tower_row = &""
 	if _next_done or beyond or step.size() != 2:
-		var alone: String = ash if not ash.is_empty() else _village_says()[0] if map == Config.MAP_SURFACE else ""
+		var village: PackedStringArray = _village_says() if ash.is_empty() and map == Config.MAP_SURFACE else PackedStringArray(["", ""])
+		var alone: String = ash if not ash.is_empty() else village[0]
 		if alone.is_empty():
 			alone = _aside(true)
 		empty = _row_empty + 1 if alone.is_empty() else 0
@@ -6029,10 +6031,10 @@ func _update_next_step() -> void:
 		if of_name:
 			alone = _next_name_says(map)
 		if step.size() == 2:
-			hud.show_next_step(step[1], step[0], alone)
+			hud.show_next_step(step[1], step[0], alone, village[1] if alone == village[0] else "")
 		else:
 			hud.show_next_step(alone)  # no step left to stand over it: that row is the line
-		if of_name and hud.next_step_shown():
+		if of_name and not alone.is_empty() and hud.next_step_shown():
 			_name_told += 1
 	elif not ash.is_empty():
 		hud.show_next_step(step[1], step[0], ash)
@@ -8694,7 +8696,8 @@ func craft_row(i: int) -> void:
 		print("EVENSONG_CRAFT request recipe=%s" % r.id)
 		var goes: bool = Crafting.refusal(r, player.class_id(), player.inventory, world_progress(), hud.crafting.surface, hud.crafting.chests).is_empty()
 		if goes and Hammer.heats(r):  # one made is not in the bag yet: as it will be
-			var piece: ItemStack = Gear.most_worn(player.inventory, r.repair) if r.is_repair() else ItemStack.new(r.output, 1, r.out_grade)
+			var piece: ItemStack = Gear.most_worn(player.inventory, r.repair) if r.is_repair() else Crafting.forged(r, Crafting.piece_for(r, player.inventory)) if r.forges \
+				else ItemStack.new(r.output, 1, r.out_grade)
 			hud.crafting.hammer = Hammer.new(r, piece)  # hot from the request on: the blow's comes as much later at the host
 		if goes:
 			_say_move(r)
@@ -8798,7 +8801,7 @@ func _made_of(r: Crafting.Recipe) -> int:
 	for s: ItemStack in Gear.all_of(player.inventory):
 		if s != null and r.is_repair():
 			n += s.durability if Element.plain(s.id) == r.repair else 0
-		elif s != null and s.id == r.output:
+		elif s != null and Crafting.gives(r, s.id):
 			n += s.count  # a second door goes onto the first
 	return n
 
@@ -8830,7 +8833,7 @@ var _up_told: Dictionary[StringName, bool] = {}  # Hud.tells_of it, as it was as
 
 ## Whether what `r` is about to make is to go on him (Gear.to_take_up). Not when one alike lies in his bag: he left that one there, or it is for a friend.
 func _goes_up(r: Crafting.Recipe) -> bool:
-	if r.is_repair() or r.enchants() or Gear.max_durability(r.output) == 0:
+	if r.is_repair() or r.enchants() or r.forges or Gear.max_durability(r.output) == 0:  # what is forged stays where it was
 		return false
 	for s: ItemStack in player.inventory.slots:
 		if s != null and Element.plain(s.id) == r.output and not s.broken():

@@ -17,6 +17,8 @@ const ITEMS: Dictionary[StringName, String] = {
 	&"sword_t2": "은 검", &"bow_t2": "은 활", &"holy_light_t2": "은 지팡이", &"pickaxe_t2": "은 곡괭이", &"sickle_t2": "은 낫",
 	&"armor_t2": "은 갑옷", &"ingot_silver": "은 주괴", &"axe_t2": "은 도끼", &"rune_steady": "버팀 룬석",
 	&"hat_t1": "철 모자", &"hat_t2": "은 모자",
+	&"ingot_third": "셋째 주괴", &"sword_t3": "셋째 검", &"bow_t3": "셋째 활", &"holy_light_t3": "셋째 지팡이", &"pickaxe_t3": "셋째 곡괭이",
+	&"sickle_t3": "셋째 낫", &"armor_t3": "셋째 갑옷", &"hat_t3": "셋째 모자",  # 임시, as the ore's
 	&"roast_meat": "구운 고기", &"mushroom_soup": "버섯 수프", &"pot_stew": "냄비 스튜",
 	&"stone_block": "돌 블록", &"stone_wall": "돌벽", &"door": "문", &"stone_floor": "돌바닥", &"lantern": "등불 기둥",
 	&"wild_healing": "회복 약초", &"wild_buff": "기운 약초", &"wild_poison": "독초", &"herb_clump": "풀 덤불",
@@ -100,7 +102,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"ore_copper": ["‹모루에서 구리 주괴가 됩니다.›", "곡괭이로 던전 벽에서 캡니다. 상인도 조금 팝니다."],
 	&"ore_iron": ["‹모루에서 철 주괴가 됩니다.›", "던전 벽에서 {miner}만 캡니다. 상인도 조금 팔고, 그곳의 정예도 가끔 떨굽니다."],
 	&"ore_silver": ["‹은 장비를 만들 은이 들어 있습니다.›", "타락한 던전의 벽에서 캡니다. 성자가 쓰러지면 상인도 조금 팝니다."],
-	&"ore_third": ["‹가장 깊은 곳의 광석입니다.›", "갈라진 땅의 벽에서 캡니다."],  # 임시, and its name
+	&"ore_third": ["‹녹여서 은 장비를 다시 벼립니다.›", "갈라진 땅의 벽에서 캡니다."],  # 임시, and its name
 	&"ingot_copper": ["‹장비와 성물 제작대에 드는 주괴입니다.›", "모루에서 구리 광석을 녹입니다."],
 	&"ingot_iron": ["‹장비와 창고 상자에 드는 주괴입니다.›", "모루에서 철광석을 녹입니다."],
 	&"log": ["‹작업대와 널빤지를 만드는 나무입니다.›", "도끼로 나무를 베어 얻습니다."],
@@ -140,6 +142,14 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"armor_t2": ["맞을 때마다 피해가 {defence} 줄고(절반까지), 오염 웅덩이에 움찔하지 않습니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
 	&"hat_t1": ["맞을 때 피해가 {defence} 줄고, 마시기, 씻기, 일으키기는 맞아도 안 끊깁니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
 	&"hat_t2": ["맞을 때 피해가 {defence} 줄고, 마시기, 씻기, 일으키기는 맞아도, 다른 일은 날아온 것에 맞아도 안 끊깁니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
+	&"ingot_third": ["‹은 장비를 다시 벼리는 주괴입니다.›", "모루에서 셋째 광석을 녹입니다."],
+	&"sword_t3": ["피해가 {base}의 2.5배입니다.", "{paladin_skills}. 모루에서 고칩니다."],
+	&"bow_t3": ["피해가 {base}의 2.5배입니다.", "{archer_skills}. 모루에서 고칩니다."],
+	&"holy_light_t3": ["피해가 {base}의 2.5배입니다.", "{cleric_skills}. 모루에서 고칩니다."],
+	&"pickaxe_t3": ["피해가 {base}의 2.5배입니다. 누가 들어도 두 번 안에 무너질 벽은 한 번에 무너뜨립니다.", "{miner_skills}. 모루에서 고칩니다."],
+	&"sickle_t3": ["피해가 {base}의 2.5배입니다. 작물도 거둡니다.", "{herbalist_skills}. 모루에서 고칩니다."],
+	&"armor_t3": ["맞을 때마다 피해가 {defence} 줄고(절반까지), 오염 웅덩이에 움찔하지 않습니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
+	&"hat_t3": ["맞을 때 피해가 {defence} 줄고, 마시기, 씻기, 일으키기는 맞아도, 다른 일은 날아온 것에 맞아도 안 끊깁니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
 	&"crystal_fire": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 불을 입힙니다. 있던 원소는 바뀝니다.", "{crystal_from}"],
 	&"crystal_ice": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 얼음을 입힙니다. 있던 원소는 바뀝니다.", "{crystal_from}"],
 	&"crystal_earth": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 땅을 입힙니다. 있던 원소는 바뀝니다.", "{crystal_from}"],
@@ -395,11 +405,30 @@ static func item_warns(id: StringName) -> String:
 	return row[2] if row.size() > 2 else ""
 
 
+## What stays in `piece` when it is forged anew: what it has of an element, a talent and a stone ("" = nothing to lose).
+static func forge_keeps(piece: ItemStack, w: int) -> String:
+	if piece == null:
+		return ""
+	var has: PackedStringArray = []
+	for i: int in FORGE_PARTS.size():
+		if [not Element.of(piece.id).is_empty(), piece.rune > 0, piece.stone > RuneStone.NONE][i]:
+			has.append(FORGE_PARTS[i])
+	if has.is_empty():
+		return ""
+	var what: String = josa(", ".join(has), "은", "는")
+	var says: String = ""
+	for form: String in FORGE_KEEPS:
+		says = form.format({"what": what})
+		if UiText.width(says) <= w:
+			break
+	return says
+
+
 ## 2-3: the stations whose recipes take item `id` ("작업대 · 모루"; "" = no recipe takes it). Repairs are not counted.
 static func used_at(id: StringName) -> String:
 	var out: PackedStringArray = []
 	for r: Crafting.Recipe in Crafting.recipes():
-		if r.is_repair() or r.sets_fight() or r.for_him() or out.has(station(r.station)):  # money is no material, and a call (the tomb's too) is a secret till then
+		if r.is_repair() or r.sets_fight() or r.for_him() or r.forges and id != r.inputs[1].item or out.has(station(r.station)):  # money is no material, and a call (the tomb's too) and what silver is forged to are secrets till then
 			continue
 		for i: Crafting.Ingredient in r.inputs:
 			if i.items().has(id):
@@ -2011,7 +2040,8 @@ static func altar_cleansed(cells: int) -> String:
 
 
 ## 2-3 (● R79): what the silver armour does, said when it is first put on.
-const STEADY_ARMOR_NOTE: String = "은 갑옷 · 오염 웅덩이에 움찔하지 않습니다 (피해는 받습니다)"
+const STEADY_DOES: String = " · 오염 웅덩이에 움찔하지 않습니다 (피해는 받습니다)"
+const STEADY_ARMOR_NOTE: String = "은 갑옷" + STEADY_DOES
 
 
 ## ● R116: what an armour of Config.DASH_ARMOR does, said when it is first put on.
@@ -2055,6 +2085,11 @@ const GLEAM_DOES: String = "맞힐 때 튀는 조각의 빛깔만 바뀝니다. 
 const GLEAM_DOES_SHORT: String = "튀는 조각의 빛깔만 바뀝니다."
 const GLEAM_ON: String = "지금 붙은 이름 '{name}'의 빛깔입니다."
 const TALENT_STAYS: String = "부서져도 남습니다."
+## Silver forged anew (Crafting.Recipe.forges): what goes along, and which of two it is (as ENCHANTS_HELD and ENCHANTS_HOLD). PROVISIONAL words.
+const FORGE_KEEPS: PackedStringArray = ["{what} 그대로 남습니다.", "{what} 남습니다."]  # the first that has the room
+const FORGE_PARTS: PackedStringArray = ["원소", "재능", "룬석"]
+const FORGES_HELD: String = "손에 쥔 것을 벼립니다."
+const FORGES_HOLD: String = "손에 쥐면 그것을 벼립니다."
 const TALENT_ROW: String = "재능 · %s"
 const TALENT_ROW_W: int = 55
 const TALENT_GOES: String = "{name} 대신 새깁니다."
@@ -2718,6 +2753,7 @@ const COMPARE_HAND: String = "든 것보다"
 const COMPARE_BAG: String = "가진 것보다"
 const COMPARE_REPAIR: String = "고치면"
 const COMPARE_ENCHANT: String = "입히면"
+const COMPARE_FORGE: String = "벼리면"
 const COMPARE_STEADY: String = "웅덩이에 움찔하지 않음"  # armor_t2's own words
 const COMPARE_FLINCHES: String = "웅덩이에 움찔함"
 const COMPARE_SHOT: String = "날아오는 것에 안 끊김"
@@ -2780,6 +2816,8 @@ const SUIT_BROKEN: String = "부서짐"
 const SUIT_PLAIN: String = "소박한 다짐에 입을 철 한 벌"
 ## The coat of a set in the chest and what it alone does (COMPARE_STEADY, COMPARE_DASH: the cards' words); a broken one does nothing.
 const SUIT_COAT: String = "{coat}: {does}"
+const SUIT_COAT_W: int = 154  # the window's: the third coat's name is a letter too long for the card's words
+const SUIT_STEADY: String = "웅덩이를 버팀"
 const SUIT_DONE: String = "창고의 한 벌로 갈아입었습니다"
 const SUIT_DONE_LEFT: String = SUIT_DONE + " · 벗은 것은 이 창고에"  # where he took something off for it
 ## One with a talent is told by that: it is what tells it from the other one there.
@@ -2788,7 +2826,8 @@ static func suit_coat(coat: ItemStack) -> String:
 	if Talents.working(coat) != Talents.NONE:
 		return name + " · " + talent(coat.rune)
 	if Gear.steady_piece(coat):
-		return SUIT_COAT.format({"coat": name, "does": COMPARE_STEADY})
+		var says: String = SUIT_COAT.format({"coat": name, "does": COMPARE_STEADY})
+		return says if UiText.width(says) <= SUIT_COAT_W else SUIT_COAT.format({"coat": name, "does": SUIT_STEADY})
 	if Gear.dash_cost(coat) < Config.DASH_STAMINA:
 		return SUIT_COAT.format({"coat": name, "does": "%s %d→%d" % [COMPARE_DASH, Config.DASH_STAMINA, Gear.dash_cost(coat)]})
 	return name
@@ -3374,7 +3413,7 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["제단을 더 올리려면 성자의 성유물이 있어야 한답니다.", {"tier": 1, "below": 2, "saint": false}],
 		["성자를 쓰러뜨린 무기라니, 언제 한번 구경시켜 주십시오.", {"saint": true}],
 		["이제 상인도 은광석을 조금 들여옵니다. 급할 때 들러 보십시오.", {"saint": true}],
-		["갈라진 땅 속 돌은 은보다 단단하답니다.", {"ground": true}],  # till the anvil has a row for it: 캐 오시면 모루에서 벼려 보십시오
+		["갈라진 땅 속 돌은 은보다 단단하답니다. 캐 오시면 모루에서 벼려 보십시오.", {"ground": true}],
 		["비 오는 날은 쇠가 빨리 식습니다. 손을 재게 놀려야지요.", {"sky": [Weather.Kind.RAIN]}],
 		["이 비에 장작까지 젖으면 큰일입니다.", {"sky": [Weather.Kind.RAIN]}],
 		["안개가 끼면 망치 소리가 멀리 못 갑니다. 조용해서 좋다는 사람도 있더군요.", {"sky": [Weather.Kind.FOG]}],

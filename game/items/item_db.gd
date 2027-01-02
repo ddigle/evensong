@@ -359,6 +359,14 @@ static func _build() -> void:
 	_weapons(Config.SILVER_TOOL_BASE, 2)  # appended, the 128th: the silver axe (no durability: Config.GEAR_DURABILITY has none of it)
 	_plain(&"ore_third", Kind.MATERIAL, Config.STACK_MATERIAL, false)  # appended, the 129th: the third dungeon's ore (Walls.ORE_THIRD)
 	_plain(&"rune_steady", Kind.MATERIAL, Config.STACK_RUNE, false)  # appended, the 130th: the first rune stone (RuneStone)
+	# The third dungeon's bar and gear (appended, 131 to 159; docs/design/gear-third.md), then each piece with each element on it.
+	_plain(&"ingot_third", Kind.MATERIAL, Config.STACK_MATERIAL, false)
+	_weapons(Config.GEAR_T3_BASE, 3)
+	_armor(&"armor_t3", 3)
+	_armor(&"hat_t3", 3, Gear.PART_HAT)
+	for third: StringName in Config.GEAR_REPAIR_THIRD:
+		for element: StringName in Element.ALL:
+			_add(_table[third].with_element(element))
 
 
 ## The thief's blades (Config.THIEF_GEAR) stand at the end of the table in a game with --test-thief only (Main, by its own flags; the menu puts
