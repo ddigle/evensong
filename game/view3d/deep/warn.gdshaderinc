@@ -118,7 +118,7 @@ void fragment() {
 					float lean = abs(on.x * off.y - on.y * off.x) / dot(on, on);    // 1: as sharp a point whichever way it goes, which stood up from the ground; half way to one that lies on it
 					float back = (u + dot(off, on) / dot(on, on) * side + 0.9 * mix(1.0, lean, 0.5) * abs(side)) * long;
 					float tip = (floor(back / 14.0) * 14.0 + 3.2) / long;    // past the end its arms alone were left, as scraps
-					arrow = step(mod(back, 14.0), 3.2) * step(tip, L + w * round_) * step(v, w - 3.0) * body;    // PROVISIONAL (by eye), all of it
+					arrow = step(mod(back, 14.0), 3.2) * step(tip, L + (w - 3.0) * round_) * step(v, w - 3.0) * body;    // PROVISIONAL (by eye), all of it
 				}
 				line = max(edge, arrow * mix(0.52, 0.95, done));    // the edge whole from the first tick: a far half that was fainter read as safe
 				veil = body * mix(0.22, 0.40, done);
