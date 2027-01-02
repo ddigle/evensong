@@ -39,6 +39,9 @@ instance uniform float calm : instance_index(6) = 1.0;    // how much of the lig
 instance uniform vec3 body : instance_index(7) = vec3(0.0);    // the light it has of itself, the same all over it: a player's in a wide dungeon (View3D.bears)
 instance uniform vec3 brand : instance_index(8) = vec3(0.0);    // the red of the coal he carries at night (Embers3D): where on his picture (px of the cell), how much. Of a thing (no rim): the candle that burns on it (Cards3D._show_plain)
 instance uniform vec2 turns : instance_index(10) = vec2(0.0);    // who stands on feet (Cards3D._shade): x where on the card their middle is (-0.5 .. 0.5), y 1; y -1: it throws no shadow in the sun
+instance uniform float laid : instance_index(14) = 0.0;    // how far over he lies whose picture shows him lying (TallView.lies)
+const float THICK = 0.12;    // PROVISIONAL (by eye): what keeps the light off the ground for him is then not his card, which stands, but lies where he is seen, so high (units)
+const float OVER = 0.06;
 global uniform vec3 town_sun;    // where the sun or the moon stands, on every map; the shorter, the less they turn to it (View3D._light)
 const float LOW = 12.0;    // dots: what lies still and is no higher than this, a fallen leaf, is not trodden down
 uniform bool many = false;    // a MultiMesh: each has its cell in its custom data, and for the cell's y (0) when it comes up, if it is new
@@ -81,7 +84,7 @@ void vertex() {
 	float down = foot_row(VERTEX, UV, length(MODEL_MATRIX[1].xyz));
 	vec3 at = MODEL_MATRIX[3].xyz;
 	stands = flat_px(at);
-	root = at.y;
+	root = at.y + under * length(MODEL_MATRIX[1].xyz);
 	box = many ? INSTANCE_CUSTOM : cell;
 	float hand = as_far < 0.0 && dot(MODEL_MATRIX[0].xz, look_turn) < 0.0 ? -1.0 : 1.0;    // one that is turned over leans with the wind all the same
 	bool still = many && INSTANCE_CUSTOM.x >= still_from;
@@ -130,7 +133,7 @@ void vertex() {
 		beside = (VERTEX.x - turns.x) * dot(MODEL_MATRIX[0].xz, look_turn);
 		if (sunny && VERTEX.y == 1.0) {    // the sun shines along the card, whose shadow was a thin line: his feet's row stays, and over it he turns to the sun
 			vec2 to = normalize(INV_VIEW_MATRIX[2].xz + vec2(0.0, 1e-5));
-			turned = ((to.y < 0.0 ? -1.0 : 1.0) * vec2(to.y, -to.x) - look_turn) * beside * turning;
+			turned = ((to.y < 0.0 ? -1.0 : 1.0) * vec2(to.y, -to.x) - look_turn) * beside * turning * (1.0 - laid);
 		}
 	}
 	if (many) {
@@ -142,7 +145,12 @@ void vertex() {
 	if (IN_SHADOW_PASS && !many) {    // off its own plane and not along the light, which by day runs along it: a dot of the map's breadth is enough then
 		vec3 face = normalize(MODEL_MATRIX[2].xyz);
 		vec3 lit = PROJECTION_MATRIX[3][3] > 0.5 ? INV_VIEW_MATRIX[2].xyz : INV_VIEW_MATRIX[3].xyz - at;
-		v.xyz -= mat3(VIEW_MATRIX) * face * BEHIND * clamp(dot(lit, face) * 20.0, -1.0, 1.0) * (sunny ? 1.0 - turning : 1.0);
+		v.xyz -= mat3(VIEW_MATRIX) * face * BEHIND * clamp(dot(lit, face) * 20.0, -1.0, 1.0) * (sunny ? 1.0 - turning : 1.0) * (1.0 - laid);
+		if (laid > 0.0) {    // along the sight to the ground behind it
+			vec3 from = MAIN_CAM_INV_VIEW_MATRIX[3].xyz;
+			vec3 down_there = from + (spot - from) * (from.y - root - THICK) / max(from.y - spot.y, 0.01);
+			v.xyz = mix(v.xyz, (VIEW_MATRIX * vec4(down_there, 1.0)).xyz, laid);
+		}
 	}
 	vec4 p = IN_SHADOW_PASS ? PROJECTION_MATRIX * v : as_far < 0.0 ? on_dots(PROJECTION_MATRIX, v.xyz, (VIEW_MATRIX * vec4(at, 1.0)).xyz, VIEWPORT_SIZE) : on_screen(PROJECTION_MATRIX, v.xyz);
 #ifdef THROUGH
@@ -233,12 +241,13 @@ void fragment() {
 		NORMAL = -NORMAL;
 	}
 	LIGHT_VERTEX = VERTEX;
+	LIGHT_VERTEX += mat3(VIEW_MATRIX) * vec3(0.0, (THICK + OVER) * laid, 0.0);    // all of him over what lies there
 	float turning = turns.y * min(length(town_sun), 1.0);
 	if (turning > 0.0) {    // his own shadow stands turned to the sun over his feet: he is lit as if just before it, on the same ray, where all else shades him from
 		// the sun as it did. The lamps light him there too: hence View3D._light
 		vec3 to = normalize(town_sun);
 		float level = max(length(to.xz), 0.2);
-		LIGHT_VERTEX += mat3(VIEW_MATRIX) * to * (max(-beside * dot(to.xz, look_turn), 0.0) / (level * level) + CLEAR) * turning * (2.0 - turning);
+		LIGHT_VERTEX += mat3(VIEW_MATRIX) * to * (max(-beside * dot(to.xz, look_turn), 0.0) / (level * level) * (1.0 - laid) + CLEAR) * turning * (2.0 - turning);
 	}
 	ALBEDO = c.rgb * under_clouds(stands) * calm * (many || sway > 0.0 ? 1.0 : folk_lift);
 	float glows = sway > 0.0 ? 0.0 : 1.0 - smoothstep(0.01, 0.04, abs(c.a - 0.9));    // glow_mark.gdshader's

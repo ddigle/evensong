@@ -280,6 +280,9 @@ const DASH_TICKS: int = 10
 const DASH_SPEED: float = 240.0
 const DASH_COOLDOWN_TICKS: int = 30
 const DASH_INVULNERABLE: bool = true
+## PROVISIONAL (docs/design/combat.md "늦게 누른 방향"): Space and a way pressed together do not go down in one tick. A way that comes within so many ticks after Space
+## turns what is left of the dash (PlayerSim.turns_dash). With a fourth tick he who stood is hit more often than without it. No real hand was measured.
+const DASH_TURN_TICKS: int = 3
 ## PROVISIONAL (docs/design/combat.md "아슬아슬하게 비키기"): a blow that would have landed on somebody in the DASH_TICKS of a dash (Arena.near_miss,
 ## once a dash; not burning ground or a pool) gives back this much stamina, less than the dash cost; who struck at arm's length reels this long
 ## (a leader and one that charges or shoots do not).
@@ -1640,7 +1643,8 @@ const STACK_SNARE: int = 20
 ## the row's class did (Collection.did: `what`). `page`: whose page it is on ("": everybody's) and `tier`: the altar's tier it is meant for
 ## (docs/design/life.md 1 and 3). `pic`: the item's or the skill's icon it shows (else that of `what`). `left`: what the world may run out of
 ## (Collection.settle: a world with none left has the row, whatever was counted). `at`: the only map where it is counted; it lies behind the altar's
-## tier `tier` - 1 (Collection.shut). Each class has one such of its second tier's two, a trip or two long: the fifth row lights its benefit.
+## tier `tier` - 1 (Collection.shut). `after`: it counts from that tier of the altar on. Those of tier 3 are only in a world with the third way down
+## (Collection.third). Each class has one such of its second tier's two, a trip or two long: the fifth row lights its benefit.
 ## The rows' numbers are what files and messages hold: new ones go at the end. Counted for two of them: a channel beside a broken shrine takes 116 tiles
 ## (PURIFY_SEAL_RADIUS_TILES), a holy burst three of the pools of one breath of the saint's (Breath): no row is to be full after one or two of those.
 const COLLECTION_ENTRIES: Array = [
@@ -1686,6 +1690,25 @@ const COLLECTION_ENTRIES: Array = [
 	{"id": &"herbalist_reap", "page": "herbalist", "tier": 2, "unit": "resource", "how": "deed", "what": &"reap", "count": 40, "pic": &"seed_healing"},
 	{"id": &"herbalist_poison", "page": "herbalist", "tier": 2, "unit": "achievement", "how": "deed", "what": &"venom", "count": 10, "pic": &"potion_poison",
 		"at": MAP_DUNGEON2},
+	# PROVISIONAL (○ docs/design/life-third.md 3), to be measured once its boss stands. The elites' picture is the one they borrow.
+	{"id": &"paladin_third", "page": "paladin", "tier": 3, "unit": "achievement", "how": "deed", "what": &"taunt", "count": 20, "pic": &"armor_t2",
+		"at": MAP_DUNGEON3},
+	{"id": &"paladin_third_elite", "page": "paladin", "tier": 3, "unit": "achievement", "how": "deed", "what": &"elite", "count": 3,
+		"img": "res://art/enemies/heretic_firebomb_f01_idle_elite.png", "at": MAP_DUNGEON3},
+	{"id": &"archer_third", "page": "archer", "tier": 3, "unit": "achievement", "how": "deed", "what": &"capture", "count": 10, "pic": RARE_MATERIAL, "after": 2},
+	{"id": &"archer_third_elite", "page": "archer", "tier": 3, "unit": "achievement", "how": "deed", "what": &"elite", "count": 3,
+		"img": "res://art/enemies/heretic_firebomb_f01_idle_elite.png", "at": MAP_DUNGEON3},
+	{"id": &"miner_third", "page": "miner", "tier": 3, "unit": "resource", "how": "deed", "what": &"dig", "count": 300, "pic": &"ore_third", "at": MAP_DUNGEON3},
+	{"id": &"miner_third_elite", "page": "miner", "tier": 3, "unit": "achievement", "how": "deed", "what": &"elite", "count": 3,
+		"img": "res://art/enemies/heretic_firebomb_f01_idle_elite.png", "at": MAP_DUNGEON3},
+	{"id": &"cleric_third", "page": "cleric", "tier": 3, "unit": "achievement", "how": "deed", "what": &"heal", "count": 200, "pic": &"holy_light_t2",
+		"at": MAP_DUNGEON3},
+	{"id": &"cleric_third_elite", "page": "cleric", "tier": 3, "unit": "achievement", "how": "deed", "what": &"elite", "count": 3,
+		"img": "res://art/enemies/heretic_firebomb_f01_idle_elite.png", "at": MAP_DUNGEON3},
+	{"id": &"herbalist_third", "page": "herbalist", "tier": 3, "unit": "achievement", "how": "deed", "what": &"throw", "count": 8, "pic": &"potion_buff",
+		"at": MAP_DUNGEON3},
+	{"id": &"herbalist_third_elite", "page": "herbalist", "tier": 3, "unit": "achievement", "how": "deed", "what": &"elite", "count": 3,
+		"img": "res://art/enemies/heretic_firebomb_f01_idle_elite.png", "at": MAP_DUNGEON3},
 ]
 ## Rows of a class that is only being tried (the thief, --test-thief): "deed" rows like the table's, numbered from Collection.TEST_ROWS_AT on, so
 ## that they never take a number of the table's. They count for no benefit. PROVISIONAL (○ docs/design/combat.md "시프"): his first three.

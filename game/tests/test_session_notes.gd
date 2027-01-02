@@ -505,7 +505,7 @@ func _check_bag(main: Main, p: Player) -> void:
 	# loop 12-24: a new entry of the world's collection is said in a session as it is alone.
 	_clear_notes(main)
 	main._note_entry(&"take_lamp_fox", 3)
-	check_eq(main.hud._note_texts, PackedStringArray(["컬렉션 3/%d · %s" % [Collection.total(), NamesKo.entry(&"take_lamp_fox")]]), "a new entry is said")
+	check_eq(main.hud._note_texts, PackedStringArray(["컬렉션 3/%d · %s" % [main.world_collection().there_are(), NamesKo.entry(&"take_lamp_fox")]]), "a new entry is said")
 	_clear_notes(main)
 	p.vitals.life = Vitals.Life.DEAD
 	_session_tick(main)
@@ -614,7 +614,7 @@ func _check_calm(main: Main) -> void:
 	check_eq(calms.call(Config.NOTE_CALM_TICKS - 1), none, "then a pause")
 	calms.call(1, true)
 	check_eq(calms.call(Config.NOTE_CALM_TICKS - 1), none, "a new one from the last blow on")
-	var both: String = "컬렉션 4/%d · %s 외 하나" % [Collection.total(), NamesKo.entry(&"take_lamp_fox")]
+	var both: String = "컬렉션 4/%d · %s 외 하나" % [main.world_collection().there_are(), NamesKo.entry(&"take_lamp_fox")]
 	check_eq(calms.call(1), [both] as Array[String], "the oldest first: two entries in one line")
 	check(hud._note_until[0] - Time.get_ticks_msec() <= Config.NOTE_MS, "as long as an entry's note always stays")
 	calms.call(Config.NOTE_CALM_TICKS * 2)
@@ -640,5 +640,5 @@ func _check_calm(main: Main) -> void:
 	for id: StringName in NamesKo.ENTRIES:
 		var ids: Array[StringName] = [id]
 		ids.resize(10)
-		var words: String = NamesKo.entries_new(ids, Collection.total())
+		var words: String = NamesKo.entries_new(ids, Collection.total(), Collection.total())
 		check(UiText.width(words) <= Hud.note_room(Vector2i(480, 270)), "'%s' in one line" % words)
