@@ -718,6 +718,8 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		c.leave_out([does])
 	if r.forges and not made_first.is_empty() and height_of(c, rows_of(c).size()) > BESIDE_MAX_H:  # three materials and a chest's share of one: what ore is left over goes unsaid
 		c.leave_out([made_first[-1]])
+	if r.forges and height_of(c, rows_of(c).size()) > BESIDE_MAX_H:  # and that it is whole again
+		change.assign(change.filter(func(seg: Array) -> bool: return not str(seg[0]).begins_with("내구 ")))
 	return c
 
 
