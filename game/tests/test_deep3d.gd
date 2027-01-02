@@ -15,6 +15,7 @@ func run() -> Array[String]:
 	for number: int in BuriedRoom.RELICS.values():
 		check(DeepFloor.RELICS.has(number), "picture %d of the buried room is something here" % number)
 	_check_last_dug()
+	_check_before()
 	if not DeepLook.is_there():
 		check(true, "no art here: nothing else of it is asked")
 		return failures
@@ -637,6 +638,56 @@ func _check_last_dug() -> void:
 					plan.take(c)
 				plan.opened()
 			check(relics.keys().all(func(c: Vector2i) -> bool: return plan.lies(c.x, c.y) == relics[c]), "seed %d: all of it with %s dug last" % [s, last])
+
+
+## The rock that rises before a room, as one looks, is seen as rock (rock.gdshader, BEFORE), and not what lies behind one: by its own numbers, over the map of the land.
+func _check_before() -> void:
+	var code: String = FileAccess.get_file_as_string("res://view3d/deep/rock.gdshader")
+	check_has(code, "if (above && look_dots > 1.5) {", "on its tops alone, where the picture is of whole dots")
+	var steps: int = code.get_slice("const int BEFORE = ", 1).get_slice(";", 0).to_int()
+	var away: float = code.get_slice("const float AWAY = ", 1).get_slice(";", 0).to_float()
+	check(steps > 0 and steps < 20 and away > 0.0, "setup: %d steps of %.1f tiles" % [steps, away])
+	var back: Vector2 = Vector2(0, -1).rotated(-PI / 4.0)  # up the picture, over the map
+	MapCam.use(MapCam.MA)
+	check(MapCam.now.on_map(Vector2(0, -1)).is_equal_approx(back) and Vector2(-sin(MapCam.now.yaw), -cos(MapCam.now.yaw)).is_equal_approx(back), "setup: that is the way one looks")
+	MapCam.use(MapCam.OLD)
+	check_has(code, "behind = vec2(look_turn.y, -look_turn.x) / frame.zw;", "and the way it is asked for")
+	for map: int in MAPS:
+		var plan: DeepPlan = DeepPlan.new(_dungeon(map, 3), null, DeepPlan.Buried.new())
+		var land: DeepLand = DeepLand.new(plan)
+		land.measure()
+		land.paint([])
+		var n: Dictionary[bool, int] = {true: 0, false: 0}
+		var wrong: Dictionary[bool, int] = {true: 0, false: 0}
+		for y: int in plan.size.y:
+			for x: int in plan.size.x:
+				if not plan.rock(x, y):
+					continue
+				var shown: float = 0.0
+				for i: int in range(1, steps + 1):
+					shown = maxf(shown, (1.0 - smoothstep(0.0, 0.07 + 0.05 * i, _in_rock(land, Vector2(x + 0.5, y + 0.5) + back * i * away))) * minf(1.0, (steps + 1 - i) / 3.0))
+				var near: bool = false
+				var none: bool = true
+				for k: int in range(1, 11):
+					near = near or k <= 4 and not plan.rock(x - k, y - k)
+					for off: int in 25:  # two tiles about the way there: the light's soft side
+						none = none and plan.rock(x - k + off % 5 - 2, y - k + off / 5 - 2)
+				if near or none:
+					n[near] += 1
+					wrong[near] += int(shown < 0.5 if near else shown > 0.01)
+		check(n[true] > 200 and n[false] > 200, "map %d: rock before a room and rock that is before none (%s)" % [map, n])
+		check_eq(wrong, {true: 0, false: 0} as Dictionary[bool, int], "map %d: the one that stays in the dark, and the other that does not" % map)
+
+
+## How deep in the rock the land's picture has a place of the map (0: a floor .. 1), as the shader reads it.
+static func _in_rock(land: DeepLand, at: Vector2) -> float:
+	var q: Vector2 = at + Vector2.ONE * (DeepLand.PAST - 0.5)
+	var c: Vector2i = Vector2i(q.floor())
+	var f: Vector2 = q - q.floor()
+	var a: PackedFloat32Array = []
+	for o: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)] as Array[Vector2i]:
+		a.append(land.picture.get_pixelv((c + o).clamp(Vector2i.ZERO, land.size - Vector2i.ONE)).a)
+	return lerpf(lerpf(a[0], a[1], f.x), lerpf(a[2], a[3], f.x), f.y)
 
 
 static func _dig(w: DeepWork) -> void:
