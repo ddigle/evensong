@@ -35,6 +35,7 @@ func run() -> Array[String]:
 	_check_file()
 	_check_wire()
 	_check_seen()
+	_check_rock()
 	await _check_main()
 	SaveWorldTest._remove_dir(_dir)
 	for n: Node in _nodes:
@@ -422,6 +423,17 @@ func _check_seen() -> void:
 	v.sync()
 	check(not v.boss.light.visible and (v.boss as DemonView).ember.enabled, "dead: its light is out, an ember glows")
 	v.clear()
+
+
+## Where the deep dungeons' own art is not there, its walls are the second's stone.
+func _check_rock() -> void:
+	var drawn: CaveView = add_node(CaveView.new()) as CaveView
+	drawn.setup(ThirdTest.third(1, DungeonSet.OLD))
+	var rock: Cave3D = Cave3D.new()
+	rock.setup(drawn, ShaderMaterial.new())
+	check(rock._stone_size.x > 0.0 and not rock._parts.is_empty(), "the old rock stands on the third map too (%d)" % rock._parts.size())
+	rock.leave()
+	rock.free()
 
 
 func _open(args: Array[String]) -> Main:

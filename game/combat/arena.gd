@@ -5257,6 +5257,8 @@ func clear_boss_fires(at: Vector2 = Vector2.INF, px: float = 0.0) -> int:
 			shot_events.append(NetProtocol.ground_end_of(fire, now))
 	var gone: int = fires.size() - left.size()
 	fires = left
+	if gone > 0:
+		_sync_pools()
 	return gone
 
 
