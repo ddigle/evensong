@@ -21,6 +21,7 @@ func run() -> Array[String]:
 	_check_lava()
 	_check_ore()
 	_check_entrance()
+	_check_pictures()
 	_check_source()
 	_check_spawns()
 	_check_file()
@@ -132,6 +133,26 @@ static func surface(s: int, village: int = Village.Kind.NONE) -> WorldData:
 	var d: WorldData = D2.surface(s, village)
 	SpreadTest.put(d, SurfaceGen.entrance2_edits(SurfaceGen.entrance3_spot(d), WorldData.PLACEABLE_ENTRANCE3))
 	return d
+
+
+## Its way in has pictures and bodies of its own where its art is, and the second's where it is not (the repository).
+func _check_pictures() -> void:
+	var own: bool = FixtureView.has_way3()
+	var bodies: Dictionary[Texture2D, Array] = Cards3D.bodies()
+	for k: int in 3:
+		for under: bool in [false, true] as Array[bool]:
+			var second: Texture2D = FixtureView.way_texture(Config.MAP_DUNGEON2, k > 0, k == 2, under)
+			var third: Texture2D = FixtureView.way_texture(THIRD, k > 0, k == 2, under)
+			check(third != null and (third != second) == own and third.get_size() == second.get_size(), "state %d%s: %s picture, on the same canvas" % [k, ", round it" if under else "", "its own" if own else "the second's"])
+			check(under or bodies.has(third) and Solids3D.mesh(_name_at(bodies[third], 0), _text_at(bodies[third], 3)) != null, "state %d has a body" % k)
+
+
+static func _text_at(of: Array, k: int) -> String:
+	return str(of[k])
+
+
+static func _name_at(of: Array, k: int) -> StringName:
+	return StringName(str(of[k]))
 
 
 func _check_entrance() -> void:
