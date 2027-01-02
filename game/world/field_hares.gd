@@ -19,6 +19,7 @@ const AWAY_PX: float = 4.5 * Config.TILE
 const CALLS_PX: float = 9.0 * Config.TILE
 const ALARM_PX: float = 10.0 * Config.TILE
 const BY_PX: float = 22.0
+const NEXT_PX: float = 36.0  # with no room left so near him
 ## How much room a cornered one leaves between him and its way past him (px).
 const GAP_PX: float = 1.5 * Config.TILE
 ## How fast one runs (px a second: as the wild ones do, Config.CREATURES), and how often it thinks again with him at its heels (ticks).
@@ -34,10 +35,6 @@ const FIRST: Vector2 = Vector2(1.5, 5.0)
 const APART_PX: float = 14.0
 const PLACES: int = 12
 const SIDES: int = 12
-
-## All three sit by him, for the first time today.
-enum Word { NONE, BY_HIM }
-
 
 class Hare:
 	extends LostHare
@@ -101,7 +98,7 @@ var hares: Array[Hare] = []
 var places: PackedVector2Array = []
 var _for: Array = []
 var _over: int = -1  # the day they ran off on
-var _told: int = -1
+var _told: int = -1  # the day the farmer had his word on
 var _feet: Vector2 = Vector2.INF
 var _still: int = 0
 
@@ -159,9 +156,9 @@ static func places_in(data: WorldData) -> PackedVector2Array:
 
 ## One tick on the surface `data`, which is shown, their pictures under `parent`: of day `day` at tick `ticks`. His feet at `feet` (INF: he is not up here, or down);
 ## `alarm`: he strikes, is struck, or a foe is after him; `others`: who else stands about there (the farmer's feet).
-func step(parent: Node2D, data: WorldData, day: int, ticks: int, feet: Vector2, alarm: bool, others: PackedVector2Array = []) -> Word:
+func step(parent: Node2D, data: WorldData, day: int, ticks: int, feet: Vector2, alarm: bool, others: PackedVector2Array = []) -> void:
 	if not is_time(day, ticks) and hares.is_empty():
-		return Word.NONE
+		return
 	var key: Array = [data.get_instance_id(), day]
 	if key != _for:
 		rest()
@@ -176,19 +173,39 @@ func step(parent: Node2D, data: WorldData, day: int, ticks: int, feet: Vector2, 
 		for h: Hare in hares:
 			h.comes = false
 			_run(h, data, feet)
-	var by_him: int = 0
 	for h: Hare in hares:
 		h.shows_under(parent, data)
+		if h._clock % LostHare.LOOK_TICKS == 0:
+			_make_way(h, data)
 		if _over != day:
 			_mind(h, data, feet, others)
 		h.moves(_over != day, feet)
-		by_him += int(h.comes and h.sits())
 	if _over == day and hares.all(func(h: Hare) -> bool: return h.me.shown <= 0.0):
 		_clear()
-	if by_him < MANY or hares.is_empty() or _told == day:
-		return Word.NONE
+
+
+## Something may have been built where `h` sits or goes: it stops, and is at the nearest place that is free.
+func _make_way(h: Hare, data: WorldData) -> void:
+	if not h.sits() and not LostHare._is_way(data, h.at(), h._trail[0], LostHare.TIGHT_PX):
+		h.comes = false
+		h.put(h.at())
+	if LostHare._is_open(data, Aim.feet_cell(h.at())):
+		return
+	h.comes = false
+	var best: Vector2 = h.at()
+	for p: Vector2 in places:
+		if (best == h.at() or p.distance_to(h.at()) < best.distance_to(h.at())) and LostHare._is_open(data, Aim.feet_cell(p)) and not _is_taken(h, p):
+			best = p
+	h.put(best)
+
+
+## Whether the farmer has a word to say on day `day`: all of them sit by him, and he has had none. `tells`: he says it.
+func has_word(day: int) -> bool:
+	return _told != day and by_him()
+
+
+func tells(day: int) -> void:
 	_told = day
-	return Word.BY_HIM
 
 
 ## Whether all of them sit by him now.
@@ -196,12 +213,16 @@ func by_him() -> bool:
 	return hares.size() == MANY and hares.all(func(h: Hare) -> bool: return h.comes and h.sits())
 
 
-## The one F from feet `from`, looking `toward`, strokes (null: none).
+## The one F from feet `from`, looking `toward`, strokes: of those in reach the one he looks at most nearly (null: none).
 func stroked(from: Vector2, toward: Vector2) -> Hare:
+	var best: Hare = null
+	var most: float = -INF
 	for h: Hare in hares:
-		if h.near(from, toward):
-			return h
-	return null
+		var faced: float = from.direction_to(h.at()).dot(toward)
+		if h.near(from, toward) and faced > most:
+			best = h
+			most = faced
+	return best
 
 
 ## Nobody looks at them: another map is shown, or others play too.
@@ -316,10 +337,12 @@ static func _way(data: WorldData, a: Vector2, b: Vector2) -> PackedVector2Array:
 ## Where it sits down by him at `feet`: on its own side of him, where there is room (INF: nowhere).
 func _place_by(h: Hare, data: WorldData, feet: Vector2, others: PackedVector2Array) -> Vector2:
 	var own: float = (h.at() - feet).angle()
-	for i: int in SIDES:
-		var to: Vector2 = feet + Vector2.from_angle(own + TAU / SIDES * ((i + 1) / 2) * (1 if i % 2 == 0 else -1)) * BY_PX
-		if not _is_taken(h, to) and Array(others).all(func(o: Vector2) -> bool: return o.distance_to(to) >= APART_PX) and LostHare._is_way(data, feet, to):
-			return to
+	for far: float in [BY_PX, NEXT_PX] as Array[float]:
+		for i: int in SIDES:
+			var to: Vector2 = feet + Vector2.from_angle(own + TAU / SIDES * ((i + 1) / 2) * (1 if i % 2 == 0 else -1)) * far
+			if not _is_taken(h, to) and Array(others).all(func(o: Vector2) -> bool: return o.distance_to(to) >= APART_PX) \
+					and LostHare._is_way(data, to, to) and Combat.ground_clear(data, feet, to):  # he may stand in the free part of a cell that is shut to it
+				return to
 	return Vector2.INF
 
 

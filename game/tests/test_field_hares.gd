@@ -13,6 +13,8 @@ func run() -> Array[String]:
 	_check_when()
 	_check_places()
 	_check_him()
+	_check_half_cells()
+	_check_by_him()
 	_check_alarm()
 	await _check_main()
 	return failures
@@ -63,7 +65,10 @@ func _goes(h: FieldHares, d: WorldData, feet: Vector2, ticks: int, alarm: bool =
 	var words: int = 0
 	for i: int in ticks:
 		_tick += 1
-		words += int(h.step(_parent, d, FieldHares.DAY, _tick, feet, alarm) == FieldHares.Word.BY_HIM)
+		h.step(_parent, d, FieldHares.DAY, _tick, feet, alarm)
+		if h.has_word(FieldHares.DAY):
+			h.tells(FieldHares.DAY)
+			words += 1
 	return words
 
 
@@ -102,6 +107,69 @@ func _check_him() -> void:
 			_goes(h, d, feet, 1200)
 			check_eq(words + _goes(h, d, feet, 1), 1, "%s: one word a day" % label)
 			h.rest()
+
+
+## Where a house or a fence leaves half a cell free he can stand, and they come to him there as well, if on his open side.
+func _check_half_cells() -> void:
+	for kind: int in KINDS:
+		var d: WorldData = _surface(1, kind)
+		var h: FieldHares = _morning(d)
+		var tried: int = 0
+		var came: int = 0
+		var at: Vector2i = Aim.feet_cell(FieldHares.field(d))
+		for y: int in range(-5, 6):
+			for x: int in range(-5, 6):
+				var feet: Vector2 = Vector2.INF
+				for n: int in 16:
+					var p: Vector2 = Vector2((at + Vector2i(x, y)) * Config.TILE) + Vector2(2 + 4 * (n % 4), 3 + 4 * (n / 4))
+					if not LostHare._is_open(d, Aim.feet_cell(p)) and Movement.can_stand(d, p):
+						feet = p
+				if not feet.is_finite() or tried >= 12:
+					continue
+				tried += 1
+				_goes_quiet(h, d, feet + Vector2(0.01, 0.0), 1)
+				_goes_quiet(h, d, feet, 1200)
+				came += int(h.by_him())
+				if not h.by_him():
+					note("village %d: not at %s, %s by him" % [kind, feet - Vector2(at * Config.TILE), h.hares.map(func(a: FieldHares.Hare) -> bool: return a.comes)])
+		check(came * 10 >= tried * 8, "village %d: they come to one on a half shut cell (%d of %d)" % [kind, came, tried])
+		note("village %d: on half shut cells they came %d times of %d" % [kind, came, tried])
+		h.rest()
+
+
+## All three by him: F is for the one he looks at; what is built where one sits moves it; and the word is his till it is said.
+func _check_by_him() -> void:
+	var d: WorldData = _surface(1, Village.Kind.RIVER)
+	var h: FieldHares = _morning(d)
+	var feet: Vector2 = _open_by(d, h)
+	for i: int in 1200:
+		_tick += 1
+		h.step(_parent, d, FieldHares.DAY, _tick, feet, false)
+	if not check(h.by_him() and h.has_word(FieldHares.DAY), "they sit by him, and the farmer has a word"):
+		return
+	for a: FieldHares.Hare in h.hares:
+		a.put(feet + Vector2.from_angle(0.7 * a.n) * FieldHares.BY_PX)  # side by side: each is in F's reach whichever he looks at
+	for a: FieldHares.Hare in h.hares:
+		check_eq(h.stroked(feet, feet.direction_to(a.at())), a, "F is for number %d, whom he looks at" % a.n)
+	h.rest()
+	_goes_quiet(h, d, feet + Vector2(0.01, 0.0), 1)
+	_goes_quiet(h, d, feet, 1200)
+	check(h.by_him() and h.has_word(FieldHares.DAY), "down and up again before it was said: he has it still")
+	h.tells(FieldHares.DAY)
+	check(not h.has_word(FieldHares.DAY), "once said, no more today")
+	var one: FieldHares.Hare = h.hares[1]
+	var cell: Vector2i = Aim.feet_cell(one.at())
+	if cell != Aim.feet_cell(feet):
+		d.set_value(WorldData.Layer.WALL, cell, 1)
+		_goes_quiet(h, d, feet, LostHare.LOOK_TICKS + 1)
+		check(LostHare._is_open(d, Aim.feet_cell(one.at())), "a wall built where one sat: it is not in it")
+	h.rest()
+
+
+func _goes_quiet(h: FieldHares, d: WorldData, feet: Vector2, ticks: int) -> void:
+	for i: int in ticks:
+		_tick += 1
+		h.step(_parent, d, FieldHares.DAY, mini(_tick, FieldHares.UNTIL - 1), feet, false)
 
 
 ## A place in the field one stands on with room about it.

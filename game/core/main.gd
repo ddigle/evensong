@@ -413,9 +413,8 @@ var _beasts_met: bool = false  # they were stepped once: whoever comes from then
 var hare: LostHare = LostHare.new()
 ## The young deer that stayed behind (step_fawn).
 var fawn: LostFawn = LostFawn.new()
-## The hares of one morning in the farmer's field (step_field_hares), and that he has a word to say on them.
+## The hares of one morning in the farmer's field (step_field_hares).
 var field_hares: FieldHares = FieldHares.new()
-var _hares_word: bool = false
 ## The village dances this evening (Feast; step_folk), and the last day it was told of.
 var feast: bool = false
 var _feast_said: int = -1
@@ -1709,12 +1708,14 @@ func _pressed(p: Player, cell: Vector2i) -> FKey.Does:
 	return FKey.press(p, cell, folk, beasts, things, _small_one(p, cell), lamp_evening, p == player and _vow_again())
 
 
-## The young deer if F by player `p` on tile `cell` is for it, one of the field's hares if it is for that, else the hare.
+## The young deer if F by player `p` on tile `cell` is for it, else the hare, or one of the field's that is nearer.
 func _small_one(p: Player, cell: Vector2i) -> LostHare:
 	if FKey.strokes_hare(p, cell, fawn):
 		return fawn
 	var one: LostHare = field_hares.stroked(p.sim_position, Vector2(Aim.SECTOR_OFFSETS[posmod(p.aim_sector, 8)]))
-	return one if one != null and FKey.strokes_hare(p, cell, one) else hare
+	if one == null or not FKey.strokes_hare(p, cell, one):
+		return hare
+	return hare if FKey.strokes_hare(p, cell, hare) and hare._at.distance_to(p.sim_position) < one._at.distance_to(p.sim_position) else one
 
 
 ## F at the smith's new grindstone (VillageTales.hone): what is in hand does not wear for its next uses, as after the blow at the anvil. Once a day, in a
@@ -3264,7 +3265,6 @@ func step_field_hares() -> void:
 	var w: GameWorld = current_world()
 	if w == null or w.data == null or not w.visible or w.data.map_id != Config.MAP_SURFACE or _in_session() or folk == null:
 		field_hares.rest()
-		_hares_word = false
 		return
 	var feet: Vector2 = player.sim_position if player.data == w.data and player.vitals.alive() else Vector2.INF
 	var others: PackedVector2Array = []
@@ -3273,12 +3273,11 @@ func step_field_hares() -> void:
 			others.append(v.position)
 	var a: Arena = arenas.get(Config.MAP_SURFACE)
 	var alarm: bool = _at_arms(player) or Meal.foes_by(player, a)
-	if field_hares.step(w.entities, w.data, sky_day(), day_clock.ticks, feet, alarm, others) == FieldHares.Word.BY_HIM:
-		_hares_word = true
-		print("EVENSONG_HARES by him day=%d tick=%d" % [sky_day(), day_clock.ticks])
-	if _hares_word and field_hares.by_him() and folk.can_say(&"farmer", feet, FieldHares.CALLS_PX):
-		_hares_word = false
+	field_hares.step(w.entities, w.data, sky_day(), day_clock.ticks, feet, alarm, others)
+	if field_hares.has_word(sky_day()) and folk.can_say(&"farmer", feet, FieldHares.CALLS_PX):
+		field_hares.tells(sky_day())
 		folk.hail(&"farmer", NamesKo.HARES_BY_HIM)
+		print("EVENSONG_HARES by him day=%d tick=%d" % [sky_day(), day_clock.ticks])
 
 
 ## He took the stairs from a dungeon, the hare with him (LostHare.goes_up) or not.
