@@ -891,7 +891,7 @@ class Newcomer:
 		var p: WorldProgress = main.world_progress()
 		var t: int = _clock()
 		var dusk: int = LampEvening.FROM
-		if (main.hud.next_hint + "".join(main.hud.next_step)).contains(NamesKo.HINT_LAMPS):
+		if "".join(_said()).contains(NamesKo.HINT_LAMPS):
 			_lamps_day = p.day
 		var lamps: bool = _lamps_day == p.day and t > dusk - 90 * 60 and t < dusk + 60 * 60
 		if main.current_map != Config.MAP_SURFACE:
@@ -919,7 +919,7 @@ class Newcomer:
 		if r == null or v == null:
 			return ""
 		if not main.visit.told(&"farmer", p):
-			return _talk_to(v, "asks the farmer") if (main.hud.next_hint + "".join(main.hud.next_step)).contains(Main.asks_row(&"farmer")) and _once("ask", 4) else ""
+			return _talk_to(v, "asks the farmer") if "".join(_said()).contains(Main.asks_row(&"farmer")) and _once("ask", 4) else ""
 		if t >= Config.DAY_TICKS:
 			return ""
 		if VillagerTalk.held(main.player.inventory, r.item) >= r.count:
@@ -929,7 +929,7 @@ class Newcomer:
 	## What the row says of the farmer's seeds (FirstField): one sown, or one cut.
 	func _field() -> String:
 		var at: FirstField.At = FirstField.at(main.world_progress())
-		if main._field_row.is_empty() or not (main.hud.next_hint + "".join(main.hud.next_step)).contains(main._field_row) or not _once("field", 12):
+		if main._field_row.is_empty() or not "".join(_said()).contains(main._field_row) or not _once("field", 12):
 			return ""
 		var sows: bool = at == FirstField.At.GIVEN
 		var its: Array[Vector2i] = VillageFavour._garden(data()).filter(func(c: Vector2i) -> bool:
