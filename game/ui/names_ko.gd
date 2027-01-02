@@ -1219,6 +1219,10 @@ const HINT_SILVER_TOO: String = "이곳 벽의 은광석으로 {item}도 만듭�
 const HINT_SILVER_UP: String = "{item}의 은광석 {have}/{need} · 타락한 던전에서 캡니다"  # up on the surface, where nothing else is to be said
 const HINT_SILVER_ALL: String = "은이 모였습니다 · {where}에서 {item}"
 const HINT_SILVER_SHORT: String = "은이 모였습니다 · {item}에는 {more}"
+## The same three of the armour and its hat together: the line has no room for the words of one (the middle half of the picture).
+const HINT_SILVER_TWO: String = "이곳 은광석으로 {item}도 만듭니다 · {have}/{need}"
+const HINT_SILVER_TWO_UP: String = "{item}의 은광석 {have}/{need} · 타락한 던전에서"
+const HINT_SILVER_TWO_ALL: String = "은이 모였습니다 · 지상 모루에서 {item}"
 const UP_ANVIL: String = "지상의 모루"
 ## The same row when nothing else is left for it, to who has an element's crystal and none on his weapon (Main.element_way). PROVISIONAL words.
 const HINT_ELEMENT: String = "{crystal} {have}/{need} · 모이면 {weapon}에 입힙니다"
@@ -2514,6 +2518,26 @@ static func with_swap(line: String) -> String:
 ## ending in Hangul takes `open`.
 static func josa(word: String, closed: String, open: String) -> String:
 	return word + (closed if _ends_closed(word) else open)
+
+
+## "은 갑옷과 모자": of two names that begin with the same word the second goes without it.
+static func both(ids: Array[StringName]) -> String:
+	if ids.size() < 2:
+		return item(ids[0])
+	var first: String = item(ids[0])
+	var second: String = item(ids[1])
+	var word: String = first.get_slice(" ", 0) + " "
+	return josa(first, "과", "와") + " " + (second.trim_prefix(word) if first.begins_with(word) else second)
+
+
+## How far he is with the silver for `pieces` (Main.silver_way), down where it is or up here.
+static func hint_silver(pieces: Array[StringName], have: int, need: int, down: bool) -> String:
+	var words: String = (HINT_SILVER_TWO if down else HINT_SILVER_TWO_UP) if pieces.size() > 1 else HINT_SILVER_UP if not down else HINT_SILVER_TOO if Gear.is_armor(pieces[0]) else HINT_SILVER
+	return words.format({"item": both(pieces), "have": have, "need": need})
+
+
+static func hint_silver_all(pieces: Array[StringName], up: bool) -> String:
+	return (HINT_SILVER_TWO_ALL if pieces.size() > 1 and not up else HINT_SILVER_ALL).format({"where": station(Crafting.ANVIL) if up else UP_ANVIL, "item": with_key(both(pieces))})
 
 
 ## A key's name with 로 or 으로 ("F로", "휠로", "우클릭으로": after a final ㄹ it is 로).
