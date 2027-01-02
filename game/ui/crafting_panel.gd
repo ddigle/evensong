@@ -116,6 +116,9 @@ var shared: bool = false
 var vows: Array[StringName] = []
 ## The talents open to him (null: none may be cut in here), a row each for what silver gear he has with him.
 var talents: Talents = null
+## The kind whose talent he may cut in now and has not, which the next step's line tells him of above ground (Main.talent_to_cut; &"": none): its rows are in
+## view as he opens it.
+var cut: StringName = &""
 ## Which rows are new to him (Main; null: none are).
 var fresh: FreshRows = null
 ## Whose vows they are (the day's card says how many he has done).
@@ -220,7 +223,8 @@ func refresh() -> void:
 
 
 ## Playtest 12-11 (craft-4): the row the panel opens on: the first altar upgrade whose relic is in the bag and that has not raised the altar yet
-## (its tier not passed), else the first row that may be made now, else the first. Of those from `from` to before `to` (-1: all).
+## (its tier not passed), else the first row that may be made now, by its turn (_turn: a press there is to take him on, never to make what he has again), else
+## the first but for those. Of those from `from` to before `to` (-1: all).
 func first_pick(from: int = 0, to: int = -1) -> int:
 	var end: int = recipes.size() if to < 0 else mini(to, recipes.size())
 	for i: int in range(from, end):
@@ -230,24 +234,56 @@ func first_pick(from: int = 0, to: int = -1) -> int:
 		var why: String = Crafting.refusal(r, class_id, inventory, progress, surface, chests)
 		if why != Crafting.WHY_TIER_PAST and why != Crafting.WHY_TIER_MAX:
 			return i
-	for exact: bool in [true, false]:  # R83: a row its inputs meet at their own grade first (fine herbs open on the fine potion), or the ore of its bars
-		for i: int in range(from, end):
-			if recipes[i].day or recipes[i].tomb or recipes[i].for_him():
-				continue  # it costs nothing, so it always could: it waits to be looked for; and a talent or a gleam is chosen, never pressed by the way
-			if Crafting.refusal(recipes[i], class_id, inventory, progress, surface, chests).is_empty() \
-					and (not exact or Crafting.exact_inputs(inventory, recipes[i], chests) or not Crafting.steps(recipes[i], class_id, inventory, progress, surface, chests).is_empty()):
-				return i
+	for turn: int in TURNS:
+		for exact: bool in [true, false]:  # R83: a row its inputs meet at their own grade first (fine herbs open on the fine potion), or the ore of its bars
+			for i: int in range(from, end):
+				if recipes[i].day or recipes[i].tomb or recipes[i].for_him() or _turn(recipes[i]) != turn:
+					continue  # it costs nothing, so it always could: it waits to be looked for; and a talent or a gleam is chosen, never pressed by the way
+				if Crafting.refusal(recipes[i], class_id, inventory, progress, surface, chests).is_empty() \
+						and (not exact or Crafting.exact_inputs(inventory, recipes[i], chests) or not Crafting.steps(recipes[i], class_id, inventory, progress, surface, chests).is_empty()):
+					return i
+	for i: int in range(from, end):
+		if not recipes[i].for_him() and _turn(recipes[i]) < TURNS:
+			return i
 	return from
 
 
+const TURNS: int = 3
+
+
+## Whose turn row `r` is when the frame looks for its place: 0 what stands on top (tops), and a weapon of his or an armour that does more than all he has with
+## him, 1 the next pickaxe or axe, 2 all else. TURNS: never, gear no better than what he has (a spare is looked for), and what only others fight with.
+func _turn(r: Crafting.Recipe) -> int:
+	if tops.has(r):
+		return 0
+	if r.is_repair() or r.enchants() or Gear.max_durability(r.output) == 0 and Gear.base(r.output) != Forest.AXE:
+		return 2
+	var its: StringName = Gear.base(r.output)
+	if Gear.is_armor(r.output) or its == Combat.class_weapon(class_id):
+		return 0 if Gear.outdoes_all(inventory, r.output) else TURNS
+	if Crafting.OTHERS_WEAPONS.has(its):
+		return TURNS
+	var best: int = -1  # the best tool of this kind he has
+	for s: ItemStack in inventory.slots:
+		if s != null and not s.broken() and Gear.base(s.id) == its:
+			best = maxi(best, Gear.tier(s.id))
+	if best < 0:
+		return 2
+	return 1 if best < Gear.tier(r.output) and its != Farming.SICKLE else TURNS  # a better sickle reaps no better: it is the herbalist's weapon
+
+
 ## The first time he opens it after a kind's talents did (Talents.fresh), their rows are in view under the one that makes their piece, wherever the frame would
-## have rolled the list: it goes on what may be made there. They are not framed: a press would take the price. With none of those: as many of the new rows
+## have rolled the list: it goes on what may be made there. They are not framed: a press would take the price. Later too, while one may be cut (cut) and
+## nothing is to be mended. With none of those: as many of the new rows
 ## (FreshRows) as it can show, rolled no farther than that takes.
 func _show_new() -> void:
-	if talents == null or talents.fresh.is_empty():
+	var kinds: Array[StringName] = talents.fresh if talents != null else ([] as Array[StringName])
+	if kinds.is_empty() and not cut.is_empty() and tops.is_empty():  # what is to be mended comes before it
+		kinds = [cut]
+	if kinds.is_empty():
 		_show_fresh()
 		return
-	var at: int = recipes.find_custom(func(r: Crafting.Recipe) -> bool: return talents.fresh.has(Talents.kind_of(r.rune)))
+	var at: int = recipes.find_custom(func(r: Crafting.Recipe) -> bool: return kinds.has(Talents.kind_of(r.rune)))
 	if at < 0:
 		return
 	talents.fresh = talents.fresh.filter(func(k: StringName) -> bool: return not recipes.any(func(r: Crafting.Recipe) -> bool: return Talents.kind_of(r.rune) == k))

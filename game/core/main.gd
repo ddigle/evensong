@@ -8166,6 +8166,7 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	hud.crafting.vows = _vows_open()
 	hud.crafting.deeds = vow
 	hud.crafting.talents = talents
+	hud.crafting.cut = talent_to_cut(player.inventory, talents, player.class_id())
 	hud.crafting.fresh = fresh_rows
 	hud.crafting.whence = _whence()
 	hud.crafting.loadout = hud.chest.loadout
