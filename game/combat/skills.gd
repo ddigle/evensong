@@ -741,7 +741,7 @@ static func on_ground(p: Player, id: StringName, cursor: Vector2) -> Vector2:
 		return cursor
 	var under: PackedVector2Array = []
 	for h: HereticSim in a.heretics:
-		if h.alive() and _on_body(cursor, h.pos, Config.BODY_HIT_RADIUS_PX, Config.BODY_HIT_HEIGHT_PX):
+		if h.open() and _on_body(cursor, h.pos, Config.BODY_HIT_RADIUS_PX, Config.BODY_HIT_HEIGHT_PX):
 			under.append(h.pos)
 	for c: CreatureSim in a.hunted():
 		if c.alive() and _on_body(cursor, c.pos, c.num_f("hit_radius_px"), c.num_f("hit_height_px")):

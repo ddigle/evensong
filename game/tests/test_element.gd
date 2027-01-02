@@ -179,7 +179,7 @@ func _check_crystals() -> void:
 				break
 		check(inv.count_of(&"ore_copper") == 1 and inv.count_of(want) == 1, "the ore and its crystal: %s" % want)
 	# An elite's kill takes a serial a row: however many rows, the elements come mixed.
-	for rows: Array in [Config.HERETIC_ELITE_DROPS, Config.CORRUPTED_ELITE_DROPS]:
+	for rows: Array in [Config.HERETIC_ELITE_DROPS, Config.CORRUPTED_ELITE_DROPS, Config.THIRD_ELITE_DROPS]:
 		var of_them: Dictionary[StringName, int] = {}
 		for kill: int in 30:
 			var left: StringName = Element.elite_crystal(100 + kill * rows.size())
@@ -188,7 +188,7 @@ func _check_crystals() -> void:
 		for left: StringName in of_them:
 			even = even and of_them[left] >= 4
 		check(even, "elites of %d rows leave all three: %s" % [rows.size(), of_them])
-	for rows: Array in [Config.HERETIC_ELITE_DROPS, Config.CORRUPTED_ELITE_DROPS]:
+	for rows: Array in [Config.HERETIC_ELITE_DROPS, Config.CORRUPTED_ELITE_DROPS, Config.THIRD_ELITE_DROPS]:
 		check(rows.any(func(row: Array) -> bool: return row[0] == Config.ANY_CRYSTAL), "every elite leaves one: a world with no ore left has them too")
 
 

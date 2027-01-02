@@ -691,7 +691,7 @@ var marks_seen: Dictionary[String, Dictionary] = {"stunned": {}, "slowed": {}, "
 var warded_seen: Dictionary[int, bool] = {}
 ## 2-4a: the bursts that end something drawn at t_fresh, or hurt when they show: at t_fresh whoever made them.
 const FRESH_BURSTS: Array[int] = [Arena.BurstKind.SHIELD_BREAK, Arena.BurstKind.FIRE_OUT, Arena.BurstKind.DAZE, Arena.BurstKind.POOL_CLEAN,
-	Arena.BurstKind.BODY_BURST, Arena.BurstKind.GULP, Arena.BurstKind.BREATH]
+	Arena.BurstKind.BODY_BURST, Arena.BurstKind.GULP, Arena.BurstKind.BREATH, Arena.BurstKind.GUARDED]
 ## 2-4a: what the heretics threw and left, by id (their own ids, not the players' shots'): bolts and spits, bottles, burning ground and pools.
 var foe_shots: Dictionary[int, FoeShotTrack] = {}
 var bombs: Dictionary[int, BombTrack] = {}
@@ -2268,6 +2268,8 @@ static func _fresh_attack(tr: FoeTrack, h: HereticSim, sampled: int, t_fresh: fl
 					if x.tick > sampled and x.tick <= minf(t_fresh, at.end.tick + HereticArt.LAND_TICKS) and x.e.state == HereticSim.State.CHASE:
 						h.facing = x.e.facing
 		return
+	if h.kind == HereticSim.HORNED:
+		h.attack_at = at.last.e.spot  # how long it takes is by it (HereticSim.slams)
 	if h.kind == HereticSim.BLOATED:
 		st = mini(st, h.telegraph() - 1)  # swollen until the word that it burst
 	elif not h.charges() and st >= h.attack_len():
@@ -2287,7 +2289,9 @@ static func _fresh_attack(tr: FoeTrack, h: HereticSim, sampled: int, t_fresh: fl
 			h.attack_dir = Vector2.from_angle(e.angle)
 		NetProtocol.ENEMY_TAIL_SPOT:
 			h.attack_at = e.spot
-			h.attack_dir = h.pos.direction_to(e.spot)
+			h.attack_dir = h.pos.direction_to(e.spot) if e.spot != Vector2.ZERO and h.kind != HereticSim.SHADOW else Vector2(PlayerSim.facing_vector(e.facing))
+			if h.kind == HereticSim.SHADOW and st >= h.num_i("gone"):
+				h.pos = e.spot  # it did not walk there
 	if tr.running(at, t_fresh):
 		h.walking = h.charging()
 		h.pos = tr.run_pos(at, t_fresh, world)

@@ -58,7 +58,7 @@ static func face_of(id: int) -> int:
 static func names_of(kind: StringName, elite: bool, face: int) -> Array[String]:
 	var names: Dictionary[StringName, Array] = _elites if elite else _names
 	if not names.has(kind):  # it is asked for in every frame
-		var plain: String = "foe_%s%s" % [kind, "_elite" if elite else ""]
+		var plain: String = "foe_%s%s" % [HereticArt.LOOKS_AS.get(kind, kind), "_elite" if elite else ""]
 		var by_face: Array[Array] = []
 		for i: int in FACES.size():
 			by_face.append([plain + FACES[i], plain, plain + FACES[1 - i]] as Array[String])

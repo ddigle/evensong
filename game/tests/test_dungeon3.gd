@@ -185,7 +185,7 @@ func _check_spawns() -> void:
 	var kinds: Dictionary[StringName, int] = {}
 	for id: int in range(1, 200):
 		kinds[a.roll_kind(id)] = 1
-	check(kinds.size() == 2 and kinds.has(HereticSim.HOUND) and kinds.has(HereticSim.BLOATED), "two kinds: %s" % str(kinds.keys()))
+	check(kinds.size() == 3 and kinds.has(HereticSim.HORNED) and kinds.has(HereticSim.SHADOW) and kinds.has(HereticSim.SCORCHER), "three kinds: %s" % str(kinds.keys()))
 
 
 ## Without one the file is what it was (its place holds the one byte), with one it comes back.

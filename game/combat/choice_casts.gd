@@ -407,6 +407,7 @@ func step(players: Array[Player] = []) -> void:
 		while c.done < c.spots.size() and c.age >= c.lands_at(c.done):
 			c.done += 1
 			a.striking = HereticSim.Struck.HAND_SKILL if c.skill == Skills.UPHEAVAL and c.done == 1 else HereticSim.Struck.CAST  # the pickaxe itself strikes the ground
+			a.cast_at = c.spots[c.done - 1]
 			_land(c, c.spots[c.done - 1])
 			a.striking = HereticSim.Struck.AFAR
 			a.shake(c.spots[c.done - 1], c.radius, c.owner_id)
@@ -482,7 +483,7 @@ func _land(c: Cast, at: Vector2) -> void:
 	if not c.blows.is_empty():
 		c.damage = c.blows[c.done - 1]
 	for h: HereticSim in a.heretics:
-		if h.alive() and (h.get_instance_id() == only if only != 0 else a.in_circle(at, c.radius, h) and not c.past(h.pos)) and c.meets(h):
+		if h.open() and (h.get_instance_id() == only if only != 0 else a.in_circle(at, c.radius, h) and not c.past(h.pos)) and c.meets(h):
 			_on_heretic(c, at, h)
 	var foes: int = c.hits - was
 	for q: CreatureSim in a.hunted():

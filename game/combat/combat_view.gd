@@ -267,7 +267,7 @@ func sync(players: Array[Player] = [], force: bool = false) -> void:
 		node.show_prayer(HereticKindsView.prayer(arena) if h == praying else -1.0)
 		node.risen = SaintView.risen(arena.boss, h.pos) if h.kind == HereticSim.ROOT else 1.0
 		node.show_sim(h)
-		node.visible = h.kind != &"root" or not SaintView.below(arena.boss, h.pos)  # 2-3: one the saint called comes up inside its roots
+		node.visible = not h.gone() and (h.kind != &"root" or not SaintView.below(arena.boss, h.pos))  # 2-3: one the saint called comes up inside its roots
 	for id: int in heretics.keys():
 		if not seen.has(id):
 			_free(heretics[id])
@@ -458,7 +458,7 @@ func _shot_node(s: Arena.Shot) -> Node2D:
 func _sync_bursts() -> void:
 	var seen: Dictionary[int, bool] = {}
 	for b: Arena.Burst in arena.bursts:
-		if b.kind == Arena.BurstKind.GULP:
+		if b.kind == Arena.BurstKind.GULP or b.kind == Arena.BurstKind.GUARDED:
 			continue  # HereticKindsView._sync_gulps
 		seen[b.id] = true
 		var n: Node2D = bursts.get(b.id, null)

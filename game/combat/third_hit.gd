@@ -50,7 +50,7 @@ func swing(p: Player, item: StringName, dir: Vector2, struck: Array[HereticSim],
 	var slow_ticks: int = roundi(num(item, "slow_ticks"))
 	var felt: bool = false
 	for h: HereticSim in struck:
-		if not h.alive():
+		if not h.open():
 			continue
 		var away: Vector2 = _away(p.sim_position, h.pos, dir)
 		felt = push > 0.0 and a._push(h, away, push) > 0.0 or felt

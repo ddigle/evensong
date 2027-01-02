@@ -1353,7 +1353,7 @@ func _say_late(m: NetMember, why: String, slot: int = -1) -> void:
 
 ## What puts a player down (Player.felled_by), by its number in a FELLED note: only ever added to, at the end.
 const FELLED_WHYS: Array[StringName] = [&"knife", &"crossbow", &"flagellant", &"hound", &"root", &"fire_hits", &"pool_hits", &"burst_hits",
-	&"cleave", &"bolt", &"burn", &"scatter", &"cross", &"slam", &"debris", &"roof"]
+	&"cleave", &"bolt", &"burn", &"scatter", &"cross", &"slam", &"debris", &"roof", &"horned", &"shadow", &"scorcher"]
 
 
 ## By what, of the number in a FELLED note (&"": a later build's).

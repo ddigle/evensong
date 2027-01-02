@@ -317,7 +317,8 @@ func _check_rising(v: Heretic, h: HereticSim) -> void:
 ## Every kind, with what its blow is: seen to land when it does, and no error in whatever it does.
 func _check_kinds() -> void:
 	for kind: StringName in Config.HERETIC_KINDS:
-		TallSheet._known["foe_%s" % kind] = _made(_with(foe(), "glow"))
+		var sheet: String = "foe_%s" % HereticArt.LOOKS_AS.get(kind, kind)
+		TallSheet._known[sheet] = _made(_with(foe(), "glow"))
 		var h: HereticSim = _sim(kind)
 		var v: Heretic = add_node(Heretic.new()) as Heretic
 		v.show_sim(h)
@@ -354,7 +355,7 @@ func _check_kinds() -> void:
 		h.stun_ticks = 0
 		v.queue_free()
 		_check_blows(kind)
-		TallSheet._known["foe_%s" % kind] = null
+		TallSheet._known[sheet] = null
 	_check_own_ways()
 	_check_let_go()
 

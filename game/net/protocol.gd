@@ -2981,14 +2981,14 @@ static func timed_state(state: int) -> bool:
 
 
 ## 2-4a (v18): the bytes that follow a heretic's 18 (0, 2 or 4): while it attacks, what its kind aims along (ENEMY_TAIL_ANGLE: the crossbow, the
-## flagellant, the hound, the root) or at (ENEMY_TAIL_SPOT: the firebomb).
+## flagellant, the hound, the root) or at (ENEMY_TAIL_SPOT: the firebomb, the third dungeon's; zero: the horned one's blow is not its heavy one).
 static func enemy_tail(kind: StringName, state: int) -> int:
 	if state != HereticSim.State.ATTACK:
 		return 0
 	match kind:
 		HereticSim.CROSSBOW, HereticSim.FLAGELLANT, HereticSim.HOUND, HereticSim.ROOT:
 			return ENEMY_TAIL_ANGLE
-		HereticSim.FIREBOMB:
+		HereticSim.FIREBOMB, HereticSim.HORNED, HereticSim.SHADOW, HereticSim.SCORCHER:
 			return ENEMY_TAIL_SPOT
 	return 0
 
