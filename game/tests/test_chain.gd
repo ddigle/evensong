@@ -347,7 +347,8 @@ func _check_cards_of(boxed: bool, spare: int, pad: bool) -> int:
 						check(card.says(NamesKo.chain(by, n)), "%s: what goes, and for how much (%s)" % [what, card.blocks])
 						from += n * by.inputs[0].count if not left.has(by.inputs[0].item) else 0
 						left[by.inputs[0].item] = Crafting.have_input(inv, by.inputs[0], chests) - n * by.inputs[0].count
-					check(card.says(NamesKo.chain_left(left, InfoCard.row_width())), "%s: what is left, and of what: %s (%s)" % [what, left, card.blocks])
+					var full: bool = r.forges and InfoCard.height_of(card, InfoCard.rows_of(card).size()) + UiText.LINE > InfoCard.BESIDE_MAX_H  # of three materials and a chest's share: no row left for it
+					check(card.says(NamesKo.chain_left(left, InfoCard.row_width())) or full, "%s: what is left, and of what: %s (%s)" % [what, left, card.blocks])
 					for i: Crafting.Ingredient in r.inputs:
 						var by: Crafting.Recipe = Crafting.made_here(r, i)
 						check_eq(panel.raw_of(r, i), by.inputs[0].item if steps.has(by) else &"", "%s: marked in the row, and nothing else (%s)" % [what, i.item])

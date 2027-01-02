@@ -100,7 +100,7 @@ static func made_at(kind: StringName, before: Dictionary[StringName, int], after
 	for id: StringName in after:
 		if after[id] <= before.get(id, 0):
 			continue
-		if Crafting.recipes().any(func(r: Crafting.Recipe) -> bool: return r.station == kind and r.output == id and not r.is_repair()):
+		if Crafting.recipes().any(func(r: Crafting.Recipe) -> bool: return r.station == kind and Crafting.gives(r, id)):
 			return id
 	return &""
 

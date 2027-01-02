@@ -83,12 +83,13 @@ func _check_short() -> void:
 		if not Hud.can_pin(one, one.classes[0] if not one.classes.is_empty() else "paladin"):
 			continue
 		for i: Crafting.Ingredient in one.inputs:
-			check(not i.items().any(func(id: StringName) -> bool: return Gear.max_durability(id) > 0), "%s: no gear in what may be kept: the arrow of better gear and the corner are never on one slot" % one.id)
+			check(i.stays and one.forges and not Crafting.does_any(ItemStack.new(i.item, 1, 0), [i] as Array[Crafting.Ingredient]) or not i.items().any(func(id: StringName) -> bool: return Gear.max_durability(id) > 0),
+				"%s: no gear in what may be kept but what is forged anew, which has no corner: the arrow of better gear and the corner are never on one slot" % one.id)
 			var needs: Array[Crafting.Ingredient] = [i]
 			if i.grade == ItemDB.Grade.FINE:
 				graded += 1
 				check(not Crafting.does_any(ItemStack.new(i.item, 1, ItemDB.Grade.COMMON), needs), "%s: common %s does not do" % [one.id, i.item])
-			check(i.items().all(func(id: StringName) -> bool: return Crafting.does_any(ItemStack.new(id, 1, maxi(i.grade, 0)), needs)), "%s: any of its items does" % one.id)
+			check(i.items().all(func(id: StringName) -> bool: return Crafting.does_any(ItemStack.new(id, 1, maxi(i.grade, 0)), needs, true)), "%s: any of its items does" % one.id)
 	check(graded > 0 and not Crafting.does_any(null, Crafting.short_of(r, Inventory.new(), [])), "setup: some ask for a grade; an empty slot is nothing")
 
 

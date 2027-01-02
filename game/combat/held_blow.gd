@@ -11,6 +11,8 @@ extends RefCounted
 ##            And while its button is still down nobody knows yet which of the two it is: with somebody before him within NEAR_PX it waits as the held one does ("첫 칼":
 ##            the first blow of one who came up with the button down cut the air nine times in ten), and let go before HELD_TICKS it was a click
 ##   nor      elsewhere what flies (a bow, a staff), but while whom he walks at is round a corner or out of its range (_out_of_shot), nor what is no weapon (an axe, a hoe)
+##   nor      the horned one's shield, while it is at an attack and so does not turn: he who walks past it is on his way to its back ("방패를 돌아서"). Each blow
+##            on its front held his feet for as long as he would have needed, and with the button down nobody ever came round
 ## A skill by hand (SKILLS) whose key he presses as he walks waits the same way, but for SKILL_TICKS at the most ("걸으며 누른 스킬"): it holds the feet too, and
 ## pressed two tiles too early it was gone for as long as it takes to be ready again, and had met nobody. Its slot is framed the while (Player.waiting_skill).
 ## A guest sees them late and is heard late: what stands just under his blade here has walked off there. So he waits for that much more of their walk (late).
@@ -50,6 +52,8 @@ const LIFT_TICKS: int = 8
 const BACK_TICKS: int = 14
 ## PROVISIONAL: whose feet got no farther than this (px) in so many ticks of walking one way is up against something: he walks to nobody, and his blows come.
 const STUCK_TICKS: int = 12
+## PROVISIONAL: he walks past a shield and not at it, so far (degrees) off the way to it: of eight ways the nearest to straight at it is never more than 22.5 off.
+const PAST_DEG: float = 30.0
 const STUCK_PX: float = 1.0
 
 ## PROVISIONAL, for a guest: so many ticks of his lateness are made up for over there, where his blow meets a foe where it was FoeTrail.TICKS ago too (two more: on a
@@ -112,8 +116,8 @@ func _on(id: int, pos: Vector2) -> PackedVector2Array:
 	return walk
 
 
-## Whether the next blow of `p` with `held` along aim code `aim`, for tile `cell`, waits.
-func waits(a: Arena, p: Player, held: ItemStack, aim: int, cell: Vector2i) -> bool:
+## Whether the next blow of `p` with `held` along aim code `aim`, for tile `cell`, waits. `way`: how he walks with the button held on (a click by itself says nothing of it).
+func waits(a: Arena, p: Player, held: ItemStack, aim: int, cell: Vector2i, way: Vector2i = Vector2i.ZERO) -> bool:
 	var item: StringName = held.id if held != null else &""
 	var blow: Combat.Attack = Combat.attack_of(p, item)
 	if off or a == null or blow == null:
@@ -132,13 +136,19 @@ func waits(a: Arena, p: Player, held: ItemStack, aim: int, cell: Vector2i) -> bo
 	var ticks: int = Combat.impact_tick(item) / (Config.THIEF_PACE if Thief.blades(p, item) else 1)
 	var digs: bool = BossFight.miner_blow(p, item)  # Arena.dig_roots: a blade on the tile beside a root meets nothing
 	for h: HereticSim in a.heretics:
-		if h.open() and (digs and h.rooted() and BladeWall.next_to(Aim.feet_cell(h.pos), cell) and Combat.line_clear(a.data, Combat.body_point(p.sim_position), Combat.body_point(h.pos)) \
+		if h.open() and not _past_shield(p, h, way) and (digs and h.rooted() and BladeWall.next_to(Aim.feet_cell(h.pos), cell) and Combat.line_clear(a.data, Combat.body_point(p.sim_position), Combat.body_point(h.pos)) \
 				or _meets(a, p, dir, h.id, h.pos, blow, ticks)):
 			return false
 	for c: CreatureSim in a.hunted():
 		if c.alive() and _meets(a, p, dir, -1 - c.id, c.pos, blow, ticks):
 			return false
 	return not BladeWall.stands_in(a, p.sim_position, dir, blow.reach, blow.arc_deg, cell, not _chases(a, p, dir, false))
+
+
+## Whether he who walks `way` goes round `h`'s shield: it is between them, and it does not turn now.
+static func _past_shield(p: Player, h: HereticSim, way: Vector2i) -> bool:
+	return way != Vector2i.ZERO and h.state == HereticSim.State.ATTACK and h.guards(p.sim_position) \
+		and absf(Vector2(way).angle_to(h.pos - p.sim_position)) > deg_to_rad(PAST_DEG)
 
 
 ## Whether he walks at somebody along `dir` and not at the wall, the ripe crop or the shrine beside him, which the blow would take. Who held the button down after one that

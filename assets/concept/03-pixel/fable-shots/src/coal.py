@@ -1,7 +1,8 @@
 # 밤에 이단이 지니는 숯불(Embers3D)의 새 구도판: 사슬에 매단 쇠향로에 숯이 달아오르고 작은 불꽃이 핀다. 원본은 이 파일의 규칙뿐이다(생성 0회).
 # 옛 것은 셰이더가 그 자리에서 찍는 다섯 px짜리 잔이라, 새 구도에서는 몸보다 네 배 굵은 네모였다.
-# 출력: ../coal_f01.png (--copy: game/art/fable/shots/에도). 한 줄에 여덟 장, 한 장이 24 x 44 도트, 숯의 한가운데가 (11.5, 27.5).
-"""The coal a heretic is seen by at night, at four dots to a px: eight pictures in a row."""
+# 아랫줄은 새 몸의 것: 허리띠에서 가죽끈으로 늘어뜨린 작은 쇠향로. 큰 그릇은 몸을 반이나 가리고 허공에 떠 보였다.
+# 출력: ../coal_f01.png (--copy: game/art/fable/shots/에도). 한 줄에 여덟 장씩 두 줄, 한 장이 24 x 44 도트, 불의 한가운데가 (11.5, 27.5).
+"""The coal a heretic is seen by at night, at four dots to a px: eight pictures in a row; under them the small one at a tall heretic's belt."""
 import math
 import os
 import shutil
@@ -14,6 +15,7 @@ GAME = os.path.join(HERE, "../../../../../game/art/fable/shots/coal_f01.png")
 W, H, N, MID = 24, 44, 8, (11.5, 27.5)
 IRON, EDGE, LIT, GLINT = (22, 15, 17), (44, 32, 34), (104, 34, 28), (126, 50, 38)
 LINK, LINK2 = (126, 113, 105), (90, 76, 72)    # the chains by night: dark ones were not seen, and the bowl hung on nothing
+STRAP, STRAP2, LOOP = (112, 78, 56), (66, 44, 36), (122, 108, 98)
 CORE, HOT, RED, DIM = (255, 176, 104), (255, 112, 58), (232, 52, 30), (150, 26, 20)    # what is redder than GLINT shines (embers.gdshader)
 
 LUMPS = ((4.5, 28.6), (8.0, 28.0), (11.8, 29.0), (15.3, 28.2), (18.8, 28.8), (6.4, 25.4), (10.2, 24.9), (13.6, 25.3), (16.9, 25.2), (12.0, 22.4), (8.6, 22.6))
@@ -79,10 +81,34 @@ def draw(f):
     return im
 
 
+def small(f):
+    """A censer no larger than a fist: a strap, a ring, a lid, and fire behind the slits of its belly. Redder than the lamps of a village."""
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    turn = math.tau * f / N
+    for y in range(11, 19):    # the strap, over the belt
+        im.putpixel((11, y), (STRAP if y % 3 else LOOP) + (255,))
+        im.putpixel((12, y), STRAP2 + (255,))
+    for x, y in ((11, 19), (12, 19), (10, 20), (13, 20), (11, 21), (12, 21)):
+        im.putpixel((x, y), (LOOP if y < 21 else LINK2) + (255,))
+    for y, half in ((22, 1.5), (23, 3.5), (24, 4.5)):    # the lid
+        for x in range(math.ceil(11.5 - half), math.floor(11.5 + half) + 1):
+            im.putpixel((x, y), (LINK2 if x < 11.5 - half + 2 else EDGE) + (255,))
+    for y, half in ((25, 5.5), (26, 5.5), (27, 5.5), (28, 5.5), (29, 4.5), (30, 4.5), (31, 3.5)):
+        for x in range(math.ceil(11.5 - half), math.floor(11.5 + half) + 1):
+            edge = abs(x - 11.5) > half - 1
+            slit = x in (7, 8, 10, 11, 13, 14, 16) and not edge and y < 31
+            heat = 0.9 - abs(x - 11.5 - 0.8 * math.sin(turn)) * 0.13 - (30 - y) * 0.05 + 0.14 * math.sin(2 * turn + x * 1.7)
+            im.putpixel((x, y), ((CORE if heat > 0.93 else HOT if heat > 0.6 else RED) if slit else LIT if not edge and y > 25 else EDGE if x < 11 else IRON) + (255,))
+    for x in range(10, 14):
+        im.putpixel((x, 32), (EDGE if x < 12 else IRON) + (255,))
+    return im
+
+
 if __name__ == "__main__":
-    sheet = Image.new("RGBA", (W * N, H), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (W * N, H * 2), (0, 0, 0, 0))
     for f in range(N):
         sheet.paste(draw(f), (f * W, 0))
+        sheet.paste(small(f), (f * W, H))
     sheet.save(OUT)
     print(os.path.basename(OUT), sheet.size)
     if "--copy" in sys.argv:

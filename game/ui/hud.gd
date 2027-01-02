@@ -1015,7 +1015,7 @@ func _watch_armor() -> void:
 		if Gear.part_of(id) == Gear.PART_HAT:
 			note(NamesKo.hat_note(id))
 		if Gear.steady_piece(on):
-			note(NamesKo.STEADY_ARMOR_NOTE)
+			note(NamesKo.item(id) + NamesKo.STEADY_DOES)
 		if Gear.dash_cost(on) < Config.DASH_STAMINA:
 			note(NamesKo.dash_armor_note(id))
 	_armor_seen = true
@@ -1624,10 +1624,11 @@ func _sounds() -> void:
 		_relic_told.clear()
 	elif _snd_had:
 		_watch_relics(_snd_items, items)
+		_forged_on = forged_on(_snd_worn, on, _snd_items, items) if crafting.is_open() else &""
 		# R89: only its element came or went (the circle, the break): nothing was put on.
-		if on != _snd_worn and (on_plain != _snd_worn_plain or Sfx.gained(_snd_items, items)):
+		if _forged_on.is_empty() and on != _snd_worn and (on_plain != _snd_worn_plain or Sfx.gained(_snd_items, items)):
 			_dressed(on)
-		elif items != _snd_items:
+		elif items != _snd_items or not _forged_on.is_empty():
 			var place: StringName = Sfx.AT_SHOP if shop.is_open() or bag_paid else (Sfx.AT_CHEST if chest.is_open() else &"")
 			_bag_sounds(Sfx.bag_event(_snd_items, items, crafting.station.kind if crafting.is_open() else place))
 			if crafting.is_open():
@@ -1642,6 +1643,19 @@ func _sounds() -> void:
 	_snd_items = items
 	_snd_slots = slots
 	_snd_gone = gone
+
+
+## The piece of what he wears (`was`, now `on`) that was forged anew where it is (Crafting.Recipe.forges; &"": none): what it is made of went from there, and not
+## into the bag, as when he puts one on in its place.
+static func forged_on(was: Array[StringName], on: Array[StringName], had: Dictionary[StringName, int], has: Dictionary[StringName, int]) -> StringName:
+	for id: StringName in on:
+		for of: StringName in was if Gear.is_third(id) and not was.has(id) else ([] as Array[StringName]):
+			if not on.has(of) and not Gear.is_third(of) and Gear.part_of(of) == Gear.part_of(id) and has.get(of, 0) <= had.get(of, 0) and has.get(id, 0) >= had.get(id, 0):
+				return id
+	return &""
+
+
+var _forged_on: StringName = &""
 
 
 ## What he wears is `on` now, and was _snd_worn: the piece that came, or, where none did, the one that went, is heard as what it is made of.
@@ -1686,7 +1700,10 @@ func _show_made(items: Dictionary[StringName, int], slots: PackedInt64Array, on:
 	var to: Vector2i = Vector2i(-1, -1)
 	var slot: int = -1
 	var had: int = -1
-	if what.is_empty() and kind == Crafting.CIRCLE:
+	if not _forged_on.is_empty():
+		what = _forged_on
+		to = armor_slot_origin(inventory.hotbar_size, view_size())
+	elif what.is_empty() and kind == Crafting.CIRCLE:
 		for id: StringName in on:
 			if not Element.of(id).is_empty() and not _snd_worn.has(id):
 				what = id
@@ -1697,9 +1714,9 @@ func _show_made(items: Dictionary[StringName, int], slots: PackedInt64Array, on:
 			if to.x < 0 and s != null and s.id == what and (i >= _snd_slots.size() or slots[i] != _snd_slots[i]):
 				to = slot_origin(i, inventory.hotbar_size, view_size())
 				slot = i
-				if kind != Crafting.CIRCLE or Gear.max_durability(what) == 0:
+				if kind != Crafting.CIRCLE and not Gear.is_third(what) or Gear.max_durability(what) == 0:  # what was changed where it lies is there all the while
 					had = _snd_slots[i] % SLOT_KEY if i < _snd_slots.size() and _snd_slots[i] / SLOT_KEY == slots[i] / SLOT_KEY else 0
-	var makes: Callable = func(r: Crafting.Recipe) -> bool: return r.output == what and not r.is_repair()
+	var makes: Callable = func(r: Crafting.Recipe) -> bool: return Crafting.gives(r, what)
 	var row: int = crafting.selected  # the one pressed (Main.craft_row); in a session he may be on another by the time it is made
 	if row >= crafting.recipes.size() or not makes.call(crafting.recipes[row]):
 		row = crafting.recipes.find_custom(makes)

@@ -316,7 +316,7 @@ func _go() -> void:
 
 func _fight(hand: String, c: String, gear: String, world_seed: int) -> PlayerBot.Fight:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
-	main.save_flags = PlayerBot.flags(c, PackedStringArray(["--world=FightBot", "--no-save", "--seed=%d" % world_seed, "--weather=clear"] + ([] if look.is_empty() else [look]) + ([] if draw.is_empty() else ["--test-draw=" + draw]) + [
+	main.save_flags = PlayerBot.flags(c, PackedStringArray(["--world=FightBot", "--no-save", "--seed=%d" % world_seed, "--weather=clear"] + (["--third-dungeon"] if map() == Config.MAP_DUNGEON3 else []) + ([] if look.is_empty() else [look]) + ([] if draw.is_empty() else ["--test-draw=" + draw]) + [
 		"--save-dir=" + OS.get_temp_dir().path_join("evensong_fight_bot_%d" % OS.get_process_id())]))
 	main.process_mode = Node.PROCESS_MODE_DISABLED
 	root.add_child(main)
