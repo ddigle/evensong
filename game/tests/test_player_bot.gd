@@ -42,6 +42,7 @@ func run() -> Array[String]:
 		_check_line()
 	Combat.look_from(null)
 	_check_corners()
+	_check_tilt()
 	_check_back()
 	_check_fire()
 	_check_torn()
@@ -81,6 +82,14 @@ func _check_screen(cam: MapCam) -> void:
 		check(Day1.Day.side_said("%s 깊은 곳에서" % NamesKo.side(way)).distance_to(Vector2.from_angle(way * PI / 4.0)) < 0.001, "%s: the line says %s" % [look, NamesKo.side(way)])
 	check_eq(Day1.Day.side_said("던전 깊은 곳에서"), Vector2.ZERO, "%s: the line names no side" % look)
 	MapCam.now = was
+
+
+## The pad's bot tilts the stick so that the game's own reading of it (Pad.aim_point) is where the mouse would be, for every skill as far as that goes.
+func _check_tilt() -> void:
+	for id: StringName in [&"", &"arrow_rain", &"rockfall", &"judgement", Skills.POTION_THROW] as Array[StringName]:
+		for px: float in [Pad.AIM_ARMED_PX, 60.0, 90.0] as Array[float]:
+			check(absf(lerpf(Pad.AIM_ARMED_PX, Pad.far(id), PadHands.tilt(px, Pad.AIM_ARMED_PX, id)) - px) < 0.01, "'%s': the stick points %d px off" % [id, px])
+		check_eq(PadHands.tilt(Pad.far(id) + 50.0, Pad.AIM_ARMED_PX, id), 1.0, "'%s': farther than it goes is the whole tilt" % id)
 
 
 ## Sight is a line and the body is not: from every place round a block he gets to one on the other side of its corner.

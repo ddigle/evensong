@@ -124,8 +124,8 @@ func act(a: NetBot.Action) -> void:
 		if d.length() < Pad.AIM_ARMED_PX:
 			d = a.mouse - main.player.sim_position  # a tile beside him: the way he pushes the stick is from his feet, weapon in hand or not
 		var near: float = Pad.AIM_ARMED_PX if armed else Pad.AIM_NEAR_PX
-		var tilt: float = clampf((d.length() - near) / (Pad.AIM_FAR_PX - near), 0.0, 1.0)
-		aim = pushed(d) * lerpf(Pad.STICK_DEAD + 0.01, 1.0, tilt)
+		var slot: int = a.skill_slot if a.skill_slot >= 0 else 0 if a.skill else -1
+		aim = pushed(d) * lerpf(Pad.STICK_DEAD + 0.01, 1.0, tilt(d.length(), near, Skills.slot_skill(main.player, slot) if slot >= 0 else &""))
 	_stick(JOY_AXIS_RIGHT_X, aim)
 	_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0 if a.use_held or a.use_pressed else 0.0)
 	if a.interact != _held.has(JOY_BUTTON_A):
@@ -180,6 +180,11 @@ func _button(b: int, down: bool) -> void:
 ## answer is the arrow itself.
 static func walked(dir: Vector2i, answers: bool) -> Vector2:
 	return (Vector2(dir) if answers else MapCam.now.in_picture(Vector2(dir))).normalized()
+
+
+## How far (0..1) it is tilted that points `px` off, from `near` on, for skill `id`: the whole tilt is as far as that goes.
+static func tilt(px: float, near: float, id: StringName) -> float:
+	return clampf((px - near) / (Pad.far(id) - near), 0.0, 1.0)
 
 
 ## How a stick is pushed (length 1) that is to point `way` over the ground: the other way round from Pad.aim_point.
