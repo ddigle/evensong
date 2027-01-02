@@ -28,6 +28,8 @@ from slots import OUT
 ROOT = Path(__file__).resolve().parents[5]
 GROUND = {"stone_c", "stone_mould"}
 GROUND_DIRS = ("assets/concept/04-env/fable-surface", "game/art/fable")
+# Beside the workbench, the anvil, the chest and the alchemy table (generated, their edge the dark of what it goes round) these three stood out by a black one: theirs is made so too.
+SOFT = ("relic_bench", "altar_upgrade", "altar_upgrade2")
 
 REDRAWN = {
     "armor_t1": ({"k": "1a1319", "n": "322d2d", "N": "6f7171", "i": "989a96", "I": "b7b9ba", "J": "e6e5e0", "y": "a87a08", "Y": "d09902", "W": "f6bd13", "b": "514d49"}, """
@@ -269,55 +271,55 @@ REDRAWN = {
 ..kkshhsskk.....
 ....kkkkk.......
 ................"""),
-    "relic_bench": ({"k": "2c1404", "o": "7f3907", "O": "a05f22", "p": "c07a35", "G": "f6bd13", "Y": "ffe9a8", "d": "c7a482", "D": "e2c594", "I": "f1ddb3", "w": "ffffff", "N": "8a8a90", "M": "c9ccd0"}, """
+    "relic_bench": ({"k": "1a1319", "o": "7f3907", "O": "a05f22", "p": "c07a35", "P": "bb6d25", "h": "d7904e", "G": "f6bd13", "g": "c98a10", "Y": "ffe9a8", "d": "b8926c", "D": "dcbd8a", "I": "f1ddb3", "w": "ffffff", "N": "8a8a90", "n": "5e5d66", "M": "c9ccd0"}, """
 ................
 ..........G.....
 .......G.kkk.G..
 ..kkk...kGYGk...
-.kMMMk.kGkkkGk..
-.kkMNkGkYkkkYkG.
-..kpkk.kGkkkGk..
-..kOk...kGYGk...
+.kMMNk.kGkkkGk..
+.kkMnkGkYkkkYkG.
+..kpkk.kGkkkgk..
+..kOk...kGYgk...
 .kkkkkkkkkkkkkk.
-.kpOOOOkIwwIIIk.
+.khpPPOkIwwIIDk.
 .kkkkkkkIIIIIDk.
-.kok..kkDIDIDIk.
-.kok...kGdGdGdk.
+.kok..kkDIDIDdk.
+.kok...kGdGdgdk.
 .kok...kkkokkkk.
 .kkk.....kkk....
 ................"""),
-    "altar_upgrade": ({"k": "1a1319", "q": "7d6a59", "Q": "a08973", "P": "d9bd9a", "Y": "f6bd13", "W": "fff0b0", "R": "f8a102", "I": "f1ddb3", "c": "8f2a22"}, """
+    "altar_upgrade": ({"k": "1a1319", "q": "6a5544", "Q": "a08973", "P": "d9bd9a", "p": "c0a080", "r": "84705c", "Y": "f6bd13", "y": "c98a10", "H": "ffe48a", "W": "fff0b0", "R": "f8a102", "I": "f1ddb3", "c": "8f2a22", "C": "b0402e", "d": "6a1a1a"}, """
 ................
 ..R..R..R.......
 ..W..W..W.......
 ..I..I..I.......
 .kIkkIkkIk......
-.kPPPPPPPk......
-.kQQQQQQQk.k....
-.kkkkkkkkkkYk...
-..kqqqqqkkYYYk..
-..kQcccQkYYYYYk.
-..kQcYcQkkYYYk..
-..kQcccQkkYYYk..
-.kPPPPPPPkYYYk..
-.kQQQQQQQkYYYk..
+.kPPPPPPpk......
+.kQQQQQrrk.k....
+.kkkkkkkkkkHk...
+..kqqqqqkkHYyk..
+..kQCcdrkHYYyyk.
+..kQcYcrkkHYyk..
+..kQccdrkkHYyk..
+.kPPPPPPpkHYyk..
+.kQQQQQrrkHYyk..
 .kkkkkkkkkkkkk..
 ................"""),
-    "altar_upgrade2": ({"k": "1a1319", "q": "7d6a59", "Q": "a08973", "P": "d9bd9a", "Y": "f6bd13", "W": "fff0b0", "R": "f8a102", "I": "f1ddb3", "c": "8f2a22"}, """
+    "altar_upgrade2": ({"k": "1a1319", "q": "6a5544", "Q": "a08973", "P": "d9bd9a", "p": "c0a080", "r": "84705c", "Y": "f6bd13", "y": "c98a10", "H": "ffe48a", "W": "fff0b0", "R": "f8a102", "I": "f1ddb3", "c": "8f2a22", "C": "b0402e", "d": "6a1a1a"}, """
 ................
 ..R..R..R.......
 ..W..W..W.......
 ..I..I..I..k....
-.kIkkIkkIkkYk...
-.kPPPPPPPkYYYk..
-.kQQQQQQkYYYYYk.
-.kkkkkkkkkkYkkk.
-..kqqqqqkkYYYk..
-..kQcccQkYYYYYk.
-..kQcYcQkkYYYk..
-..kQcccQkkYYYk..
-.kPPPPPPPkYYYk..
-.kQQQQQQQkYYYk..
+.kIkkIkkIkkHk...
+.kPPPPPPpkHYyk..
+.kQQQQQrkHYYyyk.
+.kkkkkkkkkkHkkk.
+..kqqqqqkkHYyk..
+..kQCcdrkHYYyyk.
+..kQcYcrkkHYyk..
+..kQccdrkkHYyk..
+.kPPPPPPpkHYyk..
+.kQQQQQrrkHYyk..
 .kkkkkkkkkkkkk..
 ................"""),
     "stone_c": ({"k": "2a211e", "a": "4a3d37", "b": "62544a", "c": "857667", "d": "9b8c7b", "e": "b9aa97"}, """
@@ -463,8 +465,35 @@ REDRAWN = {
 ................"""),
 }
 
+
+def soft(icon: tuple[dict[str, str], str]) -> tuple[dict[str, str], str]:
+    """`icon` with each dot of its edge ("k") in the dark of the colours next to it, a little redder than they are and darker toward the foot."""
+    pal, text = icon
+    rows = text.strip("\n").split("\n")
+    pal = dict(pal)
+    out = [list(r) for r in rows]
+    for y, r in enumerate(rows):
+        for x, c in enumerate(r):
+            if c != "k":
+                continue
+            by: list[tuple[bytes, int]] = []
+            for reach in (1, 2):
+                for b in range(-reach, reach + 1):
+                    for a in range(-reach, reach + 1):
+                        if 0 <= x + a < len(r) and 0 <= y + b < len(rows) and rows[y + b][x + a] not in ".k":
+                            by.append((bytes.fromhex(pal[rows[y + b][x + a]]), 1 if a and b else 2))
+                if by:
+                    break
+            own = [sum(h[i] * n for h, n in by) / sum(n for _, n in by) for i in range(3)]
+            light = 0.3 * own[0] + 0.59 * own[1] + 0.11 * own[2]
+            much = (20 + 0.154 * (1.12 - 0.34 * y / 15) * light) / max(light, 1.0)
+            out[y][x] = chr(0xE000 + y * 16 + x)
+            pal[out[y][x]] = "%02x%02x%02x" % tuple(min(255, int(v * much * k)) for v, k in zip(own, (1.12, 0.94, 0.86)))
+    return pal, "\n".join("".join(r) for r in out)
+
+
 if __name__ == "__main__":
-    draw(REDRAWN)
+    draw(REDRAWN | {name: soft(REDRAWN[name]) for name in SOFT})
     if "--copy" in sys.argv:
         for name in sorted(GROUND):
             for folder in GROUND_DIRS:
