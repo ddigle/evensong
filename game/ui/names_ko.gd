@@ -1146,7 +1146,7 @@ static func only_made(r: Crafting.Recipe) -> bool:
 
 ## The name `named` of the torch in hand with how it is thrown (TorchThrow).
 static func torch_tip(named: String) -> String:
-	return "%s · Shift+%s: 던지기" % [named, GameSettings.action_label(&"use_item")]
+	return "%s · 서서 Shift+%s: 던지기" % [named, GameSettings.action_label(&"use_item")]
 
 
 static func field_done(table: bool) -> String:

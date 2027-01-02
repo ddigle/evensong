@@ -99,7 +99,7 @@ func _check_rules() -> void:
 	var seen: Dictionary[String, StringName] = {}
 	for row: Array in GameSettings.ACTIONS:
 		var action: StringName = row[0]
-		var walk: bool = String(action).begins_with("move_")
+		var walk: bool = String(action).begins_with("move_") or action == &"walk"
 		check_eq(Pad.DEFAULTS.has(action), not walk and not Pad.FIXED.has(action), "%s: %s" % [action, "the stick" if walk else "a button"])
 		if walk or Pad.FIXED.has(action):
 			continue

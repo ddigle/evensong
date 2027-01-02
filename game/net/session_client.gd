@@ -1192,6 +1192,7 @@ func tick(action: NetBot.Action) -> void:
 	_run_clock()  # 2-4a
 	_show_crept()
 	me.throws_far = action.far
+	me.strolls = false  # the host does not hear of it yet: both would have him elsewhere
 	me.held_blow.late = _behind()  # for this frame alone: who leaves and plays on by himself is not late
 	var f: NetProtocol.InputFrame = me.make_frame(action.dir, action.mouse, action.aiming, action.use_pressed,
 		action.use_held, action.dash, action.interact, action.skill, action.skill_slot, action.drink)  # M9c: the keys 2 3 R too
