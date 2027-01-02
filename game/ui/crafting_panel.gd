@@ -110,6 +110,9 @@ var loadout: Loadout = Loadout.new()
 var tops: Array[Crafting.Recipe] = []
 ## Its blows in time one after another since the window opened: they ring up a scale (SfxScene.HAMMER_STEPS). One that misses starts it again.
 var in_time: int = 0
+## Of the alchemy table's pots (Brew), since this world was opened: the potions that count towards the next herb, and how many times one was stirred in time.
+var stirred: int = 0
+var stirs: int = 0
 ## Whether others may fight along (Main.open_crafting: in a session): a vow's card says what it asks then.
 var shared: bool = false
 ## The vows a boss may be called back with now (Vow; Main._vows_open: none already done): a row each, under the plain call's.
@@ -439,7 +442,7 @@ func card(who: Player = null, quiet: bool = false) -> InfoCard.Content:
 	var r: Crafting.Recipe = selected_recipe()
 	if station == null:
 		return null
-	if hammer != null and hammer.recipe == r:
+	if hammer != null and hammer.recipe == r and not hammer is Brew:
 		return InfoCard.of_hammer(hammer)
 	if r == null:
 		return InfoCard.of_empty_station(station.kind)
@@ -453,6 +456,9 @@ func card(who: Player = null, quiet: bool = false) -> InfoCard.Content:
 		c.line(NamesKo.HAMMER_AFTER_MADE, UiText.DIM)
 		if InfoCard.height_of(c, InfoCard.rows_of(c).size()) > InfoCard.BESIDE_MAX_H:
 			c.blocks.pop_back()  # what it is comes first: the metal says it when it is made
+	elif Brew.simmers(r) and (hammer != null or Crafting.refusal(r, class_id, inventory, progress, surface, chests).is_empty()):
+		c.line(NamesKo.STIR_THEN, UiText.GOLD if hammer != null else UiText.DIM)
+		InfoCard.make_room(c, [NamesKo.hint("craft_many"), NamesKo.item_note(r.output)])
 	var short: int = lacks(r)
 	if short > 0:
 		c.line(NamesKo.takes_along(loadout.wanted()[r.output], short), UiText.GOLD)
@@ -696,7 +702,7 @@ func _draw() -> void:
 	if icon != null:
 		draw_texture(icon, Vector2(header_icon_at()))
 	UiText.draw(self, header_icon_at() + Vector2i(Hud.SLOT + 2, 2), NamesKo.station(station.kind), UiText.GOLD)
-	var pin: String = pin_hint() if hammer == null else NamesKo.HAMMER_ENDS.get(hammer.blow, NamesKo.HAMMER_NOW)
+	var pin: String = pin_hint() if hammer == null else _pot_word(hammer as Brew) if hammer is Brew else NamesKo.HAMMER_ENDS.get(hammer.blow, NamesKo.HAMMER_NOW)
 	if head_room(pin) >= HEAD_GAP:
 		var missed: bool = hammer != null and (hammer.blow == Hammer.Blow.EARLY or hammer.blow == Hammer.Blow.LATE)
 		UiText.draw(self, head_word_at(pin), pin, InfoCard.keys() if hammer == null else UiText.DIM if missed else UiText.GOLD)
@@ -774,13 +780,17 @@ func _new_mark(i: int) -> void:
 
 ## The hot row `i` (Hammer): light over the piece as bright as the metal, and under the row a mark running to the bright stretch where the blow
 ## counts. After a good blow the light goes out in sparks, after a poor one at once.
+## A pot (Brew) glows in its potion's colour, and once he has stirred a few (Config.STIR_SHOWN) by that alone: no frame, no bar.
 func _draw_hammer(i: int) -> void:
 	var row: Rect2i = row_rect(i)
 	var o: Vector2i = output_slot(i)
 	var c: Vector2 = Vector2(o) + Vector2(Hud.SLOT, Hud.SLOT) / 2.0
 	if hammer.blow == Hammer.Blow.NONE:
 		var hot: bool = Hammer.judge(hammer.ticks) == Hammer.Blow.HIT
-		draw_rect(Rect2(Vector2(o), Vector2(Hud.SLOT, Hud.SLOT)), Color(HOT, 0.55 * hammer.glow()))
+		var ink: Color = HOT if not hammer is Brew else pot_ink(hammer).lerp(Color.WHITE, 0.5 if hot else 0.0)
+		draw_rect(Rect2(Vector2(o), Vector2(Hud.SLOT, Hud.SLOT)), Color(ink, 0.55 * hammer.glow()))
+		if hammer is Brew and stirs >= Config.STIR_SHOWN:
+			return
 		_frame(row.grow(1), HOT if hot else MARK_NO.lerp(MARK_OK, hammer.glow()))
 		var px: float = float(row.size.x) / Config.HAMMER_TICKS
 		var bar: Rect2 = Rect2(row.position.x, row.end.y - HAMMER_BAR_H, row.size.x, HAMMER_BAR_H)
@@ -796,6 +806,15 @@ func _draw_hammer(i: int) -> void:
 	_frame(row.grow(1), Color(HOT, left))
 	for k: int in HAMMER_SPECKS:
 		MadeView.put(self, hammer_speck(k, c, left), Color(HOT if k % 3 == 0 else MARK_OK, minf(left * 2.0, 1.0)))
+
+
+## What a pot glows in: its potion's colour, as where a bottle of it breaks.
+static func pot_ink(pot: Hammer) -> Color:
+	return Glints3D.SPLASHES[maxi(Potions.effect_of(pot.recipe.output), 0)]
+
+
+func _pot_word(pot: Brew) -> String:
+	return NamesKo.stir_done(0 if pot.left else stirred) if pot.blow == Hammer.Blow.HIT else NamesKo.STIR_NOW if pot.bright() else NamesKo.STIR_WAIT
 
 
 ## The px speck `k` of a good blow on what lies round `c` is on with so much of its time `left` (1 to 0): out from the edge of the picture, and down.

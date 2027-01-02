@@ -8654,11 +8654,16 @@ func craft_many(i: int) -> void:
 	if not crafting_open() or i < 0 or i >= hud.crafting.recipes.size():
 		return
 	var r: Crafting.Recipe = hud.crafting.recipes[i]
+	if _pot_of(r) != null and _pot_of(r).bright():
+		craft_row(i)  # it is stirred, and no more made
+		return
 	var exact: bool = Crafting.exact_inputs(player.inventory, r, hud.crafting.chests)
 	var asks: int = Crafting.batch(r, player.class_id(), player.inventory, world_progress(), hud.crafting.surface, hud.crafting.chests).times if _in_session() else 0
 	craft_row(i)
 	for n: int in asks - 1:
 		net.queue_op(craft_request(Crafting.index_of(r.id)))
+		if _pot_of(r) != null:
+			_pot_of(r).one_more()
 	if _in_session() or not Crafting.makes_many(r):
 		return
 	for n: int in Config.CRAFT_MANY - 1:
@@ -8687,6 +8692,7 @@ func close_crafting() -> void:
 func _check_crafting() -> void:
 	_watch_talents()
 	_await_blow()
+	_await_herb()
 	_watch_made()
 	_watch_chain()
 	_watch_up()
@@ -8729,8 +8735,12 @@ func _check_crafting() -> void:
 		return
 	hud.crafting.cool_rows()
 	if hud.crafting.hammer != null:
+		var pot: Brew = hud.crafting.hammer as Brew
+		var was: bool = pot != null and pot.bright()
 		if not hud.crafting.hammer.step():
 			hud.crafting.hammer = null
+		elif pot != null and pot.bright() and not was:
+			Sfx.ui(&"simmer")
 		hud.crafting.queue_redraw()
 
 
@@ -8743,10 +8753,16 @@ func craft_row(i: int) -> void:
 	var r: Crafting.Recipe = hud.crafting.recipes[i]
 	hud.crafting.selected = i
 	var surface: WorldData = world.data if world != null else null
-	if hud.crafting.hammer != null and hud.crafting.hammer.recipe == r:
-		_strike(hud.crafting.hammer)
-		return
-	hud.crafting.hammer = null  # another row pressed
+	var pot: Brew = _pot_of(r)
+	if pot != null:
+		if pot.bright():
+			_stir(pot)
+			return
+	else:
+		if hud.crafting.hammer != null and hud.crafting.hammer.recipe == r and not hud.crafting.hammer is Brew:
+			_strike(hud.crafting.hammer)
+			return
+		hud.crafting.hammer = null  # another row pressed, or a pot that was stirred
 	var first: bool = not r.is_repair() and not r.enchants() and Gear.first_silver(player.inventory, r.output)
 	if _in_session() and not r.vow.is_empty() and world_progress() != null and world_progress().vow_held == r.vow:
 		say_refused(Crafting.WHY_VOW_HELD, "recipe")  # his own to know: the host hears of the call alone
@@ -8767,6 +8783,7 @@ func craft_row(i: int) -> void:
 				else ItemStack.new(r.output, 1, r.out_grade)
 			hud.crafting.hammer = Hammer.new(r, piece)  # hot from the request on: the blow's comes as much later at the host
 		if goes:
+			_simmer(r)
 			_say_move(r)
 			_await_made(r, first)
 		if not steps.is_empty():
@@ -8778,6 +8795,8 @@ func craft_row(i: int) -> void:
 	var o: Crafting.Outcome = Crafting.craft(r, player.class_id(), player.inventory, world_progress(), surface, hud.crafting.chests)
 	if o.ok() and Hammer.heats(r):
 		hud.crafting.hammer = Hammer.new(r, o.piece)
+	elif o.ok():
+		_simmer(r)
 	if o.ok() and r.is_upgrade():
 		_altar_raised(r, o)
 	elif o.ok() and not r.call.is_empty():
@@ -9047,6 +9066,74 @@ func _strike(h: Hammer) -> void:
 	h.piece.tempered = Config.HAMMER_KEEPS
 	player.inventory.changed.emit()
 	_say_hammered(h.piece.id)
+
+
+## The pot of `r` that still simmers (Brew; null: none, or it was stirred).
+func _pot_of(r: Crafting.Recipe) -> Brew:
+	var pot: Brew = hud.crafting.hammer as Brew
+	return pot if pot != null and pot.recipe == r and pot.blow == Hammer.Blow.NONE else null
+
+
+## One of `r` was brewed, or asked of a session's host: into the pot that simmers, or a new one.
+func _simmer(r: Crafting.Recipe) -> void:
+	if not Brew.simmers(r):
+		return
+	if _pot_of(r) != null:
+		_pot_of(r).one_more()
+	else:
+		hud.crafting.hammer = Brew.new(r)
+
+
+## The herb that is to come out of the last pot a session's host was asked to take as stirred (Crafting.Recipe's; null: none waits), the fewest of it the bag had
+## since, and till when it is waited for.
+var _pot_asked: Crafting.Recipe = null
+var _pot_low: int = 0
+var _pot_waits: int = 0
+
+
+## A press on `pot` while it is brightest. In a session the host counts for itself and gives the herb (SessionHost._stir).
+func _stir(pot: Brew) -> void:
+	pot.strike()
+	var panel: CraftingPanel = hud.crafting
+	var herb: Crafting.Ingredient = pot.recipe.inputs[0]
+	var left: bool = Brew.leaves(pot.recipe, player.inventory, panel.stirred, pot.potions) if not _in_session() \
+		else panel.stirred + pot.potions >= Config.STIR_POTIONS and player.inventory.room_for(herb.item, herb.grade) > 0
+	print("EVENSONG_CRAFT stirred recipe=%s potions=%d tick=%d count=%d herb=%d" % [pot.recipe.id, pot.potions, pot.ticks, panel.stirred + pot.potions, int(left)])
+	Sfx.ui(&"stir", SfxScene.STIR_STEPS[mini(panel.stirred + pot.potions, SfxScene.STIR_STEPS.size()) - 1])
+	Feel.enchanted(player, _station_feet() - Vector2(0, FixtureView.ALCHEMY_TOP.x), FixtureView.ALCHEMY_TOP.y, CraftingPanel.pot_ink(pot))
+	panel.stirred = Brew.counted(panel.stirred, pot.potions, left)
+	pot.left = left
+	panel.stirs += 1
+	panel.queue_redraw()
+	if not _in_session():
+		if left:
+			_say_herb(herb.item)
+			panel.refresh()
+		return
+	net.queue_op(craft_request(Crafting.index_of(pot.recipe.id), true))
+	if left:
+		_pot_asked = pot.recipe
+		_pot_low = player.inventory.count_of(herb.item)
+		_pot_waits = _ticks_run + BLOW_WAIT_TICKS
+
+
+func _say_herb(herb: StringName) -> void:
+	hud.recount(&"stirred", NamesKo.herb_left(herb), true)
+
+
+## In a session: says of the herb once the bag has it: one more than the fewest there were, for what was brewed just before may still be coming off.
+func _await_herb() -> void:
+	if _pot_asked == null:
+		return
+	var herb: StringName = _pot_asked.inputs[0].item
+	var n: int = player.inventory.count_of(herb)
+	if n > _pot_low:
+		_pot_asked = null
+		_say_herb(herb)
+	elif _ticks_run >= _pot_waits or not _in_session():
+		_pot_asked = null
+		hud.crafting.stirred = Config.STIR_POTIONS - 1  # the host missed one of them: it counts fewer, and the next leaves it
+	_pot_low = mini(_pot_low, n)
 
 
 ## In place of what it said of the blow before, while that still stands: a set mended one piece after another filled all the notes there is room for.
