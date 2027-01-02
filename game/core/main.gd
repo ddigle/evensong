@@ -5329,7 +5329,7 @@ func _on_capture_refused(why: String, c: CreatureSim) -> void:
 	print("EVENSONG_CAPTURE refused: %s" % why)
 	say_refused(why, "capture")
 	if c != null:
-		c.refused_ticks = Config.CREATURE_REFUSED_SHOW_TICKS
+		c.show_refused()
 		if _in_session() and net.client != null and net.client.combat != null:
 			net.client.combat.mark_refused(c.id)  # M11c: `c` is the mirror's: it is made anew each frame
 
