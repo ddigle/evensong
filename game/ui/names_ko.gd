@@ -1674,6 +1674,8 @@ static func room_line(name: String, class_id: String, me: bool, deed: StringName
 	if name.is_empty():
 		return rest
 	rest = " · " + rest
+	if ROOM_LINE_MAX_W - UiText.width(rest) < mini(UiText.width(name), ROOM_NAME_LEAST_W):
+		rest = rest.replace(" · ", "·")  # the longest deed and weapon there is: room for the name's first letters
 	return cut_to(name, mini(ROOM_NAME_MAX_W, ROOM_LINE_MAX_W - UiText.width(rest))) + rest  # R85
 
 
@@ -1695,6 +1697,8 @@ static func others_named(of: Array) -> String:
 ## R85 (사람이 정함: the room's list checked with three and more): a name in the pause menu's room list is cut to this width (px, UiText;
 ## 12 Hangul syllables) so nine long names stay beside the buttons on the 480 px screen (a 32-syllable one made a 384 px line).
 const ROOM_NAME_MAX_W: int = 120
+## IMPL (px): what a row leaves of a name at the least: four letters and CUT_MARK.
+const ROOM_NAME_LEAST_W: int = 50
 ## And the whole line to this one: with a name of deeds behind it a long name has less.
 const ROOM_LINE_MAX_W: int = 216
 const CUT_MARK: String = "…"
