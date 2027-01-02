@@ -61,7 +61,7 @@ func _check_rows() -> void:
 	var seen: Dictionary[Color, bool] = {}
 	for id: StringName in all:
 		seen[Vow.gleam(id)] = true
-		check(Vow.gleam(id).a == 1.0 and Vow.gleam(id) != Feel.MAIL_COLOURS[&"mail_silver"], "%s: a colour of its own sort" % id)
+		check(Vow.gleam(id).a == 1.0 and Vow.gleam(id) not in [Feel.MAIL_COLOURS[&"mail_silver"], Feel.THIRD_METAL], "%s: a colour of its own sort" % id)
 	check_eq(seen.size(), Config.GLEAMS.size(), "every colour has a name that gleams with it")
 	check(Vow.gleam(&"few_wounds") == Vow.gleam(&"stepped_aside") and Vow.gleam(&"few_wounds") != Vow.gleam(&"dry_flask"), "by the boss the vow was for")
 
@@ -146,12 +146,17 @@ func _check_blows() -> void:
 		var bare: Array[Color] = [plain, plain]
 		var none: Array[Color] = []
 		check_eq(blow.call(silver), bare, "%s, nobody's names: silver's own" % class_id)
+		var third: StringName = Vow.third(class_id)
+		var red: Array[Color] = [Feel.THIRD_METAL, Feel.THIRD_METAL]
+		check_eq(blow.call(third), red, "%s, forged to the third metal: in that one's" % class_id)
+		check_eq(blow.call(Element.variant(third, Element.FIRE)), none, "%s: the fire on it says more" % class_id)
 		p.deed_names = _named([&"few_wounds"])
 		check_eq(blow.call(silver), bare, "%s, a name: silver's own" % class_id)
 		p.deed_names.put_gleam(silver, class_id)
 		var blue: Color = Config.GLEAMS[Config.CALL_LEADER]
 		var two: Array[Color] = [blue, blue]
 		check_eq(blow.call(silver), two, "%s: in its colour" % class_id)
+		check_eq(blow.call(third), two, "%s: forged, it goes by that name still" % class_id)
 		for element: StringName in Element.ALL:
 			check_eq(blow.call(Element.variant(silver, element)), two, "%s, %s: whatever the element" % [class_id, element])
 		check_eq(blow.call(silver, how, true), none, "%s: not where the pool took half" % class_id)

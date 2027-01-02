@@ -68,10 +68,12 @@ const ASIDE: Dictionary[int, Vector2] = {Aim.Sector.SOUTH: Vector2(26.0, -4.0), 
 	Aim.Sector.NORTH_WEST: Vector2(0.0, -20.0), Aim.Sector.NORTH_EAST: Vector2(0.0, 22.0)}
 const BENDS: float = 2.0
 const FOLDS: float = 0.34
-## The first of them where the band is new, the second where it goes; silver's are brighter.
+## The first of them where the band is new, the second where it goes; silver's are brighter, and the third metal goes in its own colour.
 const TONES: Array[Color] = [Color8(0xee, 0xf0, 0xee), Color8(0xb4, 0xbb, 0xc2)]
 const SILVER: Array[Color] = [Color8(0xff, 0xff, 0xff), Color8(0xcc, 0xd8, 0xe4)]
+const THIRD: Array[Color] = [Color8(0xff, 0xff, 0xff), Feel.THIRD_METAL]
 const SILVER_TIER: int = 2
+const THIRD_TIER: int = 3
 ## With an element on the weapon, how much of its colour (Feel.SPARK_ELEMENT) is in the half that goes, by Element.ALL. The newer half stays as it is. PROVISIONAL
 ## (by eye and by measure, over the day's grass, the night's, stone and a foe's warning): of fire no more, or it nears that scarlet and the crushing blow's gold; of ice no less, or
 ## it is the pale tail it has without.
@@ -90,7 +92,7 @@ var weapon: StringName = &""
 var blow: StringName = &""
 var side: int = 0
 var step: int = -1
-var _bright: bool = false
+var _tier: int = 0
 var _element: StringName = &""
 
 
@@ -102,11 +104,11 @@ func _init() -> void:
 
 ## `p`, whose blow it is, is shown as he is now (Player._sync_view).
 func follow(p: Player) -> void:
-	show_of(p.character, swung(p), Gear.tier(Element.plain(p.heard_item())) >= SILVER_TIER, Element.of(p.heard_item()))
+	show_of(p.character, swung(p), Gear.tier(Element.plain(p.heard_item())), Element.of(p.heard_item()))
 
 
-## Figure `c` is shown as it is now, in a blow of `with` (left_by; &"": of nothing), `silver` or not, with `element` on it (&"": none).
-func show_of(c: Character, with: StringName, silver: bool = false, element: StringName = &"") -> void:
+## Figure `c` is shown as it is now, in a blow of `with` (left_by; &"": of nothing) of tier `tier`, with `element` on it (&"": none).
+func show_of(c: Character, with: StringName, tier: int = 0, element: StringName = &"") -> void:
 	var age: int = c.tick - c.land
 	var now: int = age / STEP_TICKS if not with.is_empty() and age >= 0 else STEPS.size()
 	if now >= STEPS.size():
@@ -118,13 +120,13 @@ func show_of(c: Character, with: StringName, silver: bool = false, element: Stri
 		return
 	var does: StringName = blow_of(c, with)
 	var way: int = c.side if c.side >= 0 else WayShown.OF_FACING[c.direction]
-	if visible and with == weapon and does == blow and way == side and now == step and silver == _bright and element == _element:
+	if visible and with == weapon and does == blow and way == side and now == step and tier == _tier and element == _element:
 		return
 	weapon = with
 	blow = does
 	side = way
 	step = now
-	_bright = silver
+	_tier = tier
 	_element = element
 	show_behind_parent = way > Aim.Sector.WEST
 	visible = true
@@ -160,7 +162,7 @@ static func blow_of(c: Character, with: StringName) -> StringName:
 func _draw() -> void:
 	if weapon.is_empty():
 		return
-	var tones: Array[Color] = tones_of(weapon, _bright, _element)
+	var tones: Array[Color] = tones_of(weapon, _tier, _element)
 	for hue: int in tones.size():
 		var at: PackedVector2Array = band(weapon, blow, side, step, hue % 2)
 		if at.is_empty():
@@ -179,16 +181,17 @@ func _draw() -> void:
 		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), all, at, hues)
 
 
-## The tones of what `with` leaves, of silver or not and with `element` on it (&"": none). A skill's (LENT) are its own, whatever the weapon.
-static func tones_of(with: StringName, silver: bool, element: StringName) -> Array[Color]:
+## The tones of what `with` of tier `tier` leaves, with `element` on it (&"": none; of the third metal it goes as off silver). A skill's (LENT) are its own,
+## whatever the weapon.
+static func tones_of(with: StringName, tier: int, element: StringName) -> Array[Color]:
 	if with == Skills.CRUSHING_BLOW:
 		return GOLD
 	if LENT.has(with):
 		return SILVER
-	var tones: Array[Color] = SILVER if silver else TONES
+	var tones: Array[Color] = SILVER if tier >= SILVER_TIER else TONES
 	var of: int = Element.ALL.find(element)
 	if of < 0:
-		return tones
+		return THIRD if tier >= THIRD_TIER else tones
 	return [tones[0], tones[1].lerp(Feel.SPARK_ELEMENT[of], TINTS[of])]
 
 

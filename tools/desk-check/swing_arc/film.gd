@@ -1,6 +1,6 @@
 extends SceneTree
 ## --look=ma: the band a tall figure's blow leaves in the air (SwingArc), each of his weapon's blows in turn (Strokes) eight ways as it lands, and its next two
-## steps to the side and to the eye. Last with a foe before him, in silver, and with each element on it; and the blade of his second key's skill five ways. Where the game has no figure of his class, a plain one. OUT/<class>_<way>_<blow>_<step>.png
+## steps to the side and to the eye. Last with a foe before him, in silver, in the third metal (with a foe too), and with each element on it; and the blade of his second key's skill five ways. Where the game has no figure of his class, a plain one. OUT/<class>_<way>_<blow>_<step>.png
 const TALL: String = "res://tests/test_tall.gd"  # an exported game has no tests
 const NAMES: PackedStringArray = ["right", "down_right", "down", "down_left", "left", "up_left", "up", "up_right"]  # in the picture
 var _main: Main
@@ -48,6 +48,15 @@ func _go() -> void:
 	p.inventory.slots[0] = ItemStack.new(silver, 1, Gear.max_durability(silver))
 	p.inventory.select(0)
 	await _blow(0, "silver_right", 1)
+	var third: StringName = Vow.third(p.class_id())  # of the third dungeon's metal (Feel.THIRD_METAL): alone, and the two bits off a foe beyond him
+	p.inventory.slots[0] = ItemStack.new(third, 1, Gear.max_durability(third))
+	p.inventory.select(0)
+	for way: int in [0, 2] as Array[int]:
+		await _blow(way, "third_" + NAMES[way], 3)
+	var struck: HereticSim = a.spawn_heretic(_at + _way(0) * 16.0)
+	struck.stun_ticks = 600
+	await _blow(0, "third_foe_right", 3)
+	a.heretics.clear()
 	for element: StringName in Element.ALL:  # its going half has the colour of what is on it (SwingArc.TINTS)
 		var with: StringName = StringName("%s_t1_%s" % [Config.CLASS_WEAPONS[p.class_id()], element])
 		p.inventory.slots[0] = ItemStack.new(with, 1, Gear.max_durability(with))

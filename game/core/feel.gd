@@ -84,6 +84,10 @@ const METAL: Dictionary[int, StringName] = {1: &"blow_iron", 2: &"blow_silver", 
 const METAL_WEAPONS: Array[StringName] = [&"sword", &"pickaxe", &"sickle"]
 const METAL_PITCHES: Array[float] = [0.0, -1.0, 1.0]
 const METAL_BITS: PackedFloat32Array = [-0.5, 0.5]
+## The third dungeon's metal, as its icons have it (ItemIcons.RED): the two bits off a foe its weapon met, and the half that goes of what that leaves in the air
+## (SwingArc.THIRD). Its armour's bits stay silver's: red off himself as he is struck says that he is hurt. PROVISIONAL (○, by distance in OKLab, x100: 9 or more
+## from every colour that says something; nobody has seen it in the game), until the metal has its name.
+const THIRD_METAL: Color = Color8(0xce, 0x68, 0x7c)
 ## What flies off the scarecrow (straw_hit), and how much lower than on an armour the thump is (semitones). PROVISIONAL: nobody has seen or heard it.
 const STRAW: Color = Color8(0xe0, 0xc0, 0x68)
 const STRAW_LOWER: float = -4.0
@@ -846,7 +850,7 @@ static func enchanted(host: CanvasItem, foot: Vector2, up: int, tint: Color, mos
 
 
 ## The basic blow of the local player `me`, by hand or from afar, met one with feet at `feet`, its middle `up` over them: the metal of what is one is heard, and two
-## bits fly off the far side, in the gleam of the name his weapon goes by or, with `bits`, of silver.
+## bits fly off the far side, in the gleam of the name his weapon goes by or, with `bits`, of silver or of the third metal.
 func _metal(me: Player, feet: Vector2, up: int, bits: bool) -> void:
 	var ev: StringName = metal_of(me.action_item, me.inventory.selected_stack())
 	var silver: bool = ev == &"blow_silver" or silver_shot(me.action_item, me.inventory.selected_stack())
@@ -862,8 +866,9 @@ func _metal(me: Player, feet: Vector2, up: int, bits: bool) -> void:
 	if gleam == NO_GLEAM and not (bits and silver) or not _room():
 		return
 	var away: Vector2 = MapCam.now.in_picture(me.sim_position.direction_to(feet))
+	var own: Color = THIRD_METAL if Gear.is_third(me.action_item) else MAIL_COLOURS[&"mail_silver"]
 	for turn: float in METAL_BITS:
-		_bit(feet, up, (away if away != Vector2.ZERO else Vector2.UP).rotated(turn), MAIL_COLOURS[&"mail_silver"] if gleam == NO_GLEAM else gleam)
+		_bit(feet, up, (away if away != Vector2.ZERO else Vector2.UP).rotated(turn), own if gleam == NO_GLEAM else gleam)
 
 
 ## `me` tried a weapon on what stands with its foot at `foot` (Straw): `amount` over it, two straws and a dull thump, and the weapon's metal (`metal`, &"": none)

@@ -65,18 +65,21 @@ func _check_shape() -> void:
 	var pale: Array[Color] = SwingArc.TONES + SwingArc.SILVER
 	check(pale.all(func(c: Color) -> bool: return c.a == 1.0 and c.s < 0.15), "whole dots, and no colour of anything else's (TalentLight)")
 	for with: StringName in ANIMS:
-		for silver: bool in [false, true]:
-			var plain: Array[Color] = SwingArc.tones_of(with, silver, &"")
-			check_eq(plain, SwingArc.SILVER if silver else SwingArc.TONES, "%s: with no element none of this" % with)
+		for tier: int in 4:
+			var plain: Array[Color] = SwingArc.SILVER if tier >= SwingArc.SILVER_TIER else SwingArc.TONES
+			check_eq(SwingArc.tones_of(with, tier, &""), SwingArc.THIRD if tier == SwingArc.THIRD_TIER else plain, "%s: with no element none of this" % with)
 			for element: StringName in Element.ALL:
-				var tones: Array[Color] = SwingArc.tones_of(with, silver, element)
-				var what: String = "%s, silver %s, %s: " % [with, silver, element]
+				var tones: Array[Color] = SwingArc.tones_of(with, tier, element)
+				var what: String = "%s, tier %d, %s: " % [with, tier, element]
 				check(tones.size() == 2 and tones[0] == plain[0], what + "its newer half as ever")
 				check(tones[1].a == 1.0 and tones[1].s > 0.25, what + "its going half in colour (%.2f)" % tones[1].s)
 				for sign: Color in [BossFightView.SCARLET, SwingArc.GOLD[1], plain[1]] as Array[Color]:
 					check(_apart(tones[1], sign) > 0.2, what + "and not that of a foe's warning, of the crushing blow or of none (%.2f)" % _apart(tones[1], sign))
+				check(_apart(tones[1], SwingArc.THIRD[1]) > 0.2, what + "nor the third metal's (%.2f)" % _apart(tones[1], SwingArc.THIRD[1]))
+	for sign: Color in [BossFightView.SCARLET, BossFightView.ORANGE, SwingArc.GOLD[1], SwingArc.TONES[1], SwingArc.SILVER[1]] as Array[Color]:
+		check(_apart(SwingArc.THIRD[1], sign) > 0.3, "the third metal's is none of these (%.2f)" % _apart(SwingArc.THIRD[1], sign))
 	for skill: StringName in SwingArc.LENT:
-		check_eq(SwingArc.tones_of(skill, false, Element.FIRE), SwingArc.tones_of(skill, true, &""), "%s: its own, whatever the weapon" % skill)
+		check_eq(SwingArc.tones_of(skill, 1, Element.FIRE), SwingArc.tones_of(skill, 3, &""), "%s: its own, whatever the weapon" % skill)
 	check(SwingArc.SILVER[0].v > SwingArc.TONES[0].v and SwingArc.SILVER[1].v > SwingArc.TONES[1].v, "silver is brighter")
 
 
@@ -200,12 +203,12 @@ func _check_when() -> void:
 			p.swing_arc.follow(p)
 			check_eq([p.swing_arc.side, p.swing_arc.show_behind_parent], [way, way in AWAY],
 				"%s, way %d: behind him where he strikes away from the eye" % [with, way])
-		var tier: StringName = StringName(String(with) + "_t2")
-		for id: StringName in [with, tier] as Array[StringName]:
+		for tier: int in 4:
+			var id: StringName = with if tier == 0 else StringName("%s_t%d" % [with, tier])
 			_begin(p, id)
 			p.action_tick = land
 			p._sync_view()
-			check(p.swing_arc.visible and p.swing_arc._bright == (id == tier), "%s: silver's own tones" % id)
+			check(p.swing_arc.visible and p.swing_arc._tier == tier, "%s: the tones of its metal" % id)
 		_begin(p, StringName(String(with) + "_t1_ice"))
 		p.action_tick = land
 		p._sync_view()
@@ -308,7 +311,7 @@ func _check_friend() -> void:
 	_begin(p, &"sickle")
 	p.action_item = &""
 	p._shown_item = &"sickle_t2_fire"
-	check(not _seen(p).is_empty() and p.swing_arc._element == Element.FIRE and p.swing_arc._bright, "a friend's with fire on it: what it is is told already")
+	check(not _seen(p).is_empty() and p.swing_arc._element == Element.FIRE and p.swing_arc._tier == 2, "a friend's with fire on it: what it is is told already")
 	_begin(p, &"sickle")
 	p.action_item = &""
 	p.shown_casts = true
