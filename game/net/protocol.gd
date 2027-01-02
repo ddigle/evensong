@@ -886,6 +886,8 @@ class InputFrame:
 	var skill_target: int = 0
 	## Resolved, not sent: that skill, or a drink, begins in the place of the rest of a swing (Player.swing_over).
 	var cuts: bool = false
+	## Not sent yet, so only alone: he walks this tick, and does not run (Player.strolls).
+	var strolls: bool = false
 	## M11b: the creature a snare is thrown at (Creatures.by_id). M11c: sent with a CAPTURE; the host looks it up itself.
 	var capture_id: int = 0
 	## M9c: the mouse in world px when the frame was made (Player.make_frame), sent with a SKILL and a THROW in whole px: the

@@ -237,6 +237,8 @@ func _refresh() -> void:
 		else:
 			var code: String = binds.get(action, "")
 			var on_pad: String = Pad.FIXED_IN + Pad.label(Pad.FIXED[action]) if Pad.FIXED.has(action) else Pad.label(code)
+			if action == &"walk":
+				on_pad = Pad.STICK_HALF
 			_rows[action].text = on_pad if pad_list else GameSettings.label(settings.event_for(action))
 
 
