@@ -99,8 +99,8 @@ img[worn] = CRACK
 live = noise(73, 11) * 0.65 + noise(31, 12) * 0.35  # where the land is corrupted to the bone: whole stretches of cracks burn there
 own = by_edge(edge, 13)
 wide = np.where(own < 0.2, 0.0, 0.16 + 0.95 * own ** 2) * np.clip((noise(17, 14) - 0.22) * 2.6, 0, 1.25)
-burn = np.clip((live - 0.57) * 9.0, 0, 1) * (own > 0.12)
-wide = np.maximum(wide, burn * (0.30 + 0.55 * noise(13, 15)))
+burn = np.clip((live - 0.54) * 6.5, 0, 1)
+wide += burn * (0.36 + 0.80 * noise(19, 15) ** 1.5 - wide)  # there a crack is as wide as the next one it runs into: by the place, not by which border it is
 crack = far < wide
 deep = far < wide - 0.34
 lip = (down(crack) | down(crack, 2) & (noise(5, 16) > 0.5)) & ~crack  # the near side catches the light
@@ -116,11 +116,12 @@ hot = burn > 0.35
 glow = (far < wide + 0.55) & ~crack & hot & (rnd.random((H, W)) < 0.62)
 img[glow] = img[glow] * 0.45 + V_DARK * 0.55
 img[crack & hot] = V_DARK
-heart = (far < np.maximum(wide - 0.12, 0.13)) & hot
+live_on = np.clip((burn - 0.35) / 0.5, 0, 1)  # it thins out and darkens toward its ends
+heart = (far < np.maximum((wide - 0.12) * live_on, 0.13)) & (burn > 0.45)
 img[heart] = VIOLET
-heart2 = (far < np.maximum(wide - 0.36, 0.09)) & hot & (noise(6, 18) > 0.34)
+heart2 = (far < np.maximum((wide - 0.36) * live_on, 0.09)) & (burn > 0.7) & (noise(6, 18) > 0.34)
 img[heart2 & (wide > 0.42)] = V_HIGH
-img[(far < wide - 0.62) & hot & (noise(5, 19) > 0.5)] = V_CORE
+img[(far < wide * live_on - 0.62) & hot & (noise(5, 19) > 0.5)] = V_CORE
 # --- pebbles and cinders, each with its light side and its shade --------------------------------------------------------------------------------
 STONES = ["""
 .LL.
