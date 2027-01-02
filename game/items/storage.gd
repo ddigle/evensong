@@ -25,6 +25,7 @@ const WHY_EMPTY: String = "empty slot"
 const WHY_NOTHING_ALIKE: String = "nothing alike in the bag"
 const WHY_ALIKE_FULL: String = "chests with its like full"
 const WHY_LEFT: String = "what is alike is to stay"
+const WHY_ON_BAR: String = "what is alike lies on the hotbar"
 const WHY_STAYS_ANYWAY: String = "never put away at once"
 const WHY_REACH: String = "out of reach"
 
@@ -255,6 +256,13 @@ static func stow(inv: Inventory, chests: Array[WorldData.Chest], stays: Array[St
 		done.full = false
 	done.full = short
 	return done
+
+
+## Whether the hotbar holds something with its like in one of `chests`: stow leaves it there.
+static func alike_on_bar(inv: Inventory, chests: Array[WorldData.Chest]) -> bool:
+	return range(inv.hotbar_size).any(func(i: int) -> bool:
+		var s: ItemStack = inv.stack_at(i)
+		return stowable(s) and chests.any(func(c: WorldData.Chest) -> bool: return c.slots.any(func(o: ItemStack) -> bool: return o != null and o.id == s.id)))
 
 
 ## The slots a session's host is asked to put away (NetProtocol.Op.STOW; stow's `only`): those with something that goes and is not in `stays`. What is

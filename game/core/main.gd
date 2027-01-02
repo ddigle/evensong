@@ -51,7 +51,7 @@ extends Node2D
 ## M6a (offline; in a session crafting, drinking, throwing and effects stay off until M6b, M3a / M4a style):
 ## Tab next to a station (the alchemy table, items/crafting.gd, Config.STATION_REACH_TILES) opens the crafting
 ## panel (ui/crafting_panel.gd) with the inventory and makes the player stand (Player.ui_locked); W / S or the
-## arrows pick a row, F or Enter (or a click) crafts it, Tab or Esc closes it; walking away, going down or
+## arrows pick a row, Space or Enter (or a click) crafts it, F, Tab or Esc closes it; walking away, going down or
 ## another map closes it too. Away from a station Tab shows the inventory as before. The alchemy table is
 ## placed like a torch (--give=alchemy_table, WorldItems.place with the bodies around). A potion's effect frame
 ## (Player.action_impact with a potion) drinks it (Potions.apply), a throw's release frame lets the bottle go
@@ -7892,6 +7892,8 @@ func _connect_shop_panel() -> void:
 	if hud != null and not hud.shop.buy_requested.is_connected(shop_buy):
 		hud.shop.buy_requested.connect(shop_buy)
 		hud.shop.sell_requested.connect(shop_sell)
+		hud.shop.stay_requested.connect(shop_stay)
+		hud.shop.armor_kept.connect(func() -> void: say_refused(Shop.WHY_ARMOR_WHOLE))
 
 
 ## Puts the merchant where Merchant.spot_for says on world `w` (the surface) now, with the players and heretics there as bodies
@@ -7972,6 +7974,8 @@ func open_shop(tile: Vector2i) -> void:
 	hud.shop.restock = col.restock_ticks(Shop.restock_ticks) if col != null else Shop.restock_ticks  # 2-3: the period it tells
 	hud.shop.class_id = player.class_id()
 	hud.shop.day = sale_day()
+	hud.shop.sweeps = _sweep_look
+	hud.shop.stays = func(s: ItemStack) -> bool: return Sweep.goes(s) and hud.chest.stays.has(s.id)
 	hud.shop.open_for(sh, player.inventory, tile, current_map)
 	hud.set_open(true)
 	player.ui_locked = true
@@ -7979,7 +7983,8 @@ func open_shop(tile: Vector2i) -> void:
 
 
 ## M8 review: in a session the BUY and SELL requests still waiting to go (NetSession.local_ops, paced after a burst) are dropped
-## too: a click made while the panel was open never trades after it closed.
+## too: a click made while the panel was open never trades after it closed. But for what was sold at once (shop_sweep): he asked for it twice, and the
+## requests take a second to go.
 func close_shop() -> void:
 	hud.shop.close()
 	hud.set_open(false)
@@ -7988,7 +7993,7 @@ func close_shop() -> void:
 	if _in_session():
 		var kept: Array[NetProtocol.InputFrame] = []
 		for q: NetProtocol.InputFrame in net.local_ops:
-			if q.op != NetProtocol.Op.BUY and q.op != NetProtocol.Op.SELL:
+			if q.op != NetProtocol.Op.BUY and q.op != NetProtocol.Op.SELL or _sweep_asked.has(q):
 				kept.append(q)
 		if kept.size() != net.local_ops.size():
 			print("EVENSONG_SHOP closed: %d waiting requests dropped" % (net.local_ops.size() - kept.size()))
@@ -8026,7 +8031,7 @@ static func best_to_sell(inv: Inventory, day: WorldProgress = null, herbs: int =
 	var most: int = 0
 	for i: int in inv.size():
 		var s: ItemStack = inv.stack_at(i)
-		if s == null or Config.STONES.has(s.id) or (s.id != &"log" and ItemDB.get_def(s.id).kind != ItemDB.Kind.GATHERABLE):
+		if s == null or not Sweep.picked(s.id):
 			continue
 		var kept: int = herbs if s.id == Config.HERBALIST_MATERIAL_ITEM else 0
 		var brings: int = mini(Shop.pays_for(s.id) * (inv.count_of(s.id) - kept), Shop.still_buys(s.id, day))
@@ -8042,7 +8047,7 @@ static func sells_for(inv: Inventory, day: WorldProgress = null, herbs: int = 0)
 	var out: int = 0
 	for i: int in inv.size():
 		var s: ItemStack = inv.stack_at(i)
-		if s == null or Config.STONES.has(s.id) or (s.id != &"log" and ItemDB.get_def(s.id).kind != ItemDB.Kind.GATHERABLE):
+		if s == null or not Sweep.picked(s.id):
 			continue
 		var lane: StringName = Shop.lane_of(s.id)
 		var taken: int = lanes.get(lane, 0)
@@ -8120,6 +8125,74 @@ func shop_sell(slot: int, whole: bool) -> void:
 	hud.shop.queue_redraw()
 
 
+## The merchant's key: the first press shows what of all that was picked up goes and what it brings (ShopPanel.armed), the next sells it, if it is still the
+## same by then. In a session a SELL request for each stack, as its Shift+click is.
+func shop_sweep() -> void:
+	if not shop_open() or _sweep_goes():
+		return
+	var panel: ShopPanel = hud.shop
+	var now: Sweep = _sweep_look()
+	if now.empty():
+		panel.disarm()
+		hud.note(NamesKo.still_buys(now.cut_lane, 0) if now.cut else NamesKo.refusal(now.why))
+		return
+	if not now.same(panel.armed):
+		panel.arm(now)
+		Sfx.ui(&"select")
+		print("EVENSONG_SHOP sweep shown %s money=%d" % [now.lanes, now.money])
+		return
+	panel.disarm()
+	_sweep_asked.clear()
+	for slot: int in now.slots:
+		if _in_session():
+			_sweep_asked.append(_shop_request(NetProtocol.Op.SELL, slot, true, ""))
+		else:
+			var d: Shop.Deal = shop.sell(player.inventory, slot, true, sale_day())
+			print("EVENSONG_SHOP sell item=%s count=%d got=%d left=%d money=%d%s" % [d.item, d.count, d.money, d.left, Shop.money_in(player.inventory),
+				"" if d.ok() else " refused: " + d.why])
+	if now.cut:
+		hud.note(NamesKo.SOLD_PART, Config.NOTE_GOAL_MS)
+	panel.queue_redraw()
+
+
+## The SELLs of the last of these asked of a session's host; some still wait for their turn (NetSession.take_local_token).
+var _sweep_asked: Array[NetProtocol.InputFrame] = []
+
+
+func _sweep_goes() -> bool:
+	return _in_session() and net.local_ops.any(func(q: NetProtocol.InputFrame) -> bool: return _sweep_asked.has(q))
+
+
+## What the merchant's key would sell now. Not what is to stay (the chest's marks), what the recipe on the screen is made of, what a villager told him today
+## that he wants, a log while the village builds its bell tower and waits for wood, nor the herbs a herbalist goes to the leader with.
+func _sweep_look() -> Sweep:
+	var kept: Dictionary[StringName, String] = {}
+	for id: StringName in hud.chest.stays:
+		kept[id] = Sweep.WHY_STAYS
+	for id: StringName in Crafting.goes_into(hud.pinned):
+		kept[id] = Sweep.WHY_PINNED
+	var p: WorldProgress = world_progress()
+	for who: StringName in VillagerTalk.IDS:
+		var r: VillagerTalk.Request = visit.open_request(who, p) if visit != null and visit.told(who, p) else null
+		if r != null:
+			kept[r.item] = Sweep.WHY_ASKED
+	if Belfry.left(p).any(func(who: StringName) -> bool: return Belfry.ASKS[who] in [&"log", &"planks"]):
+		kept[&"log"] = Sweep.WHY_TOWER
+	return Sweep.look(player.inventory, sale_day(), kept, herbs_for(player.class_id()))
+
+
+## A right click on inventory slot `slot` at the merchant's: that item is to stay when his key sells, or no longer. The chest's marks (chest_stay).
+func shop_stay(slot: int) -> void:
+	var s: ItemStack = player.inventory.stack_at(slot) if shop_open() else null
+	if s == null:
+		return
+	if not Sweep.goes(s):
+		say_refused(Shop.WHY_KEPT_ANYWAY)
+		return
+	hud.toggle_stay(s.id)
+	print("EVENSONG_SHOP stay %s %s" % [s.id, hud.chest.stays.has(s.id)])
+
+
 ## Why the merchant does not take the stack in `slot`: `why`, and for the day's money spent of which lane.
 func _say_unsold(why: String, slot: int) -> void:
 	var st: ItemStack = player.inventory.stack_at(slot)
@@ -8132,7 +8205,7 @@ func _say_unsold(why: String, slot: int) -> void:
 ## M8b: a BUY (offer `slot`) or SELL (inventory slot `slot`, `whole`) request at the open panel's merchant tile; `hint` = the
 ## refusal this machine's world foresees ("" = none), for the log only. M8 review: a SELL names what this machine shows in the
 ## slot (NetProtocol.seen_in).
-func _shop_request(op: int, slot: int, whole: bool, hint: String) -> void:
+func _shop_request(op: int, slot: int, whole: bool, hint: String) -> NetProtocol.InputFrame:
 	var f: NetProtocol.InputFrame = request(op, slot)
 	f.cell = hud.shop.tile
 	f.sell_all = whole
@@ -8141,6 +8214,7 @@ func _shop_request(op: int, slot: int, whole: bool, hint: String) -> void:
 	net.queue_op(f)
 	print("EVENSONG_SHOP %s request slot=%d%s at=%d,%d%s" % [NetProtocol.OP_NAMES[op], slot, " all" if whole else "", f.cell.x,
 		f.cell.y, "" if hint.is_empty() else " (looks refused here: %s)" % hint])
+	return f
 
 
 ## M8b: an open shop panel draws again when the host's shop stock edits changed this machine's world (and reads the world's
@@ -8196,6 +8270,8 @@ func _shop_input(event: InputEvent) -> void:
 	elif _is_enter(event):
 		hud.hover_at(Hud.NOWHERE)  # the card is the offer's, and why not if it is refused
 		shop_buy(hud.shop.selected)
+	elif event.is_action_pressed(&"drop") and not event is InputEventJoypadButton:  # a pad's is its cross, as in the chest
+		shop_sweep()
 	elif event.is_action_pressed(&"hotbar_prev"):
 		select_hotbar(-1)
 	elif event.is_action_pressed(&"hotbar_next"):
@@ -8846,14 +8922,16 @@ func bot_row(row: int, id: StringName) -> int:
 
 
 func _crafting_input(event: InputEvent) -> void:
-	if event.is_action_pressed(&"move_up"):
-		hud.crafting.move_selection(-1)
-	elif event.is_action_pressed(&"move_down"):
-		hud.crafting.move_selection(1)
+	if event.is_action_pressed(&"move_up", true):
+		_walk_rows(-1, event)
+	elif event.is_action_pressed(&"move_down", true):
+		_walk_rows(1, event)
 	elif event.is_action_pressed(&"toggle_inventory") or event.is_action_pressed(&"ui_cancel") \
-			or event.is_action_pressed(&"craft_hand"):  # before Enter, which either may be bound to
+			or event.is_action_pressed(&"craft_hand") or _interacts(event):  # before Enter, which any may be bound to
 		close_crafting()
-	elif (event.is_action_pressed(&"interact") and not event is InputEventMouseButton) or _is_enter(event):  # a click counts where it lands
+	elif _is_space(event) and _hunted():
+		close_crafting()  # he means to dash, and the window has him stand: nothing is spent by it, and the next press dashes
+	elif _is_enter(event) or _is_space(event):
 		hud.hover_at(Hud.NOWHERE)  # the card is the row's, and why not if it is refused
 		if event is InputEventWithModifiers and (event as InputEventWithModifiers).shift_pressed:
 			craft_many(hud.crafting.selected)
@@ -8867,11 +8945,41 @@ func _crafting_input(event: InputEvent) -> void:
 		select_hotbar(1)
 
 
+## The rows go on while the key is held, no faster than a controller's (Pad.REPEAT_MS), and stop at the end: a press there goes round.
+var _row_walked: int = 0
+
+
+func _walk_rows(step: int, event: InputEvent) -> void:
+	var panel: CraftingPanel = hud.crafting
+	if event.is_echo() and (Time.get_ticks_msec() - _row_walked < Pad.REPEAT_MS or not range(panel.recipes.size()).has(panel.selected + step)):
+		return
+	_row_walked = Time.get_ticks_msec()
+	panel.move_selection(step)
+
+
 ## Whether `event` is the interact key in an open window. Bound to the left button it is no key there: a click counts where it lands, on what the
 ## window shows (a click beside the window made the selected recipe).
 static func _interacts(event: InputEvent) -> bool:
 	var click: InputEventMouseButton = event as InputEventMouseButton
 	return event.is_action_pressed(&"interact") and (click == null or click.button_index != MOUSE_BUTTON_LEFT)
+
+
+## The space bar makes too, for the left hand (GameSettings.space_free).
+static func _is_space(event: InputEvent) -> bool:
+	return GameSettings.is_space(event) and event.is_pressed() and not event.is_echo() and GameSettings.space_free()
+
+
+## Whether a foe is after somebody near the local player (Meal.foes_by). A guest is not told whom one is after: there any that is near.
+func _hunted() -> bool:
+	if not _in_session():
+		var a: Arena = arenas.get(current_map)
+		return Meal.foes_by(player, a)
+	var b: BossFight = boss_fight()
+	return _foe_near() or b != null and b.sim != null and b.sim.awake()
+
+
+func _foe_near() -> bool:
+	return heretics_on(current_map).any(func(at: Vector2) -> bool: return at.distance_to(player.sim_position) <= Config.MEAL_FOE_TILES * Config.TILE)
 
 
 static func _is_enter(event: InputEvent) -> bool:
@@ -9257,8 +9365,7 @@ func _await_suit() -> void:
 	elif chest_open() and _in_session():
 		var why: String = Suit.refusal(player)
 		if why.is_empty():  # a guest is not told whom a foe is after
-			var near: bool = heretics_on(current_map).any(func(at: Vector2) -> bool: return at.distance_to(player.sim_position) <= Config.MEAL_FOE_TILES * Config.TILE)
-			why = Suit.WHY_FOES if near else Suit.WHY_NOTHING
+			why = Suit.WHY_FOES if _foe_near() else Suit.WHY_NOTHING
 		_say_at_chest(why)
 
 
@@ -9452,7 +9559,8 @@ func _await_stow() -> void:
 
 ## Says why nothing of `m` went.
 func _say_not_stowed(m: Storage.Stowed) -> void:
-	_say_at_chest(Storage.WHY_ALIKE_FULL if m.full else Storage.WHY_LEFT if m.left else Storage.WHY_NOTHING_ALIKE)
+	var on_bar: bool = chest_open() and Storage.alike_on_bar(player.inventory, Crafting.chests_about(current_world().data, hud.chest.rect))
+	_say_at_chest(Storage.WHY_ALIKE_FULL if m.full else Storage.WHY_LEFT if m.left else Storage.WHY_ON_BAR if on_bar else Storage.WHY_NOTHING_ALIKE)
 
 
 func _say_at_chest(why: String) -> void:

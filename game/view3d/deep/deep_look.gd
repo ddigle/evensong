@@ -38,7 +38,7 @@ const TONES: int = 64  ## the colours' table is so fine
 ## What the picture reads from the disk (paths()): own()'s, picture()'s and material()'s names.
 const OWN: PackedStringArray = ["stones", "stones_n", "top", "top_n", "raw", "raw_n", "pave_c", "pave_s", "pave_o", "far", "tones", "relief"]
 const SHARED: PackedStringArray = ["earth", "dice", "footing", "things", "things_n"]
-const SHADER_NAMES: PackedStringArray = ["rock", "cut", "shade", "ground", "small", "things", "flame", "halo", "paint", "dust", "far", "day", "shaft", "warn", "glint", "corners", "sense"]
+const SHADER_NAMES: PackedStringArray = ["rock", "cut", "shade", "ground", "small", "things", "flame", "halo", "paint", "dust", "far", "day", "shaft", "warn", "warn_under", "warn_star", "glint", "corners", "sense"]
 
 static var _there: int = -1  # not looked for yet
 

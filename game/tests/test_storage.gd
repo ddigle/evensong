@@ -753,6 +753,10 @@ func _check_main() -> void:
 	check(p.inventory.stack_at(alike) == null and p.inventory.slots[0].count == 4 and p.inventory.count_of(&"planks") == 5 and panel.chest.slots[3].count == 10,
 		"the bag's stones in, the hotbar's and the planks stay")
 	check(main.hud._note_texts.has("넣음: %s 9" % NamesKo.item(&"stone_a")), "a note says what went: %s" % main.hud._note_texts)
+	main.hud._note_texts.clear()
+	main._chest_input(_action_event(&"drop"))
+	check(p.inventory.slots[0].count == 4 and (main.hud.refused_now() == NamesKo.refusal(Storage.WHY_ON_BAR) or main.hud._note_texts.has(NamesKo.refusal(Storage.WHY_ON_BAR))),
+		"its like on the hotbar alone: that stays, and it says so (%s, %s)" % [main.hud.refused_now(), main.hud._note_texts])
 	await _check_stay_click(main, alike)
 	# The planks have their like in a second chest two tiles on: there they go, unopened. That one full: said of it, not of the open one.
 	var second: Vector2i = panel.rect.position + Vector2i(Config.CHEST_FOOTPRINT.x + 1, 0)

@@ -515,6 +515,19 @@ static func label(ev: InputEvent) -> String:
 	return "?"
 
 
+## What else the space bar may have been given to that an open crafting window has a use for.
+const SPACE_TAKEN: Array[StringName] = [&"interact", &"toggle_inventory", &"craft_hand", &"drop", &"move_up", &"move_down", &"hotbar_prev", &"hotbar_next"]
+
+
+## Whether the space bar makes the framed recipe there (Main._crafting_input): the left hand's Enter.
+static func space_free() -> bool:
+	return not SPACE_TAKEN.any(func(action: StringName) -> bool: return InputMap.has_action(action) and InputMap.action_get_events(action).any(is_space))
+
+
+static func is_space(event: InputEvent) -> bool:
+	return event is InputEventKey and (event as InputEventKey).physical_keycode == KEY_SPACE
+
+
 ## The label of the event `action` has in the running game (its first one): the prompts follow a changed key.
 static func action_label(action: StringName) -> String:
 	if Pad.on:

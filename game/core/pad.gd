@@ -12,7 +12,7 @@ extends Node
 ##                    at rest the aim is the last one, or straight ahead once the player walked on
 ##   an open window   (the bag, a station, the chest, the shop, the collection) left stick or cross = the next place that takes a click
 ##                    (Hud.pad_targets, a gold frame), A = click, X = Shift+click, B = close, Y in a crafting window = keep the recipe
-##                    on the screen (PIN), in the chest = stow what is alike, LT there = what the frame is on is to stay (MARK), in the bag
+##                    on the screen (PIN), in the chest = stow what is alike, LT there = what the frame is on is to stay (MARK), at the merchant's likewise (Y = sell all that was picked up), in the bag
 ##                    alone = it goes down on the ground;
 ##                    the player stands still meanwhile, and a button held as the window closes does nothing until it is let go
 ##   menus of buttons (the start menu, the pause menu, the settings) Godot's own focus: cross or left stick, A, B
@@ -272,7 +272,7 @@ static func known(code: String) -> String:
 ## The texts that name the mouse or the keyboard, as they read with a controller in hand, tried in this order ({use} = the button of
 ## use_item, {drop} = drop's; {use_by} "X로", "십자왼으로", {use_it} "X를", "십자왼을"). PROVISIONAL words (NamesKo style).
 const WORDS: Array[Array] = [
-	["Shift+클릭", "X"], ["클릭 · {f} · Enter", "A"], ["클릭 · Enter", "A"], [" · Shift+{drop}: 반", ""],
+	["Shift+클릭", "X"], ["클릭 · Space · Enter", "A"], ["클릭 · Enter", "A"], [" · Shift+{drop}: 반", ""],
 	["클릭하면 벗습니다", "A로 벗습니다"], ["클릭하면", "{use_it} 누르면"], ["땅을 클릭해", "땅에 {use_by}"], ["클릭해", "{use_by}"], ["클릭으로", "{use_by}"], ["클릭:", "A:"],
 	["마우스를 나나 동료에게 대세요", "나나 동료 쪽을 겨누세요"], ["마우스에 가장 가까운", "겨눈 곳에 가장 가까운"],
 	["마우스로 가리킨 동료를", "겨눈 쪽의 동료를"], ["가리킨 동료가 없으면", "겨눈 쪽에 동료가 없으면"],
@@ -584,6 +584,13 @@ func _window_button(code: String) -> void:
 		return
 	if code == PIN and main.chest_open() and can_stow():
 		main.chest_stow()
+		return
+	if code == PIN and main.shop_open() and can_stow():
+		main.shop_sweep()
+		return
+	main.hud.shop.disarm()
+	if code == MARK and main.shop_open() and can_mark():
+		main.shop_stay(main.hud.shop.inventory_slot_at(main.hud.pad_at))
 		return
 	if code == MARK and main.chest_open() and can_mark():
 		main.chest_stay(main.hud.chest.inventory_slot_at(main.hud.pad_at))

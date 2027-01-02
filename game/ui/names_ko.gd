@@ -598,7 +598,7 @@ const PROMPT_NOTES: Dictionary[String, String] = {
 const PROMPT_NOTES_WAIT: Array[String] = [SHRINE_STOPS, ASH_SHRINE_STOPS, PURIFY_IN_VAIN]
 ## 2-3: what a click or a key does in a panel (ui/info_card.gd).
 const HINTS: Dictionary[String, String] = {
-	"craft": "클릭 · {f} · Enter: 만들기", "craft_many": "Shift+클릭: 한꺼번에 5회까지", "craft_or_many": "클릭: 1회 · Shift+클릭: 5회", "craft_n": "Shift+클릭: {n}회", "craft_n_spares": "Shift+클릭: {n}회 · 상급은 남김", "craft_or_n": "클릭: 1회 · Shift+클릭: {n}회", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "talent": "클릭 · {f} · Enter: 새기기", "gleam": "클릭 · {f} · Enter: 벼리기", "move": "클릭 · {f} · Enter: 옮기기", "raise": "클릭 · {f} · Enter: 올리기", "call": "클릭 · {f} · Enter: 부르기", "day": "클릭 · {f} · Enter: 걸기",
+	"craft": "클릭 · Space · Enter: 만들기", "craft_many": "Shift+클릭: 한꺼번에 5회까지", "craft_or_many": "클릭: 1회 · Shift+클릭: 5회", "craft_n": "Shift+클릭: {n}회", "craft_n_spares": "Shift+클릭: {n}회 · 상급은 남김", "craft_or_n": "클릭: 1회 · Shift+클릭: {n}회", "repair": "클릭 · Space · Enter: 고치기", "enchant": "클릭 · Space · Enter: 입히기", "talent": "클릭 · Space · Enter: 새기기", "gleam": "클릭 · Space · Enter: 벼리기", "move": "클릭 · Space · Enter: 옮기기", "raise": "클릭 · Space · Enter: 올리기", "call": "클릭 · Space · Enter: 부르기", "day": "클릭 · Space · Enter: 걸기",
 	"pin": "{drop}: 재료 메모", "unpin": "{drop}: 메모 끄기", "pad_pin": "{pad_pin}: 재료 메모", "pad_unpin": "{pad_pin}: 메모 끄기",
 	"buy": "클릭 · Enter: 하나 사기", "sell": "클릭: 하나 · Shift+클릭: 모두", "sell_one": "클릭: 팔기",
 	"store": "클릭: 창고에 넣기 · Shift+클릭: 반", "take": "클릭: 가방으로 꺼내기 · Shift+클릭: 반", "swap": "클릭: 손에 든 칸과 바꾸기", "wear": "Shift+클릭: 입기",
@@ -606,6 +606,9 @@ const HINTS: Dictionary[String, String] = {
 	"stow": "{drop}: 같은 것 넣기", "pad_stow": "{pad_pin}: 같은 것 넣기", "stow_short": "{drop}: 넣기", "pad_stow_short": "{pad_pin}: 넣기",
 	"fill": "{drop}: 쓴 것 채우기", "pad_fill": "{pad_pin}: 쓴 것 채우기", "fill_short": "{drop}: 채우기", "pad_fill_short": "{pad_pin}: 채우기",
 	"suit": "{hand}: 갈아입기", "suit_short": "{hand}: 입기",
+	"sweep": "{drop}: 주운 것 팔기 +{n}닢", "pad_sweep": "{pad_pin}: 주운 것 팔기 +{n}닢", "sweep_short": "{drop}: 팔기 +{n}닢", "pad_sweep_short": "{pad_pin}: 팔기 +{n}닢",
+	"sweep_sure": "한 번 더 {drop}: 모두 팔기 +{n}닢", "pad_sweep_sure": "한 번 더 {pad_pin}: 모두 팔기 +{n}닢", "sweep_sure_short": "{drop}: 모두 팔기 +{n}닢",
+	"pad_sweep_sure_short": "{pad_pin}: 모두 팔기 +{n}닢",
 	"stay": "우클릭: 가방에 남겨 두기", "unstay": "우클릭: 남겨 두지 않기", "pad_stay": "{pad_mark}: 가방에 남겨 두기", "pad_unstay": "{pad_mark}: 남겨 두지 않기",
 	"drop": "{drop}: 내려놓기 · Shift+{drop}: 반",  # R83 (together-8): the held stack's card
 	"pad_drop": "{pad_mark}: 내려놓기",
@@ -1081,11 +1084,11 @@ static func field_done(table: bool) -> String:
 static func hint(what: String) -> String:
 	var text: String = HINTS.get(what, "")
 	if not Pad.on:
-		if GameSettings.action_label(&"interact") == "Enter" or InputMap.action_get_events(&"interact").any(func(e: InputEvent) -> bool: return e is InputEventMouseButton):
-			text = text.replace(" · {f}", "")  # the Enter it names beside it; a mouse button makes nothing by itself (Main._crafting_input)
+		if not GameSettings.space_free():
+			text = text.replace(" · Space", "")
 		var closes: Array[StringName] = [&"toggle_inventory"]
 		if what != "buy":
-			closes.append(&"craft_hand")
+			closes.append_array([&"craft_hand", &"interact"])
 		if closes.any(func(a: StringName) -> bool: return GameSettings.action_label(a) == "Enter"):
 			text = text.replace(" · Enter", "")  # it closes the window (Main._crafting_input, _shop_input)
 	return text.format(facts())
@@ -2421,6 +2424,11 @@ const REFUSALS: Dictionary[String, String] = {
 	Storage.WHY_HOME: "제단 빛 안이나 마을 안의 빈 풀밭에 놓으세요", Storage.WHY_PAVED: "길과 집에는 못 놓습니다 · 마을 안의 빈 풀밭에 놓으세요",
 	Storage.WHY_NOTHING_ALIKE: "가방에 창고와 같은 재료가 없습니다", Storage.WHY_ALIKE_FULL: "같은 것이 든 창고가 가득 찼습니다",
 	Storage.WHY_LEFT: "같은 것은 모두 남겨 두기로 했습니다", Storage.WHY_STAYS_ANYWAY: "한 번에 넣을 때 늘 남는 물건입니다",
+	Storage.WHY_ON_BAR: "핫바의 것은 한 번에 넣을 때 남습니다",
+	Sweep.WHY_NONE: "한꺼번에 팔 약초, 버섯, 통나무가 없습니다", Sweep.WHY_STAYS: "모두 남겨 두기로 했습니다", Sweep.WHY_PINNED: "화면에 둔 메모의 재료는 남겨 둡니다",
+	Sweep.WHY_ASKED: "마을 사람이 부탁한 것은 남겨 둡니다", Sweep.WHY_TOWER: "종루에 보탤 통나무는 남겨 둡니다", Sweep.WHY_MIST: "던져 쓸 회복 약초는 남겨 둡니다",
+	Sweep.WHY_FINE: "상급 약초는 남겨 둡니다", Shop.WHY_KEPT_ANYWAY: "한꺼번에 팔 때 늘 남는 물건입니다",
+	Shop.WHY_ARMOR_WHOLE: "갑옷과 모자는 하나씩만 팝니다 · 클릭: 팔기",
 	Loadout.WHY_HAS: "늘 챙기던 만큼 이미 지녔습니다", Loadout.WHY_NONE: "창고에 남은 것이 없습니다", Loadout.WHY_NOT_ALONG: "챙겨 다니는 것이 아닙니다",
 	Suit.WHY_NOTHING: "창고의 물건이 방금 바뀌었습니다 · 다시 누르세요", Suit.WHY_FOES: "적이 쫓는 동안에는 갈아입을 수 없습니다",
 	Storage.WHY_NO_CHEST: "창고가 없습니다", Storage.WHY_CHEST_FULL: "창고가 가득 찼습니다",
@@ -2704,6 +2712,21 @@ static func stowed(m: Storage.Stowed) -> String:
 			parts.append("%s %d" % [item(id), m.items[id]])
 	var more: int = m.items.size() - parts.size()
 	return "넣음: " + " · ".join(parts) + (" 외 %d가지" % more if more > 0 else "") + (" (곁 창고에도)" if m.beside else "") + (" · 일부 남음" if m.full else "")
+
+
+## What the merchant's key sells, pressed once (Sweep): how many of each lane. Of wood it is logs alone.
+static func sweep_takes(s: Sweep) -> String:
+	var parts: PackedStringArray = []
+	for lane: StringName in s.lanes:
+		parts.append("%s %d" % [item(&"log") if lane == &"wood" else LANES[lane], s.lanes[lane]])
+	return ", ".join(parts)
+
+
+## That key, what it does (`sure`: pressed once already) and what it brings, in fewer words where its name is a long one.
+static func sweep_key(s: Sweep, sure: bool) -> String:
+	var what: String = ("pad_" if Pad.on else "") + ("sweep_sure" if sure else "sweep")
+	var long: String = hint(what).format({"n": s.money})
+	return long if UiText.width(long) <= SWEEP_W else hint(what + "_short").format({"n": s.money})
 
 
 ## What came out of the chests to take along (Loadout.fill): the first two by name (one where something is short still), then the first of what is short.
@@ -3066,6 +3089,8 @@ const LANES: Dictionary[StringName, String] = {&"stone": "돌", &"mushroom": "�
 	&"ore": "광물과 장비", &"hunt": "사냥감"}
 const STILL_BUYS: String = "{lane} · 오늘 {left}닢어치 더 삽니다"
 const SOLD_TODAY: String = "{lane} · 오늘은 더 사지 않습니다 · 내일 다시 삽니다"
+## IMPL (px): the room in the strip of the merchant's panel (ShopPanel).
+const SWEEP_W: int = 154
 const SOLD_PART: String = "오늘은 여기까지 삽니다 · 남은 것은 내일 다시 삽니다"
 ## The bell tower the village builds together (Belfry): the miller's word as they begin and on the day it stands, what each asks for his share, the thanks,
 ## F beside him, the note after a share and after the last of a stage, and the row when the bag holds one. PROVISIONAL words and name (life.md, 38).
