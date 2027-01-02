@@ -47,6 +47,7 @@ func run() -> Array[String]:
 	_check_torn()
 	_check_hand()
 	_check_over()
+	_check_broken_enchant()
 	_check_all()
 	for cam: MapCam in [MapCam.OLD, MapCam.LAND, MapCam.CAVE, MapCam.MA] as Array[MapCam]:
 		_check_screen(cam)
@@ -240,6 +241,29 @@ func _check_hand() -> void:
 	for t: int in 6000:
 		sum += rad_to_deg((bot._by_hand(Vector2(400, 320)) - p.sim_position).angle()) ** 2
 	check(absf(sqrt(sum / 6000.0) - 4.0) < 0.5, "it shakes %.1f degrees" % sqrt(sum / 6000.0))
+	p.free()
+
+
+## An enchanted weapon that breaks is the plain one again (Gear.wear): with something else in his hand he takes that one up.
+func _check_broken_enchant() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 40))
+	var p: Player = Player.new()
+	p.setup(d, "paladin", Vector2(20.5, 20.5) * Config.TILE)
+	PlayerBot.dress(p, "iron", {&"potion_healing": 1})
+	var w: ItemStack = p.inventory.selected_stack()
+	var plain: StringName = w.id
+	w.id = Element.variant(plain, Element.EARTH)
+	var a: Arena = K.kind_arena(d)
+	var bot: PlayerBot = PlayerBot.new(null, a, p, "novice", "iron", 1)
+	var foe: HereticSim = a.spawn_heretic(p.sim_position + Vector2(20, 0), &"knife")
+	foe.hp = 10000
+	w.id = plain
+	p.inventory.select(PlayerBot.slot_of(p.inventory, &"potion_healing"))
+	for t: int in 30:
+		foe.pos = p.sim_position + Vector2(20, 0)
+		foe.state = HereticSim.State.IDLE
+		bot.play()
+	check(p.inventory.selected_stack() == w, "the enchant gone with the break, he takes his weapon up again")
 	p.free()
 
 

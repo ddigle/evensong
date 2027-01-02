@@ -436,6 +436,7 @@ func _check_fits() -> void:
 	for id: StringName in Skills.ALL:
 		_korean(NamesKo.skill_does(id), "what the skill %s does" % id)
 	check(Config.PALADIN_CONVICTION_PER_HP == 1 and Config.CLERIC_FAITH_PER_HP == 1, "a HP fills 1 of conviction and of faith, as the R cards say")
+	check(NamesKo.resource_how("cleric").contains(NamesKo.skill(Skills.HEAL) + " 스킬"), "faith comes of that skill's heal, not of the blessing whose card says so: %s" % NamesKo.resource_how("cleric"))
 	for class_id: String in Config.CLASSES:
 		_korean(NamesKo.resource_how(class_id), "how the %s's meter fills" % class_id)
 		for slot: int in SkillState.SLOT_COUNT:
@@ -574,6 +575,8 @@ func _check_milestone_fits() -> void:
 		for left: int in 4:
 			lines.append_array([NamesKo.tower_gave(share, left), NamesKo.tower_by_other(id, left)])
 		lines.append(NamesKo.tower_hint(id))
+		for have: int in [share.count - 1, share.count] as Array[int]:
+			lines.append(NamesKo.tower_count(VillagerTalk.Visit._errand_of(id, share, have)))
 	for stage: int in range(1, Belfry.STAGES + 2):
 		lines.append(NamesKo.tower_dawn(stage, Vector2(1, 1)))
 	lines.append(NamesKo.TOWER_BELL)
@@ -582,6 +585,7 @@ func _check_milestone_fits() -> void:
 		for ore: StringName in [&"ore_copper", &"ore_iron", &"ore_silver"] as Array[StringName]:
 			lines.append_array([NamesKo.sensed(99, 98, ore, turn, 12), NamesKo.sensed(99, 99, ore, turn, 12)])
 	lines.append(NamesKo.CALL_EACH)
+	lines.append(NamesKo.CALL_EACH_HERE)
 	lines.append(NamesKo.PACK_ROAMS)
 	lines.append_array(PackedStringArray(NamesKo.MIXED.values()))
 	lines.append_array(PackedStringArray(NamesKo.PAIRS.values()))
@@ -783,6 +787,9 @@ func _check_cards_tell() -> void:
 	var infos: Dictionary[StringName, String] = NamesKo.SKILL_INFO.duplicate()
 	infos.merge(NamesKo.CHOICE_INFO)
 	check_eq(infos.size(), CARD_TELLS.size(), "every skill's card is looked over")
+	# A flask comes down inside the wall of light, and a swing knocks away no spit and no bolt of a leader's: the cards name what is meant as the down screen does.
+	check(infos[&"bulwark"].contains(NamesKo.FELLED_BY[&"bolt"].trim_suffix("에")), "the wall of light stops the leader's bolts, by their name: %s" % infos[&"bulwark"])
+	check(NamesKo.SWAT.contains(NamesKo.FELLED_BY[&"crossbow"].trim_suffix("에") + "의 화살"), "a swing knocks away a crossbow's: %s" % NamesKo.SWAT)
 	for id: StringName in infos:
 		for key: String in CARD_TELLS.get(id, ["?"]):
 			check(infos[id].contains("{%s}" % key), "%s's card tells its %s: %s" % [id, key, infos[id]])
@@ -1043,6 +1050,10 @@ func _check_notes(hud: Hud) -> void:
 		hud.player.felled_by = by
 		check(hud.down_help().contains(GameSettings.action_label(&"dash")) and not hud.down_help() in [NamesKo.DOWN_ALONE, NamesKo.DOWN_DASH.format({"dash": GameSettings.action_label(&"dash")})],
 			"to the %s: what is never struck by it (%s)" % [by, hud.down_help()])
+		widest = maxi(widest, UiText.width(hud.down_help()))
+	for by: StringName in NamesKo.DOWN_WAYS:
+		hud.player.felled_by = by
+		check_eq(hud.down_help(), NamesKo.DOWN_WAYS[by].format({"dash": GameSettings.action_label(&"dash")}), "to %s without a dash: its own words" % by)
 		widest = maxi(widest, UiText.width(hud.down_help()))
 	hud.player.felled_by = &"burst_hits"
 	check_eq(hud.down_help(), NamesKo.DOWN_ALONE, "to one that burst: nothing that would not have helped")

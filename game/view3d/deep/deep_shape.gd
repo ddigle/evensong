@@ -131,6 +131,14 @@ func high(x: int, y: int) -> Vector2:
 	return plan.high(x, y) if u < 0 or v < 0 or u >= w or v >= plan.size.y + 2 * PAST + 2 else _high[v * w + u]
 
 
+## And at its corners (DeepPlan.tops).
+func tops(x: int, y: int) -> Vector4:
+	if x < -1 or y < -1 or x > plan.size.x + DeepPlan.MOST or y > plan.size.y + DeepPlan.MOST:  # so far past the edge a floor within it is still felt
+		var own: Vector2 = high(x, y)
+		return Vector4(own.x, own.x, own.y, own.y)
+	return plan.tops(x, y, high)
+
+
 ## What lies round point (x, z) of the net.
 func lies(x: int, z: int) -> Lies:
 	var x0: int = floori((x - 1) / float(NET))
@@ -178,9 +186,10 @@ func _back(x: int, z: int) -> Vector3:
 	return out.normalized() if out.length() > 0.1 else out
 
 
-## Point (i, j) of the net on the top of rock (x, y), whose edges are `high`.
-func top(tall: Vector2, x: int, y: int, i: int, j: int) -> Vector3:
-	return Vector3(x + i / float(NET), lerpf(tall.x, tall.y, j / float(NET)), y + j / float(NET)) + _way[(y * NET + j) * _w + x * NET + i]
+## Point (i, j) of the net on the top of rock (x, y), whose corners are `tall` high (tops).
+func top(tall: Vector4, x: int, y: int, i: int, j: int) -> Vector3:
+	var a: float = i / float(NET)
+	return Vector3(x + a, lerpf(lerpf(tall.x, tall.y, a), lerpf(tall.z, tall.w, a), j / float(NET)), y + j / float(NET)) + _way[(y * NET + j) * _w + x * NET + i]
 
 
 func hue(x: int, y: int, i: int, j: int) -> float:

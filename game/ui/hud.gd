@@ -1512,11 +1512,11 @@ func top_corners() -> Array[Rect2i]:
 		return out
 	var kinds: Array[int] = effect_kinds(player)
 	for i: int in kinds.size():
-		out.append(Rect2i(effect_icon_at(i), Vector2i(EffectMarks.FABLE_SIZE + EFFECT_ICON_GAP + UiText.width(effect_words(player, kinds[i])), EFFECT_ROW)))
+		out.append(effect_plate(i, effect_words(player, kinds[i])))
 	var its: Array[Array] = signs()
 	for i: int in its.size():
 		var text: String = its[i][0]
-		out.append(Rect2i(sign_at(i, kinds.size()), Vector2i(UiText.width(text), UiText.LINE)))
+		out.append(note_plate(sign_at(i, kinds.size()), text, true))
 	var keys: Array[Array] = first_key_lines()
 	for i: int in keys.size():
 		var words: String = key_tag(str(keys[i][0])) + str(keys[i][1])
@@ -2441,6 +2441,11 @@ static func effect_icon_at(i: int) -> Vector2i:
 	return BAR_AT + Vector2i(0, HP_BAR.y + 3 + STAMINA_BAR.y + EFFECT_ICON_GAP + i * EFFECT_ROW)
 
 
+## The dark plate behind effect `i`'s icon, bar and `words`: a row high, so those of two rows meet and never lie over each other.
+static func effect_plate(i: int, words: String) -> Rect2i:
+	return Rect2i(effect_icon_at(i) - Vector2i(NOTE_PAD, PLATE_UP), Vector2i(EffectMarks.FABLE_SIZE + EFFECT_ICON_GAP + UiText.width(words) + 2 * NOTE_PAD, EFFECT_ROW))
+
+
 ## playtest night-7: a downed player's seconds left before it dies (rounded up).
 static func down_seconds(v: Vitals) -> int:
 	return ceili(float(maxi(Config.DOWN_TICKS - v.life_ticks, 0)) / Config.NET_TICK_RATE)
@@ -3302,7 +3307,7 @@ func stamina_color() -> Color:
 ## What the fallen player is told under their bars.
 func down_help() -> String:
 	if down_alone and raising <= 0.0 and player != null and player.vitals.revive_ticks <= 0 and (player.missed_the_dash() or NamesKo.DOWN_HOW.has(player.felled_by)):
-		var how: String = NamesKo.DOWN_HOW.get(player.felled_by, NamesKo.DOWN_DASH)
+		var how: String = NamesKo.DOWN_HOW.get(player.felled_by, NamesKo.DOWN_WAYS.get(player.felled_by, NamesKo.DOWN_DASH))
 		return how.format({"dash": GameSettings.action_label(&"dash")})
 	return NamesKo.down_line(down_alone, raising > 0.0, player != null and player.vitals.revive_ticks > 0)
 
@@ -3335,15 +3340,18 @@ func _draw_vitals() -> void:
 	var kinds: Array[int] = effect_kinds(player)
 	for i: int in kinds.size():
 		var at: Vector2i = effect_icon_at(i)
+		var words: String = effect_words(player, kinds[i])
+		canvas.draw_rect(Rect2(effect_plate(i, words)), Color(FILL, REFUSED_PLATE))  # as a note's: they stand over the bare world
 		canvas.draw_texture(EffectMarks.texture(kinds[i]), Vector2(at))
 		var fill: int = effect_bar(player, kinds[i])
-		UiText.draw(canvas, at + Vector2i(EffectMarks.FABLE_SIZE + EFFECT_ICON_GAP, (EffectMarks.FABLE_SIZE - 9) / 2), effect_words(player, kinds[i]))
+		UiText.draw(canvas, at + Vector2i(EffectMarks.FABLE_SIZE + EFFECT_ICON_GAP, (EffectMarks.FABLE_SIZE - 9) / 2), words)
 		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.FABLE_SIZE + 1)), Vector2(EffectMarks.FABLE_SIZE, 1)), FRAME_DARK)
 		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.FABLE_SIZE + 1)), Vector2(fill, 1)), EFFECT_LEFT)
 	var its: Array[Array] = signs()
 	for i: int in its.size():
 		var text: String = its[i][0]
 		var color: Color = its[i][1]
+		canvas.draw_rect(Rect2(note_plate(sign_at(i, kinds.size()), text, true)), Color(FILL, REFUSED_PLATE))
 		UiText.draw(canvas, sign_at(i, kinds.size()), text, color)
 	if v.life == Vitals.Life.DOWN:
 		# playtest night-7: the line with the seconds left over the bleed bar (it stands between a boss bar and these), the revive bar only

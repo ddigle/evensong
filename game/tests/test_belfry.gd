@@ -14,7 +14,9 @@ func run() -> Array[String]:
 		_check_site(kind)
 	_check_refit()
 	_check_talk()
+	_check_count()
 	await _check_asked()
+	await _check_row()
 	for kind: int in KINDS:
 		await _check_played(kind)
 	return failures
@@ -253,6 +255,142 @@ func _check_talk() -> void:
 				"a session: %s asks, then the host is to be asked (%d)" % [id, i])
 	check(words.count(NamesKo.TOWER_BEGINS) == 1 and bag.count_of(&"log") == 50 and Belfry.given_by(p).is_empty(), "a session: the miller begins there too, and nothing is taken here")
 	check_eq(session.prompt(&"farmer", p, bag), "건네기 · 통나무 20 · 종루", "a session: F says the same")
+
+
+## `n` logs out of `bag`.
+func _out(bag: Inventory, n: int) -> void:
+	VillagerTalk.take(bag, _share(&"log", n))
+
+
+## How far he is with a share: told as more is gathered, once it was told of, and not as the same things are moved about.
+func _check_count() -> void:
+	var d: WorldData = _village(Village.Kind.OAK)
+	var p: WorldProgress = d.progress
+	var v: VillagerTalk.Visit = VillagerTalk.Visit.new(5, true, d)
+	var bag: Inventory = _bag({&"log": 4})
+	Belfry.dawn(d)
+	var says: Callable = func(moved: bool = false) -> Array:
+		return v.gathered_shares(p, bag, moved).map(func(e: VillagerTalk.Errand) -> String: return NamesKo.tower_count(e))
+	says.call()
+	bag.add(&"log", 1)
+	check_eq([says.call(), v.nearest_share(p, bag)], [[], null], "nobody told of his share yet")
+	v._shares[&"farmer"] = 1
+	check_eq(says.call(), [], "what he had as it was told is no news")
+	bag.add(&"log", 2)
+	check_eq(says.call(), ["종루에 보탤 통나무 7/20"], "two more")
+	check_eq(says.call(), [], "once")
+	_out(bag, 5)
+	says.call(true)
+	bag.add(&"log", 5)
+	check_eq(says.call(), [], "laid down and taken up again, however late")
+	bag.add(&"log", 3)
+	check_eq(says.call(true), [], "out of a chest")
+	bag.add(&"log", 1)
+	check_eq(says.call(), ["종루에 보탤 통나무 11/20"], "the next one felled")
+	_out(bag, 4)
+	says.call()
+	bag.add(&"log", 1)
+	check_eq(says.call(), ["종루에 보탤 통나무 8/20"], "used up, and gathered anew")
+	bag.add(&"log", 15)
+	check_eq(says.call(), ["종루에 보탤 통나무 20/20 · 다 모았습니다"], "all of it")
+	bag.add(&"log", 5)
+	check_eq(says.call(), [], "more than that is no news")
+	v._shares[&"innkeeper"] = 1
+	says.call()
+	bag.add(&"money", 30)
+	check_eq(says.call(), [], "the silver comes in with everything")
+	# the row: of the shares not done, what he is the furthest with, told of or not
+	bag = _bag({&"log": 9, &"money": 40, &"planks": 9})
+	check_eq(NamesKo.tower_count_row(v.nearest_share(p, bag)), "종루에 보탤 통나무 9/20 · 농부", "the furthest")
+	bag.add(&"money", 20)
+	check_eq(NamesKo.tower_count_row(v.nearest_share(p, bag)), "종루에 보탤 은화 60/100닢 · 여관 주인", "now the silver")
+	bag.add(&"money", 40)
+	check_eq(v.nearest_share(p, bag).who, [&"farmer"] as Array[StringName], "that is whole: the next")
+	p.tales[Belfry.KEY] = p.tale(Belfry.KEY) | Belfry._bit(&"farmer")
+	check_eq(NamesKo.tower_count_row(v.nearest_share(p, bag)), "종루에 보탤 널빤지 9/20 · 방앗간 주인", "a friend gave the farmer's: the next")
+	# one thing wanted for today and for the tower: today's goes first
+	var both: int = 0
+	for day: int in range(1, 60):
+		p.day = day
+		for id: StringName in VillagerTalk.IDS:
+			var today: VillagerTalk.Request = VillagerTalk.request(id, 5, day, p.day_tier)
+			if today == null or today.item != &"log" and today.item != &"planks" or both > 0:
+				continue
+			both += 1
+			p.tales[Belfry.KEY] = Belfry.SIXTEEN
+			p.served.clear()
+			var w: VillagerTalk.Visit = VillagerTalk.Visit.new(5, true, d)
+			w.ticks = NOON
+			for who: StringName in Belfry.ASKS:
+				w._shares[who] = 1
+			bag = Inventory.new()
+			w.gathered_shares(p, bag)
+			w._told[id] = day
+			bag.add(today.item, 1)
+			check(w.gathered_shares(p, bag).is_empty() and w.nearest_share(p, bag).item != today.item, "%s wants %s today: that count alone" % [id, today.item])
+			p.serve(id)
+			bag.add(today.item, 1)
+			check_eq(w.gathered_shares(p, bag).size(), 1, "served: the tower's again")
+	check(both > 0, "setup: a day on which somebody wants wood")
+	p.tales[Belfry.KEY] = (Belfry.STAGES + 1) * Belfry.SIXTEEN
+	check(v.nearest_share(p, bag) == null and v.gathered_shares(p, bag).is_empty(), "it stands: no more of it")
+
+
+## The same in the game: the row counts when it has nothing else to say, and the note only what the row does not.
+func _check_row() -> void:
+	Village.new_kind = Village.Kind.OAK
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(3)
+	main.set_physics_process(false)
+	var p: WorldProgress = main.world_progress()
+	p.altar_tier = 2
+	main.raise_village()
+	for id: StringName in VillagerTalk.IDS:
+		p.serve(id)
+	p.tales[Belfry.KEY] = Belfry.SIXTEEN
+	main.day_clock.set_ticks(NOON)
+	_look(main)
+	_look(main)
+	main._next_done = true
+	main._village_calls = &""
+	main._field_row = ""
+	main.visit._shares[&"farmer"] = 1
+	var inv: Inventory = main.player.inventory
+	var row: Callable = func(ticks: int, aside: String = "") -> String:
+		for i: int in ticks:
+			main._aside_said = aside
+			main._aside_looked = main._ticks_run
+			main._update_next_step()
+		return main.hud.next_step[1] if main.hud.next_step.size() == 2 else ""
+	inv.add(&"log", 3)
+	check_eq(row.call(Main.TOWER_ROW_AFTER), "", "nothing to say: not at once")
+	check_eq(row.call(1), "종루에 보탤 통나무 3/20 · 농부", "then how far he is")
+	main._note_errands()
+	_reset(main)
+	inv.add(&"log", 1)
+	main._note_errands()
+	check_eq([_told(main), row.call(1)], [PackedStringArray(), "종루에 보탤 통나무 4/20 · 농부"], "the row counts it: no note besides")
+	check_eq(row.call(1, "다른 말"), "다른 말", "anything else goes first, at once")
+	inv.add(&"log", 1)
+	main._note_errands()
+	check_eq(_told(main), PackedStringArray(["종루에 보탤 통나무 5/20"]), "then the note does")
+	check_eq(row.call(1), "", "and the row waits anew")
+	_reset(main)
+	main.drop_selected()
+	_out(inv, inv.count_of(&"log"))
+	main._note_errands()
+	main._ticks_run += Main.BAG_MOVED_TICKS + 1
+	inv.add(&"log", 5)
+	main._note_errands()
+	check(_told(main).is_empty(), "laid down and taken up (%s)" % _told(main))
+	row.call(Main.TOWER_ROW_AFTER + 1)
+	p.tales[Belfry.KEY] = p.tale(Belfry.KEY) | Belfry._bit(&"farmer")
+	var after: String = row.call(1)
+	check(after.begins_with("종루에 보탤 ") and not after.contains("통나무"), "a friend gave it: the next share (%s)" % after)
+	main.queue_free()
+	await await_frames(1)
+	Village.new_kind = Village.Kind.NONE
 
 
 func _reset(main: Main) -> void:

@@ -19,6 +19,12 @@ const LARGE: Vector2i = Vector2i(24, 45)
 const RIM: Vector2i = Vector2i(12, 40)
 const ARCH_FREE: float = 2.2  ## stones lower than this (units) end beside the arch
 const RAW_BACK: float = 0.72
+## PROVISIONAL (by eye): so far (dots) the stones reach over broken rock beside them, row about row: cut off straight the ore was a board set into the wall. Some of its
+## lumps sit on them.
+const TEETH: Array[Vector2i] = [Vector2i(0, 2), Vector2i(6, 11)]
+
+## IMPL: so many of the columns at the right edge of a stone's picture are its joint.
+const JOINT: int = 3
 
 var cut: DeepCut
 var plan: DeepPlan
@@ -86,10 +92,13 @@ func _rows(l: Vector2, s0: int, low: float) -> void:
 			if row % 2 == 1:
 				_large(s0, row, v0, v1, key, high >= (v1 + ROW) * DOT - 0.01)
 		else:
-			var js: PackedInt32Array = _joints_of(s0, _run(v1 * DOT), row, key, SMALL, not DeepCut.across(_side))
+			var run: Vector2i = _run(v1 * DOT)
+			var js: PackedInt32Array = _joints_of(s0, run, row, key, SMALL, not DeepCut.across(_side))
+			var ends: Vector2i = _toothed(run, v1 * DOT, row, key)
 			for i: int in js.size() - 1:
 				if js[i] >= s0 * TILE and js[i] < s0 * TILE + TILE:
-					_stone(js[i], js[i + 1], v0, v1, &"half" if row == 0 else &"stone", js[i] * 3 + row, key)
+					_stone(js[i] if i > 0 else ends.x, js[i + 1] if i < js.size() - 2 else ends.y, v0, v1, &"half" if row == 0 else &"stone", js[i] * 3 + row, key,
+						i == js.size() - 2 and _stands_out(run.y))
 
 
 func _over_the_arch(s0: int, v0: int, v1: int, key: int) -> void:
@@ -102,7 +111,10 @@ func _over_the_arch(s0: int, v0: int, v1: int, key: int) -> void:
 
 ## Two courses at once: one large block, or one long stone over or under two short ones.
 func _large(s0: int, row: int, v0: int, v1: int, key: int, both: bool) -> void:
-	var js: PackedInt32Array = _joints_of(s0, _run(v1 * DOT), row, key, LARGE, not DeepCut.across(_side))
+	var run: Vector2i = _run(v1 * DOT)
+	var js: PackedInt32Array = _joints_of(s0, run, row, key, LARGE, not DeepCut.across(_side))
+	var ends: Array[Vector2i] = [_toothed(run, v1 * DOT, row, key), _toothed(run, (v1 + ROW) * DOT, row + 1, key)]
+	var block: Vector2i = _toothed(run, (v1 + ROW) * DOT, (row + 1) >> 1, key)  # two rows high: block about block. By its upper row all of them were the short ones.
 	for i: int in js.size() - 1:
 		var a: int = js[i]
 		var b: int = js[i + 1]
@@ -111,15 +123,18 @@ func _large(s0: int, row: int, v0: int, v1: int, key: int, both: bool) -> void:
 		var which: int = a * 3 + row
 		var chance: float = DeepPlan.hash01(a + 5, key + row)
 		var parted: int = a + int((b - a) * (0.36 + 0.28 * DeepPlan.hash01(a, key + 3)))
+		var corner: bool = i == js.size() - 2 and _stands_out(run.y)
 		if both and chance < 0.45:
-			_stone(a, b, v0, v0 + 2 * ROW, &"block", which, key)
+			_stone(a if i > 0 else block.x, b if i < js.size() - 2 else block.y, v0, v0 + 2 * ROW, &"block", which, key, corner)
 			continue
 		for k: int in 2 if both else 1:
+			var from: int = a if i > 0 else ends[k].x
+			var to: int = b if i < js.size() - 2 else ends[k].y
 			if (k == 0) == (chance < 0.72) and b - a > 29:
-				_stone(a, parted, v0 + k * ROW, v1 + k * ROW, &"stone", which + k, key)
-				_stone(parted, b, v0 + k * ROW, v1 + k * ROW, &"stone", which + k + 50, key)
+				_stone(from, parted, v0 + k * ROW, v1 + k * ROW, &"stone", which + k, key)
+				_stone(parted, to, v0 + k * ROW, v1 + k * ROW, &"stone", which + k + 50, key, corner)
 			else:
-				_stone(a, b, v0 + k * ROW, v1 + k * ROW, &"stone", which + k + 90, key)
+				_stone(from, to, v0 + k * ROW, v1 + k * ROW, &"stone", which + k + 90, key, corner)
 
 
 ## Worn lighter stones along the upper edge; where it climbs they lie along the slope (steps would show the viewer nothing but their ends, like cards).
@@ -143,7 +158,7 @@ func _rim(l: Vector2, s0: int) -> void:
 		var tone: float = 0.86 + 0.14 * DeepPlan.hash01(a * 3, key + 5)
 		var back: int = (6 if _side == DeepCut.Facing.SOUTH else 9) + int(DeepPlan.hash01(a * 3, key + 9) * 4)
 		_box(a, js[i + 1], v + up - 8, v + up, -back * DOT, (2 + int(DeepPlan.hash01(a * 3 + 2, key) * 2)) * DOT, r, 9, 8, Color(tone, tone, tone),
-			DeepCut.OUT[_side], r.position.y + 9)
+			DeepCut.OUT[_side], r.position.y + 9, i == js.size() - 2 and _stands_out(js[i + 1]))
 
 
 ## Where the wall goes up by a course a broken stone lies in the corner: half a step.
@@ -195,6 +210,35 @@ func _run(need: float) -> Vector2i:
 		return minf(l.x, l.y) >= need - 0.01)
 
 
+## Whether the rock's own corner is at dot `s`, the far end of this wall: seen over its corner both its faces show there. Each of their stones ended with its joint, and
+## the two together drew a broad black line down the corner. There they meet without one, as one stone that lies in both walls.
+func _stands_out(s: int) -> bool:
+	if not plan.turned or _side != DeepCut.Facing.SOUTH and _side != DeepCut.Facing.EAST or posmod(s, TILE) != 0:
+		return false
+	var c: Vector2i = Vector2i(s / TILE - 1, _tile.y) if DeepCut.across(_side) else Vector2i(_tile.x, s / TILE - 1)
+	return cut.hewn(c.x, c.y, DeepCut.Facing.SOUTH) and cut.hewn(c.x, c.y, DeepCut.Facing.EAST)
+
+
+## `run` of row `row`, and how far its stones reach over the broken rock at either end, where that is as high as they are.
+func _toothed(run: Vector2i, need: float, row: int, key: int) -> Vector2i:
+	var far: Vector2i = TEETH[posmod(row, 2)]
+	return Vector2i(run.x - (_tooth(far, run.x, row + key) if _broken(run.x / TILE - 1, need) else 0), run.y + (_tooth(far, run.y, row + key) if _broken(run.y / TILE, need) else 0))
+
+
+static func _tooth(far: Vector2i, at: int, which: int) -> int:
+	return far.x + int(DeepPlan.hash01(at + 7, which * 5 + 3) * (far.y - far.x + 1))
+
+
+## Whether the rock `s` tiles along this wall is broken there, flush with it and `need` units high.
+func _broken(s: int, need: float) -> bool:
+	var c: Vector2i = Vector2i(s, _tile.y) if DeepCut.across(_side) else Vector2i(_tile.x, s)
+	var before: Vector2i = c + DeepShape.STEPS[_side]
+	if not plan.inside(c.x, c.y) or not plan.rock(c.x, c.y) or cut.hewn(c.x, c.y, _side) or plan.rock(before.x, before.y):
+		return false
+	var l: Vector2 = cut.edge(c.x, c.y, _side)
+	return minf(l.x, l.y) >= need - 0.01
+
+
 ## The ends of the upper edge that runs on level: a rim stone never reaches over a step of the wall.
 func _level() -> Vector2i:
 	var l: Vector2 = cut.edge(_tile.x, _tile.y, _side)
@@ -227,22 +271,28 @@ func _dark(s: float, up: float) -> float:
 
 
 ## A stone from `a` to `b` along the wall, `v0` to `v1` up; `h1`, `h2`: its chance. Each stands out of the wall and leans as it likes; those of a side wall
-## are all in one plane, or their ends crowd into a fence of slats.
-func _stone(a: int, b: int, v0: int, v1: int, sort: StringName, h1: int, h2: int) -> void:
+## are all in one plane, or their ends crowd into a fence of slats. `corner`: it ends at the rock's own corner (_stands_out) and has the other wall's colour.
+func _stone(a: int, b: int, v0: int, v1: int, sort: StringName, h1: int, h2: int, corner: bool = false) -> void:
 	var flat: bool = DeepCut.across(_side)
 	var r: Rect2 = DeepCut.pick(sort, h1, h2 + 7)
 	var out: float = (1 + int(DeepPlan.hash01(h1 + 3, h2) * 2.3) if flat else 1) * DOT
-	var t: float = DeepPlan.hash01(h1, h2 + 19)
+	var of: Vector2i = Vector2i(h1, h2)
+	if corner:
+		of = Vector2i(b if flat else int(_plane) * TILE, (int(_plane) * TILE if flat else b) * 7 + v0)
+	var t: float = DeepPlan.hash01(of.x, of.y + 19)
 	var tone: float = 0.70 + 0.24 * t + (0.06 if t > 0.8 else 0.0)
-	var warm: float = (DeepPlan.hash01(h1 + 1, h2 + 23) - 0.5) * 0.11
+	var warm: float = (DeepPlan.hash01(of.x + 1, of.y + 23) - 0.5) * 0.11
 	var by_side: float = 0.80 if _side == DeepCut.Facing.EAST else (1.06 if _side == DeepCut.Facing.WEST else 1.0)  # the room turns: one side dark, one light
 	var lean: Vector3 = Vector3(DeepPlan.hash01(h1, h2 + 2) - 0.5, DeepPlan.hash01(h1, h2 + 4) - 0.5, DeepPlan.hash01(h1, h2 + 6) - 0.5) * (0.22 if flat else 0.08)
-	_box(a, b, v0, v1, 0.0, out, r, 0, v1 - v0, Color(tone + warm, tone, tone - warm) * by_side, (DeepCut.OUT[_side] + lean).normalized(), r.position.y)
+	_box(a, b, v0, v1, 0.0, out, r, 0, v1 - v0, Color(tone + warm, tone, tone - warm) * by_side, (DeepCut.OUT[_side] + lean).normalized(), r.position.y, corner)
 
 
 ## A block: `a` to `b` along the wall, `v0` to `v1` up, from `deep` to `out` out of it. Picture `r`'s left and right halves are used whatever its width, so no
-## stone is cut in the middle of its edge; `lid` rows of it are the block's top, `front` rows from row `fy` on its face.
-func _box(a: int, b: int, v0: int, v1: int, deep: float, out: float, r: Rect2, lid: int, front: int, tint: Color, normal: Vector3, fy: float) -> void:
+## stone is cut in the middle of its edge; `lid` rows of it are the block's top, `front` rows from row `fy` on its face. At a `corner` its face has no joint, and
+## the south wall's reaches round the east wall's, with the picture's lit left edge.
+func _box(a: int, b: int, v0: int, v1: int, deep: float, out: float, r: Rect2, lid: int, front: int, tint: Color, normal: Vector3, fy: float, corner: bool = false) -> void:
+	if corner and _side == DeepCut.Facing.SOUTH:
+		b += 2 if lid > 0 else 1
 	var low: float = v0 * DOT
 	var top: float = v1 * DOT
 	var mid: int = a + (b - a) / 2
@@ -250,7 +300,7 @@ func _box(a: int, b: int, v0: int, v1: int, deep: float, out: float, r: Rect2, l
 		var p: int = a if half == 0 else mid
 		var q: int = mid if half == 0 else b
 		var wide: int = q - p
-		var u: float = r.position.x if half == 0 else r.end.x - wide
+		var u: float = r.position.x if half == 0 else r.end.x - wide - (JOINT if corner else 0)
 		var s: float = p * DOT
 		var e: float = q * DOT
 		var c2: Color = tint * _dark(e, top)
@@ -270,7 +320,7 @@ func _box(a: int, b: int, v0: int, v1: int, deep: float, out: float, r: Rect2, l
 	var thick: float = minf((out - deep) / DOT, 12.0)
 	for end: int in 2:
 		var s: float = (a if end == 0 else b) * DOT
-		var u: float = r.position.x if end == 0 else r.end.x - 1.0 - thick
+		var u: float = r.position.x if end == 0 or corner else r.end.x - 1.0 - thick
 		var c: Color = tint * 0.86 * _dark(s, (v0 + v1) * 0.5 * DOT)
 		cut.solid.quad(_on(s, low, deep), _on(s, low, out), _on(s, top, out), _on(s, top, deep), _way() * (end * 2 - 1), DeepCut.uv(u, fy + front - 1),
 			DeepCut.uv(u + thick, fy + front - 1), DeepCut.uv(u + thick, fy), DeepCut.uv(u, fy), c, c, c, c, _turned == (end == 1))

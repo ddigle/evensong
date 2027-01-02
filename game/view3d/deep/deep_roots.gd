@@ -24,8 +24,7 @@ static func _wild(x: int, y: int, n: int) -> float:
 func _ground(x: float, z: float) -> float:
 	var c: Vector2i = Vector2i(floori(x), floori(z))
 	if plan.rock(c.x, c.y):
-		var h: Vector2 = plan.high(c.x, c.y)
-		return lerpf(h.x, h.y, z - c.y)
+		return plan.high_at(Vector2(x, z))
 	return FOOTING if plan.kind(c.x, c.y) == DeepPlan.Kind.FOOT and z - c.y < DeepWalls.FOOTING else 0.0
 
 
@@ -84,7 +83,8 @@ func along_side(x: int, y: int) -> void:
 		var wall: float = x + 0.5 + s * 0.5
 		var h: Vector2 = plan.high(x + s, y)
 		var top: float = minf(h.x, h.y)
-		_rod([Vector3(wall + s * 0.25, top - 0.05, y + 0.2), Vector3(wall + s * 0.02, top + 0.03, y + 0.24), Vector3(wall - s * 0.05, top * 0.6, y + 0.32),
+		var back: float = minf(top, plan.high_at(Vector2(wall + s * 0.25, y + 0.2)))
+		_rod([Vector3(wall + s * 0.25, back - 0.05, y + 0.2), Vector3(wall + s * 0.02, top + 0.03, y + 0.24), Vector3(wall - s * 0.05, top * 0.6, y + 0.32),
 			Vector3(wall - s * 0.06, 0.14, y + 0.45), Vector3(wall - s * 0.12, 0.04, y + 0.6), Vector3(wall - s * (0.25 + 0.2 * _wild(x, y, 9)), 0.0, y + 0.88)], 0.075, 0.3)
 
 

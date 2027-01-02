@@ -437,6 +437,12 @@ func _check_hints() -> void:
 			widest.append(NamesKo.HINT_SHORT.format({"price": price, "money": price - 1, "how": how}))
 			widest.append(NamesKo.HINT_BESIDES.format({"price": price, "how": how}))
 		widest.append(NamesKo.HINT_BUY.format({"price": price, "money": 999}))
+	var nine: WorldProgress = WorldProgress.new()
+	nine.people = Config.MAX_PLAYERS
+	nine.tales[Belfry.KEY] = Belfry.STAGES * Belfry.SIXTEEN
+	for id: StringName in Belfry.ASKS:
+		var share: VillagerTalk.Request = Belfry.share(nine, id)
+		widest.append(NamesKo.tower_count_row(VillagerTalk.Visit._errand_of(id, share, share.count - 1)))
 	for text: String in widest:
 		check(not text.contains("{") and UiText.width(text) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2, "'%s' stays in the middle half (%d px)" % [text, UiText.width(text)])
 	# What the bag brings: no stones, nor more of a lane than he buys today.
@@ -1788,7 +1794,22 @@ func _check_next_step_line(main: Main) -> void:
 	check(not main._altar_ground().altar_rect.has_area(), "lifted since: carried, whatever his copy has")
 	main.net.members.erase(5)
 	friend.player.free()
+	# The relic on a map he is not on: the host's word for it, with the line he has alone.
+	main.world.data.chests.erase(Vector2i(3, 3))
+	main.net.client = SessionClient.new(main.net)
+	main.net.client.hour = NetProtocol.WorldState.new()
+	main._relic_stands = true
+	var lines: Array[PackedStringArray] = []
+	for where: int in [0, WorldProgress.RELIC_STORED, WorldProgress.RELIC_LIES] as Array[int]:
+		main.net.client.hour.relics = where
+		main._update_next_step()
+		lines.append(hud.next_step)
+	check_eq(lines, [PackedStringArray(), PackedStringArray(["", NamesKo.NEXT_RELIC_STORED]), PackedStringArray(["", NamesKo.NEXT_RELIC_LIES])] as Array[PackedStringArray],
+		"a guest below, the relic in nobody's sight, in a chest up there, on the ground of another map")
+	main.net.client = null
 	main.net.role = role
+	main._relic_stands = false
+	main.world.data.chests[Vector2i(3, 3)] = chest
 	check(main._altar_ground() == main.world.data, "alone: the surface itself")
 	# Brought from another world (R56), this one's leader alive: the same.
 	main.world_progress().boss_defeated = false

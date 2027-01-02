@@ -49,6 +49,7 @@ func run() -> Array[String]:
 	await _check_called_boss()  # format-29
 	await _check_boss_traffic()
 	await _check_v13_refused()
+	_check_relic_told()
 	_check_relics_at_a_leave()  # M12c-fix
 	_check_relics_at_travel()  # M12c-fix
 	_check_death_since()  # M12c-fix
@@ -615,10 +616,15 @@ func _check_world_bosses(plain: PackedByteArray) -> void:
 		var at: int = NetProtocol.WORLD_BOSSES_AT + i * NetProtocol.WORLD_BOSS_SIZE
 		var one: NetProtocol.WorldState = NetProtocol.decode_world(NetProtocol.encode_world(null, 0, hour, 1 << i))
 		check(one.ok and one.called == 1 << i and one.paid == PackedInt32Array([0, 0, 0]), "boss %d called alone: its bit" % i)
-		for call: int in [2, 3, 0x80, 255]:
+		for call: int in [2, 4, 7, 8, 9, 0x80, 255]:
 			var bad: PackedByteArray = plain.duplicate()
 			bad[at] = call
-			check(not NetProtocol.decode_world(bad).ok, "format-29: boss %d's call %d, neither 0 nor 1, is refused" % [i, call])
+			var read: NetProtocol.WorldState = NetProtocol.decode_world(bad)
+			check_eq(read.ok, call < 8 and i != WorldProgress.BOSS_THIRD, "boss %d's first byte %d: its call and where its relic is; a bit more, or a relic of the third's, is refused" % [i, call])
+			if read.ok:
+				check_eq([read.called, WorldProgress.relic_at(read.relics, WorldProgress.RELICS[i]), WorldProgress.relic_at(read.relics, WorldProgress.RELICS[1 - i])],
+					[(call & 1) << i, call >> 1, 0], "boss %d's %d read as that, and nothing of the other's" % [i, call])
+				check_eq(NetProtocol.encode_world(null, 0, hour, read.called, 0, 0, read.relics)[at], call, "and written as that")
 		for bit: int in [Config.CLASSES.size(), 8, 15]:
 			var nobody: PackedByteArray = plain.duplicate()
 			nobody.encode_u16(at + 1, 1 << bit)
@@ -1188,6 +1194,9 @@ func _check_upgrade_flow() -> void:
 		check_eq(c2.surface.data.content_hash(), data.content_hash(), "peer %d: the surface = the host's (the tier in its hash)" % c2.peer)
 		check(SafeZone.for_world(c2.surface.data).is_in_safe_zone(ring), "peer %d: the ring in its light too" % c2.peer)
 	check_eq(pal.s.local.player.inventory.count_of(Config.BOSS_RELIC), 0, "the paladin's own inventory: the relic gone")
+	for c3: Client in [pal, arch] as Array[Client]:
+		check_eq(Crafting.shown_recipes(Crafting.RELIC, c3.s.local.player.inventory, c3.s.client.progress).has(Crafting.recipe(Config.ALTAR_UPGRADE)), c3 == arch,
+			"peer %d: no row of it any more, but for who has a relic yet" % c3.peer)
 	arch.action = NetBot.Action.new()
 	arch.action.op = Main.craft_request(Crafting.index_of(Config.ALTAR_UPGRADE))
 	_tick(r, 4)
@@ -1468,6 +1477,41 @@ func _check_called_boss() -> void:
 
 ## Traffic while two players fight the boss for 10 s (its own attacks, the client's sword): what one client gets per second, against the
 ## README's bound; and a boss lying dead sends nothing.
+## Where the relic the altar still wants is, on a map a guest is not on: the host says so, as it changes, and to who comes late.
+func _check_relic_told() -> void:
+	for id: StringName in Config.ALTAR_UPGRADE_FROM:
+		var r_id: StringName = Config.BOSS_RELIC if id == Config.ALTAR_UPGRADE else Config.SAINT_RELIC
+		check_eq(WorldProgress.RELIC_FROM[WorldProgress.RELICS.find(r_id)], Config.ALTAR_UPGRADE_FROM[id], "%s raises from the tier of its upgrade" % r_id)
+	var r: Rig = _boss_rig(MINER)
+	var below: Client = _join(r, 101, PALADIN)
+	_down(r, below, r.dungeon.arrival_point())
+	var up: Client = _join(r, 102, ARCHER)
+	var wait: int = SessionHost.RELICS_LOOK_TICKS + 2 * r.delay + 4
+	_tick(r, wait)
+	var msgs: int = below.s.client.tally_msgs
+	check_eq([below.s.relic_at(Config.BOSS_RELIC), r.s.relic_at(Config.BOSS_RELIC)], [0, 0], "nowhere yet")
+	var chest: WorldData.Chest = WorldData.Chest.new()
+	chest.slots[3] = ItemStack.new(Config.BOSS_RELIC, 1, ItemDB.Grade.NONE)
+	r.surface.data.chests[Vector2i(3, 3)] = chest
+	_tick(r, wait)
+	check_eq([below.s.relic_at(Config.BOSS_RELIC), up.s.relic_at(Config.BOSS_RELIC), r.s.relic_at(Config.BOSS_RELIC), below.s.relic_at(Config.SAINT_RELIC)],
+		[WorldProgress.RELIC_STORED, WorldProgress.RELIC_STORED, WorldProgress.RELIC_STORED, 0], "in a chest up there: all three know, below too")
+	check_eq(below.s.client.tally_msgs, msgs + 1, "by one world message")
+	chest.slots[3] = null
+	var d: WorldData = r.dungeon.data
+	var lying: WorldData.Drop = WorldData.Drop.new(d.new_drop_id(), Config.BOSS_RELIC, 1, 0, Vector2i(r.dungeon.arrival_point()))
+	d.drops[lying.id] = lying
+	_tick(r, wait)
+	check_eq([up.s.relic_at(Config.BOSS_RELIC), below.s.relic_at(Config.BOSS_RELIC)], [WorldProgress.RELIC_LIES, WorldProgress.RELIC_LIES], "on the ground below: who is up there knows")
+	var late: Client = _join(r, 104, "cleric")
+	_tick(r, 2 * r.delay + 4)
+	check_eq(late.s.relic_at(Config.BOSS_RELIC), WorldProgress.RELIC_LIES, "and who comes late")
+	r.host.world_progress().raise_altar()
+	_tick(r, wait)
+	check_eq([up.s.relic_at(Config.BOSS_RELIC), r.s.relic_at(Config.BOSS_RELIC)], [0, 0], "the altar raised: a spare one is nobody's errand")
+	_free_rig(r)
+
+
 func _check_boss_traffic() -> void:
 	var r: Rig = _boss_rig(MINER)
 	var f: BossFight = r.host.boss_fight()

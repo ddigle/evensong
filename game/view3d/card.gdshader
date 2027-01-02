@@ -6,7 +6,7 @@ render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
 #include "finer.gdshaderinc"
 #include "halves.gdshaderinc"
 // A picture standing upright, lit as one: its normal looks up and at the camera. Its half-clear px come from card_soft.
-// With WITHIN (Cards3D.clear) only the inside of who is seen through, half clear, in the same light; with THROUGH (Cards3D.through) what a roof hides of him, over it.
+// With WITHIN (Cards3D.clear) only the inside of who is seen through, half clear, in the same light; with THROUGH (Cards3D.through) what a roof, or a trunk, hides of him, over it.
 uniform sampler2D sheet : source_color, filter_linear, repeat_disable;
 uniform float sway = 0.0;
 global uniform float shine;
@@ -20,6 +20,10 @@ const vec3 SHAPE_TINT = vec3(0.50, 0.56, 0.80);
 const float SHAPE_SEEN = 0.35;    // so much of it is himself
 const vec2 SHAPE_MUCH = vec2(0.80, 0.90);    // how much of it is drawn: inside, its edge
 const float BRIEF = 1.0;    // so high over his feet (units) no grass hides him
+global uniform float past_roof;    // over 0: he is behind a roof (Cards3D._look_past); 0: a trunk stands before him
+// PROVISIONAL (judges): what a trunk hides of him is himself, but for his feet (dots over them): dark, it parted his face in two. (It hides a sword, or an arm: right behind it
+// it is cut.)
+const vec2 OVER_ROOTS = vec2(6.0, 20.0);
 const vec2 SHAPE_LOW = vec2(0.25, 56.0);    // of that, at his feet; and how far over them it is all of it (dots)
 #endif
 global uniform float gale;    // the wind over the ordinary (Weather)
@@ -245,9 +249,10 @@ void fragment() {
 #ifdef THROUGH
 	bool edge = outline(ivec2(bare), ivec4(box));
 	float over_feet = ((1.0 - under) - UV.y) * box.w * (coarse > 0.0 ? 4.0 : 1.0);
-	ALBEDO = vec3(0.0);    // by no light: it is a sign
-	EMISSION = edge ? edge_tint : mix(SHAPE, c.rgb * SHAPE_TINT, SHAPE_SEEN);
-	ALPHA = (edge ? SHAPE_MUCH.y : SHAPE_MUCH.x) * mix(SHAPE_LOW.x, 1.0, smoothstep(0.0, SHAPE_LOW.y, over_feet));
+	float himself = past_roof > 0.0 ? 0.0 : 1.0;
+	ALBEDO *= himself;    // the rest by no light: it is a sign
+	EMISSION = mix(edge ? edge_tint : mix(SHAPE, c.rgb * SHAPE_TINT, SHAPE_SEEN), EMISSION, himself);
+	ALPHA = himself > 0.0 ? smoothstep(OVER_ROOTS.x, OVER_ROOTS.y, over_feet) : (edge ? SHAPE_MUCH.y : SHAPE_MUCH.x) * mix(SHAPE_LOW.x, 1.0, smoothstep(0.0, SHAPE_LOW.y, over_feet));
 #elif defined(WITHIN)
 	ALPHA = veil.x;
 #else

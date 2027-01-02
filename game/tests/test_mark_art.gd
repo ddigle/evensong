@@ -121,6 +121,10 @@ func _check_bars() -> void:
 	check_eq(Hud.effect_fill(Config.BUFF_TICKS[ItemDB.Grade.FINE], Config.BUFF_TICKS), EffectMarks.FABLE_SIZE, "the HUD's time-left bar as wide as the icon")
 	# 2-3 text: one effect a row (its words stand to the right): the icon, a clear px and its bar end over the next row's icon.
 	check(Hud.effect_icon_at(1).y - Hud.effect_icon_at(0).y > EffectMarks.FABLE_SIZE + 2, "and apart from the next one's row")
+	var words: String = NamesKo.effect(EffectMarks.Kind.WARD)
+	var its: Rect2i = Rect2i(Hud.effect_icon_at(0), Vector2i(EffectMarks.FABLE_SIZE + Hud.EFFECT_ICON_GAP + UiText.width(words), EffectMarks.FABLE_SIZE + 2))
+	check(Hud.effect_plate(0, words).encloses(its), "its dark plate lies behind its icon, its bar and its words: %s, %s" % [Hud.effect_plate(0, words), its])
+	check_eq(Hud.effect_plate(0, words).end.y, Hud.effect_plate(1, words).position.y, "and meets the next row's: none lies over another, which would be darker there")
 
 
 ## Playtest together-1: a hurt friend shows its HP over its head (the cleric sees whom to heal); this machine's own player (its HUD has it), a

@@ -319,8 +319,12 @@ class Day:
 
 	## Whether the row under the leader's line sends him for potions: it says so, or what the village has for him today stands where it would (Main._row_under).
 	func _potions_first(row: String) -> bool:
-		return _fits(row, NamesKo.HINT_POTIONS) or (_fits(row, NamesKo.HINT_ASKS) or _fits(row, NamesKo.HINT_LAMPS) or _fits(row, NamesKo.HINT_HERBS_TOO)) \
+		return _fits(row, NamesKo.HINT_POTIONS) or (_fits(row, NamesKo.HINT_ASKS) or _fits(row, NamesKo.HINT_LAMPS) or _fits(row, NamesKo.HINT_HERBS_TOO) or _of_brewing(row)) \
 			and main.player.inventory.count_of(&"potion_healing") < Main.LEADER_POTIONS
+
+	## Whether `row` is of making potions himself (Main._brew_says): it stands by turns with the advice to have them.
+	static func _of_brewing(row: String) -> bool:
+		return [NamesKo.HINT_BREW, NamesKo.HINT_BREW_PLACE, NamesKo.HINT_BREW_TABLE].any(func(words: String) -> bool: return _fits(row, words))
 
 	## Whether `words` are `template` filled in.
 	static func _fits(words: String, template: String) -> bool:

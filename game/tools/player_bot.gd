@@ -411,6 +411,8 @@ func _act() -> void:
 		var drink: int = slot_of(_p.inventory, &"potion_healing")
 		var bottle: int = slot_of(_p.inventory, &"potion_poison")
 		var burning: bool = dir != Vector2i.ZERO and _burns(_p.sim_position)
+		if slot_of(_p.inventory, _weapon) < 0:  # its enchant went as it broke
+			_weapon = Element.plain(_weapon)
 		_hold(_weapon)
 		if drinks and drink >= 0 and _p.vitals.hp <= drink_below and _lands(Config.DRINK_EFFECT_FRAME * Config.ACTION_FRAME_TICKS, Config.DRINK_ANIM, due):
 			_p.inventory.select(drink)
@@ -902,7 +904,12 @@ func _threats() -> Array[Threat]:
 ## Those of them he minds.
 func _heeded() -> Array[Threat]:
 	var all: Array[Threat] = _threats()
-	return all if minds >= 1.0 else all.filter(func(t: Threat) -> bool: return _drawn(t.act if t.act != 0 else t.key, minds))
+	return all if minds >= 1.0 else all.filter(func(t: Threat) -> bool: return _drawn(t.act if t.act != 0 else t.key, minds) or _sure(t))
+
+
+## Whether he minds `t` however few of the others he does.
+func _sure(_t: Threat) -> bool:
+	return false
 
 
 func _drawn(what: int, share: float) -> bool:

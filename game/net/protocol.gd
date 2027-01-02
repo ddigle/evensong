@@ -409,7 +409,8 @@ extends RefCounted
 ## The foes (● spine "형식", the format's row 6). An enemy record is 19 B: the heretic's kind is a byte of its own after the marks
 ## (ENEMY_KIND_AT 18: its index in HereticSim.KINDS; one past the table refuses the batch), so a kind table may grow past eight; its bit 7 (KIND_LADEN) is
 ## the load of the day (HereticSim.laden: a knife's alone, up and no elite, or the batch is refused), its bit 6 (KIND_KEEPER) a shrine's keeper
-## (HereticSim.keeper: not in the second dungeon, up, no elite and without a load, or refused). The marks' bits
+## (HereticSim.keeper: not in the second dungeon, up, no elite and without a load, or refused), its bit 5 (KIND_HELD) that a talent stunned it
+## (HereticSim.by_talent: stunned, or refused; for its sound and the colour of its stars). The marks' bits
 ## 3-5, where the kind was: MARK_TRICK (an elite with its kind's other trick, HereticSim.trick), MARK_PRAYING (the priest whose prayer runs, or
 ## the elite who stands by a lamp to put it out, HereticSim.prayer) and MARK_TORCH (it carries a procession's torch, HereticSim.torch). What the first two say more comes after the kind's own tail (EnemyState.more):
 ## of a trick u8 what it is at (TRICK_DOES: the firebomb's ring, the flagellant's oath, the priest's raising, the root under the ground; TRICK_SPENT: the
@@ -562,6 +563,7 @@ const TRICK_SPENT: int = 0x02
 const ENEMY_KIND_AT: int = 18
 const KIND_LADEN: int = 0x80
 const KIND_KEEPER: int = 0x40
+const KIND_HELD: int = 0x20
 const MARK_ELITE: int = 0x40
 const MARK_SHIELDED: int = 0x80
 const ENEMY_HEAL_OR_BURST: int = 0x80
@@ -670,10 +672,14 @@ const ROW_REGISTERED: int = 0x80
 ## format-29: the bosses' cells between the defeated byte and the tick, WorldProgress.BOSSES of them (the leader, the saint, the third
 ## dungeon's), WORLD_BOSS_SIZE each: u8 1 = it was called back and is not killed since (BossFight.called: it stands
 ## asleep in its room till somebody wakes it; 0 or 1), u16 the classes that paid for its call (WorldProgress.paid: bit i = Config.CLASSES[i]).
+## The first byte's bits 1 and 2: the boss's relic lies on the ground of some map, is in a storage chest of one (WorldProgress.relic_places, the host's
+## look at all of them). Any bit more refuses the message, and these two of a boss without a relic.
 const WORLD_TIER_AT: int = 0
 const WORLD_DEFEATED_AT: int = 1
 const WORLD_BOSSES_AT: int = 2
 const WORLD_BOSS_SIZE: int = 3
+const WORLD_BOSS_CALLED: int = 1
+const WORLD_BOSS_RELIC_SHIFT: int = 1
 const WORLD_TICK_AT: int = WORLD_BOSSES_AT + WorldProgress.BOSSES * WORLD_BOSS_SIZE
 const WORLD_CLOCK_AT: int = WORLD_TICK_AT + 4
 const WORLD_DAY_AT: int = WORLD_CLOCK_AT + 4
@@ -755,12 +761,15 @@ const SHOT_EVENTS_MAX: int = 255
 ## SHRINE_CRIES (ShrineWatch): a small shrine or the first dungeon's altar was struck, its first tile; said to who is near.
 ## FELLED: for the machine of the one whose slot is the number, who has just gone down: the "tile" is by what (SessionHost.FELLED_WHYS). No line of its own:
 ## the one over his down bars says it.
+## LAMPS_NIGHT: told on every map as the day breaks after a night in which a lamp of the pilgrims' road was out: how it ended (LampNight.End). No line of its
+## own: a villager speaks of it.
 ## AMBUSH_MORE: the ring an ambush won leaves (Ambush.Ring), its room's middle; which of them and how many waves it has called (Ambush.told_of).
 enum Note { AMBUSHED, AMBUSH_BEATEN, TOMB_WARNED, TOMB_OPENED, TOMB_WON, RUNNER_RUNS, RUNNER_CAUGHT, RUNNER_CAME,
 	MEAL_REFUSED, CALL_STANDS, CALL_PAID, CALL_REFUSED, CALL_WON, CALL_SHARE_LEFT,
 	CHAPEL_SEEN, CHAPEL_BROKEN, CHAPEL_DONE,
 	PROCESSION_COMES, PROCESSION_PRAYS, PROCESSION_STOPPED, PROCESSION_DONE, PROCESSION_NONE, DAY_MARK_FELL,
-	CAME_TO_NOTHING, PACK_HOWLS, HAULER_RUNS, HAULER_CAUGHT, HAULER_GONE, PACK_DEN, DEN_QUIET, DEER_PASS, SHRINE_CRIES, FELLED, AMBUSH_MORE }
+	CAME_TO_NOTHING, PACK_HOWLS, HAULER_RUNS, HAULER_CAUGHT, HAULER_GONE, PACK_DEN, DEN_QUIET, DEER_PASS, SHRINE_CRIES, FELLED, AMBUSH_MORE,
+	LAMPS_NIGHT }
 const NOTE_SIZE: int = 8
 const NOTE_NOWHERE: int = 0xFFFF
 ## 2-4a (v18): the heretics' events (ShotEvent.Kind FOE_BOLT to ASH_SHRINE, in order): their names (counts, logs), their bytes with the kind byte,
@@ -1224,12 +1233,14 @@ class EnemyState:
 	## It carries the load of the day (up).
 	var laden: bool = false
 	var keeper: bool = false
+	## It is a talent that stunned it.
+	var held: bool = false
 
 	## Equal as the wire has them (the angle and the spot by their codes).
 	func same_as(o: EnemyState) -> bool:
 		return o != null and id == o.id and pos == o.pos and facing == o.facing and walking == o.walking \
 			and state == o.state and since == o.since and hp == o.hp and flash == o.flash and poisoned == o.poisoned \
-			and marks() == o.marks() and kind == o.kind and laden == o.laden and keeper == o.keeper and healed == o.healed and bursting == o.bursting \
+			and marks() == o.marks() and kind == o.kind and laden == o.laden and keeper == o.keeper and held == o.held and healed == o.healed and bursting == o.bursting \
 			and does == o.does and spent == o.spent and up_in == o.up_in and prays_since == o.prays_since \
 			and NetProtocol.angle_code(angle) == NetProtocol.angle_code(o.angle) \
 			and NetProtocol.spot_code(spot) == NetProtocol.spot_code(o.spot)
@@ -1242,18 +1253,21 @@ class EnemyState:
 			| (NetProtocol.MARK_TRICK if trick else 0) | (NetProtocol.MARK_PRAYING if praying else 0) \
 			| (NetProtocol.MARK_TORCH if torch else 0)
 
-	## format-29: the kind's byte (its index in HereticSim.KINDS; a kind the table has not goes as the knife, the first), with its load and whether it keeps a shrine.
+	## format-29: the kind's byte (its index in HereticSim.KINDS; a kind the table has not goes as the knife, the first), with its load, whether it keeps a shrine
+	## and whether a talent holds it.
 	func kind_byte() -> int:
-		return maxi(HereticSim.KINDS.find(kind), 0) | (NetProtocol.KIND_LADEN if laden else 0) | (NetProtocol.KIND_KEEPER if keeper else 0)
+		return maxi(HereticSim.KINDS.find(kind), 0) | (NetProtocol.KIND_LADEN if laden else 0) | (NetProtocol.KIND_KEEPER if keeper else 0) \
+			| (NetProtocol.KIND_HELD if held else 0)
 
 	## What such a byte says, taken over. False: no kind of the table.
 	func take_kind(byte: int) -> bool:
-		var index: int = byte & ~(NetProtocol.KIND_LADEN | NetProtocol.KIND_KEEPER)
+		var index: int = byte & ~(NetProtocol.KIND_LADEN | NetProtocol.KIND_KEEPER | NetProtocol.KIND_HELD)
 		if index >= HereticSim.KINDS.size():
 			return false
 		kind = HereticSim.KINDS[index]
 		laden = byte & NetProtocol.KIND_LADEN != 0
 		keeper = byte & NetProtocol.KIND_KEEPER != 0
+		held = byte & NetProtocol.KIND_HELD != 0
 		return true
 
 	## 2-4a: bytes after its record (ENEMY_SIZE).
@@ -1268,12 +1282,12 @@ class EnemyState:
 	func more() -> int:
 		return (1 if trick else 0) + (1 + NetProtocol.ENEMY_TAIL_SPOT if sunk() else 0) + (2 if praying else 0)
 
-	## Whether what it says of its trick, its prayer, its load and its shrine can be, on map `map`.
+	## Whether what it says of its trick, its prayer, its load, its shrine and the talent that holds it can be, on map `map`.
 	func fits(map: int) -> bool:
 		var up: bool = state != HereticSim.State.DEAD
 		if trick and not elite or praying and not (up and (kind == HereticSim.PRIEST or elite)) or spent and kind != HereticSim.PRIEST \
 				or laden and not (up and kind == HereticSim.KNIFE and not elite) \
-				or keeper and not (up and not elite and not laden and map != Config.MAP_DUNGEON2):
+				or keeper and not (up and not elite and not laden and map != Config.MAP_DUNGEON2) or held and not stunned:
 			return false
 		if not does:
 			return true
@@ -1344,6 +1358,8 @@ class WorldState:
 	var third_defeated: bool = false
 	var called: int = 0
 	var paid: PackedInt32Array = [0, 0, 0]
+	## Where the relics the altar still wants are (WorldProgress.relic_at).
+	var relics: int = 0
 	## 2-4a: the surface's clock (DayClock.ticks) at host tick `tick`; pinned: it stands still there (--time).
 	var tick: int = 0
 	var clock: int = 0
@@ -3022,6 +3038,7 @@ static func enemy_of(h: HereticSim, tick: int) -> EnemyState:
 	e.torch = h.torch
 	e.laden = h.laden and h.alive()
 	e.keeper = h.keeper and h.alive()
+	e.held = h.by_talent and h.stunned()
 	e.praying = h.alive() and h.prayer > 0
 	e.prays_since = (tick - h.prayer) & 0xFFFF if e.praying else 0
 	return e
@@ -4403,8 +4420,9 @@ static func lane_list(progress: WorldProgress) -> PackedInt32Array:
 ## M12c: the world message: progress `progress` (null = tier 0, nothing defeated). format-29: without the collection (encode_rows).
 ## 2-4a: the surface's clock `day` as it stands after host tick `tick`. format-29: and the day's cells (null = the first day, nobody served,
 ## no favours, no road), the lanes' money up to the last that has any (lane_list). format-29: `called` the bosses that lie called back (bit i:
-## WorldProgress.BOSS_*; the sender's fights know, not the progress), and beside each the classes that paid for its call.
-static func encode_world(progress: WorldProgress, tick: int, day: DayClock, called: int, set_out: int = 0, lamps: int = 0) -> PackedByteArray:
+## WorldProgress.BOSS_*; the sender's fights know, not the progress), and beside each the classes that paid for its call; `relics`: WorldProgress.relic_places.
+static func encode_world(progress: WorldProgress, tick: int, day: DayClock, called: int, set_out: int = 0, lamps: int = 0,
+		relics: int = 0) -> PackedByteArray:
 	var tales: PackedByteArray = tale_list(progress)
 	var lanes: PackedInt32Array = lane_list(progress)
 	var out: PackedByteArray = PackedByteArray()
@@ -4414,7 +4432,8 @@ static func encode_world(progress: WorldProgress, tick: int, day: DayClock, call
 		| (DEFEATED_SAINT if progress != null and progress.boss2_defeated else 0)
 		| (DEFEATED_THIRD if progress != null and progress.boss3_defeated else 0))
 	for i: int in WorldProgress.BOSSES:
-		out.encode_u8(WORLD_BOSSES_AT + i * WORLD_BOSS_SIZE, 1 if (called & (1 << i)) != 0 else 0)
+		out.encode_u8(WORLD_BOSSES_AT + i * WORLD_BOSS_SIZE, (WORLD_BOSS_CALLED if (called & (1 << i)) != 0 else 0)
+			| WorldProgress.relic_at(relics, WorldProgress.RELICS[i]) << WORLD_BOSS_RELIC_SHIFT)
 		out.encode_u16(WORLD_BOSSES_AT + i * WORLD_BOSS_SIZE + 1, progress.paid_by(i) if progress != null else 0)
 	out.encode_u32(WORLD_TICK_AT, tick)
 	out.encode_u32(WORLD_CLOCK_AT, day.ticks | (CLOCK_PINNED if day.pinned else 0))
@@ -4442,7 +4461,7 @@ static func encode_world(progress: WorldProgress, tick: int, day: DayClock, call
 ## villagers it counts, or a byte after its end: not one), and a day that is none (0, past WORLD_DAY_MAX), a day's tier past the altar's
 ## most, a served bit or a favour of a villager VillagerTalk.IDS has not, a last favour of 0 (the list ends at the last who has had any), and
 ## the same of the lanes: one more than Config.SHOP_LANES has, a last one of 0.
-## format-29: a boss's call byte other than 0 or 1, a paying class Config.CLASSES has not.
+## format-29: a boss's first byte with a bit that is neither its call nor its relic's, a paying class Config.CLASSES has not.
 static func decode_world(bytes: PackedByteArray) -> WorldState:
 	var w: WorldState = WorldState.new()
 	if bytes.size() < WORLD_SIZE_MIN:
@@ -4456,9 +4475,11 @@ static func decode_world(bytes: PackedByteArray) -> WorldState:
 	for i: int in WorldProgress.BOSSES:
 		var call: int = bytes.decode_u8(WORLD_BOSSES_AT + i * WORLD_BOSS_SIZE)
 		w.paid[i] = bytes.decode_u16(WORLD_BOSSES_AT + i * WORLD_BOSS_SIZE + 1)
-		if call == 1:
+		if (call & WORLD_BOSS_CALLED) != 0:
 			w.called |= 1 << i
-		cells = cells and call <= 1 and (w.paid[i] & ~WorldProgress.class_bits()) == 0
+		var relic: int = call >> WORLD_BOSS_RELIC_SHIFT
+		w.relics |= relic << i * WorldProgress.RELIC_BITS
+		cells = cells and relic <= (0 if WorldProgress.RELICS[i].is_empty() else WorldProgress.RELIC_LIES | WorldProgress.RELIC_STORED) and (w.paid[i] & ~WorldProgress.class_bits()) == 0
 	w.tick = bytes.decode_u32(WORLD_TICK_AT)
 	var clock: int = bytes.decode_u32(WORLD_CLOCK_AT)
 	w.pinned = (clock & CLOCK_PINNED) != 0
