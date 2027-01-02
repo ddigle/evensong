@@ -8681,7 +8681,8 @@ func toggle_hand() -> void:
 	open_crafting(Crafting.hand_station(current_map))
 
 
-func open_crafting(at: Crafting.StationAt) -> void:
+## `benches`: those he can go on to from there, as they were in the window that he came from (go_to_bench); none: what is within reach now.
+func open_crafting(at: Crafting.StationAt, benches: Array[Crafting.StationAt] = []) -> void:
 	if _praying_refuses("crafting"):
 		return  # M10a
 	if _in_session():  # the request names no station: the host takes the nearest of its kind, and what the panel counts is beside that one
@@ -8702,6 +8703,7 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	if hud.pinned != null and hud.pinned.station == at.kind:
 		hud.pin_station = at
 		hud.pin_chests = Crafting.stores(hud.pinned, hud.crafting.chests)
+	hud.crafting.benches = benches if not benches.is_empty() else Crafting.stations_near(current_world().data, player.sim_position, at)
 	hud.crafting.open_for(at, player.inventory, player.class_id())
 	if at.kind == Crafting.RELIC:
 		_day_open = _vow_day()
@@ -8709,10 +8711,32 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	if not hud.crafting.craft_requested.is_connected(craft_row):
 		hud.crafting.craft_requested.connect(craft_row)
 		hud.crafting.craft_many_requested.connect(craft_many)
+		hud.crafting.bench_requested.connect(go_to_bench)
 	hud.set_open(true)
 	player.ui_locked = true
 	print("EVENSONG_CRAFT open station=%s at=%d,%d recipes=%d chests=%d" % [at.kind, at.rect.position.x, at.rect.position.y,
 		hud.crafting.recipes.size(), hud.crafting.chests.size()])
+
+
+## docs/design/gear.md "곁의 제작대로": from the open window to that of `at`, another station within reach of where he stands, without leaving the first and
+## turning to the other. What the first was in the middle of ends as when it is closed.
+func go_to_bench(at: Crafting.StationAt) -> void:
+	if not crafting_open() or at == null or at.kind == hud.crafting.station.kind or not Crafting.still_at(current_world().data, player.sim_position, at):
+		return
+	var benches: Array[Crafting.StationAt] = hud.crafting.benches
+	hud.crafting.close()
+	open_crafting(at, benches)
+	if not crafting_open():
+		close_crafting()
+		return
+	Sfx.ui(&"open")
+
+
+## The next of them (`step` 1) or the one before (-1); past the last comes the first.
+func turn_bench(step: int) -> void:
+	var all: Array[Crafting.StationAt] = hud.crafting.benches
+	if crafting_open() and all.size() > 1:
+		go_to_bench(all[posmod(all.find_custom(func(b: Crafting.StationAt) -> bool: return b.kind == hud.crafting.station.kind) + step, all.size())])
 
 
 ## IMPL: how often the chests beside the kept recipe's station are looked up (what is in them is read live).
@@ -9372,6 +9396,10 @@ func _crafting_input(event: InputEvent) -> void:
 		_walk_rows(-1, event)
 	elif event.is_action_pressed(&"move_down", true):
 		_walk_rows(1, event)
+	elif event.is_action_pressed(&"move_left"):
+		turn_bench(-1)
+	elif event.is_action_pressed(&"move_right"):
+		turn_bench(1)
 	elif event.is_action_pressed(&"toggle_inventory") or event.is_action_pressed(&"ui_cancel") \
 			or event.is_action_pressed(&"craft_hand") or _interacts(event):  # before Enter, which any may be bound to
 		close_crafting()
