@@ -160,7 +160,7 @@ static func _held(a: int, b: int, upper: Vector2i) -> Vector2i:
 
 
 func _in_steps(l: Vector2) -> bool:
-	return plan.turned and _side == DeepCut.Facing.EAST and absf(l.x - l.y) > SLOPES
+	return plan.turned and not plan.third and _side == DeepCut.Facing.EAST and absf(l.x - l.y) > SLOPES
 
 
 ## With the ground turned an east wall that climbs is broken off in steps, one to a tile: with its coping along the slope, down to the floor, it was taken for a way up, and with
@@ -210,12 +210,7 @@ func _cut_stone(s0: int, a: int, b: int, rows: Vector2i, top: int, which: int, k
 func _rim(l: Vector2, s0: int) -> void:
 	var key: int = int(_plane) * 4 + _side + 500
 	if absf(l.x - l.y) > SLOPES:
-		if not plan.turned:
-			_slant(s0, l, 0, TILE, s0 * TILE * 3, key + 3)
-			return
-		var mid: int = 13 + int(DeepPlan.hash01(s0 * 5, key + 7) * 7)
-		_slant(s0, l, 0, mid, s0 * TILE * 3, key + 3)
-		_slant(s0, l, mid, TILE, s0 * TILE * 3 + 1, key + 3)
+		_slant(s0, l, 0, TILE, s0 * TILE * 3, key + 3)
 		return
 	var js: PackedInt32Array = _joints_of(s0, _level(), 9, key, RIM, false)
 	for i: int in js.size() - 1:

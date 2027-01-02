@@ -544,7 +544,7 @@ func _check_climbs(map: int, dug: bool) -> void:
 					continue  # as high as those beside it
 				faces_ += 1
 				climbs += int(absf(l.x - l.y) > 0.1)
-				var give: float = absf(l.x - l.y) * 20.0 if side == DeepCut.Facing.EAST else 0.0  # an east wall climbs in steps, each from about the middle of a tile
+				var steps: bool = side == DeepCut.Facing.EAST and absf(l.x - l.y) > DeepMason.SLOPES
 				var mason: DeepMason = DeepMason.new(cut)
 				var s0: int = x if DeepCut.across(side) else y
 				for by: int in range(-4, 2):  # a stone is laid with the tile it begins in, and some are three tiles long
@@ -582,10 +582,18 @@ func _check_climbs(map: int, dug: bool) -> void:
 				for i: int in range(1, 32, 2):
 					var along: float = (i + 0.37) * DeepMason.DOT
 					var top: float = lerpf(l.x, l.y, along)
-					for j: int in range(1, int(top / DeepMason.DOT - give), 2):
+					var highest: float = top + 6.0 * DeepMason.DOT
+					if steps:  # an east wall that climbs is as high as its one end up to where it is broken, and from there as its other
+						var least: float = DeepMason.LAST * DeepMason.DOT
+						var ends: Vector2 = Vector2(maxf(l.x, least), maxf(l.y, least))
+						top = ends.x if i < DeepMason.BREAKS.x else ends.y if i > DeepMason.BREAKS.y else minf(ends.x, ends.y)
+						highest = (maxf(ends.x, ends.y) if i >= DeepMason.BREAKS.x and i <= DeepMason.BREAKS.y else top) + 3.0 * DeepMason.DOT
+						if not _covered(faces, Vector2(along, top + 0.3 * DeepMason.DOT)):  # its coping
+							bare[Vector3i(x, y, side)] = bare.get(Vector3i(x, y, side), 0) + 1
+					for j: int in range(1, int(top / DeepMason.DOT), 2):
 						if not _covered(faces, Vector2(along, (j + 0.41) * DeepMason.DOT)):
 							bare[Vector3i(x, y, side)] = bare.get(Vector3i(x, y, side), 0) + 1
-					if side == DeepCut.Facing.EAST and _covered(faces, Vector2(along, top + maxf(6.0, give + 3.0) * DeepMason.DOT)):
+					if side == DeepCut.Facing.EAST and _covered(faces, Vector2(along, highest)):
 						past[Vector3i(x, y, side)] = past.get(Vector3i(x, y, side), 0) + 1
 	check(climbs > 8 and faces_ > climbs + 8, "%s: there are walls that climb (%d of %d)" % [where, climbs, faces_])
 	check(bare.is_empty(), "%s: walls with places that have no stone, and how many: %s" % [where, bare])
