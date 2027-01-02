@@ -22,7 +22,8 @@ const RUBBLE_HEAP: Vector2 = Vector2(17.0, 11.0)
 const RUBBLE: Array[Color] = [Color8(0x57, 0x53, 0x52), Color8(0xa3, 0x9e, 0x97), Color8(0xe2, 0xdd, 0xd2)]
 const RUBBLE_TALL: float = 1.7
 ## Where the picture is of whole dots, the stones are not painted on the floor but lie there (Burst3D.LIES), by the cells of their sheet: the large ones, the middling,
-## the crumbs, the heap. PROVISIONAL (by eye).
+## the crumbs, the heap. Nothing of it is in anyone's way: its middle is free, and of the large ones there are two, far out. Six large ones about the middle were taken for
+## a heap one cannot cross. PROVISIONAL (by eye).
 const LARGE: int = 3
 const MIDDLING: int = 2
 const CRUMBS: int = 2
@@ -90,10 +91,10 @@ static func pieces(site: Vector2i, fallen: bool) -> PackedVector3Array:
 		rng.seed = hash([site.x, site.y, 992])
 		var out: PackedVector3Array = [Vector3(0.0, 0.0, LARGE + MIDDLING + CRUMBS)]
 		var turn: float = rng.randf() * TAU
-		var large: int = 6 if fallen else 0
-		var middling: int = 5 if fallen else 4
-		for i: int in large + middling + (9 if fallen else 7):
-			var far: float = rng.randf_range(5.0, 17.0) if i < large else rng.randf_range(13.0, 24.0) if i < large + middling else rng.randf_range(12.0, HALF - 5.0)
+		var large: int = 2 if fallen else 0
+		var middling: int = 6 if fallen else 4
+		for i: int in large + middling + (14 if fallen else 7):
+			var far: float = rng.randf_range(24.0, 29.0) if i < large else rng.randf_range(21.0, 29.0) if i < large + middling else rng.randf_range(8.0 if fallen else 17.0, HALF - 4.0)
 			var at: Vector2 = Vector2.from_angle(turn + i * 2.4 + rng.randf_range(-0.3, 0.3)) * far
 			var cell: int = i % LARGE if i < large else LARGE + i % MIDDLING if i < large + middling else LARGE + MIDDLING + i % CRUMBS
 			out.append(Vector3(at.x, at.y, cell))

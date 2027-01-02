@@ -354,10 +354,13 @@ func _check_rubble(on: Node2D, s: Sprite2D) -> void:
 		one.queue_free()
 	for fallen: bool in [false, true] as Array[bool]:
 		var large: int = 0
+		var inside: int = 0    # what would be in the way of whoever walks over it: no blow nor wall is there
 		for p: Vector3 in LooseRoofView.pieces(SITE, fallen):
+			inside += int(p.z < LooseRoofView.LARGE + LooseRoofView.MIDDLING and Vector2(p.x, p.y).length() < 20.0)
 			check(Vector2(p.x, p.y).length() < LooseRoofView.HALF and p.z < Burst3D.COLUMNS, "within its dark, by a cell there is")
 			large += int(p.z < LooseRoofView.LARGE)
 		check((large > 0) == fallen, "the large stones only once they fell (%d)" % large)
+		check_eq(inside, 0, "its middle is free of all but crumbs: one walks there")
 	MapCam.now = was
 
 
