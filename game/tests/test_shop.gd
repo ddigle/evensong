@@ -20,8 +20,8 @@ const SOLD: Array[StringName] = [&"potion_healing", &"potion_buff", &"holy_water
 	&"bow_t1", &"holy_light_t1", &"pickaxe_t1", &"sickle_t1", &"armor_t1", &"hide_worn", &"meat", &"ore_iron",
 	&"crystal_fire", &"crystal_ice", &"crystal_earth", &"ore_silver", &"rune_steady"]
 const GEAR: Array[StringName] = [&"sword_t1", &"bow_t1", &"holy_light_t1", &"pickaxe_t1", &"sickle_t1", &"armor_t1"]
-## M11b: repairs beyond the gear he sells (2-3: the six silver pieces'; the two hats').
-const RARE_REPAIRS: int = 9
+## M11b: repairs beyond the gear he sells (2-3: the six silver pieces'; the two hats'; the third dungeon's seven).
+const RARE_REPAIRS: int = 16
 ## Never bought (written out): money, the basic tools, seeds, placeables, build pieces, holy water, the debug-only items.
 const NOT_BOUGHT: Array[StringName] = [&"money", &"pickaxe", &"hoe", &"sickle", &"watering_can", &"sword", &"bow",
 	&"holy_light", &"axe", &"seed_healing", &"seed_buff", &"seed_poison", &"torch", &"alchemy_table", &"workbench", &"anvil",

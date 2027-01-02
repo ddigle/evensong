@@ -341,8 +341,13 @@ static func iron(class_id: String) -> StringName:
 	return StringName(String(Combat.class_weapon(class_id)) + "_t1")
 
 
+## Or the third dungeon's, which is that one forged anew and goes by its names.
 static func is_silver(item: StringName, class_id: String) -> bool:
-	return Element.plain(item) == silver(class_id)
+	return Element.plain(item) in [silver(class_id), third(class_id)]
+
+
+static func third(class_id: String) -> StringName:
+	return StringName(String(Combat.class_weapon(class_id)) + "_t3")
 
 
 static func silver(class_id: String) -> StringName:

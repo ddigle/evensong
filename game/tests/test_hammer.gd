@@ -315,7 +315,7 @@ func _check_new(main: Main, at: Crafting.StationAt) -> void:
 			var n: int = main._pieces(r.output)
 			var had: Array[ItemStack] = Gear.all_of(inv)
 			main.craft_row(row)
-			if not check(main._pieces(r.output) == n + 1 and panel.hammer != null and panel.hammer.piece != older and not had.has(panel.hammer.piece)
+			if not check(main._pieces(r.output) == n + 1 and panel.hammer != null and panel.hammer.piece != older and had.has(panel.hammer.piece) == r.forges  # silver forged anew is the very piece
 					and Gear.holds(inv, panel.hammer.piece), "%s: made, and it is the new one that is hot" % r.id):
 				break
 			var made: ItemStack = panel.hammer.piece
