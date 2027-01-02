@@ -1,6 +1,6 @@
 # 생활과 수집
 
-규칙은 [README.md](README.md), 받는 숫자는 [spine.md](spine.md)의 "기준표"(● 2026-12-27)다. 기준표와 다른 옛 숫자가 gc, gd, 코드에 있으면 기준표가 먼저다.
+규칙은 [README.md](README.md), 받는 숫자는 [spine.md](spine.md)의 "기준표"(● 2026-12-27)다. 기준표와 다른 옛 숫자가 gc, gd, 코드에 있으면 기준표가 먼저다. 열 시간 동안 새로 만나는 것의 표와 빈 30분 셋은 [life-hours.md](life-hours.md)에 있다.
 
 ## 할 일
 2026-12-27에 받은 그대로 둔다. 여기의 "지금"은 그때의 게임이고, 만든 뒤의 모습은 아래 "안"부터다. 읽을 것 (gc = game-concept, gd = gameplay-design)
