@@ -55,6 +55,7 @@ uniform vec2 lobe_day = vec2(0.32, 1.16);    // how light the lobes of a crown's
 #include "mass.gdshaderinc"
 #include "cam.gdshaderinc"
 const float BUSH = 1.5;    // PROVISIONAL: a crown whose heart is no higher than that over its foot (units) has no trunk to see
+const float BUSH_BENDS = 4.0;    // PROVISIONAL (measured beside plants.gdshader's flowers): the wind bends it by the height over its foot, where a tree's crown only stirs
 varying flat float gone_k;
 #include "far.gdshaderinc"
 #include "res://view3d/window.gdshaderinc"
@@ -98,7 +99,10 @@ void vertex() {
 	UV = (r.xy + vec2(p.x * fl + 0.5, 0.5 - p.y) * r.zw) / sheet;
 	vec2 o = p * r.zw / 32.0 * vec2(MODEL_MATRIX[0].x, MODEL_MATRIX[1].y);
 	float ph = fract(at.x * 7.31 + at.y * 3.17);
-	float w = sin(town_clock * 2.244 - at.x * 0.36 + ph * 1.6) + 0.3 * sin(town_clock * 5.1 + ph * 6.28) * (1.0 + gale * windy()) + 2.5 * windy() * bent(at.xz, TIME);
+	float w = sin(town_clock * 2.244 - at.x * 0.36 + ph * 1.6) + 0.3 * sin(town_clock * 5.1 + ph * 6.28) * (1.0 + gale * windy());
+	vec3 heart = vec3(MODEL_MATRIX[0].y, MODEL_MATRIX[0].z, MODEL_MATRIX[1].x);
+	bool bush = heart != vec3(0.0) && heart.y - MODEL_MATRIX[1].z <= BUSH;
+	w += (bush ? BUSH_BENDS * clamp(at.y - MODEL_MATRIX[1].z, 0.2, 1.5) : 2.5) * windy() * bent(at.xz, TIME);
 	off = COLOR;
 	cu = INSTANCE_CUSTOM;
 	wp = at + INV_VIEW_MATRIX[0].xyz * (o.x + w * sway) + INV_VIEW_MATRIX[1].xyz * o.y;
@@ -110,7 +114,6 @@ void vertex() {
 	}
 	mass_m = mass_at(wp.xz);
 	VERTEX = wp;
-	vec3 heart = vec3(MODEL_MATRIX[0].y, MODEL_MATRIX[0].z, MODEL_MATRIX[1].x);
 	leaf_of.yz = heart.y - MODEL_MATRIX[1].z > BUSH ? heart.xz : NO_TRUNK;
 	gone_k = wood_gone(heart == vec3(0.0) ? at.z : heart.z);    // one mesh holds the crowns of the village and of the wood behind it; the leaves that only cast tell no heart
 	if (PROJECTION_MATRIX[3][3] < 0.5) {
