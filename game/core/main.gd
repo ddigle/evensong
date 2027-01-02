@@ -757,6 +757,14 @@ func _show_map(to: int) -> void:
 		ring.show_for(null)
 
 
+## The view of the fight on the map that is shown, whoever runs it: alone, as a session's host or as its guest. (combat_views has only the first.)
+func combat_view_here() -> CombatView:
+	if net != null and net.client != null:
+		var his: Variant = net.client.combat_view
+		return his if is_instance_valid(his) else null
+	return _combat_view_of(current_map)
+
+
 ## perf [2]: the CombatView that draws map `id` on this machine (offline Main's, a host's SessionHost's; a client's mirror is never hidden), or null.
 func _combat_view_of(id: int) -> CombatView:
 	var raw: Variant = null
@@ -2640,7 +2648,7 @@ var _belly_noted: bool = false
 func _note_belly() -> void:
 	if _belly_noted or current_map != Config.MAP_DUNGEON2 or arena_here() == null:
 		return
-	var v: CombatView = _combat_view_of(current_map) if net == null or net.client == null else net.client.combat_view
+	var v: CombatView = combat_view_here()
 	if v == null or v.kinds_view == null or v.kinds_view.belly_at == Vector2.INF:
 		return
 	if Breath.in_view(arena_here(), player, v.kinds_view.belly_at):
@@ -5807,7 +5815,7 @@ var _named_elite: int = -1
 
 func _update_trick_names() -> void:
 	var a: Arena = arena_here()
-	var v: CombatView = _combat_view_of(current_map) if net.client == null else net.client.combat_view
+	var v: CombatView = combat_view_here()
 	if a == null or v == null or not is_instance_valid(v):
 		return
 	var praying: HereticSim = HereticKindsView.at_prayer(a)
