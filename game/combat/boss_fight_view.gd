@@ -151,6 +151,7 @@ func setup(p_fight: BossFight, p_entities: Node2D) -> void:
 		pillar_nodes.append(n)
 		looks.append(-1)
 	sync()
+	boss.unseen()
 
 
 func clear() -> void:

@@ -1367,7 +1367,8 @@ func _draw_combat(t_fresh: float, now: float = Interpolation.RemoteClock.now_tic
 		m.player.show_ward(w.x, w.y)
 	CombatView.steps = clampi(s.tick - _drawn_tick, 0, DRAWN_STEPS_MAX)
 	_drawn_tick = s.tick
-	combat_view.sync(players)
+	if combat.known:
+		combat_view.sync(players)
 	CombatView.steps = 1
 
 

@@ -209,6 +209,13 @@ static func hit_event(b: BossSim) -> StringName:
 	return &"ward_hit" if b.ward_ticks > 0 else &"boss_hit"
 
 
+## What he was set up with was nobody's look: the next finds him as he is then, and no blow struck in between. (A guest's is set up before the host has said
+## a word of him, with one asleep and whole: NetCombat.known.)
+func unseen() -> void:
+	_snd_hp = -1
+	fire = -1.0
+
+
 func show_sim(b: BossSim) -> void:
 	# Audit 2: a wake by fewer players than its last fight works its max HP out lower (its HP drops with no blow): only what is under the new
 	# full is a blow. A max that went up changes nothing here (a late joiner's first body: NetBoss's).
