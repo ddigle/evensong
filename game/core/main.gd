@@ -3555,6 +3555,9 @@ func _mark_the_day() -> void:
 	if a != null and a.hauler != null and net.role != NetSession.Role.HOST:
 		a.hauler.give(p if net.role == NetSession.Role.OFFLINE else null)
 		a.first_visit.give(p if net.role == NetSession.Role.OFFLINE else null)
+	var second: Arena = under.get(Config.MAP_DUNGEON2, null)
+	if second != null and second.roamers != null and net.role != NetSession.Role.HOST:
+		second.roamers.first = p if net.role == NetSession.Role.OFFLINE else null
 	if visit == null:
 		return
 	if net.role == NetSession.Role.CLIENT:
