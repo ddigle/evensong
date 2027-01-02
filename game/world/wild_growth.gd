@@ -285,6 +285,11 @@ static func _ring_rng(data: WorldData, day: int) -> RandomNumberGenerator:
 	return rng
 
 
+## What the ring of day `day` is of (FireflyNight has the same).
+static func ring_value(data: WorldData, day: int) -> int:
+	return _ring_value(_ring_rng(data, day))
+
+
 static func _ring_value(rng: RandomNumberGenerator) -> int:
 	return WorldItems.value_of(RING_OF[rng.randi_range(0, RING_OF.size() - 1)])
 

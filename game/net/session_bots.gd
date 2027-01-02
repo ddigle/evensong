@@ -163,10 +163,10 @@ func _boss_for_bot() -> void:
 	bot.boss_aim = f.aim_point() if f != null and f.sim != null and f.sim.alive() else null
 
 
-## M12c: the boss fight of the local player's map as this machine has it (null: none there).
+## M12c: the boss fight of the local player's map as this machine has it (null: none there, or a client has heard nothing of it yet: NetCombat.known).
 func boss_here() -> BossFight:
 	var a: Arena = arena_here()
-	return a.boss if a != null else null
+	return a.boss if a != null and (s.host != null or s.client.combat.known) else null
 
 
 ## The local player's map as this machine fights or draws it: the host's arena, a client's mirror (null: none yet).

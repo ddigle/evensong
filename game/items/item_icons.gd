@@ -11,7 +11,7 @@ const SIZE: int = 16
 const FABLE_DIR: String = "res://art/fable/icons/"
 ## Rows of the crafting window that make no item but have a picture file: the altar with its candles and an arrow up; the shut tomb with the
 ## dry root out through its lid (the vow that brings the root back).
-const ROWS: Array[StringName] = [Config.ALTAR_UPGRADE, Config.ALTAR_UPGRADE2, Config.TOMB_ROOT]
+const ROWS: Array[StringName] = [Config.ALTAR_UPGRADE, Config.ALTAR_UPGRADE2, Config.ALTAR_UPGRADE3, Config.TOMB_ROOT]
 ## Map characters -> colour (brief §4 base / faith rows, 04-env iron and copper item colours).
 const PALETTE: Dictionary[String, Color] = {
 	"k": Color8(0x1a, 0x17, 0x14),  # outline (§4 base)
@@ -146,7 +146,8 @@ static var _cache: Dictionary[StringName, Texture2D] = {}
 ## Whose picture an item has that has none of its own yet.
 const BORROWED: Dictionary[StringName, StringName] = {&"ore_third": &"ore_silver", &"ingot_third": &"ingot_silver", &"dagger_t3": &"dagger_t2",
 	&"sword_t3": &"sword_t2", &"bow_t3": &"bow_t2", &"holy_light_t3": &"holy_light_t2", &"pickaxe_t3": &"pickaxe_t2", &"sickle_t3": &"sickle_t2",
-	&"armor_t3": &"armor_t2", &"hat_t3": &"hat_t2", &"demon_relic": &"saint_relic", &"call_demon": &"call_saint"}
+	&"armor_t3": &"armor_t2", &"hat_t3": &"hat_t2", &"demon_relic": &"saint_relic", &"call_demon": &"call_saint",
+	Config.ALTAR_UPGRADE3: Config.ALTAR_UPGRADE2}
 ## PLACEHOLDER: what is borrowed of silver has that metal red, or nobody could tell the two apart in a bag: its greys by this colour.
 const RED: Color = Color(0.98, 0.47, 0.42)
 const GREY_MOST: float = 0.3  # of saturation

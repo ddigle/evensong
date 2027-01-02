@@ -2119,6 +2119,9 @@ func tick(action: NetBot.Action, now: int) -> void:
 	_step_farms()  # M5c: after the players and the arenas, like offline (Main: players, combat, farms)
 	_step_forests()  # M7c: then the stumps grow back (offline Main: farms, forests)
 	_step_dusts()  # R89
+	for slot: int in s.slots():
+		var on: Arena = arenas.get(s.members[slot].map_id, null)
+		BenchWork.broke(on, s.members[slot].player)
 	_step_shop()  # M8b: then the shop's clock (offline Main: forests, shop)
 	if s.tick % Village.RAISE_RETRY_TICKS == 0 and not s.bots.finishing:
 		raise_village(true)  # R92
@@ -2830,6 +2833,9 @@ func _mark_the_day(progress: WorldProgress) -> void:
 	if a != null and a.hauler != null:
 		a.hauler.give(progress)
 		a.first_visit.give(progress)
+	var second: Arena = arenas.get(Config.MAP_DUNGEON2, null)
+	if second != null and second.roamers != null:
+		second.roamers.first = progress
 	var w: GameWorld = s.world_of(Config.MAP_SURFACE)
 	if w == null or w.data == null:
 		return
