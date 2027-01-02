@@ -38,6 +38,10 @@ func met(id: StringName, day: int) -> void:
 	_met[id] = day
 
 
+func has_met(id: StringName, day: int) -> bool:
+	return _met.get(id, -2) == day
+
+
 ## `id` has something new to say today: it says hello once more.
 func forget(id: StringName) -> void:
 	_met.erase(id)

@@ -43,6 +43,11 @@ const SHOOT_ON_PX: float = 240.0
 const SHOOT_IN_PX: float = 8.0
 ## PROVISIONAL: who has let go of the walk keys for so long (ticks) means it for where he stands: from one way to another they are up for less.
 const STOOD_TICKS: int = 6
+## PROVISIONAL: the finger that holds W or S is the one that presses 2, and in between no key is down: who let go of them no longer ago than this (ticks) walks still,
+## and a skill he presses then waits so long for them to come down again, before it goes where he stands. Not with a controller: there it is another thumb.
+## By no hand measured: how long a finger takes from W to 2 and back is a guess. Should it feel slow to who stops and presses, LIFT_TICKS is the first to be less.
+const LIFT_TICKS: int = 8
+const BACK_TICKS: int = 14
 ## PROVISIONAL: whose feet got no farther than this (px) in so many ticks of walking one way is up against something: he walks to nobody, and his blows come.
 const STUCK_TICKS: int = 12
 const STUCK_PX: float = 1.0
@@ -91,7 +96,7 @@ func watch(a: Arena, at: Vector2) -> void:
 		_walks.clear()
 		return
 	for h: HereticSim in a.heretics:
-		if h.alive() and h.pos.distance_squared_to(at) < NEAR_PX * NEAR_PX:
+		if h.open() and h.pos.distance_squared_to(at) < NEAR_PX * NEAR_PX:
 			walks[h.id] = _on(h.id, h.pos)
 	for c: CreatureSim in a.hunted():
 		if c.alive() and c.pos.distance_squared_to(at) < NEAR_PX * NEAR_PX:
@@ -127,7 +132,7 @@ func waits(a: Arena, p: Player, held: ItemStack, aim: int, cell: Vector2i) -> bo
 	var ticks: int = Combat.impact_tick(item) / (Config.THIEF_PACE if Thief.blades(p, item) else 1)
 	var digs: bool = BossFight.miner_blow(p, item)  # Arena.dig_roots: a blade on the tile beside a root meets nothing
 	for h: HereticSim in a.heretics:
-		if h.alive() and (digs and h.rooted() and BladeWall.next_to(Aim.feet_cell(h.pos), cell) and Combat.line_clear(a.data, Combat.body_point(p.sim_position), Combat.body_point(h.pos)) \
+		if h.open() and (digs and h.rooted() and BladeWall.next_to(Aim.feet_cell(h.pos), cell) and Combat.line_clear(a.data, Combat.body_point(p.sim_position), Combat.body_point(h.pos)) \
 				or _meets(a, p, dir, h.id, h.pos, blow, ticks)):
 			return false
 	for c: CreatureSim in a.hunted():
@@ -141,7 +146,7 @@ func waits(a: Arena, p: Player, held: ItemStack, aim: int, cell: Vector2i) -> bo
 ## An animal is nobody here: a deer on the far side of a field is no reason to leave the crop.
 func _chases(a: Arena, p: Player, dir: Vector2, hard: bool) -> bool:
 	for h: HereticSim in a.heretics:
-		if h.alive() and Combat.in_arc(p.sim_position, dir, h.pos, SKILL_NEAR_PX, CHASE_ARC_DEG) and (hard or _sees(a, p, h.pos)):
+		if h.open() and Combat.in_arc(p.sim_position, dir, h.pos, SKILL_NEAR_PX, CHASE_ARC_DEG) and (hard or _sees(a, p, h.pos)):
 			return true
 	return a.boss != null and a.boss.in_arc(p.sim_position, dir, SKILL_NEAR_PX, CHASE_ARC_DEG)
 
@@ -151,7 +156,7 @@ func _chases(a: Arena, p: Player, dir: Vector2, hard: bool) -> bool:
 func _out_of_shot(a: Arena, p: Player, dir: Vector2, reach: float) -> bool:
 	var some: bool = false
 	for h: HereticSim in a.heretics:
-		if h.alive() and Combat.in_arc(p.sim_position, dir, h.pos, SHOOT_ON_PX, CHASE_ARC_DEG):
+		if h.open() and Combat.in_arc(p.sim_position, dir, h.pos, SHOOT_ON_PX, CHASE_ARC_DEG):
 			var far: float = h.pos.distance_to(p.sim_position)
 			var from: Vector2 = Combat.body_point(p.sim_position)
 			# An aim is one of 256 ways: past the very edge of a rock somebody is seen whom the shot along it does not come to.
@@ -178,7 +183,7 @@ func click_waits(a: Arena, p: Player, held: ItemStack, aim: int, cell: Vector2i,
 	var reach: float = NEAR_PX if down else blow.reach + minf(CLICK_PX, Config.WALK_SPEED * left / Config.NET_TICK_RATE)
 	var at: PackedVector2Array = []
 	for h: HereticSim in a.heretics:
-		if h.alive() and not (down and h.kind == HereticSim.HOUND):
+		if h.open() and not (down and h.kind == HereticSim.HOUND):
 			at.append(h.pos)
 	for c: CreatureSim in a.hunted():
 		if c.alive():
@@ -206,7 +211,7 @@ func skill_waits(a: Arena, p: Player, id: StringName, aim: int, on: bool = false
 		return false
 	var near: bool = on or a.boss != null and a.boss.in_circle(p.sim_position, SKILL_NEAR_PX)
 	for h: HereticSim in a.heretics:
-		if h.alive() and _sees(a, p, h.pos):
+		if h.open() and _sees(a, p, h.pos):
 			near = true
 			if _comes_under(a, p, dir, h.id, h.pos, reach, arc, Skills.num_i(id, "impact") * Config.ACTION_FRAME_TICKS):
 				return false

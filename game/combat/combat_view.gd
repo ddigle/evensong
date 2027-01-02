@@ -124,6 +124,7 @@ const BURST_COLOURS: Array[Array] = [
 	[Color8(0xc0, 0x6a, 0x2e), Color8(0x6f, 0x55, 0x22)],
 	[Color8(0x9a, 0x2a, 0x20), Color8(0x2a, 0x12, 0x12)],  # a root's gulp, drawn as the splash of its spit (HereticKindsView), never as a ring
 	[Color8(0x9a, 0x2a, 0x20), Color8(0x2a, 0x12, 0x12)],  # the saint's breath, a great circle of it: as a body that bursts, but wider
+	[Color8(0xa3, 0x9d, 0x92), Color8(0xef, 0xe3, 0xc6)],  # a blow on a shield, drawn as sparks on it (HereticKindsView), never as a ring
 ]
 const BURST_DOT_SPACING_PX: float = 6.0
 const BURST_MIN_DOTS: int = 8
@@ -267,7 +268,7 @@ func sync(players: Array[Player] = [], force: bool = false) -> void:
 		node.show_prayer(HereticKindsView.prayer(arena) if h == praying else -1.0)
 		node.risen = SaintView.risen(arena.boss, h.pos) if h.kind == HereticSim.ROOT else 1.0
 		node.show_sim(h)
-		node.visible = h.kind != &"root" or not SaintView.below(arena.boss, h.pos)  # 2-3: one the saint called comes up inside its roots
+		node.visible = not h.gone() and (h.kind != &"root" or not SaintView.below(arena.boss, h.pos))  # 2-3: one the saint called comes up inside its roots
 	for id: int in heretics.keys():
 		if not seen.has(id):
 			_free(heretics[id])
@@ -458,7 +459,7 @@ func _shot_node(s: Arena.Shot) -> Node2D:
 func _sync_bursts() -> void:
 	var seen: Dictionary[int, bool] = {}
 	for b: Arena.Burst in arena.bursts:
-		if b.kind == Arena.BurstKind.GULP:
+		if b.kind == Arena.BurstKind.GULP or b.kind == Arena.BurstKind.GUARDED:
 			continue  # HereticKindsView._sync_gulps
 		seen[b.id] = true
 		var n: Node2D = bursts.get(b.id, null)

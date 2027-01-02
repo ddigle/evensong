@@ -213,11 +213,11 @@ static func wear(stack: ItemStack, points: int) -> bool:
 	return true
 
 
-## The wear of one use of `stack`: a tempered one spends a use of that instead (Hammer). A death's wear is not a use.
+## The wear of one use of `stack`: a tempered one spends a use of that instead (Hammer), and every other one of a steady piece's costs nothing (RuneStone). A death's wear is not a use.
 static func use_wear(stack: ItemStack, points: int) -> void:
 	if stack.tempered > 0 and stack.durability > 0:
 		stack.tempered -= 1
-	else:
+	elif not RuneStone.spares(stack):
 		wear(stack, points)
 
 
@@ -564,16 +564,18 @@ static func follows(better: StringName, worse: StringName) -> bool:
 
 ## R89: the piece of `ids` (a plain item and its elements but one) an enchant changes: the one in hand, else the worn one, else the first;
 ## a broken one only when there is no other (Crafting.refusal then says why not). `rune`: one that has this cut in already is passed over (Talents), and of
-## what lies in the bag one with no talent comes first: nothing goes.
-static func to_enchant(inv: Inventory, ids: Array[StringName], rune: int = 0) -> ItemStack:
+## what lies in the bag one with no talent comes first: nothing goes. `stone`: the same of a rune stone.
+static func to_enchant(inv: Inventory, ids: Array[StringName], rune: int = 0, stone: int = RuneStone.NONE) -> ItemStack:
 	var all: Array[ItemStack] = [inv.stack_at(inv.selected)]
 	all.append_array(wearing(inv))
 	if rune > 0:
 		all.append_array(inv.slots.filter(func(s: ItemStack) -> bool: return s != null and not Talents.fits(s.id, s.rune)))
+	if stone > RuneStone.NONE:
+		all.append_array(inv.slots.filter(func(s: ItemStack) -> bool: return s != null and s.stone == RuneStone.NONE))
 	all.append_array(inv.slots)
 	var broken_one: ItemStack = null
 	for s: ItemStack in all:
-		if s == null or not ids.has(s.id) or rune > 0 and s.rune == rune:
+		if s == null or not ids.has(s.id) or rune > 0 and s.rune == rune or stone > RuneStone.NONE and s.stone == stone:
 			continue
 		if not s.broken():
 			return s
@@ -582,10 +584,10 @@ static func to_enchant(inv: Inventory, ids: Array[StringName], rune: int = 0) ->
 	return broken_one
 
 
-## Whether an enchant that takes one of `ids` has a choice to make: of two whole ones or more, worn or in the bag (`rune`: as to_enchant's).
-static func two_to_enchant(inv: Inventory, ids: Array[StringName], rune: int = 0) -> bool:
+## Whether an enchant that takes one of `ids` has a choice to make: of two whole ones or more, worn or in the bag (`rune`, `stone`: as to_enchant's).
+static func two_to_enchant(inv: Inventory, ids: Array[StringName], rune: int = 0, stone: int = RuneStone.NONE) -> bool:
 	return (wearing(inv) + inv.slots).filter(func(s: ItemStack) -> bool:
-		return s != null and ids.has(s.id) and not s.broken() and (rune == 0 or s.rune != rune)).size() > 1
+		return s != null and ids.has(s.id) and not s.broken() and (rune == 0 or s.rune != rune) and (stone == RuneStone.NONE or s.stone != stone)).size() > 1
 
 
 ## What `inv` wears in one line for logs.

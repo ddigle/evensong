@@ -134,7 +134,8 @@ func step(parent: Node2D, data: WorldData, p_day: int, ticks: int, me: Vector2 =
 			and View3D.pictured(view.position) and not SpeechBubble.anyone(parent):
 		_spoke = true
 		_said_at = ticks
-		view.say(NamesKo.pilgrim_line((day - PilgrimRoad.FIRST_DAY) / PilgrimRoad.COMES_EVERY, _said))
+		var first: bool = data.progress != null and data.progress.road == 0  # none came before him: what one of them looks for is told first
+		view.say(NamesKo.pilgrim_line(0 if first else (day - PilgrimRoad.FIRST_DAY) / PilgrimRoad.COMES_EVERY, _said))
 		_telling = _said == 0
 		_said += 1
 

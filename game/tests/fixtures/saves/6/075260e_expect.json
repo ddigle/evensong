@@ -23,6 +23,6 @@
 	"bosses": {"1":{"hp":0,"pillars":[[0,false],[9,true],[3,false],[0,false]],"state":"dead"},"2":{"hp":0,"pillars":[[0,false],[0,false],[0,false],[0,false]],"state":"dead"}},
 	"heretics": {"0":[[152,76,40,"knife",false]],"1":[[616,380,28,"crossbow",false],[632,380,64,"firebomb",true]],"2":[[920,556,28,"crossbow",false],[936,556,64,"firebomb",true]]},
 	"spread": {"clock":9,"sources":[[0,4,72,47,0],[1,1,13,12,57],[1,2,79,25,0],[1,3,104,57,60],[0,5,12,47,0]]},
-	"fitted": {"world": ["surface: the shop's stock matched to this game's 18 offers (14 saved)"]},
+	"fitted": {"world": ["surface: the shop's stock matched to this game's 19 offers (14 saved)"]},
 	"made": {"did":["map 1 mined 2 cracked 1","map 1 heretics 2","map 1 boss dead true","tier 1","map 2 mined 2 cracked 1","map 2 heretics 2","map 2 boss dead true","tier 2","altar from 62,46 to 54,40","built stone_floor stone_floor stone_wall stone_wall door lantern workbench storage_chest","chest 0:wild_healing x5 (fine), 1:ingot_copper x3, 2:log x7, 3:pickaxe_t1 x1 [90/120]","fields tilled 3","trees 2","purified 6","spread clock=9/15 entrance@72,47 zone=4 hp=0 taken=40; shrine@13,12 zone=1 hp=57 taken=40; shrine@79,25 zone=2 hp=0 taken=0 stopped; shrine@104,57 zone=3 hp=60 taken=40; entrance@12,47 zone=5 hp=0 taken=0 stopped","deaths 1"],"tag":"075260e"}
 }

@@ -272,6 +272,14 @@ static func foe_held(host: CanvasItem, feet: Vector2, toward: Vector2, by: int, 
 		_hold(me, holds / 2)
 
 
+## The horned one's shield took its part of a blow: shards fly off it `toward` (length 1), the way it looks, its feet at `at`.
+static func guarded(host: CanvasItem, at: Vector2, toward: Vector2) -> void:
+	if not shown(host):
+		return
+	_live._count(&"guarded")
+	_live._shards(at, toward)
+
+
 ## The sound of a foe that lost HP and lives, by who struck it and how (`poison`: that did).
 static func struck_sound(by: int, how: HereticSim.Struck, poison: bool) -> StringName:
 	return SECOND_HIT if second_shown and not poison and own_blow(local_player(), by, how) in [HereticSim.Struck.BY_HAND, HereticSim.Struck.AFAR] else &"hit"

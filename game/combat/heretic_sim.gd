@@ -31,8 +31,12 @@ const PRIEST: StringName = &"priest"
 const HOUND: StringName = &"hound"
 const BLOATED: StringName = &"bloated"
 const ROOT: StringName = &"root"
-## 2-4a: every kind in the order of Config.HERETIC_KINDS' rows: a kind's index here is what the wire sends (NetProtocol, three bits: at most 8).
-const KINDS: Array[StringName] = [KNIFE, CROSSBOW, FIREBOMB, FLAGELLANT, PRIEST, HOUND, BLOATED, ROOT]
+## The third dungeon's (○ docs/design/foes.md 8).
+const HORNED: StringName = &"horned"
+const SHADOW: StringName = &"shadow"
+const SCORCHER: StringName = &"scorcher"
+## 2-4a: every kind in the order of Config.HERETIC_KINDS' rows: a kind's index here is what the wire sends (NetProtocol.EnemyState.kind_byte: at most 32).
+const KINDS: Array[StringName] = [KNIFE, CROSSBOW, FIREBOMB, FLAGELLANT, PRIEST, HOUND, BLOATED, ROOT, HORNED, SHADOW, SCORCHER]
 ## The priest's cast: a heal or a shield (cast_kind).
 enum Cast { HEAL, SHIELD, RAISE }
 enum Anim { WALK, IDLE, ATTACK, HURT, DEATH }
@@ -190,6 +194,8 @@ var trick: bool = false
 var oath: bool = false
 var ring: bool = false
 var spent: bool = false
+## How many attacks the horned one has begun (the host's only, not saved): every Config.HERETIC_KINDS slam_every-th is the heavy one.
+var swings: int = 0
 var sinks: int = 0
 var sink_in: int = 0
 ## 2-3 (the host's AI only, not sent; cleared when its map empties): what an attack locked when it started: the firebomb's landing spot,
@@ -247,6 +253,49 @@ func again() -> bool:
 	return elite and not trick
 
 
+## One of the third dungeon's.
+func deep() -> bool:
+	return kind == HORNED or kind == SHADOW or kind == SCORCHER
+
+
+## Whether the horned one's shield is between it and what comes from `from` (px) now: the side it looks to is covered, whatever it does, but for a stun.
+## Who strikes asks it with where his blow comes from as it lands (Arena.hit_heretic does for every blow there is).
+func guards(from: Vector2) -> bool:
+	return kind == HORNED and alive() and not stunned() and from.is_finite() and (from - pos).dot(Vector2(PlayerSim.facing_vector(facing))) > 0.0
+
+
+## The horned one's attack is the heavy one (of its last, while it is at none): then attack_at is where it comes down.
+func slams() -> bool:
+	return kind == HORNED and attack_at != Vector2.ZERO
+
+
+## The shadow is nowhere: no blow, no shot and nobody's hand meets it.
+func gone() -> bool:
+	return kind == SHADOW and state == State.ATTACK and state_ticks < num_i("gone")
+
+
+## A blow can meet it.
+func open() -> bool:
+	return alive() and not gone()
+
+
+## The shadow is back and has not struck yet: a blow that hurts it now breaks it off.
+func breaks_off() -> bool:
+	return kind == SHADOW and state == State.ATTACK and not gone() and state_ticks < telegraph()
+
+
+## Where the scorcher's fires come down: a line through attack_at, an elite's a cross.
+func line_spots() -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	var way: Vector2 = pos.direction_to(attack_at) * num("line_gap_px")
+	var far: int = num_i("line_spots") / 2
+	for i: int in range(-far, far + 1):
+		out.append(attack_at + way * i)
+		if elite and i != 0:
+			out.append(attack_at + way.orthogonal() * i)
+	return out
+
+
 ## Where the trick's fires (firebomb) or pools (bloated) come to lie round it.
 func ring_spots() -> Array[Vector2]:
 	var out: Array[Vector2] = []
@@ -258,7 +307,10 @@ func ring_spots() -> Array[Vector2]:
 
 ## How far what its trick is about to do has come (0..1; 0: nothing under way): the firebomb's ring, the priest's raising, the bloated one's
 ## swelling, the root on its way up (Arena.trick_marks).
+## The same of what the third dungeon's are about to do.
 func trick_fill() -> float:
+	if deep():
+		return clampf(float(state_ticks) / maxi(telegraph(), 1), 0.0, 1.0) if telegraphing() and attack_at != Vector2.ZERO else 0.0
 	if not trick:
 		return 0.0
 	if sink_in > 0 and alive():
@@ -298,6 +350,10 @@ func first_strike_px() -> float:
 			return num("cast_range_px")
 		ROOT:
 			return num("bolt_range_px")
+		SHADOW:
+			return num("vanish_range_px")
+		SCORCHER:
+			return num("keep_max_px")
 	return 0.0
 
 
@@ -312,7 +368,7 @@ func sight() -> float:
 
 
 func telegraph() -> int:
-	return roundi(trick_num("telegraph")) if oath else num_i("telegraph")
+	return roundi(trick_num("telegraph")) if oath else num_i("slam_telegraph" if slams() else "telegraph")
 
 
 func cooldown_ticks() -> int:
@@ -332,7 +388,7 @@ func attack_len() -> int:
 			return telegraph() + (num_i("elite_gap") * (num_i("elite_shots") - 1) if again() else 0) + num_i("recover")
 		FIREBOMB:
 			return telegraph() + (num_i("elite_gap") if again() else 0) + num_i("recover")
-	return telegraph() + num_i("recover")
+	return telegraph() + num_i("slam_recover" if slams() else "recover")
 
 
 ## How many ticks more a hound stands where its leap ended, the first of its cooldown ("rest"; an elite's after its last leap): the time to

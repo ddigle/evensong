@@ -59,6 +59,11 @@ static func other_day(world_seed: int, today: int) -> int:
 	return -1 if today >= 0 and night_of(world_seed) == today else today
 
 
+## Whether world `world_seed` has that night on `today` and it is dusk, or later, at `ticks`, and star `n` of it is not seen yet.
+static func awaits(world_seed: int, today: int, ticks: int, n: int = 0) -> bool:
+	return today >= 0 and ticks >= Config.DAY_TICKS - Config.DUSK_TICKS and ticks <= tick_of(n) - FallingStar.FALL_TICKS and night_of(world_seed) == today
+
+
 ## The tick of the day star `n` lands at.
 static func tick_of(n: int) -> int:
 	return FIRST + n * GAP

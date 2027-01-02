@@ -92,7 +92,7 @@ const FOOTPRINT_OF: Dictionary[int, Vector2i] = {WorldData.PLACEABLE_ALCHEMY: Co
 ## up would repair it).
 const WHY_WORN: String = "worn gear stays"
 ## A ground item has no cell for what is cut into a piece (format-29).
-const WHY_CUT_IN: String = "a piece with a talent stays"
+const WHY_CUT_IN: String = "a piece with a talent or a rune stone stays"
 ## M4a: how far (tiles, rings around the death tile) the bag looks for a free tile.
 const BAG_SEARCH_TILES: int = 3
 ## Most of one item a single give request carries (its count is one byte on the wire); a bigger
