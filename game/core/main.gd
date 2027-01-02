@@ -413,6 +413,8 @@ var _beasts_met: bool = false  # they were stepped once: whoever comes from then
 var hare: LostHare = LostHare.new()
 ## The young deer that stayed behind (step_fawn).
 var fawn: LostFawn = LostFawn.new()
+## The hares of one morning in the farmer's field (step_field_hares).
+var field_hares: FieldHares = FieldHares.new()
 ## The village dances this evening (Feast; step_folk), and the last day it was told of.
 var feast: bool = false
 var _feast_said: int = -1
@@ -857,6 +859,7 @@ func _physics_process(delta: float) -> void:
 	step_beasts()
 	step_hare()
 	step_fawn()
+	step_field_hares()
 	_name_one()
 	step_tracks()
 	NamesKo.throws_told = _in_session() or player.class_id() == Potions.HERB_CLASS
@@ -1706,9 +1709,14 @@ func _pressed(p: Player, cell: Vector2i) -> FKey.Does:
 	return FKey.press(p, cell, folk, beasts, things, _small_one(p, cell), lamp_evening, p == player and _vow_again())
 
 
-## The young deer if F by player `p` on tile `cell` is for it, else the hare.
+## The young deer if F by player `p` on tile `cell` is for it, else the hare, or one of the field's that is nearer.
 func _small_one(p: Player, cell: Vector2i) -> LostHare:
-	return fawn if FKey.strokes_hare(p, cell, fawn) else hare
+	if FKey.strokes_hare(p, cell, fawn):
+		return fawn
+	var one: LostHare = field_hares.stroked(p.sim_position, Vector2(Aim.SECTOR_OFFSETS[posmod(p.aim_sector, 8)]))
+	if one == null or not FKey.strokes_hare(p, cell, one):
+		return hare
+	return hare if FKey.strokes_hare(p, cell, hare) and hare._at.distance_to(p.sim_position) < one._at.distance_to(p.sim_position) else one
 
 
 ## F at the smith's new grindstone (VillageTales.hone): what is in hand does not wear for its next uses, as after the blow at the anvil. Once a day, in a
@@ -3064,7 +3072,9 @@ func _name_one() -> void:
 		tags.append(pilgrim.view.tag)
 	if beasts != null:
 		tags.append_array(beasts.tags())
-	for its: LostHare in [hare, fawn] as Array[LostHare]:
+	var small: Array[LostHare] = [hare, fawn]
+	small.append_array(field_hares.hares)
+	for its: LostHare in small:
 		if its.me != null and is_instance_valid(its.me.tag):
 			tags.append(its.me.tag)
 	var best: HeadName = _f_name()
@@ -3249,6 +3259,26 @@ func step_fawn() -> void:
 			hud.note(NamesKo.FAWN_HOME, Config.NOTE_GOAL_MS)
 		LostFawn.Word.GOES_ON:
 			hud.note(NamesKo.FAWN_GOES_ON, Config.NOTE_GOAL_MS)
+
+
+## One tick of the hares in the farmer's field (FieldHares), while the surface is shown; not in a session. The farmer's word waits till nobody speaks.
+func step_field_hares() -> void:
+	var w: GameWorld = current_world()
+	if w == null or w.data == null or not w.visible or w.data.map_id != Config.MAP_SURFACE or _in_session() or folk == null:
+		field_hares.rest()
+		return
+	var feet: Vector2 = player.sim_position if player.data == w.data and player.vitals.alive() else Vector2.INF
+	var others: PackedVector2Array = []
+	for v: VillagerView in folk.views:
+		if is_instance_valid(v) and v.visible:
+			others.append(v.position)
+	var a: Arena = arenas.get(Config.MAP_SURFACE)
+	var alarm: bool = _at_arms(player) or Meal.foes_by(player, a)
+	field_hares.step(w.entities, w.data, sky_day(), day_clock.ticks, feet, alarm, others)
+	if field_hares.has_word(sky_day()) and folk.can_say(&"farmer", feet, FieldHares.CALLS_PX):
+		field_hares.tells(sky_day())
+		folk.hail(&"farmer", NamesKo.HARES_BY_HIM)
+		print("EVENSONG_HARES by him day=%d tick=%d" % [sky_day(), day_clock.ticks])
 
 
 ## He took the stairs from a dungeon, the hare with him (LostHare.goes_up) or not.
@@ -11422,6 +11452,24 @@ func put_test_shower(secs: int) -> void:
 		day_clock.set_ticks(StarShower.tick_of(0) - FallingStar.FALL_TICKS - secs * Config.NET_TICK_RATE)
 
 
+## --test-field-hares: the morning they come (FieldHares), `secs` into it, the local player ten tiles from the field, on the altar's side.
+func put_test_field_hares(secs: int) -> void:
+	var land: GameWorld = _live_world(Config.MAP_SURFACE)
+	if land == null or land.data == null or world_progress() == null or current_map != Config.MAP_SURFACE or not FieldHares.field(land.data).is_finite():
+		print("EVENSONG_TEST_HARES surface with a farmer only")
+		return
+	world_progress().day = FieldHares.DAY
+	day_clock.set_ticks(secs * Config.NET_TICK_RATE)
+	var middle: Vector2 = FieldHares.field(land.data)
+	var toward: Vector2 = middle.direction_to(land.data.altar_center_px())
+	for i: int in 16:
+		var feet: Vector2 = Villagers.feet(Aim.feet_cell(middle + toward.rotated(PI / 16.0 * ((i + 1) / 2) * (1 if i % 2 == 0 else -1)) * 10.0 * Config.TILE))
+		if Movement.can_stand(land.data, feet):
+			player.teleport(feet)
+			camera.follow()
+			break
+
+
 ## --test-fireflies: the first night they come (FireflyNight), them by place `n`, the local player eight tiles off it (to the altar's side).
 func put_test_fireflies(n: int) -> void:
 	var land: GameWorld = _live_world(Config.MAP_SURFACE)
@@ -11529,6 +11577,8 @@ func _apply_test_options(options: CliOptions) -> void:
 		print("EVENSONG_TEST_SHOWER day=%d tick=%d" % [world_progress().day, day_clock.ticks])
 	if options.test_fireflies >= 0:
 		put_test_fireflies(options.test_fireflies)
+	if options.test_field_hares >= 0:
+		put_test_field_hares(options.test_field_hares)
 	put_test_boss(options)  # M12a
 	put_test_room(options)
 	if not options.test_fields.is_empty():

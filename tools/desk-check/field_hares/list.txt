@@ -1,0 +1,1 @@
+script|film.gd|--test-field-hares --class=paladin --map=new --look=ma --seed=2 --test-no-spawns --test-no-creatures

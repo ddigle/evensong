@@ -1551,6 +1551,7 @@ const SHOWER_TONIGHT: String = "오늘 밤에는 하늘이 맑겠어요. 별이 
 const NEW_RARE: String = "못 보던 발자국이 보여요. {beasts} 같아요. 아침에 따라가 보세요."
 const NEW_RARE_TELL: String = "못 보던 발자국이 보여요. {beasts} 같아요. 아처 분께 알려 주세요."  # he is none, and another player is
 const NEW_RARE_SEE: String = "못 보던 발자국이 보여요. {beasts} 같아요. 사냥은 아처만 하지만, 따라가면 구경은 하실 거예요."  # no archer here
+const HARES_BY_HIM: String = "가만히 계시니까 먼저 다가오네요. 저한테는 한참 걸렸는데요."  # the farmer's (FieldHares). PROVISIONAL words
 const FEAST_TONIGHT: String = "주민들이 춤을 추러 제단 앞에 모입니다"
 const LAST_EVENING: String = "오늘은 모두 제단 곁에 모입니다"  # LastEvening. PROVISIONAL words
 ## What a dancer says to who went round with them (DanceAlong). PROVISIONAL words.
