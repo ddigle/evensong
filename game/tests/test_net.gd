@@ -94,8 +94,19 @@ func _check_frame_codes() -> void:
 					var f: NetProtocol.InputFrame = NetProtocol.frame_from_code(code, 7)
 					check(f != null and f.dir == Vector2i(dx, dy) and f.look == look and f.seq == 7 and f.dash == dash
 						and f.interact == held, "code %d round trip" % code)
-	check_eq(seen.size(), NetProtocol.CODE_COUNT, "180 distinct codes (9 directions x (no look + 4 looks) x dash x F held)")
-	check_eq(NetProtocol.CODE_COUNT, 180, "a frame code is still one byte: direction + look (M2b) + dash + F held (M4b)")
+	check_eq(seen.size(), NetProtocol.STROLL_CODE, "180 distinct codes (9 directions x (no look + 4 looks) x dash x F held)")
+	for look: int in range(-1, 4):
+		for way: Vector2i in Aim.SECTOR_OFFSETS as Array[Vector2i]:
+			var code: int = NetProtocol.frame_code(way, look, false, false, true)
+			check(not seen.has(code), "a walk's code %d is its own" % code)
+			seen[code] = true
+			var f: NetProtocol.InputFrame = NetProtocol.frame_from_code(code, 7)
+			check(f != null and f.strolls and f.dir == way and f.look == look and f.seq == 7 and not f.dash and not f.interact, "a walk's code %d round trip" % code)
+		check_eq(NetProtocol.frame_code(Vector2i.ZERO, look, false, false, true), NetProtocol.frame_code(Vector2i.ZERO, look), "who stands does not walk")
+	check_eq(NetProtocol.frame_code(Vector2i.LEFT, 1, true, false, true), NetProtocol.frame_code(Vector2i.LEFT, 1, true), "nor does who dashes")
+	check_eq(NetProtocol.frame_code(Vector2i.LEFT, 1, false, true, true), NetProtocol.frame_code(Vector2i.LEFT, 1, false, true), "nor who holds F: it has no code")
+	check_eq(seen.size(), NetProtocol.CODE_COUNT, "and 40 that walk (8 directions x looks)")
+	check_eq(NetProtocol.CODE_COUNT, 220, "a frame code is still one byte: direction + look (M2b) + dash + F held (M4b), or a walk")
 	for dy: int in range(-1, 2):
 		for dx: int in range(-1, 2):
 			check(NetProtocol.frame_code(Vector2i(dx, dy)) < 9, "without a look a frame is an M1 code (0..8)")
@@ -105,7 +116,7 @@ func _check_frame_codes() -> void:
 	for code: int in range(NetProtocol.CODE_COUNT, 256):
 		if NetProtocol.frame_from_code(code, 1) != null:
 			accepted += 1
-	check_eq(accepted, 0, "codes 180..255 are not frames")
+	check_eq(accepted, 0, "codes 220..255 are not frames")
 	check_eq(NetProtocol.frame_code(Vector2i(5, -9)), NetProtocol.frame_code(Vector2i(1, -1)),
 		"a longer direction is clamped to -1..1")
 
@@ -121,7 +132,7 @@ func _check_inputs_codec() -> void:
 	for i: int in mini(p.frames.size(), 5):
 		check(p.frames[i].seq == 1000 + i and p.frames[i].dir == frames[i].dir, "input frame %d round trip" % i)
 	var bad: PackedByteArray = bytes.duplicate()
-	bad[NetProtocol.INPUT_HEADER + 2] = 200
+	bad[NetProtocol.INPUT_HEADER + 2] = 240
 	bad[NetProtocol.INPUT_HEADER + 3] = NetProtocol.CODE_COUNT
 	p = NetProtocol.decode_inputs(bad)
 	check(p.ok and p.frames.size() == 3 and p.bad_frames == 2 and p.frames[2].seq == 1004,
@@ -239,7 +250,7 @@ func _check_request_codec() -> void:
 		check(not NetProtocol.decode_inputs(cases[label]).ok, "refused: %s" % label)
 	# A bad frame code drops that frame and its request, the rest stays.
 	var bad: PackedByteArray = bytes.duplicate()
-	bad[NetProtocol.INPUT_HEADER + 2] = 200
+	bad[NetProtocol.INPUT_HEADER + 2] = 240
 	p = NetProtocol.decode_inputs(bad)
 	check(p.ok and p.frames.size() == 7 and p.bad_frames == 1 and p.frames[1].op == NetProtocol.Op.USE
 		and p.frames[2].op == NetProtocol.Op.NONE and p.frames[2].seq == 53, "a bad code drops its frame and request only")

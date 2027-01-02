@@ -815,12 +815,15 @@ const GEAR_SLOT_BYTES: int = INVENTORY_SLOT_BYTES + DURABILITY_BYTES + MARKS_BYT
 const CRAFT_BLOW: int = 0x8000
 ## v29: a HAND's villager is its byte's bits 0-6; bit 7 = InputFrame.thing.
 const HAND_THING: int = 0x80
-## Directions (9) x looks (none + 4 facings) x dash (M4b) x F held (M4b).
-const CODE_COUNT: int = 180
+## Directions (9) x looks (none + 4 facings) x dash (M4b) x F held (M4b), and from STROLL_CODE on who walks: 8 ways x looks.
+const CODE_COUNT: int = 220
 const DIR_CODES: int = 9
 const LOOK_CODES: int = 45
 const DASH_CODE: int = 45
 const INTERACT_CODE: int = 90
+## v29: a walk (InputFrame.strolls) has no code with a dash or with F held: that frame is a run (told_strolls).
+const STROLL_CODE: int = 180
+const STROLL_WAYS: int = 8
 
 
 ## One tick of a player's input: an 8-way direction (-1/0/1 per axis), the look (facing toward the
@@ -886,7 +889,7 @@ class InputFrame:
 	var skill_target: int = 0
 	## Resolved, not sent: that skill, or a drink, begins in the place of the rest of a swing (Player.swing_over).
 	var cuts: bool = false
-	## Not sent yet, so only alone: he walks this tick, and does not run (Player.strolls).
+	## He walks this tick, and does not run (Player.strolls). In a session only as far as its code says so (told_strolls).
 	var strolls: bool = false
 	## M11b: the creature a snare is thrown at (Creatures.by_id). M11c: sent with a CAPTURE; the host looks it up itself.
 	var capture_id: int = 0
@@ -1589,7 +1592,10 @@ class SkillsState:
 
 # --- frame codes -----------------------------------------------------------------------------
 
-static func frame_code(dir: Vector2i, look: int = -1, dash: bool = false, interact: bool = false) -> int:
+static func frame_code(dir: Vector2i, look: int = -1, dash: bool = false, interact: bool = false, strolls: bool = false) -> int:
+	if strolls and not dash and not interact and dir != Vector2i.ZERO:
+		var way: int = dir_code(dir)
+		return STROLL_CODE + STROLL_WAYS * (clampi(look, -1, 3) + 1) + (way if way < DIR_CODES / 2 else way - 1)  # without the one that stands
 	return (clampi(dir.x, -1, 1) + 1) + 3 * (clampi(dir.y, -1, 1) + 1) + DIR_CODES * (clampi(look, -1, 3) + 1) \
 		+ (DASH_CODE if dash else 0) + (INTERACT_CODE if interact else 0)
 
@@ -1598,12 +1604,23 @@ static func frame_code(dir: Vector2i, look: int = -1, dash: bool = false, intera
 static func frame_from_code(code: int, seq: int) -> InputFrame:
 	if code < 0 or code >= CODE_COUNT:
 		return null
+	if code >= STROLL_CODE:
+		var way: int = (code - STROLL_CODE) % STROLL_WAYS
+		var walk: InputFrame = InputFrame.new(seq, dir_from_code(way if way < DIR_CODES / 2 else way + 1))
+		walk.look = (code - STROLL_CODE) / STROLL_WAYS - 1
+		walk.strolls = true
+		return walk
 	var d: int = code % DIR_CODES
 	var f: InputFrame = InputFrame.new(seq, Vector2i(d % 3 - 1, d / 3 - 1))
 	f.look = (code % LOOK_CODES) / DIR_CODES - 1
 	f.dash = (code % INTERACT_CODE) >= DASH_CODE
 	f.interact = code >= INTERACT_CODE
 	return f
+
+
+## Whether the host will see `f` walk: who sends it steps by that too, or the two would have him in two places.
+static func told_strolls(f: InputFrame) -> bool:
+	return f.strolls and f.dir != Vector2i.ZERO and not f.dash and not f.interact
 
 
 ## A direction (-1..1 per axis) as 0..8 (a frame code's direction part), and back.
@@ -1668,7 +1685,7 @@ static func encode_inputs(frames: Array[InputFrame]) -> PackedByteArray:
 	out.encode_u8(4, frames.size())
 	var ops: int = 0
 	for i: int in frames.size():
-		out.encode_u8(INPUT_HEADER + i, frame_code(frames[i].dir, frames[i].look, frames[i].dash, frames[i].interact))
+		out.encode_u8(INPUT_HEADER + i, frame_code(frames[i].dir, frames[i].look, frames[i].dash, frames[i].interact, frames[i].strolls))
 		if frames[i].op != Op.NONE:
 			ops += 1
 	if ops == 0:

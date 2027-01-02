@@ -146,7 +146,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 | Q / E, 마우스 휠 | 핫바 왼쪽 / 오른쪽. 클래스 무기는 8번 칸 |
 | X | 무기(부서진 것보다 성한 것 먼저) ↔ 마지막에 든 다른 것. 무기를 든 채 나무, 보이는 광맥이나 금이 간 벽, 다 자란 작물을 겨누면 거기 맞는 연장(`items/right_tool.gd`, R124: 핫바의 성한 것 가운데 가장 좋은 것. 없으면 전처럼 마지막에 든 것, 그것도 없을 때만 무엇이 없는지 한 줄). 보통 벽은 아무것도 부르지 않는다 |
 | G / Shift+G | 고른 칸 내려놓기 / 반만 (R83) |
-| Shift | 누르고 있는 동안 걷기(● 2027-01-02, `Player.wants_stroll`, 초당 36px `Config.STROLL_SPEED`. 게임패드는 왼쪽 스틱을 0.7 아래로 밀기 `Pad.STROLL_UNDER`). 대시와 집중은 그대로고, 빨라지는 물약은 걷기에 안 듣는다. 아직 혼자 하는 판만: 세션에서는 달린다 |
+| Shift | 누르고 있는 동안 걷기(● 2027-01-02, `Player.wants_stroll`, 초당 36px `Config.STROLL_SPEED`. 게임패드는 왼쪽 스틱을 0.7 아래로 밀기 `Pad.STROLL_UNDER`). 대시와 집중은 그대로고, 빨라지는 물약은 걷기에 안 듣는다. 세션에서는 입력 한 바이트의 남던 값 40개(`NetProtocol.STROLL_CODE`, 여덟 쪽 × 보는 쪽)로 호스트에 알리고, 대시하는 틱과 F를 누르고 있는 틱은 값이 없어 손님의 기기에서도 달린다(`told_strolls`) |
 | Space | 대시. 휘두르기·마시기·스킬 동작 중에도 끊고 나간다(대시 캔슬) |
 | F | 줍기, 던전 입구·계단, 상인, 창고(칸 클릭 = 옮기기, Shift+클릭 = 반, G = 가방의 재료를 같은 것이 든 이 창고와 곁의 창고로 모두, 패드 Y: `Storage.stow`, 세션에서는 `Storage.stow_at`(요청 STOW). 넣을 것이 없으면 같은 키가 던전에 늘 챙기던 만큼 꺼낸다: `items/loadout.gd`, 세션에서는 `Loadout.fill_at`(요청 FILL, 물건마다 하나), 그림은 `tools/desk-check/refill/`와 `refill_session/`. 늘 챙기던 회복 물약이 하나도 없으면 던전 문이 말한다: `Loadout.out_of`, 그림은 `before_down/`. 가방 칸 우클릭, 패드 LT = 그때 남겨 둘 것: `ChestPanel.stays`. C(패드 R3) = 입은 한 벌과 이 창고에 마지막으로 벗어 둔 한 벌을 통째로 바꾸고, 한 번 더 누르면 처음으로(혼자 할 때 입은 것 말고 상의가 두 가지 이상 든 창고면 누를 때마다 다음 상의로 돈다: `Suit.in_turn`. 새긴 재능이 다르면 다른 상의다. 다음 상의와 그 재주가 줄 밑에 보인다): `items/suit.gd`, 캐릭터 파일의 `"suit"`, 세션에서는 요청 SUIT. 벗어 둔 것이 없으면 줄이 없고, 쫓는 적이 가까우면 안 된다. 찍는 것은 `tools/desk-check/suit/`. 겨누기만 해도 안내 글 옆에 가장 많이 든 것 셋이 보인다: `Storage.most_of`, 세션에서도), 문. 다운 중 1초 = 포기, 다운된 동료 옆에서 누르고 있기 = 소생 |
 | F 짧게 (제단 둘레 64px 안) | 기도 시작·참여(인도자가 시작) / 묵상 |

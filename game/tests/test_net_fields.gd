@@ -184,7 +184,7 @@ static func fields(data: WorldData) -> Dictionary:
 
 func _check_fields_codec() -> void:
 	check_eq(NetProtocol.VERSION, WIRE_VERSION, "the protocol version")
-	check_eq(NetProtocol.CODE_COUNT, 180, "a frame is still one byte (the channel is a request, not a frame bit)")
+	check_eq(NetProtocol.CODE_COUNT, 220, "a frame is still one byte (the channel is a request, not a frame bit)")
 	check(NetProtocol.op_has_map(NetProtocol.Op.CHANNEL) and NetProtocol.op_has_map(NetProtocol.Op.ALTAR_LIFT)
 		and NetProtocol.op_has_map(NetProtocol.Op.ALTAR_PLACE), "the three new requests carry the map")
 	check_eq([NetProtocol.OP_SIZES[NetProtocol.Op.CHANNEL], NetProtocol.OP_SIZES[NetProtocol.Op.ALTAR_LIFT],

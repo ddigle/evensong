@@ -248,7 +248,7 @@ func put_room(r: Rig, door_open: bool) -> void:
 
 func _check_m7_codec() -> void:
 	check_eq(NetProtocol.VERSION, WIRE_VERSION, "the protocol version")
-	check_eq(NetProtocol.CODE_COUNT, 180, "the frame is still one byte (180 codes)")
+	check(NetProtocol.CODE_COUNT <= 256, "the frame is still one byte")
 	var cases: Array[NetProtocol.InputFrame] = []
 	var d: NetProtocol.InputFrame = _op(NetProtocol.Op.DEMOLISH, Config.MAP_DUNGEON, Vector2i(-3, 700))
 	d.piece = Building.piece_code(Building.LANTERN)  # M7-rf review: the piece the sender saw on top (the last code)

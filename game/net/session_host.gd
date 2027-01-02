@@ -1864,7 +1864,7 @@ func _say_refused(m: NetMember, why: String, of: int) -> void:
 func _local_frame(action: NetBot.Action) -> NetProtocol.InputFrame:
 	var p: Player = s.local.player
 	p.throws_far = action.far
-	p.strolls = false
+	p.strolls = action.strolls
 	var f: NetProtocol.InputFrame = p.make_frame(action.dir, action.mouse, action.aiming, action.use_pressed,
 		action.use_held, action.dash, action.interact, action.skill, action.skill_slot, action.drink)  # M9c: the keys 2 3 R too
 	note_pick(s, f)  # M9 review

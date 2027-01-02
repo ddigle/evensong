@@ -144,8 +144,9 @@ func step_frame(frame: NetProtocol.InputFrame, dash_cost: int = Config.DASH_STAM
 	var was_acting: bool = sim.action >= 0 or sim.channel_tick > 0
 	var facing_before: int = sim.facing
 	var idle_before: bool = sim.vit.idle()
+	frame.strolls = NetProtocol.told_strolls(frame)
 	step_events = sim.step(data, frame.dir, frame.look, frame.anim, frame.cell, Config.NET_TICK, frame.dash, frame.interact,
-		frame.aim, channel_on_map(frame), dash_cost, frame.cuts)
+		frame.aim, channel_on_map(frame), dash_cost, frame.cuts, frame.strolls)
 	if frame.op == NetProtocol.Op.AIM:
 		sim.turn_arrow(frame.item, frame.aim)
 	_after_step(step_events)
@@ -317,7 +318,7 @@ func _replay(from: PlayerSim) -> void:
 	sim = from.copy()
 	for p: Pending in pending:
 		var events: int = sim.step(data, p.frame.dir, p.frame.look, anim_on_map(p.frame), p.frame.cell, Config.NET_TICK,
-			p.frame.dash, p.frame.interact, p.frame.aim, channel_on_map(p.frame), p.dash_cost, p.frame.cuts)
+			p.frame.dash, p.frame.interact, p.frame.aim, channel_on_map(p.frame), p.dash_cost, p.frame.cuts, p.frame.strolls)
 		if p.frame.op == NetProtocol.Op.AIM:
 			sim.turn_arrow(p.frame.item, p.frame.aim)
 		_after_step(events, false)
