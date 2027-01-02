@@ -495,7 +495,7 @@ func _start() -> void:
 		pools.setup(ground, world.data.map_id == Config.MAP_SURFACE)
 		lava = Lava3D.new()
 		add_child(lava)
-		lava.setup(world.data, ground)
+		lava.setup(world.data, ground, world.lava_view)
 		prints = Prints3D.new()
 		add_child(prints)
 	if below and _caves_kept.has(_data.map_id):
