@@ -1,4 +1,4 @@
-# 인도자의 지팡이 셋(holy_light "성광", holy_light_t1, holy_light_t2). 손으로 찍은 글자 그림 하나이고, 단마다 자루의 테와 돌의 빛만 다르다. 생성 0회.
+# 인도자의 지팡이 셋(holy_light, holy_light_t1, holy_light_t2. 01-02까지 이름은 "성광"). 손으로 찍은 글자 그림 하나이고, 단마다 자루의 테와 돌의 빛만 다르다. 생성 0회.
 # 실행: uv run -q --no-project --with pillow python -B assets/concept/05-ui/fable-icons/src/staffs.py [--copy], 그다음 Godot --import
 # /// script
 # requires-python = ">=3.12"
