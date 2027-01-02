@@ -21,6 +21,7 @@ func run() -> Array[String]:
 	_check_suits()
 	_check_file()
 	await _check_bench()
+	await _check_told()
 	await _check_ambush()
 	await _check_bare()
 	await _check_bare_pack()
@@ -230,6 +231,60 @@ func _take(main: Main, id: StringName, hushed: bool = true) -> bool:
 		main.close_crafting()
 		main.world_progress().day += Config.DAY_EVERY
 	return check(false, "setup: %s has its day" % id)
+
+
+## Beside the bench the prompt says that there is one to be taken, till its window was open that day: no note, no row.
+func _check_told() -> void:
+	var main: Main = await _open("Told")
+	var p: Player = main.player
+	var inv: Inventory = p.inventory
+	var at: Crafting.StationAt = Crafting.StationAt.new()
+	at.kind = Crafting.RELIC
+	at.map = Config.MAP_SURFACE
+	at.rect = Rect2i(Aim.feet_cell(p.sim_position) + Vector2i(2, 0), Config.RELIC_BENCH_FOOTPRINT)
+	var anvil: Crafting.StationAt = Crafting.StationAt.new()
+	anvil.kind = Crafting.ANVIL
+	anvil.map = at.map
+	anvil.rect = at.rect
+	var plain: String = NamesKo.station_prompt(Crafting.RELIC)
+	var told: String = NamesKo.station_prompt(Crafting.RELIC, 0, 0, true)
+	check(told.contains(NamesKo.DAY_ROW) and told != plain, "its words")
+	var says: Callable = func() -> String:
+		main._ticks_run += Main.ERRAND_LOOK_TICKS
+		return main._prompt_at(at, p)
+	inv.add(&"sword_t2", 1)
+	inv.put_on(Gear.PART_TOP, null)
+	check_eq(says.call(), plain, "nothing to change into: none to be taken")
+	# the coat that makes one his lies in the chest by the bench, whose window was not open yet
+	var d: WorldData = main.world.data
+	var cell: Vector2i = at.rect.position + Vector2i(0, 2)
+	for spot: Rect2i in [at.rect, Rect2i(cell, Config.CHEST_FOOTPRINT)] as Array[Rect2i]:
+		d.put_placeable(spot, WorldData.PLACEABLE_RELIC if spot == at.rect else WorldData.PLACEABLE_CHEST)
+	var chest: WorldData.Chest = d.chest_at(cell)
+	chest.slots[0] = _gear(&"armor_t2")
+	check(main._craft_chests(at).has(chest), "setup: a chest by the bench")
+	main.world_progress().altar_tier = Config.ENTRANCE2_TIER - 1
+	check_eq(says.call(), plain, "the second dungeon is shut")
+	main.world_progress().altar_tier = Config.ENTRANCE2_TIER
+	check_eq(says.call(), told, "one to be taken")
+	check_eq(main._prompt_at(at, p), told, "the tick after as well, without another look")
+	check(not main._prompt_at(anvil, p).contains(NamesKo.DAY_ROW), "the bench's alone")
+	main.fresh_rows._fresh[&"few_wounds"] = Crafting.RELIC
+	check_eq(says.call(), NamesKo.station_prompt(Crafting.RELIC, 0, main.fresh_rows.count(Crafting.RELIC)), "a new row before it")
+	main.fresh_rows._fresh.clear()
+	check_eq(says.call(), told, "and then it")
+	main.open_crafting(at)
+	check_eq(main.hud.crafting.recipes.filter(func(r: Crafting.Recipe) -> bool: return r.day).size(), 1, "its window has the row")
+	main.close_crafting()
+	main.fresh_rows._fresh.clear()
+	check_eq([main._prompt_at(at, p), says.call()], [plain, plain], "he has had it in view: no more that day")
+	main.world_progress().day += Config.DAY_EVERY
+	check_eq(says.call(), told, "another day's again")
+	main.vow.take(BARE_PACK, main.world_name)
+	check_eq(says.call(), plain, "one is taken")
+	main.vow.drop()
+	check_eq(says.call(), told, "setup: none again")
+	_quit(main)
 
 
 func _check_bench() -> void:
