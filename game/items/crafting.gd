@@ -365,8 +365,21 @@ static func _add_calls(rows: Array) -> void:
 ## enchanted, cut and set as it. No element is moved onto it: the silver's comes with it.
 static func _build_third() -> void:
 	_add_rows(Config.THIRD_RECIPES)
+	_add_forges(Config.THIRD_FORGES)
+	for item: StringName in Config.GEAR_REPAIR_THIRD:
+		_add_repair(item, Config.GEAR_REPAIR_THIRD[item], Config.GEAR_REPAIR_THIRD_COST)
+	var gear: Array[StringName] = Element.gear().filter(func(id: StringName) -> bool: return Gear.is_third(id) and not Config.THIEF_GEAR.has(id))
+	_add_enchants(gear)
+	_add_talents([&"armor_t3", &"hat_t3"], Vow.third)
+	for class_id: String in Config.CLASSES:
+		_add_gleam(Vow.third(class_id), class_id)
+	_add_stones(gear)
+
+
+## The rows of `rows` that forge a silver piece into another: it is changed where it lies, whatever element it has.
+static func _add_forges(rows: Array) -> void:
 	var before: int = _recipes.size()
-	_add_rows(Config.THIRD_FORGES)
+	_add_rows(rows)
 	for r: Recipe in _recipes.slice(before):
 		r.forges = Gear.is_silver(r.inputs[0].item)  # a row with no silver piece in it just makes one
 		if not r.forges:
@@ -374,14 +387,6 @@ static func _build_third() -> void:
 		r.inputs[0].stays = true
 		for element: StringName in Element.ALL:
 			r.inputs[0].others.append(Element.variant(r.inputs[0].item, element))
-	for item: StringName in Config.GEAR_REPAIR_THIRD:
-		_add_repair(item, Config.GEAR_REPAIR_THIRD[item], Config.GEAR_REPAIR_THIRD_COST)
-	var gear: Array[StringName] = Element.gear().filter(Gear.is_third)
-	_add_enchants(gear)
-	_add_talents([&"armor_t3", &"hat_t3"], Vow.third)
-	for class_id: String in Config.CLASSES:
-		_add_gleam(Vow.third(class_id), class_id)
-	_add_stones(gear)
 
 
 ## Whether `r` is the row that made `item`: what it gives, or what it forged with an element on it.
@@ -474,12 +479,20 @@ static func _build_blades() -> void:
 				var own: Array = row.duplicate()
 				own[1] = id
 				_add_rows([own])
+	for row: Array in Config.THIRD_FORGES:
+		for id: StringName in better:
+			if Config.THIEF_GEAR[id] == row[1]:
+				var own: Array = row.duplicate(true)
+				own[1] = id
+				own[3][0][0] = Config.THIEF_GEAR.find_key(own[3][0][0])
+				_add_forges([own])
 	for id: StringName in better:
 		var mend: Recipe = _recipes[_recipes.find_custom(func(r: Recipe) -> bool: return r.repair == Config.THIEF_GEAR[id])]
 		_add_repair(id, mend.inputs[0].item, mend.inputs[0].count)
 	_add_enchants(better)
-	_add_moves(better)
+	_add_moves(better.filter(func(id: StringName) -> bool: return not Gear.is_third(id)))
 	_add_gleam(Vow.silver(Thief.ID), Thief.ID)
+	_add_gleam(Vow.third(Thief.ID), Thief.ID)
 
 
 ## The item table changed (ItemDB.set_trial): the rows are made anew.

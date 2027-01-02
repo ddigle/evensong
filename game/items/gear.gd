@@ -388,7 +388,7 @@ static func is_silver(item: StringName) -> bool:
 
 ## Whether it is the third dungeon's (docs/design/gear-third.md).
 static func is_third(item: StringName) -> bool:
-	return Config.GEAR_REPAIR_THIRD.has(Element.plain(item))
+	return Config.GEAR_REPAIR_THIRD.has(like(item))
 
 
 ## Whether silver gear `item`, about to be made, is the first silver the holder of `inv` has (in the bag or on; what lies in a chest is not
