@@ -968,6 +968,13 @@ func _check_to_title() -> void:
 	main.net.local_ops.clear()
 	main.drop_selected(true)
 	check_eq(main.net.local_ops[0].count, 3, "after a refused drop it goes by what the hand holds")
+	# The same of another slot of the bag (a controller's Y).
+	main.net.local_ops.clear()
+	main.player.inventory.slots[9] = ItemStack.new(&"log", 8, 0)
+	for i: int in 2:
+		main.drop_slot(9, true)
+	check_eq(main.net.local_ops.map(func(op: NetProtocol.InputFrame) -> Array: return [op.slot, op.count]), [[9, 4], [9, 2]], "of a slot that is not in hand")
+	main.player.inventory.slots[9] = null
 	main.net.local_ops.clear()
 	main.player.inventory.add(&"stone_a", 10)
 	main.player.vitals.life = Vitals.Life.DOWN

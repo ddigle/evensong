@@ -979,8 +979,10 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	var free: bool = vitals.alive() and not mid_action()
 	var may_drink: bool = free or vitals.alive() and swing_over()
 	var selected: ItemStack = inventory.selected_stack()
-	throw_cell = TorchThrow.aimed(sim_position, mouse) if (_click_far if use_pressed else throws_far) and selected != null \
-			and selected.id == TorchThrow.TORCH and data != null and vitals.alive() and not carrying_altar and not ui_locked else TorchThrow.NOWHERE
+	throw_cell = TorchThrow.NOWHERE
+	if (_click_far if use_pressed else throws_far) and selected != null and selected.id == TorchThrow.TORCH and data != null and vitals.alive() \
+			and not carrying_altar and not ui_locked:
+		throw_cell = TorchThrow.as_far(data, sim_position, mouse) if by_pad else TorchThrow.aimed(sim_position, mouse)
 	if prayer_role == Prayer.Role.PRAYING:
 		# M10a: praying. The move keys are the answers (they stay in the frame; step_frame does not move); nothing else starts:
 		# a skill key is refused with its HUD mark, a click, a throw or Space says why in the log (PROVISIONAL README "M10a F").

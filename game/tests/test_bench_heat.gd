@@ -70,6 +70,7 @@ func run() -> Array[String]:
 	_hour = 1.0
 	glints.heat(panel, FRAME)
 	check(is_equal_approx(glints.ember.light_energy, Glints3D.HEAT.y), "at night")
+	_check_others(glints)
 	# Stirred in time the pot is as bright by day as the struck metal, at night half as bright.
 	for night: bool in [false, true]:
 		_hour = float(night)
@@ -83,6 +84,47 @@ func run() -> Array[String]:
 	glints.free()
 	await _check_picture()
 	return failures
+
+
+## What the others have hot (BenchWork): each at its own station, as bright as in his own window, and out when his is.
+func _check_others(glints: Glints3D) -> void:
+	_hour = 0.0
+	var anvil: Vector2 = Vector2(400, 300)
+	var table: Vector2 = Vector2(480, 300)
+	glints.light_up(anvil, -1)
+	glints.light_up(table, Potions.Effect.POISON)
+	var metal: Hammer = Hammer.new(null, null)
+	check(glints.others.size() == 2 and glints.others[0].lamp != glints.others[1].lamp and glints.others[0].lamp != glints.ember, "a lamp each, and none of them his own")
+	check(glints.others[0].tint == Feel.SPARK_BURN and glints.others[1].tint == Glints3D.SPLASHES[Potions.Effect.POISON], "the metal's colour, and the potion's")
+	for t: int in Config.HAMMER_UNTIL_TICKS + 8:
+		glints.cool(FRAME)
+		metal.step()
+		if t % 7 == 3:
+			check(absf(glints.others[0].lamp.light_energy - Glints3D.HEAT.x * metal.glow()) < 0.2 and glints.others[0].lamp.visible, "%d ticks on: as bright as his row (%.2f)" % [t, glints.others[0].lamp.light_energy])
+	check(glints.others[1].lamp.visible and glints.others[1].lamp.light_energy < Glints3D.HEAT.x, "nobody strikes it: it fades")
+	glints.cool(0.0, table)
+	check(not glints.others[1].lamp.visible and glints.others[0].lamp.visible, "the pot in the local player's own window has his light")
+	glints.light_up(anvil, -1)
+	check(glints.others.size() == 2 and glints.others[0].metal.ticks == 0, "one more at the same anvil: from the start")
+	for i: int in Config.HAMMER_TICKS + 2:  # a tick may end a frame later
+		glints.cool(FRAME)
+	check(glints.others.is_empty(), "and out")
+	for i: int in Glints3D.HEAT_OTHERS + 1:
+		glints.light_up(anvil + Vector2(64 * i, 0), -1)
+	check_eq(glints.others.size(), Glints3D.HEAT_OTHERS, "no more than so many at once")
+	for o: Glints3D.Hot in glints.others:
+		o.metal.ticks = Config.HAMMER_FROM_TICKS
+		o.metal.blow = Hammer.Blow.HIT
+	var was: float = INF
+	for i: int in Config.HAMMER_REST_TICKS - 2:
+		glints.cool(FRAME)
+		check(glints.others.is_empty() or glints.others[0].lamp.light_energy <= was, "struck: less and less")
+		was = glints.others[0].lamp.light_energy if not glints.others.is_empty() else 0.0
+	glints.cool(0.2)
+	check(glints.others.is_empty(), "and over")
+	glints.light_up(anvil, 0)
+	check(glints.others.size() == 1, "the lamps are free again")
+	glints.cool(2.0)
 
 
 ## The view asks for it every frame: the lamp stands over the anvil that is open in the game's own window, and goes out with it.
@@ -122,6 +164,22 @@ func _check_picture() -> void:
 	theirs.radius = float(BenchWork.Did.STIRRED)
 	BenchWork.show(main.player, theirs)
 	check_eq(told, [Feel.STIR_MOST, Feel.STIR_MOST] as Array[float], "his own and a friend's: no brighter than that")
+	# A friend's anvil beside him, hot, then struck in time.
+	panel.hammer = null
+	panel.station = null
+	theirs.radius = float(BenchWork.Did.HEATED)
+	theirs.aim = BenchWork.HEARD.find(&"")
+	BenchWork.show(main.player, theirs)
+	for i: int in 30:
+		view._process(FRAME)
+	var hot: Glints3D.Hot = view.glints.others[0] if view.glints.others.size() == 1 else null
+	check(hot != null and hot.lamp.visible and not view.glints.ember.visible and hot.foot == theirs.pos, "a friend's metal is lit")
+	theirs.radius = float(BenchWork.Did.STRUCK)
+	BenchWork.show(main.player, theirs)
+	check(hot != null and hot.metal.blow == Hammer.Blow.HIT, "struck: it fades")
+	for i: int in 60:
+		view._process(FRAME)
+	check(view.glints.others.is_empty(), "and is out")
 	main.get_parent().remove_child(main)
 	main.free()
 	Combat.look_from(null)

@@ -1,8 +1,9 @@
 extends SceneTree
 ## Films a torch thrown into the darkest place of the dungeon that takes one (items/torch_throw.gd): does its light go with it, and does it burn on where it lies?
 ##   script|film.gd|--start-map=dungeon --class=paladin --test-no-spawns --test-no-creatures
-## Pictures: OUT/torch_<tip | mark | red | air_a | air_b | air_c | there | burns>.png: the name in hand with how it is thrown, the mark where it would go, where
-## it may not go, in the air 4, 12 and 20 ticks after it left the hand, as it comes down and a second later.
+## Pictures: OUT/torch_<tip | mark | red | air_a | air_b | air_c | there | burns | pad | pad_lean>.png: the name in hand with how it is thrown, the mark where it would go, where
+## it may not go, in the air 4, 12 and 20 ticks after it left the hand, as it comes down and a second later. Then with a controller's stick pushed
+## out toward that same wall: the mark before it and not red, and the name with the stick's words; and leaned only: no mark, the torch goes down beside him.
 var _out: String = ""
 var _blind: bool = false
 var _main: Main
@@ -65,6 +66,18 @@ func _go() -> void:
 	await _wait(60)
 	await _shot("burns")
 	print("FILM stands=%s" % (p.data.get_value(WorldData.Layer.PLACEABLE, spot[1]) == WorldData.PLACEABLE_TORCH))
+	Pad.on = true
+	p.test_aim = null
+	var slot_was: int = p.inventory.selected
+	for push: float in [1.0, 0.55] as Array[float]:
+		p.inventory.select((slot_was + 1) % p.inventory.hotbar_size)
+		Pad.right = MapCam.now.in_picture(TorchThrow.middle(spot[2]) - p.sim_position).normalized() * push
+		Pad._turned = true
+		await _wait(10)
+		p.inventory.select(slot_was)
+		await _wait(10)
+		await _shot("pad" if push == 1.0 else "pad_lean")
+		print("FILM stick %.2f out toward %s: %s, words '%s'" % [push, spot[2], p.throw_cell, _main.hud._held_name])
 	quit()
 
 

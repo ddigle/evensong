@@ -2231,7 +2231,8 @@ const HERETIC_ELITE_REST_TICKS: int = 30 * 60
 ## Measured with tools/ambush_bot.gd, which never dodges and uses no skill or potion (five classes, four seeds each), waiting in the room's middle /
 ## in its corner: alone with the iron gear it lived through 13 / 16 of 20 in dungeon 1 (basic gear 13 / 16). Every fight was over within a minute.
 const AMBUSH: Dictionary[int, Array] = {MAP_DUNGEON: [&"knife", &"crossbow", &"flagellant"], MAP_DUNGEON2: [&"hound", &"root", &"hound", &"root", &"hound", &"hound",
-	&"hound", &"root", &"hound", &"root", &"hound", &"bloated"]}
+	&"hound", &"root", &"hound", &"root", &"hound", &"bloated"],
+	MAP_DUNGEON3: [&"horned", &"shadow", &"shadow", &"scorcher"]}
 ## PROVISIONAL (○ 총괄, docs/design/foes.md "날마다 다른 매복"): the other orders a dungeon's ambush comes in, by turns with AMBUSH's from the day after its world first
 ## beat one there (Ambush.order_on). One is told from another by who comes first, and by the words as it is sprung (NamesKo.AMBUSHED_BY). The last is the elite: no hound
 ## (DayFights takes an elite hound for a pack's leader), and no priest, who hurts nobody alone. "together" come at a time (without: as AMBUSH_TOGETHER), "gap" ticks
@@ -2244,7 +2245,10 @@ const AMBUSH_OTHERS: Dictionary[int, Array] = {
 		{"kinds": [&"firebomb", &"flagellant", &"firebomb"]}],
 	MAP_DUNGEON2: [
 		{"kinds": [&"root", &"root", &"root", &"root", &"hound", &"hound", &"hound", &"hound", &"hound", &"hound", &"hound", &"root"], "together": 4},
-		{"kinds": [&"bloated", &"bloated", &"bloated", &"bloated", &"hound", &"hound", &"hound", &"root", &"hound", &"hound", &"hound", &"root", &"hound", &"bloated"], "together": 4, "gap": 4 * 60}]}
+		{"kinds": [&"bloated", &"bloated", &"bloated", &"bloated", &"hound", &"hound", &"hound", &"root", &"hound", &"hound", &"hound", &"root", &"hound", &"bloated"], "together": 4, "gap": 4 * 60}],
+	MAP_DUNGEON3: [
+		{"kinds": [&"shadow", &"shadow", &"shadow", &"shadow", &"shadow", &"horned"]},
+		{"kinds": [&"scorcher", &"shadow", &"scorcher", &"shadow"], "together": 1}]}
 const AMBUSH_MIDDLE_TILES: int = 1
 ## PROVISIONAL (○ 총괄, docs/design/foes.md "한 물결 더"): an ambush beaten there leaves a ring on the room's middle for AMBUSH_MORE_TICKS. Whoever steps on it, all who stand being in the
 ## room, calls the next of the orders, as often in a row as there are numbers here: so much silver ore lies on the ring when that wave is beaten. While the elites rest it is a promise,
@@ -2258,8 +2262,11 @@ const AMBUSH_GAP_TICKS: int = 240
 ## fierce (HERETIC_KINDS fierce_cooldown), and its roots come up in the room itself, on corrupted ground (purified: a hound comes instead), AMBUSH_ROOT_OFF_PX
 ## from everybody. Measured alone with the silver weapon, the iron armour and no potion (tools/ambush_bot.gd, the wide dungeon, 120 fights a row): who heeds
 ## half the warnings (--minds=0.5) wins 95% and loses 54 HP, no class wins fewer than 91%; who never dodges wins 51%. Seven at a time: 88% and 66 (the herbalist).
-const AMBUSH_TOGETHER: Dictionary[int, int] = {MAP_DUNGEON2: 6}
-const AMBUSH_GAPS: Dictionary[int, int] = {MAP_DUNGEON2: 3 * 60}
+## The third's come two at a time and AMBUSH_GAPS apart: each of its kinds is a fight by itself, and two of them ask two things at once; the scorchers one by one, for two fires at
+## once leave no ground to stand on. Measured alone, silver, no potion, who heeds half the warnings (five classes, nine worlds, 45 fights each): won 44, 45, 44, HP lost 34.5, 49.7,
+## 28.3 by order; the second dungeon's by the same hand 179 of 180, 39. Six in a wave and 8 seconds between two pairs: 34, 58 and 41 of 60.
+const AMBUSH_TOGETHER: Dictionary[int, int] = {MAP_DUNGEON2: 6, MAP_DUNGEON3: 2}
+const AMBUSH_GAPS: Dictionary[int, int] = {MAP_DUNGEON2: 3 * 60, MAP_DUNGEON3: 10 * 60}
 const AMBUSH_SIDES: int = 60
 const AMBUSH_ROOT_OFF_PX: float = 56.0
 ## So many of a crowd (an ambush's of the second dungeon, a howling pack's: HereticSim.crowd) warn one player at a time (Arena._has_turn).

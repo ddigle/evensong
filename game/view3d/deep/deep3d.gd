@@ -326,14 +326,14 @@ func _sparkle() -> void:
 	for i: int in all.size():
 		var at: Vector3 = all[i][0]
 		var ore: int = all[i][1]
-		var a: int = all[i][2]
-		var b: int = all[i][3]
+		var a: float = all[i][2]
+		var b: float = all[i][3]
 		var near: float = INF
 		for c: Vector2i in plan.lamps:
 			near = minf(near, Vector2(at.x - c.x - 0.5, at.z - c.y - 1.5).length())
 		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, cam.yaw) * Basis(Vector3.RIGHT, -deg_to_rad(cam.tilt)), at))
 		mm.set_instance_color(i, DeepThird.GLINT if plan.third and ore == Walls.ORE_THIRD else GLINTS[ore])
-		mm.set_instance_custom_data(i, Color(DeepPlan.hash01(a, b), clampf(1.0 - near / GLINT_LIT, 0.0, 1.0), DeepPlan.hash01(a + 1, b)))
+		mm.set_instance_custom_data(i, Color(a, clampf(1.0 - near / GLINT_LIT, 0.0, 1.0), b))
 
 
 ## The cracks of what is being mined, as the flat game has them (CaveView.cracks).

@@ -7,6 +7,7 @@ const AT: Vector2 = Vector2(328, 328)
 func run() -> Array[String]:
 	_check_blows()
 	_check_who()
+	_check_near()
 	_check_wall()
 	_check_tip()
 	CloseAim.way = CloseAim.Way.FOE
@@ -86,7 +87,7 @@ func _check_who() -> void:
 	var head: Vector2 = h.pos + Combat.lifted(25.0)
 	var to_him: int = Combat.aim_code(h.pos - AT)
 	check_eq(_aim(p, head), to_him, "setup: on him")
-	check(_same(p, h.pos + side * 12.0) and _same(p, AT - side * 20.0), "on the ground beside him, or on nobody: to the mouse")
+	check(_same(p, h.pos + side * 14.0) and _same(p, AT - side * 20.0), "on the ground beside him, or on nobody: to the mouse")
 	check_eq(_aim(p, head, Skills.Slot.WEAPON), to_him, "the sword's own skill: to him")
 	check(_same(p, head, Skills.Slot.CHOICE), "the third key's works on the ground: as it was")
 	var before: HereticSim = a.spawn_heretic(h.pos - Combat.lifted(6.0))
@@ -114,6 +115,40 @@ func _check_who() -> void:
 	Pad.on = was
 
 
+## A little beside him, where a hand that shakes puts it, is on him too: as the camera sees it, for what is just over a head lies far behind him on the ground.
+func _check_near() -> void:
+	var room: Array = _room("paladin")
+	var a: Arena = room[0]
+	var p: Player = room[1]
+	_holds(p, &"sword")
+	var up: Vector2 = Combat.lifted(1.0)
+	var side: Vector2 = up.orthogonal()
+	var in_it: float = CloseAim.NEAR_PX - 1.0
+	var out: float = CloseAim.NEAR_PX + 1.0
+	var h: HereticSim = a.spawn_heretic(AT + side * 18.0)
+	var to_him: int = Combat.aim_code(h.pos - AT)
+	var was: MapCam = MapCam.now
+	for look: MapCam in [MapCam.OLD, MapCam.MA] as Array[MapCam]:
+		MapCam.now = look
+		var behind: float = look.along / look.rise
+		for row: Array in [["aside", side * Config.BODY_HIT_RADIUS_PX + up * 14.0, side], ["over his head", up * Config.BODY_HIT_HEIGHT_PX * behind, up * behind], ["under his feet", Vector2.ZERO, -up * behind]]:
+			var edge: Vector2 = row[1]
+			edge += h.pos
+			var way: Vector2 = row[2]
+			check_eq(_aim(p, edge + way * in_it), to_him, "%s, %.0f px beside him: to him" % [row[0], in_it])
+			check(_same(p, edge + way * out), "%s, %.0f px beside him: to the mouse" % [row[0], out])
+	MapCam.now = was
+	h.pos = AT + up * 16.0 - side * 10.0
+	var other: HereticSim = a.spawn_heretic(AT + up * 16.0 + side * 10.0)
+	for to: float in [-1.0, 1.0]:
+		check_eq(_aim(p, AT + up * 20.0 + side * 0.5 * to), Combat.aim_code((h if to < 0.0 else other).pos - AT), "between two: the nearer one")
+	other.pos = AT + up * 16.0 + side * 6.5
+	check_eq(_aim(p, AT + up * 20.0 - side), Combat.aim_code(other.pos - AT), "on the one, beside the other: whom it is on")
+	h.pos = AT + up * 20.0 - side * 10.0
+	other.pos = AT + up * 30.0 + side * 6.5
+	check(_same(p, other.pos + up * 6.0 - side * 7.5), "on one out of reach, beside one in it: to the mouse")
+
+
 ## A pick with the mouse on a foe who stands before the wall is for him, and with it on the wall for the wall.
 func _check_wall() -> void:
 	var room: Array = _room("miner")
@@ -128,9 +163,15 @@ func _check_wall() -> void:
 	var h: HereticSim = a.spawn_heretic(p.sim_position + Vector2(9.0, 3.0))
 	for up: float in [2.0, 14.0, 26.0]:
 		check(a.pick_points_at(p, &"pickaxe", _aim(p, h.pos + Combat.lifted(up))), "on him before the wall, %.0f px up: it strikes him" % up)
-	var past: Vector2 = on_wall - Combat.lifted(1.0) * 6.0 + Combat.lifted(1.0).orthogonal() * 7.0
-	if Skills.foe_at(a, past) == Vector2.INF:
-		check(_same(p, past), "on the wall beside him: as it was")
+	var turned: PackedVector2Array = []
+	for y: int in range(-40, 41, 2):
+		for x: int in range(-24, 41, 2):
+			CloseAim.way = CloseAim.Way.OFF
+			var struck: bool = a.pick_points_at(p, &"pickaxe", _aim(p, h.pos + Vector2(x, y)))
+			CloseAim.way = CloseAim.Way.FOE
+			if a.pick_points_at(p, &"pickaxe", _aim(p, h.pos + Vector2(x, y))) != struck and Combat.is_mining_swing(p.data, &"pickaxe", p.aim_cell):
+				turned.append(Vector2(x, y))
+	check(turned.is_empty(), "the mouse anywhere round him: what mined mines, what struck strikes (%s)" % [turned.slice(0, 5)])
 	h.pos = Vector2(c * Config.TILE) + Vector2(20.0, 10.0)
 	check(_same(p, h.pos + Combat.lifted(14.0)), "behind the wall: as it was")
 

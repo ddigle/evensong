@@ -95,9 +95,15 @@ static func target_along(herd: Creatures, feet: Vector2, to: Vector2) -> Creatur
 
 ## Whether creature `c` is within the snare's reach of player `p`: Config.CAPTURE_REACH_PX, feet to feet, and nothing that stops a shot
 ## between their body points.
+## For a session's guest also where his screen has it still, as a blow by hand has it (FoeTrail): one that runs off was within his reach there.
 static func in_reach(p: Player, c: CreatureSim) -> bool:
-	return p.sim_position.distance_to(c.pos) <= Config.CAPTURE_REACH_PX \
-			and Combat.line_clear(p.data, Combat.body_point(p.sim_position), Combat.body_point(c.pos))
+	var late: Vector2 = c.trail.was(c.pos) if p.sees_late and c.trail != null else Vector2.INF
+	return _reaches(p, c.pos) or late != Vector2.INF and _reaches(p, late)
+
+
+static func _reaches(p: Player, at: Vector2) -> bool:
+	return p.sim_position.distance_to(at) <= Config.CAPTURE_REACH_PX \
+			and Combat.line_clear(p.data, Combat.body_point(p.sim_position), Combat.body_point(at))
 
 
 ## Why player `p` may not snare creature `c` now ("" = it may). `thrown`: the snare is in the air already (land): a window opened since does
@@ -119,8 +125,8 @@ static func refusal(p: Player, c: CreatureSim, thrown: bool = false) -> String:
 		return WHY_NOTHING
 	if not c.rare():
 		return WHY_PREY
-	if not in_reach(p, c):
-		return WHY_REACH
+	if not in_reach(p, c) and not (thrown and p.sees_late and c.held() and c.held_by == p.get_instance_id()):
+		return WHY_REACH  # a guest's throw that was let go stands: what it holds is no nearer as it lands than it was (in_reach)
 	if not c.can_be_taken():
 		return WHY_HEALTHY
 	return ""
