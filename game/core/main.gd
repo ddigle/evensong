@@ -732,6 +732,7 @@ func _show_map(to: int) -> void:
 		shown.catch_up(players_on(to))  # perf [2]: what its view skipped while hidden, drawn before it shows (its sounds only remember)
 	worlds[to].visible = true
 	current_map = to
+	NamesKo.lava_here = to == Config.MAP_DUNGEON3
 	_look_through()
 	_hearth_at = Vector2.INF  # the room he rested in is on the other map: looked for anew
 	var w: GameWorld = worlds[to]
@@ -5352,6 +5353,8 @@ func _collection_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"skill_3") and hud.choice.visible:
 		choose_skill(hud.choice.next())
 		player.take_presses()  # else the key is refused too: the panel is open
+	elif event.is_action_pressed(&"drink_heal") and not event is InputEventJoypadButton:
+		player.ask_drink()
 
 
 ## Whether the player stands in the altar's light, where key 3's skill is changed.
@@ -8498,10 +8501,10 @@ func _shop_input(event: InputEvent) -> void:
 		shop_buy(hud.shop.selected)
 	elif event.is_action_pressed(&"drop") and not event is InputEventJoypadButton:  # a pad's is its cross, as in the chest
 		shop_sweep()
-	elif event.is_action_pressed(&"hotbar_prev"):
-		select_hotbar(-1)
-	elif event.is_action_pressed(&"hotbar_next"):
-		select_hotbar(1)
+	elif _is_space(event) and _hunted():
+		close_shop()  # as the crafting window
+	else:
+		_window_input(event)
 
 
 # --- M6a: crafting and potions (offline) ----------------------------------------------------------------
@@ -9170,10 +9173,22 @@ func _crafting_input(event: InputEvent) -> void:
 			craft_row(hud.crafting.selected)
 	elif event.is_action_pressed(&"drop") and not event is InputEventJoypadButton:  # a pad's is its cross, which walks the rows
 		hud.pin_row(hud.crafting.selected)
-	elif event.is_action_pressed(&"hotbar_prev"):
+	else:
+		_window_input(event)
+
+
+## The keys that do in an open window what they do without one: the hotbar's, and the drink key. Not a controller's: its cross walks the window.
+func _window_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"hotbar_prev"):
 		select_hotbar(-1)
 	elif event.is_action_pressed(&"hotbar_next"):
 		select_hotbar(1)
+	elif event is InputEventJoypadButton:
+		pass
+	elif event.is_action_pressed(&"hotbar_swap"):
+		swap_hotbar()
+	elif event.is_action_pressed(&"drink_heal"):
+		player.ask_drink()
 
 
 ## The rows go on while the key is held, no faster than a controller's (Pad.REPEAT_MS), and stop at the end: a press there goes round.
@@ -9501,10 +9516,10 @@ func _chest_input(event: InputEvent) -> void:
 		chest_stow()
 	elif event.is_action_pressed(&"craft_hand"):
 		chest_suit()
-	elif event.is_action_pressed(&"hotbar_prev"):
-		select_hotbar(-1)
-	elif event.is_action_pressed(&"hotbar_next"):
-		select_hotbar(1)
+	elif _is_space(event) and _hunted():
+		close_chest()  # as the crafting window
+	else:
+		_window_input(event)
 
 
 ## The gear he has on for the set he last put into the open chest, and back (Suit); nothing where the window shows none. In a session the host does it (a
@@ -10467,7 +10482,8 @@ func dust_impact(p: Player, item: StringName, target: Vector2i) -> void:
 		return
 	for e: EditLog.WorldEdit in r.edits:
 		w.apply_edit(e)
-	print("EVENSONG_DUST %s at=%d,%d tiles=%d" % [item, target.x, target.y, r.cells.size()])
+	var out: int = arenas[w.map_id].douse_on(r.douses, p.get_instance_id()) if ensure_combat(w.map_id) else 0
+	print("EVENSONG_DUST %s at=%d,%d tiles=%d%s" % [item, target.x, target.y, r.cells.size(), " fires=%d" % out if out > 0 else ""])
 
 
 ## R89 (offline): the changed ground by map.

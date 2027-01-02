@@ -3,7 +3,8 @@ extends RefCounted
 ## R89 (docs/loop.md B, ● game-concept §9.5 in the form anyone uses): the three dusts ground from the element crystals at the magic circle
 ## (Config.DUST_RECIPES), used with a click like holy water (Config.HOLY_WATER_ANIM, on Purify.impact_tick):
 ##   ice    얼리기: the stream's tiles within Config.DUST_RADIUS_TILES of the target freeze (WorldData.PLACEABLE_ICE, walked on) for
-##          Config.ICE_TICKS;
+##          Config.ICE_TICKS, the lava's too (PLACEABLE_LAVA_COLD), and the ground that burns on any of them goes out (`douses`: the arena's,
+##          Arena.douse_on, whoever lit it);
 ##   fire   태우기: the trees there burn down to walkable ground (PLACEABLE_BURNT; no logs: the axe's) for Config.BURNT_TICKS. Nothing else
 ##          burns: a village tree is the village's (PLACEABLE_VILLAGE), a building, a crop, a stump and the altar are other tiles;
 ##   earth  감응: the ore in the walls within Config.SENSE_RADIUS_TILES shows to its user for Config.SENSE_TICKS (view only: DustView.sense; the
@@ -19,9 +20,12 @@ const FIRE: StringName = &"dust_fire"
 const EARTH: StringName = &"dust_earth"
 const ALL: Array[StringName] = [FIRE, ICE, EARTH]
 ## Changed value -> what it was.
-const UNDER: Dictionary[int, int] = {WorldData.PLACEABLE_ICE: WorldData.PLACEABLE_VILLAGE_WATER, WorldData.PLACEABLE_BURNT: WorldData.PLACEABLE_TREE}
+const UNDER: Dictionary[int, int] = {WorldData.PLACEABLE_ICE: WorldData.PLACEABLE_VILLAGE_WATER, WorldData.PLACEABLE_BURNT: WorldData.PLACEABLE_TREE,
+	WorldData.PLACEABLE_LAVA_COLD: WorldData.PLACEABLE_LAVA}
+## What each makes.
+const MAKES: Dictionary[StringName, Array] = {ICE: [WorldData.PLACEABLE_ICE, WorldData.PLACEABLE_LAVA_COLD], FIRE: [WorldData.PLACEABLE_BURNT], EARTH: []}
 
-const WHY_NO_WATER: String = "no water to freeze"
+const WHY_NO_WATER: String = "no water to freeze"  ## nor lava, nor a fire to put out
 const WHY_NO_TREE: String = "no tree to burn"
 const WHY_NO_ORE_HERE: String = "nothing to sense up here"
 const WHY_GONE: String = "the dust is gone"
@@ -32,6 +36,8 @@ class Result:
 	var why: String = ""
 	var cells: Array[Vector2i] = []
 	var edits: Array[EditLog.WorldEdit] = []
+	## Where the ground that burns goes out (Arena.douse_on).
+	var douses: Array[Vector2i] = []
 
 	func ok() -> bool:
 		return why.is_empty()
@@ -44,16 +50,38 @@ static func is_dust(id: StringName) -> bool:
 ## The tiles within the dust's reach of target `c` that `item` changes (or, frozen or burnt already, starts over), row by row.
 static func cells(d: WorldData, item: StringName, c: Vector2i) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
-	var made: int = WorldData.PLACEABLE_ICE if item == ICE else WorldData.PLACEABLE_BURNT
-	if item == EARTH:
-		return out
+	for at: Vector2i in reach(c):
+		if d.in_bounds(at) and made_of(item, d.get_value(WorldData.Layer.PLACEABLE, at)) >= 0:
+			out.append(at)
+	return out
+
+
+## The tiles it is thrown over, row by row.
+static func reach(c: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
 	var r: int = Config.DUST_RADIUS_TILES
 	for y: int in range(c.y - r, c.y + r + 1):
 		for x: int in range(c.x - r, c.x + r + 1):
-			var at: Vector2i = Vector2i(x, y)
-			if d.in_bounds(at) and d.get_value(WorldData.Layer.PLACEABLE, at) in [made, UNDER[made]]:
-				out.append(at)
+			out.append(Vector2i(x, y))
 	return out
+
+
+## What `item` makes of a tile that holds `p` (-1: nothing; of what it has made already the same again).
+static func made_of(item: StringName, p: int) -> int:
+	for made: int in MAKES[item]:
+		if p == made or p == UNDER[made]:
+			return made
+	return -1
+
+
+## Whether `item` on tile `c` puts out any ground that burns.
+static func douses(d: WorldData, item: StringName, c: Vector2i) -> bool:
+	var on: Array[Vector2i] = reach(c)
+	return item == ICE and d.fires.any(func(fire: Vector3) -> bool: return Purify.pool_on(fire, on))
+
+
+static func _lasts(made: int) -> int:
+	return Config.BURNT_TICKS if made == WorldData.PLACEABLE_BURNT else Config.ICE_TICKS
 
 
 ## Why `item` may not be used on tile `c` from feet `feet` ("" = it may).
@@ -64,7 +92,7 @@ static func refusal(d: WorldData, feet: Vector2, item: StringName, c: Vector2i) 
 		return WorldItems.WHY_OUTSIDE
 	if not WorldItems.in_reach(feet, c):
 		return WorldItems.WHY_REACH
-	if cells(d, item, c).is_empty():
+	if cells(d, item, c).is_empty() and not douses(d, item, c):
 		return WHY_NO_WATER if item == ICE else WHY_NO_TREE
 	return ""
 
@@ -151,7 +179,7 @@ func _init(p_data: WorldData) -> void:
 	for v: int in UNDER:
 		var i: int = grid.find(v)
 		while i >= 0:
-			left[Vector2i(i % data.size.x, i / data.size.x)] = Config.ICE_TICKS if v == WorldData.PLACEABLE_ICE else Config.BURNT_TICKS
+			left[Vector2i(i % data.size.x, i / data.size.x)] = _lasts(v)
 			i = grid.find(v, i + 1)
 
 
@@ -164,9 +192,11 @@ func use(feet: Vector2, inv: Inventory, slot: int, item: StringName, c: Vector2i
 	if not r.ok() or item == EARTH:
 		return r
 	r.cells = cells(data, item, c)
-	var made: int = WorldData.PLACEABLE_ICE if item == ICE else WorldData.PLACEABLE_BURNT
+	if item == ICE:
+		r.douses = reach(c)
 	for at: Vector2i in r.cells:
-		left[at] = Config.ICE_TICKS if item == ICE else Config.BURNT_TICKS
+		var made: int = made_of(item, data.get_value(WorldData.Layer.PLACEABLE, at))
+		left[at] = _lasts(made)
 		if data.get_value(WorldData.Layer.PLACEABLE, at) != made:
 			r.edits.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, at, made))
 	return r

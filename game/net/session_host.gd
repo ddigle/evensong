@@ -3083,7 +3083,10 @@ func _dust(m: NetMember) -> void:
 		apply_world_edit(e, m.map_id)
 	m.count_done("dust")
 	_changed = true
-	s.log_event("dust", "slot=%d map=%d item=%s at=%d,%d tiles=%d" % [m.slot, m.map_id, p.action_item, p.action_cell.x, p.action_cell.y, r.cells.size()])
+	var a: Arena = arenas.get(m.map_id, null)
+	var out: int = a.douse_on(r.douses, p.get_instance_id()) if a != null else 0
+	s.log_event("dust", "slot=%d map=%d item=%s at=%d,%d tiles=%d%s" % [m.slot, m.map_id, p.action_item, p.action_cell.x, p.action_cell.y, r.cells.size(),
+		" fires=%d" % out if out > 0 else ""])
 
 
 ## R89: the changed ground by map, as offline Main's.

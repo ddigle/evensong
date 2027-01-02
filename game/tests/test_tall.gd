@@ -393,7 +393,7 @@ func _check_acts() -> void:
 	c.tall.show_now()
 	c.animate = true
 	c.tall._process(TallFigure.FALL_TICKS / Config.NET_TICK_RATE)
-	check(b.region_rect == _shows(s.moves[&"death"], 5) and c.tall.rotation == 0.0 and c.tall.feet().y > 10.0, "down, by his own: he is not turned, and the dark is under all of him")
+	check(b.region_rect == _shows(s.moves[&"death"], 5) and c.tall.rotation == 0.0 and c.tall.lies() == 1.0 and c.tall.deep() > 10.0, "down, by his own: he is not turned, and lies there")
 	c.end_action()
 	var seen: Dictionary[Rect2, bool] = {}
 	for i: int in Config.DASH_TICKS:
