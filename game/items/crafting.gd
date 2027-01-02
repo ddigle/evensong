@@ -1173,6 +1173,19 @@ static func made_here(r: Recipe, i: Ingredient) -> Recipe:
 	return null
 
 
+## All items that go into `r` (null: none), and what those of them are made of that come of one thing alone: who means to make it sells none of these (Sweep).
+static func goes_into(r: Recipe) -> Array[StringName]:
+	var out: Array[StringName] = []
+	if r == null:
+		return out
+	for i: Ingredient in r.inputs:
+		out.append_array(i.items())
+		for by: Recipe in _recipes:
+			if by.output == i.item and by.inputs.size() == 1 and not by.is_repair() and not by.enchants():
+				out.append_array(by.inputs[0].items())
+	return out
+
+
 ## How often `by` (made_here) is made for what `inv` and `chests` lack of `i`.
 static func times_first(by: Recipe, i: Ingredient, inv: Inventory, chests: Array[WorldData.Chest]) -> int:
 	return ceili(float(i.count - have_input(inv, i, chests)) / by.out_count)

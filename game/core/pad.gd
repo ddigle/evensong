@@ -12,7 +12,7 @@ extends Node
 ##                    at rest the aim is the last one, or straight ahead once the player walked on
 ##   an open window   (the bag, a station, the chest, the shop, the collection) left stick or cross = the next place that takes a click
 ##                    (Hud.pad_targets, a gold frame), A = click, X = Shift+click, B = close, Y in a crafting window = keep the recipe
-##                    on the screen (PIN), in the chest = stow what is alike, LT there = what the frame is on is to stay (MARK), in the bag
+##                    on the screen (PIN), in the chest = stow what is alike, LT there = what the frame is on is to stay (MARK), at the merchant's likewise (Y = sell all that was picked up), in the bag
 ##                    alone = it goes down on the ground;
 ##                    the player stands still meanwhile, and a button held as the window closes does nothing until it is let go
 ##   menus of buttons (the start menu, the pause menu, the settings) Godot's own focus: cross or left stick, A, B
@@ -584,6 +584,13 @@ func _window_button(code: String) -> void:
 		return
 	if code == PIN and main.chest_open() and can_stow():
 		main.chest_stow()
+		return
+	if code == PIN and main.shop_open() and can_stow():
+		main.shop_sweep()
+		return
+	main.hud.shop.disarm()
+	if code == MARK and main.shop_open() and can_mark():
+		main.shop_stay(main.hud.shop.inventory_slot_at(main.hud.pad_at))
 		return
 	if code == MARK and main.chest_open() and can_mark():
 		main.chest_stay(main.hud.chest.inventory_slot_at(main.hud.pad_at))

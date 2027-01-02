@@ -1113,9 +1113,10 @@ func pin_saved(r: Crafting.Recipe) -> void:
 	_pin(r)
 
 
-## Item `id` is to stay in the bag when the chest's key puts its like away, or no longer (Main.chest_stay).
+## Item `id` is to stay in the bag when the chest's key puts its like away or the merchant's sells it, or no longer (Main.chest_stay, shop_stay).
 func toggle_stay(id: StringName) -> void:
 	chest.toggle_stay(id)
+	shop.queue_redraw()
 	Sfx.ui(&"select")
 	_redraw_soon()
 
@@ -1850,7 +1851,7 @@ func card_now() -> InfoCard.Content:
 	var slot: int = hovered_slot()
 	var stack: ItemStack = inventory.stack_at(slot)
 	if stack != null and shop.is_open():
-		return _vowed(InfoCard.of_sale(stack, inventory, _who(), shop.day), stack)
+		return _vowed(InfoCard.of_sale(stack, inventory, _who(), shop.day, chest.stay_hint(stack) if Sweep.goes(stack) else ""), stack)
 	if chest.is_open():
 		var i: int = chest.chest_slot_at(hover_point)
 		var there: ItemStack = chest.chest.slots[i] if i >= 0 else null

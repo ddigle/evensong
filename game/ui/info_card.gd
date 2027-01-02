@@ -842,8 +842,9 @@ static func of_offer(shop: Shop, inv: Inventory, index: int, restock: int, who: 
 	return c
 
 
-## A stack of the player's at the merchant: the item, what it sells for and, with `day` (ShopPanel.day), what he still buys of its lane.
-static func of_sale(s: ItemStack, inv: Inventory = null, who: Player = null, day: WorldProgress = null) -> Content:
+## A stack of the player's at the merchant: the item, what it sells for and, with `day` (ShopPanel.day), what he still buys of its lane. `stay`: the line of
+## the right click there (ChestPanel.stay_hint), if it is of what his key sells at once.
+static func of_sale(s: ItemStack, inv: Inventory = null, who: Player = null, day: WorldProgress = null, stay: String = "") -> Content:
 	var c: Content = of_gear(s, inv, who)
 	if s.id == ItemDB.MONEY:
 		return c
@@ -870,6 +871,8 @@ static func of_sale(s: ItemStack, inv: Inventory = null, who: Player = null, day
 	if day != null:
 		c.line(NamesKo.still_buys(Shop.lane_of(s.id), still), UiText.DIM)
 	c.line(NamesKo.hint("sell" if s.count > 1 else "sell_one"), keys(inv == null or Shop.sell_refusal(inv, inv.slots.find(s), false, day).is_empty()))
+	if not stay.is_empty():
+		c.line(stay, keys())
 	_fit(c, BAG_MAX_H, [swat_line(s, who), third_line(s, who), with_hat(s, inv), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
 	return c
 

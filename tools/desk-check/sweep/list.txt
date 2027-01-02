@@ -1,0 +1,1 @@
+script|film.gd|--map=new --seed=1 --class=paladin --test-no-spawns --test-no-creatures --weather=clear
