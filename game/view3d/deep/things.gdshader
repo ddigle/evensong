@@ -9,6 +9,7 @@ global uniform float shine;
 uniform vec4 folk[12];
 uniform int many = 0;
 instance uniform vec3 tint = vec3(1.0);
+instance uniform float veils = 1.0;    // 0: where the picture is of whole dots no hole opens in it, who is behind it shows through (Cards3D._by_pillar)
 varying vec3 at;
 varying vec3 wn;
 varying flat float phase;
@@ -28,7 +29,7 @@ void fragment() {
 	vec2 px = UV * size;
 	vec3 eye = CAMERA_POSITION_WORLD;
 	float by = 0.0;
-	for (int i = 0; i < many && (whole < 0.5 || look_dots < 1.5); i++) {    // where the look through this dot meets the person's own plane
+	for (int i = 0; i < many && (whole < 0.5 && veils > 0.5 || look_dots < 1.5); i++) {    // where the look through this dot meets the person's own plane
 		vec2 near = by_look(at.xz - folk[i].xy);
 		if (near.y < 0.25 || at.y < 0.35) { continue; }
 		vec3 p = at + (at - eye) * near.y / by_look(eye.xz - at.xz).y;
