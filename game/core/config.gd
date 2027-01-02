@@ -2021,6 +2021,14 @@ const ALTAR_LIGHT_NIGHT_ENERGY: float = 0.78
 ##              its body swells death_swell ticks and bursts the same
 ##   root       stands on corrupted floor and never moves; spits along its aim (locked when the telegraph starts): bolt_speed, bolt_range_px;
 ##              the elite elite_shots spits elite_spread_deg apart; a miner's pickaxe on or next to its tile digs it out for dig_damage
+## The third dungeon's (○ docs/design/foes.md 8, appended; their spawn mix is "dungeon3"; names and pictures borrowed for now):
+##   horned     half of a blow that comes at it from the side it looks to is lost on its shield (HereticSim.guards, GUARD_PCT); it turns with its target,
+##              but not in an attack; every slam_every-th attack is the heavy one: a circle slam_radius_px wide slam_ahead_px in front of it fills for
+##              slam_telegraph ticks, slam_damage lands in it, and it stands slam_recover ticks as it stood; the elite slams twice before it stands
+##   shadow     within vanish_range_px it is gone (`gone` ticks: nothing meets it) and a circle strike_radius_px wide lies behind_px behind its target, by a
+##              wall beside him; there it stands from then on, and strikes as the telegraph ends, unless a blow meets it first; the elite does so twice
+##   scorcher   keeps its distance as the firebomb does; a line of line_spots circles (the firebomb's fires, line_gap_px apart, the middle one on its
+##              target) fills, `damage` lands in them all as what flies does, and they burn (fire_damage a pulse); the elite's is a cross of two lines
 const HERETIC_KINDS: Dictionary[StringName, Dictionary] = {
 	&"knife": {"hp": HERETIC_HP, "damage": HERETIC_DAMAGE, "speed": HERETIC_SPEED, "sight_px": HERETIC_SIGHT_PX,
 		"telegraph": HERETIC_TELEGRAPH_TICKS, "cooldown": HERETIC_ATTACK_COOLDOWN_TICKS, "recover": 0,
@@ -2041,12 +2049,23 @@ const HERETIC_KINDS: Dictionary[StringName, Dictionary] = {
 		"pool_ticks": 6 * 60, "pool_interval": 30, "pool_damage": 4},
 	&"root": {"hp": 48, "damage": 10, "speed": 0.0, "sight_px": 152.0, "telegraph": 40, "cooldown": 100, "recover": 18,
 		"bolt_speed": 130.0, "bolt_range_px": 168.0, "elite_shots": 3, "elite_spread_deg": 16.0, "dig_damage": 40},
+	&"horned": {"hp": 50, "damage": 16, "speed": 38.0, "sight_px": 144.0, "telegraph": 36, "cooldown": 60, "recover": 14,
+		"attack_range_px": HERETIC_ATTACK_RANGE_PX, "slam_every": 3, "slam_damage": 26, "slam_telegraph": 50, "slam_recover": 90,
+		"slam_ahead_px": 16.0, "slam_radius_px": 26.0},
+	&"shadow": {"hp": 45, "damage": 16, "speed": 54.0, "sight_px": 160.0, "telegraph": 54, "gone": 36, "cooldown": 110, "recover": 30,
+		"vanish_range_px": 104.0, "behind_px": 12.0, "strike_radius_px": 24.0},
+	&"scorcher": {"hp": 60, "damage": 18, "speed": 40.0, "sight_px": 144.0, "telegraph": 48, "cooldown": 150, "recover": 18,
+		"keep_min_px": 48.0, "keep_max_px": 96.0, "line_spots": 3, "line_gap_px": 34.0, "fire_damage": 4},
 }
 ## PROVISIONAL (● §9 R75 "정예 … 보상이 더 크다"; the rows are not in the docs): what a corrupted elite's kill drops (HERETIC_ELITE_DROPS' form); an
 ## ordinary one drops nothing, like a heretic, and a bloated one that bursts by itself leaves nothing.
 const CORRUPTED_ELITE_DROPS: Array = [[&"money", 20], [&"ore_silver", 1], [ANY_CRYSTAL, 1]]
 ## R89: a drop row's item that is one of the element crystals (Element.elite_crystal).
 const ANY_CRYSTAL: StringName = &"any_crystal"
+## PROVISIONAL (○ docs/design/foes.md 8): an elite's of the third dungeon.
+const THIRD_ELITE_DROPS: Array = [[&"money", 28], [&"ore_third", 1], [ANY_CRYSTAL, 1]]
+## PROVISIONAL (○ docs/design/foes.md 8, half): how much of a blow from in front the horned one's shield lets through.
+const GUARD_PCT: int = 50
 ## ● R124 (Talents, docs/design/gear-late.md "가"), the numbers PROVISIONAL: so many elites of a kind open its two; cutting one in takes so many silver ingots
 ## and crystals of any kind. LEADER: ordinary foes so near (px, 3 tiles) a kill cower so long, each once in its life. FANGS: a blow within SLIP ticks of a foe's blow that passed through his dash,
 ## or that he dashed from while it was on its way, has an ordinary foe stand still so long, or the nearest in COWER px if it falls. WIDE: ticks a pool no farther than POOL px (3 tiles) from him loses beside its own one. SCATTERED: how far a foe sees him so near a pool, in percent. HIDDEN: how far off he is told of an elite. SPITS: so near him a foe's
@@ -2145,7 +2164,7 @@ const HERETIC_MIX: Dictionary[String, Dictionary] = {
 	"surface_night": {&"knife": 3, &"crossbow": 2, &"firebomb": 2, &"flagellant": 2, &"priest": 1},
 	"dungeon": {&"knife": 4, &"crossbow": 2, &"firebomb": 1, &"flagellant": 2, &"priest": 1},
 	"dungeon2": {&"hound": 3, &"bloated": 3, &"root": 4},
-	"dungeon3": {&"hound": 1, &"bloated": 1},  # until its own three are there; no root: it has no corrupted ground
+	"dungeon3": {&"horned": 4, &"shadow": 3, &"scorcher": 3},
 }
 ## PROVISIONAL (● §9 R70 the elite: "체력이 많고 몸이 조금 크며 색이 다르다 … 보상이 더 크다", where: "정예는 지상에서는 밤에만, 던전에서는 깊은
 ## 곳에"; the numbers are ○): an elite has HERETIC_ELITE_HP_PCT percent of its kind's HP; a spawn is an elite at HERETIC_ELITE_PCT_NIGHT percent on

@@ -18,6 +18,7 @@ const KIND_TINT: Dictionary[StringName, Color] = {
 	&"knife": Color(1.0, 1.0, 1.0), &"crossbow": Color(0.86, 0.92, 0.74), &"firebomb": Color(1.0, 0.80, 0.62),
 	&"flagellant": Color(1.0, 0.70, 0.66), &"priest": Color(0.98, 0.92, 0.80),
 	&"hound": Color(0.72, 0.44, 0.38), &"bloated": Color(0.82, 0.80, 0.50), &"root": Color(0.56, 0.40, 0.30),
+	&"horned": Color(0.90, 0.62, 0.46), &"shadow": Color(0.42, 0.36, 0.40), &"scorcher": Color(1.0, 0.56, 0.34),
 }
 ## R75 PLACEHOLDER: the corrupted's shapes (times the body's size): the hound low and long, the bloated wide, the root tall.
 const KIND_SHAPE: Dictionary[StringName, Vector2] = {
@@ -27,7 +28,7 @@ const KIND_SHAPE: Dictionary[StringName, Vector2] = {
 const SWELL_SCALE: float = 0.35
 ## The hound's pictures of coming down and going up are seen from the side, its head to the right: it is turned round while it heads (or bites) to
 ## the left, or it would slide backwards. PROVISIONAL: it turns once it is this far (px) back from the farthest it came.
-const SIDELONG: Array[StringName] = [HereticSim.HOUND]
+const SIDELONG: Array[StringName] = [HereticSim.HOUND, HereticSim.SHADOW]
 const TURN_PX: float = 3.0
 const AIM_ASIDE: float = 0.15  # an aim nearer to straight up or down than this turns nobody
 ## R85 (사람이 정함, #181: the crossbow's shot looked weak): view only, a crossbow's body kicks back against its aim as it shoots,
@@ -97,6 +98,7 @@ var torch: PointLight2D = null
 var bar: Node2D
 ## 2-3: the weapon sign of a kind without sheets (code-drawn, unshaded), and what is shown.
 var kind_sign: Node2D
+var _sign_faces: int = -1
 var kind: StringName = HereticSim.KNIFE
 var elite: bool = false
 ## Named elites: its trick's name over its head (show_trick), and the priest's glow out once it has raised one.
@@ -216,7 +218,7 @@ func be_tall(on: bool) -> void:
 
 func _show_tall(h: HereticSim, pose: Array) -> void:
 	var what: String = pose[0]
-	tall.modulate = Player.HIT_FLASH if h.flash_ticks > 0 and not _held else Color.WHITE
+	tall.modulate = Player.HIT_FLASH if h.flash_ticks > 0 and not _held else KIND_TINT[h.kind] if h.deep() else Color.WHITE  # who wears another's picture
 	tall.risen = risen
 	tall.show_sim(h, what, MapCam.now.side(_shown.sector), rig.position)
 
@@ -450,7 +452,8 @@ func _looks_left(h: HereticSim) -> bool:
 ## heal pictures.
 func _show_body(h: HereticSim, row: int, p: Array) -> void:
 	var own: bool = HereticArt.has_kind(h.kind)  # R75: a kind without sheets: the knife's, coloured, with a sign
-	if h.kind != kind or h.elite != elite:
+	if h.kind != kind or h.elite != elite or h.kind == HereticSim.HORNED and _sign_faces != facing:
+		_sign_faces = facing
 		kind_sign.queue_redraw()
 		bar.queue_redraw()
 	kind_sign.visible = not own
@@ -594,10 +597,24 @@ func _draw_sign() -> void:
 		HereticSim.BLOATED:  # R75: sores on the belly
 			for at: Vector2 in [Vector2(-4, -10), Vector2(1, -8), Vector2(-1, -13)]:
 				kind_sign.draw_rect(Rect2(at, Vector2(2, 2)), SIGN_BLOOD)
+		HereticSim.HORNED:
+			_draw_shield()
+		HereticSim.SCORCHER:
+			for i: int in 3:
+				kind_sign.draw_rect(Rect2(o + Vector2(i * 3 - 1, -i), Vector2(2, 2)), SIGN_FIRE)
 		HereticSim.ROOT:  # R75: roots out of the ground round its feet
 			for at: Vector2 in [Vector2(-10, -3), Vector2(-6, -1), Vector2(4, -1), Vector2(8, -3)]:
 				kind_sign.draw_rect(Rect2(at, Vector2(2, 3)), SIGN_DARK)
 				kind_sign.draw_rect(Rect2(at + Vector2(0, -1), Vector2(1, 1)), SIGN_BLOOD)
+
+
+## The horned one's shield, on the side it looks to.
+func _draw_shield() -> void:
+	var at: Vector2 = Vector2(PlayerSim.facing_vector(facing)) * 7.0 + Vector2(0, -9)
+	var wide: float = 4.0 if facing == RigData.Dir.EAST or facing == RigData.Dir.WEST else 9.0
+	kind_sign.draw_rect(Rect2(at - Vector2(wide / 2.0 + 1.0, 6.0), Vector2(wide + 2.0, 12.0)), SIGN_DARK)
+	kind_sign.draw_rect(Rect2(at - Vector2(wide / 2.0, 5.0), Vector2(wide, 10.0)), SIGN_WOOD)
+	kind_sign.draw_rect(Rect2(at - Vector2(1.0, 2.0), Vector2(2.0, 4.0)), SIGN_GOLD)
 
 
 ## The bar's filled width (px) for an HP ratio (at least 1 px while alive).
@@ -636,11 +653,11 @@ func _lift_bar(h: HereticSim) -> bool:
 
 ## How high over its feet a figure of kind `k` stands, and how high its arm goes (px).
 func _stands(k: StringName) -> int:
-	return tall.stands if tall != null else STAND_TOPS.get(k, STAND_TOPS[HereticSim.KNIFE])
+	return tall.stands if tall != null else STAND_TOPS[HereticArt.LOOKS_AS.get(k, k)]
 
 
 func _raised(k: StringName) -> int:
-	return tall.raised if tall != null else FABLE_TOPS.get(k, FABLE_TOPS[HereticSim.KNIFE])
+	return tall.raised if tall != null else FABLE_TOPS[HereticArt.LOOKS_AS.get(k, k)]
 
 
 ## The bar's place (its inside's top row): its outline ends right over the figure as it is now (an elite's ×ELITE_SCALE).

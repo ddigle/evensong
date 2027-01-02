@@ -965,12 +965,20 @@ func _check_enemy_kinds_codec() -> void:
 		0xFF, "and every bit of it is one of those")
 	check_eq(HereticSim.KINDS.size(), Config.HERETIC_KINDS.size(), "KINDS has every kind")
 	var order: Array = Config.HERETIC_KINDS.keys()
-	var tails: Dictionary[StringName, int] = {&"crossbow": 2, &"flagellant": 2, &"hound": 2, &"root": 2, &"firebomb": 4}
+	var tails: Dictionary[StringName, int] = {&"crossbow": 2, &"flagellant": 2, &"hound": 2, &"root": 2, &"firebomb": 4, &"horned": 4, &"shadow": 4, &"scorcher": 4}
+	for i: int in HereticSim.KINDS.size():
+		check_eq(str(order[i]), str(HereticSim.KINDS[i]), "%s: its place in KINDS is its row's" % HereticSim.KINDS[i])
+	_check_codec_of(HereticSim.KINDS.slice(0, 6), tails)  # all of them at once are more than one batch holds (ENEMY_BATCH_MAX)
+	_check_codec_of(HereticSim.KINDS.slice(6), tails)
+	_check_enemy_kind_byte()
+	_check_kind_refusals()
+
+
+func _check_codec_of(kinds: Array[StringName], tails: Dictionary[StringName, int]) -> void:
 	var list: Array[NetProtocol.EnemyState] = []
 	var want: int = NetProtocol.ENEMY_HEADER
-	for i: int in HereticSim.KINDS.size():
-		var k: StringName = HereticSim.KINDS[i]
-		check_eq(str(order[i]), str(k), "%s: its place in KINDS is its row's" % k)
+	for i: int in kinds.size():
+		var k: StringName = kinds[i]
 		for elite: bool in [false, true]:
 			check(HereticSim.max_hp_of(k, elite) <= 255, "%s: its HP fits its byte" % k)
 			for state: int in [HereticSim.State.IDLE, HereticSim.State.ATTACK, HereticSim.State.DEAD]:
@@ -1015,8 +1023,10 @@ func _check_enemy_kinds_codec() -> void:
 	var more: PackedByteArray = bytes.duplicate()
 	more.append(0)
 	check(not NetProtocol.decode_enemies(more).ok, "a byte more is refused")
-	_check_enemy_kind_byte()
-	# The refusals that read the kind.
+
+
+## The refusals that read the kind.
+func _check_kind_refusals() -> void:
 	for k: StringName in HereticSim.KINDS:
 		for elite: bool in [false, true]:
 			var one: NetProtocol.EnemyState = NetProtocol.EnemyState.new()

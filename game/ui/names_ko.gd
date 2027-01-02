@@ -1162,6 +1162,7 @@ const DOWN: String = "전투불능이 되었습니다 · %d초 뒤 제단으로 
 ## PROVISIONAL (docs/design/combat.md): what put him down (Player.felled_by: a foe's kind, Arena._burn's key, BossFight._hurt_player's `what`), before DOWN.
 const FELLED_BY: Dictionary[StringName, String] = {
 	&"knife": "칼에", &"crossbow": "석궁에", &"flagellant": "돌진에", &"hound": "이빨에", &"root": "뿌리의 침에",
+	&"horned": "뿔 방패꾼에", &"shadow": "그림자 발톱에", &"scorcher": "불줄기에",  # 임시 이름 (docs/design/foes.md 8)
 	&"fire_hits": "불에", &"pool_hits": "오염 웅덩이에", &"burst_hits": "터진 몸에",
 	&"cleave": "휘두르기에", &"bolt": "불 화살에", &"burn": "솟는 불에", &"scatter": "떨어진 오염에", &"cross": "빛줄기에", &"slam": "내려침에",
 	&"debris": "기둥 잔해에", &"roof": "무너진 천장에"}
@@ -1317,7 +1318,8 @@ const DOWN_HOW: Dictionary[StringName, String] = {
 	&"cleave": "다음에는 바닥의 부채꼴이 다 차기 전에, 휘두르던 중이라도 그 밖으로 {dash} 대시",
 	&"slam": "다음에는 바닥의 테가 다 차기 전에, 휘두르던 중이라도 테 밖으로 {dash} 대시",
 	&"burst_hits": "다음에는 부푸는 몸의 테가 다 차기 전에 테 밖으로 걷고, 휘두르던 중이면 {dash} 대시",
-	&"cross": "다음에는 바닥의 빛줄기 넷이 다 차기 전에, 휘두르던 중이라도 그 사이로 {dash} 대시"}
+	&"cross": "다음에는 바닥의 빛줄기 넷이 다 차기 전에, 휘두르던 중이라도 그 사이로 {dash} 대시",
+	&"scorcher": "다음에는 바닥에 줄지은 테가 다 차기 전에, 휘두르던 중이라도 그 밖으로 {dash} 대시"}
 ## Without the friend's key: it is told on the friend's own screen (friend_down), and on this one F held gives up (DOWN_GIVE_UP). While it stood here both judges
 ## who were to press something at once held F to get up.
 const DOWN_HELP: String = "그 전에 동료가 곁에서 일으켜 주면 이 자리에서 일어납니다"
@@ -1991,7 +1993,8 @@ const VILLAGE_UNDRAWN: String = "이 버전에는 이 마을의 그림이 없어
 const TRICKS: Dictionary[StringName, Array] = {
 	&"knife": ["두 번 베는 칼", "물러서는 칼"], &"crossbow": ["세 발 쏘는 활", "넓은 활"], &"firebomb": ["두 개의 불", "불의 고리"],
 	&"flagellant": ["두 번의 돌진", "피의 서약"], &"priest": ["여럿을 덮는 손", "일으키는 기도"], &"hound": ["두 번의 이빨", "우두머리"],
-	&"bloated": ["넓은 웅덩이", "흩어지는 몸"], &"root": ["세 갈래 침", "숨는 뿌리"]}
+	&"bloated": ["넓은 웅덩이", "흩어지는 몸"], &"root": ["세 갈래 침", "숨는 뿌리"],
+	&"horned": ["두 번 내려찍기"], &"shadow": ["두 번 나타남"], &"scorcher": ["엇갈린 불길"]}  # 임시, and each has the one
 ## The talents (Talents), each named after the trick it is. ○ words.
 const TALENT_DOES: Array[String] = ["", "예고를 대시로 피하면 첫 타격이 보통 적을 멈춥니다.",
 	"쓰러뜨리면 {tiles}칸 안의 보통 적이 {cower} 움츠립니다.", "내 {pools}칸 안의 웅덩이가 두 배로 빨리 마릅니다(보스 빼고).", "웅덩이 {pools}칸 안이면 적이 나를 절반 거리에서 봅니다.",

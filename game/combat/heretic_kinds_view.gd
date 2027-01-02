@@ -78,7 +78,7 @@ var foes: Dictionary[int, Heretic] = {}
 var fire_lights: Dictionary[int, Node2D] = {}
 ## R75: the splashes showing where spits ended -> the `_clock` they started at.
 var splashes: Dictionary[Node2D, int] = {}
-## The bursts of Arena.BurstKind.GULP whose splash has begun, by id.
+## The bursts of Arena.BurstKind.GULP (and GUARDED) whose splash has begun, by id.
 var gulps: Dictionary[int, bool] = {}
 ## Where a spit was last seen to end in a bloated one's belly (Config.SPIT_BURSTS_BLOATED; INF: nowhere yet): Main says once what that was.
 var belly_at: Vector2 = Vector2.INF
@@ -399,6 +399,10 @@ func _sync_gulps(unseen: bool) -> void:
 			now[b.id] = true
 			if not gulps.has(b.id) and not unseen:
 				_splash("Gulp_%d" % b.id, b.pos)
+		elif b.kind == Arena.BurstKind.GUARDED:  # bits fly off the horned one's shield, as off a priest's that holds
+			now[b.id] = true
+			if not gulps.has(b.id) and not unseen:
+				Feel.guarded(entities, b.pos, Combat.aim_vector(b.aim))
 	gulps = now
 
 
