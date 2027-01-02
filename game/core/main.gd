@@ -1808,10 +1808,17 @@ func _show_prompt() -> void:
 	if k.is_empty():
 		hud.show_prompt("")
 	else:
-		hud.show_prompt(k[0], NamesKo.PROMPT_IN_RING[k[1]] if NamesKo.PROMPT_IN_RING.has(k[1]) and _tells_reach() else k[1])
+		hud.show_prompt(k[0], NamesKo.PROMPT_IN_RING[k[1]] if NamesKo.PROMPT_IN_RING.has(k[1]) and _tells_reach() else k[1],
+			NamesKo.PURIFY_IN_VAIN if NamesKo.PROMPT_IN_RING.has(k[1]) and _in_vain() else "")
 	hud.peeking = not k.is_empty() and k[1] == NamesKo.PROMPT_CHEST
 	if hud.peeking:
 		hud.peek = peek_for(player, hud.pin_needs)
+
+
+## Whether the paladin is to hear that the ash he would cleanse here comes back (looked for now and then, till he has heard it).
+func _in_vain() -> bool:
+	return _ticks_run % ERRAND_LOOK_TICKS == 0 and not hud.prompt_told(NamesKo.PURIFY_IN_VAIN) and _spread_runs() \
+		and Purify.comes_back(player.data, Purify.channel_centre(player.sim_position))
 
 
 ## What the chest player `p` aims at holds most of (Hud._draw_peek), what the kept recipe still `needs` of it (Hud.pin_needs) first. In a session too: a client's world has every chest's contents, those of the
@@ -6123,7 +6130,7 @@ func _step_first_field() -> void:
 		hud.note_while(func() -> String: return NamesKo.FIELD_RIPE if FirstField.at(world_progress()) == FirstField.At.RIPE else "")
 	elif now == FirstField.At.OVER and garden.z == 0 and world_collection().progress_of(&"crops_reaped") > 0:
 		var table: bool = _made(Crafting.ALCHEMY, player.inventory, _next_met, [])
-		hud.note_while(func() -> String: return NamesKo.FIELD_DONE if table else NamesKo.FIELD_DONE_TABLE)
+		hud.note_while(func() -> String: return NamesKo.field_done(table))
 		_field_praise = PRAISE_LOOKS
 
 
@@ -6491,6 +6498,7 @@ var _leader_told: Dictionary[StringName, bool] = {}
 ## What he lacks who had the potions and dashed out of no sign: before any armour (docs/design/balance.md: who never dodges loses with all of it).
 const LACK_DODGE: StringName = &"dodge"
 var first_dodge: FirstDodge = FirstDodge.new()
+var first_slam: FirstDodge = FirstDodge.new(true)  # the saint's
 var friend_skill: FriendSkill = FriendSkill.new()
 
 
@@ -6499,11 +6507,13 @@ func _watch_leader() -> void:
 	var progress: WorldProgress = world_progress()
 	var f: BossFight = boss_fight() if current_map == Config.MAP_DUNGEON and progress != null and not progress.boss_defeated else null
 	first_dodge.step(f, player)
-	friend_skill.step(arena_here(), player, first_dodge.shown)
+	first_slam.step(boss_fight() if current_map == Config.MAP_DUNGEON2 and progress != null and not progress.boss2_defeated else null, player)
+	var get_out: bool = first_dodge.shown or first_slam.shown
+	friend_skill.step(arena_here(), player, get_out)
 	if friend_skill.shown:
 		player.show_head_name(NamesKo.FRIEND_SKILL, true, UiText.DIM)
 	else:
-		player.show_head_name(NamesKo.get_out() if first_dodge.shown else "", first_dodge.shown, UiText.GOLD)
+		player.show_head_name(NamesKo.get_out() if get_out else "", get_out, UiText.GOLD)
 	if progress == null or progress.boss_defeated:
 		return
 	if not _earth_told and not hud.fighting and f != null and f.room != null and (f.sim == null or not f.sim.awake()) \

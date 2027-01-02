@@ -545,6 +545,7 @@ func _start() -> void:
 		town = _kept_town()
 		town.lay(ground, flat, world.builds, world.fields)
 		ghost.town = town
+		cards.town = town
 		var yard: VillageView = world.village
 		yard.tales_held.assign([&"farmer"] if town.scarecrow == null else [])
 		town.scarecrow_new = func() -> bool: return is_instance_valid(yard) and yard.tale_things.has(&"farmer")
@@ -843,6 +844,7 @@ func _stop(for_good: bool = false) -> void:
 		get_viewport().canvas_cull_mask |= Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS
 	BossFightView.up_of = Callable()
 	RenderingServer.global_shader_parameter_set(&"hero", Vector3(0, -1000, 0))
+	RenderingServer.global_shader_parameter_set(&"past_roof", 0.0)
 	if for_good:
 		set_kinds()
 	MapCam.use(MapCam.OLD)

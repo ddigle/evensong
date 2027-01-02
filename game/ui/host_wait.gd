@@ -22,7 +22,7 @@ func show_wait(on: bool) -> void:
 
 ## Where the line's top middle stands in a view of `view` px.
 static func top_middle(view: Vector2i) -> Vector2i:
-	return Vector2i(view.x / 2, Hud.centre_stack_end(true, true) + GAP)
+	return Vector2i(view.x / 2, Hud.centre_stack_end(true, 1) + GAP)
 
 
 func _draw() -> void:

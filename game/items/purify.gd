@@ -95,6 +95,31 @@ static func stopped_source(data: WorldData, c: Vector2i) -> bool:
 	return false
 
 
+## ○ (docs/design/life.md): whether what a channel by feet tile `c` would cleanse is taken again (CorruptionSpread): ash of a small heretic shrine's zone by it, and the
+## nearest of those shrines that reaches here stands. Read off the map, as stopped_source.
+static func comes_back(data: WorldData, c: Vector2i) -> bool:
+	var near: int = Config.PURIFY_START_REACH_TILES
+	var ash: bool = false
+	for i: int in (2 * near + 1) * (2 * near + 1):
+		var zone: int = data.get_value(WorldData.Layer.CORRUPTION, c + Vector2i(i % (2 * near + 1), i / (2 * near + 1)) - Vector2i(near, near))
+		ash = ash or zone > 0 and zone <= Config.ASH_ZONE_COUNT
+	if not ash:
+		return false
+	var r: int = Config.SPREAD_SHRINE_RADIUS_TILES
+	var least: int = r * r + 1
+	var stands: bool = false
+	for y: int in range(c.y - r, c.y + r + 1):
+		for x: int in range(c.x - r, c.x + r + 1):
+			var far: int = (Vector2i(x, y) - c).length_squared()
+			if far >= least or not data.in_bounds(Vector2i(x, y)):
+				continue
+			var p: int = data.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y))
+			if p == WorldData.PLACEABLE_ASH_SHRINE or p == WorldData.PLACEABLE_ASH_SHRINE_BROKEN:
+				least = far
+				stands = p == WorldData.PLACEABLE_ASH_SHRINE
+	return stands
+
+
 ## How far (tiles) a channel around tile `centre` reaches.
 static func channel_reach(data: WorldData, centre: Vector2i) -> int:
 	return Config.PURIFY_SEAL_RADIUS_TILES if stopped_source(data, centre) else Config.PURIFY_RADIUS_TILES

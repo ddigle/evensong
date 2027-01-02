@@ -2,7 +2,7 @@ class_name WayShown
 extends RefCounted
 ## Which of the eight ways on the map a player is shown looking (Aim.Sector). It matters in a picture with the ground turned (MapCam.turns): the rules know four
 ## (Player.facing), and there those four are the picture's diagonals: walking straight to its right he faces north or east, whichever came last, so what
-## is drawn, a standing dash and a controller at rest take this. Never further from the rules' facing than the way next to it.
+## is drawn, a standing dash and a controller at rest take this. Never further from the rules' facing than the way next to it, but in a dash (Player._drawn_facing).
 
 ## PROVISIONAL (by feel): how much of the way he goes comes into the one shown each tick. The two keys of a diagonal are never let go in one tick: for
 ## the three or four between them it stays the diagonal. A turn by a quarter or more is there at once.

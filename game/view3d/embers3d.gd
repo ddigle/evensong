@@ -60,7 +60,7 @@ static func _look(s: Shader) -> ShaderMaterial:
 static func _apart(how: String) -> Shader:
 	if not _parts.has(how):
 		var s: Shader = Shader.new()
-		s.code = View3D.shader("res://view3d/embers.gdshader").code.replace("shader_type spatial;", "shader_type spatial;\nstencil_mode read, %s, 1;" % how)
+		s.code = View3D.shader("res://view3d/embers.gdshader").code.replace("shader_type spatial;", "shader_type spatial;\nstencil_mode read, %s, 2;" % how)
 		_parts[how] = s
 	return _parts[how]
 

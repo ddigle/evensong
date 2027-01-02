@@ -525,6 +525,7 @@ const REVIVE_GAP: int = 3
 const REVIVE_UNDER: int = 2
 ## PROVISIONAL (playtest night-6): the bag's line this far under the respawn countdown's digits.
 const DEAD_BAG_GAP: int = 6
+const DEAD_ROW: int = UiText.LINE + 3
 ## The next step (Main, every tick): [key, words] ([] = none), and the dim row under it ("" = none).
 var next_step: PackedStringArray = PackedStringArray()
 var next_hint: String = ""
@@ -750,15 +751,23 @@ func _draw_peek(at: Rect2i, view: Vector2i) -> void:
 
 
 ## 2-1a: shows what key `key` does here (`words`); with neither the prompt hides, words without a key stand alone (a crop that grows).
-func show_prompt(key: String, words: String = "") -> void:
+## `tells`: the note it brings once, where that hangs on the place and not on its words.
+func show_prompt(key: String, words: String = "", tells: String = "") -> void:
 	var was: PackedStringArray = prompt
 	prompt = PackedStringArray() if key.is_empty() and words.is_empty() else PackedStringArray([key, words])
 	if prompt != was:
 		rev += 1  # R85 (perf [8])
-	if not key.is_empty() and NamesKo.PROMPT_NOTES.has(words) and not _prompt_told.has(NamesKo.PROMPT_NOTES[words]) \
-			and not (NamesKo.PROMPT_NOTES_WAIT.has(NamesKo.PROMPT_NOTES[words]) and (fighting or not _kept_back.is_empty() or not quiet())):
-		_prompt_told[NamesKo.PROMPT_NOTES[words]] = true
-		note(NamesKo.PROMPT_NOTES[words])  # quality 12-11: what the short prompt leaves out, once
+	if tells.is_empty():
+		tells = NamesKo.PROMPT_NOTES.get(words, "")
+	if not key.is_empty() and not tells.is_empty() and not _prompt_told.has(tells) \
+			and not (NamesKo.PROMPT_NOTES_WAIT.has(tells) and (fighting or not _kept_back.is_empty() or not quiet())):
+		_prompt_told[tells] = true
+		note(tells)  # quality 12-11: what the short prompt leaves out, once
+
+
+## Whether that note was said in this game.
+func prompt_told(text: String) -> bool:
+	return _prompt_told.has(text)
 
 
 ## 2-1a: a note at the top right for `ms` (the newest at the top, at most Config.NOTES_SHOWN). Playtest 12-11: a note that says where
@@ -1457,7 +1466,7 @@ func notes_at() -> Vector2i:
 		var y: int = BOSS_BAR_TOP + BOSS_BAR.y + 1 + NOTES_UNDER + (UiText.LINE + 1 if not vow_line.is_empty() else 0) if boss_fill(boss_ratio) >= 0 \
 			else step_end() + (UiText.LINE + 2 if not pin_line().is_empty() else 0)
 		if player != null and is_instance_valid(player) and player.vitals.life != Vitals.Life.ALIVE:
-			y = maxi(y, centre_stack_end(boss_ratio >= 0.0, dead_bag) + NOTES_UNDER)
+			y = maxi(y, centre_stack_end(boss_ratio >= 0.0, dead_lines().size()) + NOTES_UNDER)
 		if not prayer_lamps.is_empty():  # under the nine lamps, the turn's arrow and its words, whether it is his turn or not
 			y = maxi(y, prompt_words_at(view_size()).y + UiText.LINE + NOTES_UNDER + PLATE_UP)
 		return Vector2i(view_size().x - 4, y)
@@ -1545,10 +1554,10 @@ func note_rows() -> Array:
 
 
 ## Playtest 12-11: the bottom of what the top middle shows for a downed player (the down block: its line, bars and help line; `boss`: lower,
-## under a boss bar) or a dead one (its count; `bag`: and the bag's line under it). The notes stand under it, so the block keeps the top.
-static func centre_stack_end(boss: bool = false, bag: bool = false) -> int:
+## under a boss bar) or a dead one (its count, and `lines` under it: dead_lines). The notes stand under it, so the block keeps the top.
+static func centre_stack_end(boss: bool = false, lines: int = 0) -> int:
 	var down: int = DOWN_TOP + (DOWN_BOSS_DROP if boss else 0) + down_block_tall()
-	return maxi(down, COUNT_TOP + 5 * COUNT_SCALE + (DEAD_BAG_GAP + UiText.LINE if bag else 0))
+	return maxi(down, COUNT_TOP + 5 * COUNT_SCALE + (DEAD_BAG_GAP + UiText.LINE + (lines - 1) * DEAD_ROW if lines > 0 else 0))
 
 
 ## Playtest night-7: the down block's height at most (its line, the bleed, revive and give-up bars, the help line).
@@ -3363,8 +3372,26 @@ func _draw_vitals() -> void:
 		if not dead_waits:
 			_draw_number_scaled(n, Vector2i((view.x - w) / 2, COUNT_TOP), COUNT_SCALE)
 		_plated(Vector2i(view.x / 2, COUNT_TOP - UiText.LINE - 3), NamesKo.DEAD_WAITS if dead_waits else NamesKo.DEAD)  # 2-3
-		if dead_bag:
-			_plated(Vector2i(view.x / 2, COUNT_TOP + 5 * COUNT_SCALE + DEAD_BAG_GAP), NamesKo.DEAD_BAG)  # playtest night-6
+		var lines: PackedStringArray = dead_lines()
+		for i: int in lines.size():
+			_plated(Vector2i(view.x / 2, COUNT_TOP + 5 * COUNT_SCALE + DEAD_BAG_GAP + i * DEAD_ROW), lines[i])
+
+
+## Under a dead player's count: what the fight took the most by, then that a bag fell (playtest night-6), which is said again once he is up.
+func dead_lines() -> PackedStringArray:
+	var out: PackedStringArray = []
+	if not worst_line().is_empty():
+		out.append(worst_line())
+	if dead_bag:
+		out.append(NamesKo.DEAD_BAG)
+	return out
+
+
+## docs/design/combat.md: what took the most of him in the whole fight (Player.worst), of what the down screen can tell him how to get out of.
+func worst_line() -> String:
+	if player == null or not is_instance_valid(player) or not NamesKo.DOWN_HOW.has(player.worst):
+		return ""
+	return NamesKo.DEAD_WORST % [NamesKo.FELLED_BY[player.worst], player.worst_blows]
 
 
 ## `text` in ivory on its own dark plate, its top middle at `at`.

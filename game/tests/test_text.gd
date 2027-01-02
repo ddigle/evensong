@@ -389,6 +389,7 @@ func _check_fits() -> void:
 			var rc: InfoCard.Content = InfoCard.of_recipe(r, "herbalist", held, known)
 			check(rc.says(NamesKo.item_warns(out)) if warns else rc.says(NamesKo.item_note(out)), "the %s recipe's card says %s" % [r.id,
 				"its warning" if warns else "where it goes"])
+			check(not warns or not InfoCard.of_recipe(r, "paladin", held, known).says(NamesKo.item_warns(out)), "%s: not to who cannot make it" % r.id)
 	# Playtest 12-11 (dungeon2-10): an upgrade made says so, nothing in rust; before, the saint's relic's says where the relic comes from.
 	var raised: WorldProgress = WorldProgress.new()
 	raised.raise_altar()
@@ -595,6 +596,7 @@ func _check_milestone_fits() -> void:
 			lines.append(NamesKo.told(note, turn, Config.MAP_SURFACE))
 	lines.append_array(NamesKo.RELIC_BENCH_HOW.values())  # playtest2 dungeon2-q6
 	lines.append_array(NamesKo.PROMPT_NOTES.values())  # quality 12-11
+	lines.append_array([NamesKo.PURIFY_IN_VAIN, NamesKo.field_done(true), NamesKo.field_done(false)])
 	var wants: Dictionary[StringName, Array] = {}  # who may all ask for the same thing one day, and how much
 	for who: StringName in Config.VILLAGER_REQUESTS:
 		for row: Array in Config.VILLAGER_REQUESTS[who]:
@@ -1033,7 +1035,7 @@ func _check_notes(hud: Hud) -> void:
 	check(hud.notes_at().y > Hud.centre_stack_end(), "down: under the down bars and their words: %s" % hud.notes_at())
 	hud.down_alone = true
 	check_eq(hud.down_help(), NamesKo.DOWN_ALONE, "alone, and nobody knows by what")
-	hud.player.felled_by = &"cleave"
+	hud.player.felled_by = &"knife"
 	check(hud.down_help().contains(GameSettings.action_label(&"dash")) and hud.down_help() != NamesKo.DOWN_ALONE, "to a blow without a dash: what would have helped (%s)" % hud.down_help())
 	var widest: int = maxi(UiText.width(NamesKo.down_line(false)), UiText.width(hud.down_help()))
 	for by: StringName in NamesKo.DOWN_HOW:
@@ -1064,7 +1066,18 @@ func _check_notes(hud: Hud) -> void:
 	hud.dead_bag = true
 	check(hud.notes_at().y >= Hud.COUNT_TOP + 5 * Hud.COUNT_SCALE + Hud.DEAD_BAG_GAP + UiText.LINE, "dead with a bag: the notes under its line: %s"
 		% hud.notes_at())
+	hud.player.worst = &"burn"
+	hud.player.worst_blows = 12
+	check_eq(hud.dead_lines(), PackedStringArray([NamesKo.DEAD_BAG]), "what the down screen cannot tell him how to get out of: nothing more")
+	for by: StringName in NamesKo.DOWN_HOW:
+		hud.player.worst = by
+		var told: PackedStringArray = hud.dead_lines()
+		check(told.size() == 2 and told[0].contains(NamesKo.FELLED_BY[by]) and told[0].contains("12") and told[1] == NamesKo.DEAD_BAG, "what took the most, over the bag's line: %s" % told)
+		check(UiText.width(told[0]) <= UiText.width(NamesKo.DEAD_BAG), "no wider than that (%d px)" % UiText.width(told[0]))
+		check(hud.notes_at().y >= Hud.COUNT_TOP + 5 * Hud.COUNT_SCALE + Hud.DEAD_BAG_GAP + Hud.DEAD_ROW + UiText.LINE, "the notes under both: %s" % hud.notes_at())
+	hud.player.worst = &""
 	hud.dead_bag = false
+	check(hud.dead_lines().is_empty(), "nothing to say: nothing")
 	hud.player.vitals.life = Vitals.Life.ALIVE
 	hud.show_boss(-1.0, 0, false)
 	# Playtest 12-11 (dungeon1-2): the relic watcher. A bag first seen with a relic says nothing; one more relic says what it is for (the

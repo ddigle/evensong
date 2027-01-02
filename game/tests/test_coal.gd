@@ -41,13 +41,13 @@ func _check_apart() -> void:
 		var e: Embers3D = add_node(Embers3D.new()) as Embers3D
 		var one: ShaderMaterial = e.material_override as ShaderMaterial
 		var on: ShaderMaterial = one.next_pass as ShaderMaterial
-		if not check((on != null) == look.dotted and one.shader.code.contains("stencil_mode read, compare_not_equal, 1;") == look.dotted, "round the folk"):
+		if not check((on != null) == look.dotted and one.shader.code.contains("stencil_mode read, compare_not_equal, 2;") == look.dotted, "round the folk"):
 			continue
 		if on == null:
 			continue
 		var much: float = on.get_shader_parameter(&"air_much")
 		var round_him: Variant = one.get_shader_parameter(&"air_much")
-		check(on.shader.code.contains("stencil_mode read, compare_equal, 1;") and is_equal_approx(much, Embers3D.ON_FOLK) and typeof(round_him) == TYPE_NIL,
+		check(on.shader.code.contains("stencil_mode read, compare_equal, 2;") and is_equal_approx(much, Embers3D.ON_FOLK) and typeof(round_him) == TYPE_NIL,
 			"and on them")
 		var coal: Texture2D = on.get_shader_parameter(&"coal")
 		var coal_round: Texture2D = one.get_shader_parameter(&"coal")

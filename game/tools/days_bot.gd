@@ -346,7 +346,7 @@ class Newcomer:
 		return main.hud.next_step + PackedStringArray([main.hud.next_hint, main.hud.next_hint_other])
 
 	func _brew() -> String:
-		if not _told_of_table and (Array(_said()).any(_of_brewing) or watch.had.has("note" + NamesKo.FIELD_DONE_TABLE)):
+		if not _told_of_table and (Array(_said()).any(_of_brewing) or watch.had.has("note" + NamesKo.field_done(false))):
 			_told_of_table = true
 			watch.say("told-table", " / ".join(_said()))
 		if not _told_of_table or main.current_map != Config.MAP_SURFACE or _clock() >= Config.DAY_TICKS:
