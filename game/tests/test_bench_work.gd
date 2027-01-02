@@ -1,6 +1,6 @@
 extends "res://tests/test_sfx.gd"
 ## Another's work at a station, on the screen of who stands by (BenchWork): its own sound once, embers off an anvil and not off a workbench, more of them for a
-## blow in time and for the first silver; of his own work he hears and sees nothing of this; the wire's bytes; and nothing of it is told alone.
+## blow in time and for the first silver; the element's light over the circle, and bits off a friend whose gear broke; of his own work he hears and sees nothing of this; the wire's bytes; and nothing of it is told alone.
 
 
 
@@ -49,6 +49,30 @@ func _check_who_is_told() -> void:
 	check(_work(a, p, &"torch", Rect2i()) != null, "torches by hand")
 	p.teleport(p.sim_position + Vector2(16, 0))
 	check(_work(a, p, &"torch", Rect2i()) == null, "and more of them a step on: not told")
+	# What is made at the circle is told with its colour (MadeView.answer's).
+	for r: Crafting.Recipe in Crafting.recipes():
+		if r.station != Crafting.CIRCLE:
+			continue
+		a.now += BenchWork.GAP_TICKS
+		b = _work(a, p, r.id, at)
+		var of: StringName = MadeView.element_of(r.output)
+		var did: int = [BenchWork.Did.LIT, BenchWork.Did.FIRE, BenchWork.Did.ICE, BenchWork.Did.EARTH][Element.ALL.find(of) + 1]
+		check(b != null and roundi(b.radius) == did, "%s: in the colour of '%s'" % [r.id, of])
+	# What breaks, however it broke, is counted once (Inventory.broke), and nothing that only wore.
+	var inv: Inventory = p.inventory
+	inv.clear()
+	inv.slots[0] = ItemStack.new(&"sword_t1", 1, 0, 2)
+	inv.armor = ItemStack.new(&"armor_t1", 1, 0, 1)
+	Gear.wear_weapon(inv, 0, &"sword_t1")
+	check_eq(inv.broke, 0, "worn")
+	Gear.wear_weapon(inv, 0, &"sword_t1")
+	Gear.wear_weapon(inv, 0, &"sword_t1")
+	check_eq(inv.broke, 1, "broken: once")
+	Gear.wear_armor(inv)
+	check_eq(inv.broke, 2, "by a hit")
+	inv.slots[1] = ItemStack.new(&"bow_t1", 1, 0, 1)
+	Gear.wear_on_death(inv, [inv.slots[1], inv.slots[0]] as Array[ItemStack])
+	check_eq(inv.broke, 3, "by a death")
 	for e: StringName in BenchWork.HEARD + ([&"hammer_hit"] as Array[StringName]):
 		check(SfxTable.EVENTS.has(e), "%s is a sound" % e)
 	for e: StringName in Sfx.CRAFT_EVENTS.values():
@@ -72,7 +96,8 @@ func _check_seen() -> void:
 	var anvil: Rect2i = Rect2i(11, 9, 2, 1)
 	var rows: Array[Array] = [[friend, &"sword_t1", BenchWork.Did.MADE, ["craft_anvil"], 1], [friend, &"sword_t1", BenchWork.Did.STRUCK, ["hammer_hit"], 2],
 		[friend, &"armor_t2", BenchWork.Did.FIRST, ["craft_anvil", "hammer_hit"], Feel.FIRST_ORDER.size()], [friend, &"planks", BenchWork.Did.MADE, ["craft_wood"], 0],
-		[me, &"sword_t1", BenchWork.Did.MADE, [], 0], [me, &"sword_t1", BenchWork.Did.STRUCK, [], 0], [me, &"armor_t2", BenchWork.Did.FIRST, [], 0]]
+		[me, &"sword_t1", BenchWork.Did.MADE, [], 0], [me, &"sword_t1", BenchWork.Did.STRUCK, [], 0], [me, &"armor_t2", BenchWork.Did.FIRST, [], 0],
+		[friend, &"sword_t1_ice", BenchWork.Did.MADE, ["craft_relic"], 0], [me, &"sword_t1_ice", BenchWork.Did.MADE, [], 0]]
 	for row: Array in rows:
 		forget()
 		feel.played.clear()
@@ -91,6 +116,20 @@ func _check_seen() -> void:
 		sounds.sort()
 		check_eq(str(sounds), str(row[3]), what + ": heard once, as it is")
 		check_eq(feel.played.get(&"forged", 0), row[4], what + ": its embers")
+		check_eq(feel.played.get(&"enchanted", 0), int(who == friend and Crafting.recipe(id).station == Crafting.CIRCLE), what + ": its light over the circle")
+	# His gear gave out: where he stands.
+	for who: Player in [friend, me] as Array[Player]:
+		forget()
+		feel.played.clear()
+		_sfx.clock_ms += 3000
+		a.bursts.clear()
+		who.inventory.broke = 2
+		check(BenchWork.broke(a, who) and not BenchWork.broke(a, who) and a.bursts.size() == 1 and a.bursts[0].pos == who.sim_position, "broken: told once, there")
+		for i: int in 3:
+			view.sync(none)
+			_sfx.clock_ms += 300
+		check_eq(str(heard()), str([&"gear_break"] if who == friend else []), "a friend's is heard, his own is not here")
+		check_eq(feel.played.get(&"other_broke", 0), int(who == friend), "and seen")
 	# What came broken off the wire is nothing.
 	forget()
 	a.bursts.clear()

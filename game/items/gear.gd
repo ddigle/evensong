@@ -224,11 +224,12 @@ static func wear(stack: ItemStack, points: int) -> bool:
 
 
 ## The wear of one use of `stack`: a tempered one spends a use of that instead (Hammer), and every other one of a steady piece's costs nothing (RuneStone). A death's wear is not a use.
-static func use_wear(stack: ItemStack, points: int) -> void:
+## Returns whether it broke now.
+static func use_wear(stack: ItemStack, points: int) -> bool:
 	if stack.tempered > 0 and stack.durability > 0:
 		stack.tempered -= 1
-	elif not RuneStone.spares(stack):
-		wear(stack, points)
+		return false
+	return not RuneStone.spares(stack) and wear(stack, points)
 
 
 ## Whether `inv` holds the very stack `piece` (what is worn too).
@@ -262,7 +263,7 @@ static func wear_weapon(inv: Inventory, slot: int, item: StringName) -> ItemStac
 	var s: ItemStack = inv.stack_at(slot)
 	if s == null or s.id != item or s.max_durability() <= 0:
 		return null
-	use_wear(s, Config.GEAR_WEAR_PER_ATTACK)
+	inv.broke += int(use_wear(s, Config.GEAR_WEAR_PER_ATTACK))
 	inv.changed.emit()
 	return s
 
@@ -272,7 +273,7 @@ static func wear_armor(inv: Inventory) -> bool:
 	var wore: bool = false
 	for s: ItemStack in wearing(inv):
 		if s.durability > 0:
-			use_wear(s, Config.GEAR_WEAR_PER_HIT)
+			inv.broke += int(use_wear(s, Config.GEAR_WEAR_PER_HIT))
 			wore = true
 	if wore:
 		inv.changed.emit()
@@ -320,7 +321,7 @@ static func wear_on_death(inv: Inventory, gear: Array[ItemStack]) -> int:
 	for s: ItemStack in gear:
 		if s == null or s.max_durability() <= 0 or s.durability <= 0:
 			continue
-		wear(s, death_wear_points(s.id))
+		inv.broke += int(wear(s, death_wear_points(s.id)))
 		n += 1
 	if n > 0:
 		inv.changed.emit()

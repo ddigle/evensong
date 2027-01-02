@@ -31,6 +31,8 @@ var seen: Dictionary[StringName, bool] = {}
 ## a new world = a new collection). Never saved and never filled from a character file (CharacterSave.Sheet.to_inventory) or the host's
 ## message (load_state): what a character carried in from another world does not count (`seen`, its knowledge, does: recipes).
 var gained: Dictionary[StringName, bool] = {}
+## Pieces of it that broke in use since this was last looked at (Gear's three wears). The session's host alone looks (BenchWork.broke): for the others to see. Kept nowhere.
+var broke: int = 0
 ## M7a: the armour worn (null = none).
 var armor: ItemStack = null
 ## format-29 (docs/design/format.md): what is worn on the five other parts (Gear.PARTS from PART_HAT on: hat, gloves, bottom, shoes, cloak;

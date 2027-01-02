@@ -2235,7 +2235,7 @@ const THIEF_ITEM_INFO: Dictionary[StringName, Array] = {
 	&"dagger": ["앞을 짧고 빠르게 벱니다.", "시프가 처음 드는 무기"],
 	&"dagger_t1": ["피해가 {base}의 {t1}%입니다.", "시프의 무기 스킬에 쓰입니다. 모루에서 고칩니다."],
 	&"dagger_t2": ["피해가 {base}의 두 배입니다.", "시프의 무기 스킬에 쓰입니다. 모루에서 고칩니다."],
-	&"dagger_t3": ["피해가 {base}의 2.5배입니다.", "시프의 무기 스킬에 쓰입니다. 모루에서 고칩니다."],
+	&"dagger_t3": ["피해가 {base}의 2.5배이고, 맞히면 곁의 불 하나를 끕니다.", "시프의 무기 스킬에 쓰입니다. 모루에서 고칩니다."],
 }
 const THIEF_SPENDS: String = "연계 %d부터 쓸 수 있고 모두 씁니다"
 const THIEF_RUN_NAME: String = "연계"
