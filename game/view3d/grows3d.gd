@@ -1,8 +1,9 @@
 class_name Grows3D
 extends RefCounted
 ## View only: a crop springs up as it comes to its next stage (or the wind has sown it: WildGrowth), and leaves fly off it as it ripens; where a seed
-## goes into the ground some earth does. Told by the edits alone (Debris3D.edited), so every player sees it and nothing is sent or kept. A whole field
-## may grow in one tick: each plot waits a little of its own, only what the window shows does it, and no more at once than MOST and MOST_BITS.
+## goes into the ground some earth does, and where a mushroom comes up before his eyes (FireflyNight), which springs too. Told by the edits alone
+## (Debris3D.edited), so every player sees it and nothing is sent or kept. A whole field may grow in one tick: each plot
+## waits a little of its own, only what the window shows does it, and no more at once than MOST and MOST_BITS.
 
 ## PROVISIONAL (by eye): how long the spring is, the longest a plot waits for it (s), how high the crop is before it (of itself), and how it swings
 ## (how fast it dies down, how fast it goes).
@@ -36,6 +37,12 @@ static func grew(e: EditLog.WorldEdit, was: int) -> bool:
 	return before == null or before.kind == Farming.KIND_NONE or before.kind == after.kind and before.stage < after.stage
 
 
+## Whether a mushroom came up on a free tile by it.
+static func came_up(e: EditLog.WorldEdit, was: int) -> bool:
+	return e.layer == WorldData.Layer.VEGETATION and was == 0 and e.value > 0 and e.value <= WorldItems.GATHERABLES.size() \
+		and WildGrowth.family(WorldItems.gatherable_for(e.value)) == &"mushroom"
+
+
 ## Whether it puts a seed into the ground.
 static func sown(e: EditLog.WorldEdit, was: int) -> bool:
 	var after: Farming.Field = _crop(e)
@@ -63,12 +70,20 @@ func edited(view: View3D, e: EditLog.WorldEdit, was: int) -> void:
 			plots[e.cell] = fposmod(e.cell.x * 0.37 + e.cell.y * 0.61, 1.0) * WAIT
 			if Farming.Field.of(e.value).ripe():
 				_leaves[e.cell] = true
-	elif sown(e, was) and _shown(view, e.cell):
+	elif (sown(e, was) or came_up(e, was)) and _shown(view, e.cell):
+		if not sown(e, was):
+			plots[e.cell] = 0.0
 		view.debris.burst(Debris3D.on_tile(e.cell), SOWN_BITS, Debris3D.lit(Debris3D.EARTH), false, Debris3D.FIELD_UP, true)
 
 
 static func _shown(view: View3D, c: Vector2i) -> bool:
 	return Rect2(Vector2.ZERO, view.get_viewport().get_visible_rect().size).grow(RIM).has_point(view.on_screen(Debris3D.on_tile(c)))
+
+
+## What springs on tile `c`: its crop, else what is to be gathered there.
+static func _on(view: View3D, c: Vector2i) -> Sprite2D:
+	var crop: Sprite2D = view.world.fields.crops.get(c)
+	return crop if crop != null else view.world.items.plants.get(c)
 
 
 ## One frame, after the cards'.
@@ -80,7 +95,7 @@ func follow(view: View3D, delta: float) -> void:
 	for c: Vector2i in plots.keys():
 		var before: float = plots[c]
 		var left: float = before - delta
-		var crop: Sprite2D = view.world.fields.crops.get(c)
+		var crop: Sprite2D = _on(view, c)
 		if crop == null or left <= -SEC:  # cut, or done
 			view.cards.stretch(crop, 1.0)
 			plots.erase(c)
@@ -101,8 +116,7 @@ func _leave_the_far(view: View3D) -> void:
 	for i: int in near.size():
 		var c: Vector2i = near[i]
 		if i >= MOST:
-			var crop: Sprite2D = view.world.fields.crops.get(c)
-			view.cards.stretch(crop, 1.0)
+			view.cards.stretch(_on(view, c), 1.0)
 			plots.erase(c)
 		if _leaves.has(c):
 			ripe += 1

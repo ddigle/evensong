@@ -1432,6 +1432,8 @@ const FAWN_GOES_ON: String = "사슴 떼가 들을 떠납니다 · 새끼 사슴
 const DEER_TOMORROW: String = "밤새 {way}에서 사슴 우는 소리가 났어요. 내일 해가 뜨면 떼가 그쪽 들로 들어오겠네요."
 ## Herbs came up in one that was left whole a day (WildGrowth.kept).
 const FLOCK_DOWN: String = "{what} 돋은 들에 참새 떼가 내려앉았습니다 · {way}"
+## The fireflies that lead him (FireflyNight). PROVISIONAL words.
+const FIREFLIES: String = "반딧불이 모여듭니다 · {way}"
 const RING_KEPT: String = "그대로 둔 버섯 고리 한가운데에 약초가 돋았습니다 · {way} 들"
 ## Herbs came up by the first dungeon's entrance, its heretic shrine broken (WildGrowth.by_entrance). PROVISIONAL words.
 const ENTRANCE_HERBS: String = "이단의 제단이 부서진 뒤로 던전 입구 둘레에 약초가 돋습니다 · {way}"
@@ -1628,6 +1630,10 @@ static func pilgrim_line(visit: int, said: int) -> String:
 
 static func ring_grew(way: Vector2) -> String:
 	return RING_GREW.format({"way": _compass(way)})
+
+
+static func fireflies_gather(way: Vector2) -> String:
+	return FIREFLIES.format({"way": _compass(way)})
 
 
 ## `herbs`, `mushrooms`: which of the two stand there.

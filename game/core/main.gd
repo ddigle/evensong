@@ -434,6 +434,9 @@ var _feast_wait: int = 0  # steps till the next look, at once after the surface 
 var star: FallingStar = FallingStar.new()
 ## The many of one night of a world played alone, each that was told of with the way it fell, and how many lay there as that was last told (-1: not yet).
 var shower: StarShower = StarShower.new()
+## The fireflies that lead him one night of a world played alone (_note_fireflies), and the day they were told of.
+var fireflies: FireflyNight = FireflyNight.new()
+var _fireflies_told: int = -1
 var _shower_ways: Dictionary[FallingStar, Vector2] = {}
 var _shower_left: int = -1
 ## 2-3 (offline; 2-4a: a session's is its host's, SessionHost.spread): the corruption's slow spread on the surface (world/corruption_spread.gd), stepped every
@@ -838,6 +841,7 @@ func _physics_process(delta: float) -> void:
 	step_dance()
 	_note_ring()
 	_note_flock()
+	_note_fireflies()
 	_look_for_shelter()
 	_say_arrows()
 	_tell_more()
@@ -2389,6 +2393,8 @@ func step_day() -> void:
 		for e: EditLog.WorldEdit in EveningPot.gift(land.data, day_clock.ticks):
 			land.apply_edit(e)
 		EveningPot.feed(land.data, day_clock.ticks, players_on(Config.MAP_SURFACE))
+		for e: EditLog.WorldEdit in fireflies.step(land.data, sky_day(), day_clock.ticks, bodies_on(Config.MAP_SURFACE)):
+			land.apply_edit(e)
 	_show_daylight()
 
 
@@ -3837,6 +3843,27 @@ func _flock_words(day: int) -> String:
 	var herbs: bool = has.call(&"wild")
 	var mushrooms: bool = has.call(&"mushroom")
 	return NamesKo.flock_down(Morning.middle_px(cells[0]) - player.sim_position, herbs, mushrooms)
+
+
+## The fireflies that gather in the dark (FireflyNight) have their word once a night, on the surface. In a session there are none.
+func _note_fireflies() -> void:
+	if _in_session():
+		if not fireflies.spots.is_empty():
+			fireflies.rest()
+		return
+	if _ticks_run % FLOCK_LOOK_TICKS != 0 or hud == null or _fireflies_told == fireflies.day or _fireflies_words().is_empty():
+		return
+	_fireflies_told = fireflies.day
+	hud.note_while(_fireflies_words)
+	print("EVENSONG_FIREFLIES day=%d at=%s" % [fireflies.day, fireflies.spots])
+
+
+## What is said of them: nothing once he sees them, or has come to them.
+func _fireflies_words() -> String:
+	if not fireflies.waits() or current_map != Config.MAP_SURFACE or player == null:
+		return ""
+	var way: Vector2 = fireflies.middle(0) - player.sim_position
+	return NamesKo.fireflies_gather(way) if way.length() > DEER_SEEN_PX else ""
 
 
 ## 2-3 (offline): the corruption spread on the surface: what it still lacks (the rare zone, the small shrines, the second entrance:
@@ -11157,6 +11184,28 @@ func put_test_shower(secs: int) -> void:
 		day_clock.set_ticks(StarShower.tick_of(0) - FallingStar.FALL_TICKS - secs * Config.NET_TICK_RATE)
 
 
+## --test-fireflies: the first night they come (FireflyNight), them by place `n`, the local player eight tiles off it (to the altar's side).
+func put_test_fireflies(n: int) -> void:
+	var land: GameWorld = _live_world(Config.MAP_SURFACE)
+	if land == null or land.data == null or world_progress() == null or current_map != Config.MAP_SURFACE:
+		print("EVENSONG_TEST_FIREFLIES surface only")
+		return
+	var p: WorldProgress = world_progress()
+	p.day = maxi(p.day, FireflyNight.FROM_DAY)
+	while not FireflyNight.comes(land.data, p.day) and p.day < 1000:
+		p.day += 1
+	day_clock.set_ticks(FireflyNight.AT)
+	fireflies.step(land.data, sky_day(), day_clock.ticks, [])
+	if fireflies.spots.is_empty():
+		print("EVENSONG_TEST_FIREFLIES none")
+		return
+	fireflies.leg = n
+	var to: Vector2 = fireflies.middle(n)
+	player.teleport(to + to.direction_to(land.data.altar_center_px()) * 8.0 * Config.TILE)
+	camera.follow()
+	print("EVENSONG_TEST_FIREFLIES day=%d at=%s" % [p.day, fireflies.spots])
+
+
 ## Screenshot / test flags (core/cli_options.gd).
 ## M11a: --test-creature: `entries` = [kind, n] rows beside the local player on the surface, on a ring of Config.CREATURE_TEST_RING_PX from
 ## its feet (a turn divided among them, the nearest spot on the line toward the player that can_walk and Movement allow; none: left out).
@@ -11239,6 +11288,8 @@ func _apply_test_options(options: CliOptions) -> void:
 	if options.test_shower >= 0 and world_progress() != null:
 		put_test_shower(options.test_shower)
 		print("EVENSONG_TEST_SHOWER day=%d tick=%d" % [world_progress().day, day_clock.ticks])
+	if options.test_fireflies >= 0:
+		put_test_fireflies(options.test_fireflies)
 	put_test_boss(options)  # M12a
 	put_test_room(options)
 	if not options.test_fields.is_empty():
