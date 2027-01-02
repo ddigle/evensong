@@ -14,6 +14,8 @@ func run() -> Array[String]:
 	_check_second_click()
 	_check_marks()
 	_check_first_silver()
+	_check_frame()
+	_check_talent_to_cut()
 	_check_words()
 	return failures
 
@@ -205,6 +207,117 @@ func _open(panel: CraftingPanel, inv: Inventory, class_id: String, kind: StringN
 	var at: Crafting.StationAt = Crafting.StationAt.new()
 	at.kind = kind
 	panel.open_for(at, inv, class_id)
+
+
+## Where the frame is as he opens the anvil: on what takes him on, trip after trip (his weapon, the armour, the hat, the next tool), whatever iron is left over and
+## whether the rows are new to him or not. Never on gear no better than what he has with him, worn or in the bag, nor on another's weapon.
+func _check_frame() -> void:
+	for class_id: String in Config.CLASS_WEAPONS:
+		var own: StringName = Combat.class_weapon(class_id)
+		for left: int in [0, 3]:
+			for known: bool in [false, true]:  # the rows are new, or he was away and nothing is
+				var what: String = "%s, %d iron left, %s" % [class_id, left, "known" if known else "new"]
+				var inv: Inventory = _geared(class_id, "_t1", left)
+				var rows: FreshRows = FreshRows.new()
+				rows.look(inv, class_id)
+				for id: StringName in [Vow.silver(class_id), &"armor_t2", &"hat_t2", &"axe_t2" if own == &"pickaxe" else &"pickaxe_t2"] as Array[StringName]:
+					if known:
+						rows = FreshRows.new()
+						rows.look(inv, class_id)
+					inv.add(&"ore_silver", 2 if id == &"hat_t2" else 4)
+					inv.add(&"planks", 1)
+					rows.look(inv, class_id)
+					var panel: CraftingPanel = _panel(inv, class_id, rows)
+					check(panel.selected_recipe().id == id and panel.in_view(panel.selected), "%s: on the %s (%s)" % [what, id, panel.selected_recipe().id])
+					panel.close()
+					check(Crafting.craft(Crafting.recipe(id), class_id, inv).ok(), "%s: made the %s" % [what, id])
+					panel.get_parent().queue_free()  # what he made lies in the bag, not worn
+				inv.add(&"ore_silver", 4)
+				var all: CraftingPanel = _panel(inv, class_id, rows)
+				if own != &"pickaxe":
+					check_eq(all.selected_recipe().id, &"axe_t2", "%s: nothing of it again" % what)
+					inv.add(&"axe_t2", 1)
+					_open(all, inv, class_id)
+				check_eq(all.selected_recipe().id, &"ingot_silver" if left == 0 else &"relic_bench", "%s: all of it there: the first row that is no gear" % what)
+				inv.remove(SessionHost.slot_with(inv, &"ore_silver"), inv.count_of(&"ore_silver"))
+				inv.add(&"ingot_silver", 4)
+				_open(all, inv, class_id)
+				check(all._turn(all.selected_recipe()) < CraftingPanel.TURNS, "%s: bars alone: on no spare (%s)" % [what, all.selected_recipe().id])
+				for s: ItemStack in inv.slots:
+					if s != null and s.id == Vow.silver(class_id):
+						s.durability = 0
+				_open(all, inv, class_id)
+				check_eq(all.selected_recipe().id, StringName("repair_%s" % Vow.silver(class_id)), "%s: broken: its repair, on top" % what)
+				all.get_parent().queue_free()
+	for class_id: String in Config.CLASS_WEAPONS:  # from the first day's things straight to silver, iron left over: not the iron one first
+		var first: Inventory = _geared(class_id, "", 3)
+		first.note_seen(&"ore_silver")
+		first.add(&"ingot_silver", 4)
+		var its: CraftingPanel = _panel(first, class_id, FreshRows.new())
+		check_eq(its.selected_recipe().id, Vow.silver(class_id), "%s: the better of two he may make" % class_id)
+		its.get_parent().queue_free()
+	var kept: Inventory = _geared("archer", "_t1", 0)
+	kept.note_seen(&"ore_silver")
+	kept.add(&"sword_t1", 1)
+	kept.add(&"ingot_silver", 4)
+	var bow: CraftingPanel = _panel(kept, "archer", FreshRows.new())
+	check_eq(bow.selected_recipe().id, &"bow_t2", "another's weapon in the bag says nothing of his own")
+	var sickle: Crafting.Recipe = Crafting.recipe(&"sickle_t2")
+	check(bow._turn(sickle) == CraftingPanel.TURNS and bow._turn(Crafting.recipe(&"sword_t2")) == CraftingPanel.TURNS, "a sickle that reaps the same, and the paladin's sword")
+	bow.class_id = "herbalist"
+	check_eq(bow._turn(sickle), 0, "the herbalist's weapon")
+
+
+## While a talent may be cut in and is not (Main.talent_to_cut), its rows are in view under their piece as he opens the anvil, the first time and after, and the
+## frame on none of them, nor on a spare. What is to be mended comes first.
+func _check_talent_to_cut() -> void:
+	for class_id: String in Config.CLASS_WEAPONS:
+		for left: int in [0, 3]:
+			for kind: StringName in Talents.KINDS:
+				for silver: int in [2, 4]:
+					var what: String = "%s, %s, %d iron, %d silver" % [class_id, kind, left, silver]
+					var inv: Inventory = _geared(class_id, "_t2", left)
+					inv.add(&"axe_t2", 1)
+					inv.add(&"crystal_fire", 2)
+					inv.add(&"ingot_silver", silver)
+					var talents: Talents = Talents.new()
+					talents.felled[kind] = Config.TALENT_ELITES
+					var panel: CraftingPanel = _panel(inv, class_id, FreshRows.new())
+					panel.talents = talents
+					panel.cut = Main.talent_to_cut(inv, talents, class_id)
+					check_eq(panel.cut, kind, "%s: setup: it may be cut" % what)
+					_open(panel, inv, class_id)
+					var its: Array[int] = []
+					for i: int in panel.recipes.size():
+						if Talents.kind_of(panel.recipes[i].rune) == kind:
+							its.append(i)
+					check(its.size() == 2 and panel.in_view(its[0] - 1) and its.all(panel.in_view), "%s: both in view, and their piece (%s from %d)" % [what, its, panel.first])
+					check(not its.has(panel.selected) and panel.in_view(panel.selected) and panel._turn(panel.selected_recipe()) < CraftingPanel.TURNS,
+						"%s: the frame is on neither, nor on a spare (%s)" % [what, panel.selected_recipe().id])
+					inv.slots[0].durability = 1
+					_open(panel, inv, class_id)
+					check(panel.first == 0 and panel.selected_recipe().is_repair(), "%s: a worn weapon: its repair first" % what)
+					panel.get_parent().queue_free()
+
+
+## A bag with a set of `tier` in it, the armour worn, and `left` of each iron and copper bar.
+func _geared(class_id: String, tier: String, left: int) -> Inventory:
+	var inv: Inventory = _bag()
+	var own: String = String(Combat.class_weapon(class_id))
+	inv.add(StringName(own + tier), 1)
+	if own != "pickaxe":
+		inv.add(StringName("pickaxe" + tier), 1)
+	inv.add(&"axe", 1)
+	if own != "sickle":
+		inv.add(&"sickle", 1)
+	if not tier.is_empty():
+		inv.wear(ItemStack.new(StringName("armor" + tier), 1, 0))
+		inv.wear(ItemStack.new(StringName("hat" + tier), 1, 0))
+	inv.add(&"planks", 4)
+	if left > 0:
+		inv.add(&"ingot_iron", left)
+		inv.add(&"ingot_copper", left)
+	return inv
 
 
 ## The first silver bar (and the first iron one) pressed again and again in one place makes bars, whatever rows come in meanwhile (a friend's hides; the
