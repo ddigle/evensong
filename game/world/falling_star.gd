@@ -8,6 +8,10 @@ extends RefCounted
 
 ## PROVISIONAL, all of these: how many nights of 100 have one, when in the night it lands (shares of it), the crystals it leaves (least, most).
 const CHANCE: int = 40
+## PROVISIONAL (○ docs/design/life-hours.md, the first three days): by the end of which night each world has had one.
+const BY_NIGHT: int = 2
+## IMPL: how many moments of that night are looked at for a clear one.
+const LOOKS: int = 20
 const WHEN: Vector2 = Vector2(0.12, 0.5)
 const CRYSTALS: Vector2i = Vector2i(2, 3)
 ## How far from the light's edge and the map's it lands (tiles), and how far from the altar at most.
@@ -147,13 +151,40 @@ func _is_like(data: WorldData, d: WorldData.Drop) -> bool:
 	return d.item == what(data) and d.count == how_many(data)
 
 
-## The tick of day `day` it lands at (-1: none that night).
+## The tick of day `day` it lands at (-1: none that night). A world without one up to night BY_NIGHT has one that night: in most of those a whole night had
+## nothing new in it. From the seed and the night alone, so it is the same each time it is asked, on every machine and in a world opened again.
 static func tick_of(world_seed: int, night: int) -> int:
+	var t: int = _drawn(world_seed, night)
+	if t >= 0 or night != BY_NIGHT or range(1, BY_NIGHT).any(func(before: int) -> bool: return _drawn(world_seed, before) >= 0):
+		return t
+	return _clear(world_seed, night)
+
+
+## That of a night by the draw.
+static func _drawn(world_seed: int, night: int) -> int:
 	if int(Weather.chance(world_seed, night, 0, "star") * 100.0) >= CHANCE:
 		return -1
-	var t: int = Config.DAY_TICKS + int(Config.NIGHT_TICKS * lerpf(WHEN.x, WHEN.y, Weather.chance(world_seed, night, 1, "star")))
+	var t: int = _when(Weather.chance(world_seed, night, 1, "star"))
+	return t if _is_clear(world_seed, night, t) else -1  # nobody sees it through the clouds
+
+
+## The first clear moment of night `night` one may land at, from the one drawn for it on, and round again from the first (-1: clouds all along).
+static func _clear(world_seed: int, night: int) -> int:
+	var from: float = Weather.chance(world_seed, night, 1, "star")
+	for i: int in LOOKS:
+		var t: int = _when(fposmod(from + i / float(LOOKS), 1.0))
+		if _is_clear(world_seed, night, t):
+			return t
+	return -1
+
+
+static func _when(share: float) -> int:
+	return Config.DAY_TICKS + int(Config.NIGHT_TICKS * lerpf(WHEN.x, WHEN.y, share))
+
+
+static func _is_clear(world_seed: int, night: int, t: int) -> bool:
 	var w: Weather = Weather.at(world_seed, night, t)
-	return t if w.rain <= 0.0 and w.fog <= 0.0 else -1  # nobody sees it through the clouds
+	return w.rain <= 0.0 and w.fog <= 0.0
 
 
 ## Where it lands: a free tile of grass out in the dark, that one can walk to ((-1, -1): there is none).
