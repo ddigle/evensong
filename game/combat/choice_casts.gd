@@ -406,7 +406,7 @@ func step(players: Array[Player] = []) -> void:
 				c.spots[i] = now_at  # the star follows
 		while c.done < c.spots.size() and c.age >= c.lands_at(c.done):
 			c.done += 1
-			a.striking = HereticSim.Struck.HAND_SKILL if c.skill == Skills.UPHEAVAL and c.done == 1 else HereticSim.Struck.CAST  # the pickaxe itself strikes the ground
+			a.striking = struck(c, c.done - 1)
 			a.cast_at = c.spots[c.done - 1]
 			_land(c, c.spots[c.done - 1])
 			a.striking = HereticSim.Struck.AFAR
@@ -525,10 +525,10 @@ func _on_heretic(c: Cast, at: Vector2, h: HereticSim) -> void:
 		Collection.deed_by(c.owner_id, &"root", 1, h)
 	var leaves: bool = h.state == HereticSim.State.RETURN  # the taunt's rule: one that walks home does not turn
 	a.hit_heretic(h, maxi(h.num_i("dig_damage"), c.damage) if digs else c.damage, c.owner_id)
-	h.hurt_from = h.pos - _away(c, at, h.pos) * Config.TILE
+	h.hurt_from = h.pos - away(c, at, h.pos) * Config.TILE
 	if not h.alive():
 		return
-	a.shove(h, _away(c, at, h.pos), _throws(c), c.damage, c.owner_id)
+	a.shove(h, away(c, at, h.pos), _throws(c), c.damage, c.owner_id)
 	if not h.alive():
 		return
 	a.stun_heretic(h, Skills.num_i(c.skill, "stun_ticks"))
@@ -546,9 +546,9 @@ func _on_creature(c: Cast, at: Vector2, q: CreatureSim) -> void:
 		return
 	# R91: the archer's own leave a rare one that a snare could take alive, as his arrows do
 	a.hit_creature(q, Arena.arrow_on(q, c.damage) if c.skill in [Skills.STAR_RAIN, Skills.SPIRIT_HERD] else c.damage, c.owner_id)
-	q.hurt_from = q.pos - _away(c, at, q.pos) * Config.TILE
+	q.hurt_from = q.pos - away(c, at, q.pos) * Config.TILE
 	if q.alive():
-		a.shove_creature(q, _away(c, at, q.pos), _throws(c), c.damage, c.owner_id)
+		a.shove_creature(q, away(c, at, q.pos), _throws(c), c.damage, c.owner_id)
 		a.herd.stun(q, Skills.num_i(c.skill, "stun_ticks"))
 		a.herd.slow(q, Skills.num_i(c.skill, "slow_pct"), Skills.num_i(c.skill, "slow_ticks"))
 
@@ -567,13 +567,18 @@ func _on_leader(c: Cast) -> void:
 		f.pull(c.owner_id, Skills.num_i(c.skill, "taunt_ticks"))
 
 
+## How spot `i` of cast `c` strikes as it comes down: the first rock of an upheaval is the pickaxe itself, which strikes the ground.
+static func struck(c: Cast, i: int) -> HereticSim.Struck:
+	return HereticSim.Struck.HAND_SKILL if c.skill == Skills.UPHEAVAL and i == 0 else HereticSim.Struck.CAST
+
+
 static func _throws(c: Cast) -> float:
 	return Skills.num_f(c.skill, "push_px") + Skills.num_f(c.skill, "apart_px")
 
 
 ## Which way it throws a foe at `pos`: on along a line (a herd: to the side of the line it stood on), out from a point (straight down when it
 ## stands right on it).
-static func _away(c: Cast, at: Vector2, pos: Vector2) -> Vector2:
+static func away(c: Cast, at: Vector2, pos: Vector2) -> Vector2:
 	if Skills.num_f(c.skill, "apart_px") > 0.0:
 		return c.dir.orthogonal() * (1.0 if (pos - at).dot(c.dir.orthogonal()) >= 0.0 else -1.0)
 	if c.dir != Vector2.ZERO:
