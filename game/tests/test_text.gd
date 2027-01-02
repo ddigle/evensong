@@ -783,6 +783,9 @@ func _check_cards_tell() -> void:
 	var infos: Dictionary[StringName, String] = NamesKo.SKILL_INFO.duplicate()
 	infos.merge(NamesKo.CHOICE_INFO)
 	check_eq(infos.size(), CARD_TELLS.size(), "every skill's card is looked over")
+	# A flask comes down inside the wall of light, and a swing knocks away no spit and no bolt of a leader's: the cards name what is meant as the down screen does.
+	check(infos[&"bulwark"].contains(NamesKo.FELLED_BY[&"bolt"].trim_suffix("에")), "the wall of light stops the leader's bolts, by their name: %s" % infos[&"bulwark"])
+	check(NamesKo.SWAT.contains(NamesKo.FELLED_BY[&"crossbow"].trim_suffix("에") + "의 화살"), "a swing knocks away a crossbow's: %s" % NamesKo.SWAT)
 	for id: StringName in infos:
 		for key: String in CARD_TELLS.get(id, ["?"]):
 			check(infos[id].contains("{%s}" % key), "%s's card tells its %s: %s" % [id, key, infos[id]])
