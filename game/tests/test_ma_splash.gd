@@ -63,6 +63,42 @@ func run() -> Array[String]:
 	return failures
 
 
+## What runs out of him lies on the ground, under a warning that is there; his sack and his flesh fly before it as they did. A friend's screen has the same.
+func _check_spilt(sack: Burst3D, a: Arena, ground: Ground3D) -> void:
+	var stands: ShaderMaterial = sack.multimesh.mesh.surface_get_material(0)
+	var lies: ShaderMaterial = stands.next_pass
+	if not check(lies != null and lies.shader.resource_path.ends_with("fine_spilt.gdshader"), "his liquid is drawn by itself"):
+		return
+	check_eq([stands.get_shader_parameter(&"spills"), lies.get_shader_parameter(&"fine"), lies.get_shader_parameter(&"reach")], [1.0, stands.get_shader_parameter(&"fine"), stands.get_shader_parameter(&"reach")], "of the same picture, and no dot twice")
+	var code: String = FileAccess.get_file_as_string("res://view3d/fine_arrow.gdshaderinc")
+	var near: float = code.get_slice("#elif defined(SPILT)\n\tfloat nearer = ", 1).get_slice(";", 0).to_float()
+	check_has(code, "#ifdef SPILT\n\tif (c.g <= c.r) {", "the one draws the green")
+	check_has(code, "#elif defined(SPLASHES)\n\tif (spills > 0.5 && c.g > c.r) {", "and the other the rest")
+	check_has(code, "#ifdef SPILT\n\tnearer += under_it / look_sine;", "as deep as the ground all over")
+	check_has(FileAccess.get_file_as_string("res://view3d/deep/warn.gdshaderinc"), "0.26", "setup: so near a sign is drawn")
+	check(near > 0.0 and near < 0.26, "and this is under it (%.2f)" % near)
+	var img: Image = ShotArt.sheet("sack").get_image()
+	if img.is_compressed():
+		img.decompress()
+	var green: PackedInt32Array = []
+	var rest: PackedInt32Array = []
+	green.resize(Burst3D.COLUMNS)
+	rest.resize(Burst3D.COLUMNS)
+	for y: int in img.get_height():
+		for x: int in img.get_width():
+			var c: Color = img.get_pixel(x, y)
+			if c.a > 0.1:
+				var of: PackedInt32Array = green if c.g > c.r else rest
+				of[x * Burst3D.COLUMNS / img.get_width()] += 1
+	check(green[2] > 3000 and rest[2] > 1000 and rest[0] > 1000, "the sheet has both (%s, %s)" % [green, rest])
+	var guest: Arena.Burst = a.add_burst(Arena.BurstKind.BODY_BURST, C.feet(Vector2i(20, 15)), 32.0)
+	guest.id = -41
+	sack.follow(a, ground)
+	check_eq(sack.multimesh.visible_instance_count, 3, "one that a guest's own screen foretells is drawn with the others, and so by the same two")
+	a.bursts.erase(guest)
+	sack.follow(a, ground)
+
+
 func _check_sack(a: Arena, view: CombatView, ground: Ground3D, look: MapCam) -> void:
 	for kind: int in Burst3D.OF:
 		for row: Array in Burst3D.OF[kind]:
@@ -94,6 +130,7 @@ func _check_sack(a: Arena, view: CombatView, ground: Ground3D, look: MapCam) -> 
 	if look.dotted:
 		check((sack.broken[0].origin - Vector3(0.0, stands / cos(look.angle) * Ground3D.PX, 0.0)).is_equal_approx(ground.at(a.bursts[0].pos)), "where he stood")
 		check(sack.turned[0] != sack.turned[1], "one after the other is seen the other way round")
+		_check_spilt(sack, a, ground)
 	var dug: Burst3D = add_node(Burst3D.new(Arena.BurstKind.ROOT_DUG)) as Burst3D
 	a.add_burst(Arena.BurstKind.ROOT_DUG, C.feet(Vector2i(30, 15)), float(Config.TILE))
 	view.sync([], true)
