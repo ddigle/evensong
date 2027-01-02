@@ -727,6 +727,14 @@ func _refuse_skill(slot: int, id: StringName, why: String) -> void:
 	skill_refused.emit(slot, id, why)
 
 
+var _drink_asked: bool = false
+
+
+## The drink key pressed in an open window (Main): it is the one key that works there, for it needs neither the feet nor the hand. In the next frame.
+func ask_drink() -> void:
+	_drink_asked = true
+
+
 ## M9c: a skill key of slot `slot` pressed while a panel holds the keys (a session's input, SessionBots.local_action; offline
 ## tick_controls does the same): refused with the HUD's mark (Skills.WHY_PANEL).
 func refuse_skill_key(slot: int) -> void:
@@ -794,7 +802,8 @@ func set_carrying_altar(on: bool) -> void:
 func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool, use_held: bool, dash: bool = false,
 		interact: bool = false, skill: bool = false, skill_slot: int = -1, drink: bool = false) -> NetProtocol.InputFrame:
 	var f: NetProtocol.InputFrame = NetProtocol.InputFrame.new(0, input)
-	drink = drink and heal_key_on and potions_on
+	drink = (drink or _drink_asked) and heal_key_on and potions_on
+	_drink_asked = false
 	var by_pad: bool = Pad.on and test_aim == null
 	_walked_ago = 0 if input != Vector2i.ZERO else _walked_ago + 1
 	var walks_still: bool = _walked_ago <= (0 if by_pad else HeldBlow.LIFT_TICKS)
