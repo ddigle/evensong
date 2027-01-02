@@ -155,7 +155,7 @@ class Probe:
 			ground.snuffer._over()  # called at dusk, he sets out half a minute into the night
 		var p: WorldProgress = watch.main.world_progress()
 		var on: int = t.get("raise_on" if p.altar_tier == 0 else "raise2_on")
-		if on > 0 and p.altar_tier < Config.ALTAR_TIER_MAX and (p.day > on or p.day == on and watch.main.day_clock.ticks >= RAISE_FROM \
+		if on > 0 and p.altar_tier < Config.ENTRANCE3_TIER and (p.day > on or p.day == on and watch.main.day_clock.ticks >= RAISE_FROM \
 				and watch.main.current_map == Config.MAP_SURFACE and day.fighter == null):
 			raise(watch.main)
 		if day.leads and (p.boss_defeated and p.altar_tier == 0 or p.boss2_defeated and p.altar_tier == 1) and watch.main.current_map == Config.MAP_SURFACE and day.fighter == null:
@@ -366,10 +366,14 @@ class Newcomer:
 		for potion: StringName in Crafting.HERB_OF:  # another that is named there: one
 			if potion != &"potion_healing" and inv.count_of(potion) == 0 and inv.count_of(Crafting.HERB_OF[potion]) >= Config.POTION_HERBS \
 					and _said().has(Main.brew_row(potion, true, false)) and _once("brews %s" % potion, 4):
-				return _at_station(WorldData.PLACEABLE_ALCHEMY, _times(StringName("%s_%s" % [potion, ItemDB.GRADE_NAMES[ItemDB.Grade.COMMON]]), 1))
+				return _at_station(WorldData.PLACEABLE_ALCHEMY, _times(_brewed(potion), 1))
 		@warning_ignore("integer_division")
 		var n: int = mini(Main.LEADER_POTIONS - inv.count_of(&"potion_healing"), inv.count_of(BREWS[&"potion_healing"]) / Config.POTION_HERBS)
-		return _at_station(WorldData.PLACEABLE_ALCHEMY, _times(&"potion_healing_common", n)) if n > 0 and _once("brews", 8) else ""
+		return _at_station(WorldData.PLACEABLE_ALCHEMY, _times(_brewed(&"potion_healing"), n)) if n > 0 and _once("brews", 8) else ""
+
+	## A herbalist's herbs are all fine, and so is what he brews of them (PlayerBot.grade_of).
+	func _brewed(potion: StringName) -> StringName:
+		return StringName("%s_%s" % [potion, ItemDB.GRADE_NAMES[ItemDB.Grade.FINE if main.player.class_id() == Potions.HERB_CLASS else ItemDB.Grade.COMMON]])
 
 	# --- his things (--days-mends)
 
@@ -426,7 +430,7 @@ class Newcomer:
 				act = "puts it on"
 				return "%suse:2;wait:10" % _hand(id)
 		if main.current_map != Config.MAP_SURFACE:
-			if second and main.world_progress().boss2_defeated and main.world_progress().altar_tier < Config.ALTAR_TIER_MAX and _once("up, the saint is dead", 3):
+			if second and main.world_progress().boss2_defeated and main.world_progress().altar_tier < Config.ENTRANCE3_TIER and _once("up, the saint is dead", 3):
 				return _up()
 			var next: StringName = _next_silver()
 			if not next.is_empty() and _silver_short(next) <= 0 and _once("up with silver for %s" % next):
@@ -728,7 +732,7 @@ class Newcomer:
 	## Past the first raise the line sends him to the second dungeon, which is not for him, and past the second it is over: his days go on as they were.
 	func _step_of(words: String) -> String:
 		var tier: int = main.world_progress().altar_tier
-		return "leader" if tier > 0 and not words.is_empty() or tier >= Config.ALTAR_TIER_MAX else super(words)
+		return "leader" if tier > 0 and not words.is_empty() or tier >= Config.ENTRANCE3_TIER else super(words)
 
 	## Who lives here and is to be seen, the farmer first.
 	func _neighbours() -> Array[StringName]:

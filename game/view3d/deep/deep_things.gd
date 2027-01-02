@@ -59,7 +59,7 @@ func tile(x: int, y: int) -> void:
 	var k: DeepPlan.Kind = plan.kind(x, y)
 	match k:
 		DeepPlan.Kind.FOOT:
-			if plan.lamp_over(x, y - 1):
+			if plan.lamp_over(x, y - 1) or plan.fires.has(c) and plan.fires[c] == DeepCut.Facing.NORTH:
 				_torch(x, y)
 			elif not plan.dug(x, y):
 				_under_wall(x, y)
@@ -83,6 +83,8 @@ func tile(x: int, y: int) -> void:
 				lot.mote(Vector3(x + _chance(x + i, y + 70), 0.05, y + _chance(x + i, y + 71)), SPORES[0 if _chance(x + i, y + 73) < 0.6 else 1], _chance(x + i, y + 72))
 		if plan.third:
 			DeepThird.over_lava(lot, plan, x, y)
+			if plan.fires.has(c) and (plan.fires[c] != DeepCut.Facing.NORTH or k == DeepPlan.Kind.OPEN):  # or its wall was dug away
+				_fire(c, plan.fires[c])
 	if plan.shrine.has_area() and c == plan.shrine.position:
 		lot.put(&"shrine" if plan.shrine_burns else &"shrine_broken", shrine_at(plan), false, 1.0, false)
 		if plan.shrine_burns:
@@ -117,6 +119,13 @@ func _torch(x: int, y: int) -> void:
 		lot.put(StringName("torch%d" % int(_chance(x, y + 9) * 2)), Vector3(x + 0.5, foot, y + 0.26), _chance(x + 3, y) < 0.5)
 	lot.soot.append(Vector4(x + 0.5, 1.2 if large else 1.75, y + 0.14 + (DeepThird.FRONT if plan.third else 0.0), minf(plan.high(x, y - 1).y + 0.2, 2.9)))
 	_lamp(Vector3(x + 0.5, 1.6 * H if large else 1.15 * H, y + 1.05), TORCH_LIGHT, Vector2(TORCH.x, BRAZIER_FORCE if large else TORCH.y))
+
+
+## One of the fires along the boss's other walls (DeepHall).
+func _fire(c: Vector2i, side: DeepCut.Facing) -> void:
+	var at: Vector3 = DeepHall.at(c, side)
+	lot.put(&"brazier", at)
+	_lamp(Vector3(c.x + 0.5, 1.6 * H, c.y + 0.5), TORCH_LIGHT, Vector2(TORCH.x, BRAZIER_FORCE))
 
 
 func _on_stairs(x: int, y: int) -> bool:

@@ -47,7 +47,6 @@ func _over(feet: Vector2) -> bool:
 	var head: Vector2 = eye.call(feet, HE_HIGH)
 	var foot: Vector2 = eye.call(feet, 0.0)
 	var its: Rect2 = place()
-	its.position.x += position.x
 	return its.intersects(Rect2(head.x - HE_WIDE / 2.0, head.y, HE_WIDE, maxf(foot.y - head.y, 0.0)))
 
 

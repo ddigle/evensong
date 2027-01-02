@@ -18,12 +18,19 @@ const THIN: float = 0.35
 const READ_S: float = 1.0
 const STAYS_S: float = 0.5
 const FADES_S: float = 0.15
+## PROVISIONAL (○, 01-02: a name let through was read by nobody): where the picture is of whole dots it steps aside of his figure instead. So fast it goes (px a s), and
+## from one side of him to the other only where that is so much (px) nearer.
+const STEPS: float = 120.0
+const CHANGES: float = 16.0
 
 var text: String = ""
 var _full: String = ""  # the name as given (`text` is it cut)
 var _ink: Color = UiText.INK
 var _told: float = 0.0  # s: how long it has been there,
 var _off_him: float = INF  # and since it was last over him
+var _to: float = 0.0  # so far it is to stand aside of its place over its bearer's head (px),
+var _by: float = 0.0  # it does by now,
+var _in_way: float = INF  # and since it last had to (s)
 
 
 func _init() -> void:
@@ -40,6 +47,10 @@ func show_name(name_text: String, near: bool, ink: Color = UiText.INK) -> void:
 	if on and (not visible or name_text != _full):
 		_told = 0.0
 		_off_him = INF
+		_in_way = INF
+		_to = 0.0
+		_by = 0.0
+		position.x = 0.0
 		modulate.a = 1.0
 	if name_text != _full or ink != _ink:
 		_full = name_text
@@ -86,6 +97,25 @@ func make_way(over_him: bool, delta: float) -> void:
 	modulate.a = move_toward(modulate.a, least if _told > READ_S and _off_him < STAYS_S else 1.0, delta * (1.0 - minf(least, THIN)) / FADES_S)  # a warning never fades, but one that had comes back as quickly as another went
 
 
+## The same of the local player's own place `him`: it goes to that side of him on which its bearer is (`its`: where it is now, px of the same picture), and back once it
+## has been out of his way for a while; at once where it would go over him. No `him`: it is in nobody's way. One to be struck (Hud.WARN_INK) is told over his own head.
+## It comes to stand on whole dots of the letters, `letter` to a px.
+func step_aside(its: Rect2, him: Rect2, letter: float, delta: float) -> void:
+	_in_way += delta
+	its.position.x -= position.x
+	if _ink == Hud.WARN_INK:
+		_in_way = INF
+	elif him.has_area() and its.intersects(him):
+		var right: float = him.end.x + 1.0 - its.position.x
+		var left: float = him.position.x - 1.0 - its.end.x
+		_to = right if right - CHANGES * signf(_to) < -left else left
+		_in_way = 0.0
+	if _in_way >= STAYS_S:
+		_to = 0.0
+	_by = _to if _by * _to < 0.0 else move_toward(_by, _to, STEPS * delta)
+	position.x = roundf(_by * letter) / letter
+
+
 ## So solid it is over him, once it has been read.
 func _least() -> float:
 	return 1.0 if _ink == Hud.WARN_INK else THIN
@@ -99,7 +129,7 @@ func top() -> float:
 ## What it takes of the picture (px from its bearer's feet), its plate too.
 func place() -> Rect2:
 	var wide: float = UiText.width(text) + (0 if _ink == UiText.INK else 2 * Hud.NOTE_PAD) + (EffectMarks.FABLE_SIZE + 2 if _ink == Hud.WARN_INK else 0)
-	return Rect2(-wide / 2.0, position.y + TOP_Y - (0 if _ink == UiText.INK else Hud.PLATE_UP), wide, UiText.LINE + (0 if _ink == UiText.INK else 1))
+	return Rect2(position.x - wide / 2.0, position.y + TOP_Y - (0 if _ink == UiText.INK else Hud.PLATE_UP), wide, UiText.LINE + (0 if _ink == UiText.INK else 1))
 
 
 func _draw() -> void:

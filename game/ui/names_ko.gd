@@ -1373,6 +1373,8 @@ const NEXT_ENTER2: String = "{side}의 타락한 던전에 들어가기"
 const NEXT_ENTER3: String = "{side}의 갈라진 땅에 들어가기"  # 임시, as the name (BELOW)
 const NEXT_SAINT: String = "타락한 던전의 타락한 성자 쓰러뜨리기"
 const NEXT_RAISE2: String = "성물 제작대에서 제단을 2단계로 올리기"
+const NEXT_DEMON: String = "갈라진 땅의 {name} 쓰러뜨리기"  # 임시 이름 둘
+const NEXT_RAISE3: String = "성물 제작대에서 제단을 3단계로 올리기"
 ## A hand recipe the bag's things just unlocked (several: joined by " · ").
 const NEW_RECIPE: String = "새 제작법 · %s"
 const AT_STATION: String = "%s (%s)"  # the circle, which the first crystal brings: no other station's rows are told of from afar
@@ -1454,6 +1456,8 @@ const FAWN_GOES_ON: String = "사슴 떼가 들을 떠납니다 · 새끼 사슴
 const DEER_TOMORROW: String = "밤새 {way}에서 사슴 우는 소리가 났어요. 내일 해가 뜨면 떼가 그쪽 들로 들어오겠네요."
 ## Herbs came up in one that was left whole a day (WildGrowth.kept).
 const FLOCK_DOWN: String = "{what} 돋은 들에 참새 떼가 내려앉았습니다 · {way}"
+## The fireflies that lead him (FireflyNight). PROVISIONAL words.
+const FIREFLIES: String = "반딧불이 모여듭니다 · {way}"
 const RING_KEPT: String = "그대로 둔 버섯 고리 한가운데에 약초가 돋았습니다 · {way} 들"
 ## Herbs came up by the first dungeon's entrance, its heretic shrine broken (WildGrowth.by_entrance). PROVISIONAL words.
 const ENTRANCE_HERBS: String = "이단의 제단이 부서진 뒤로 던전 입구 둘레에 약초가 돋습니다 · {way}"
@@ -1461,7 +1465,9 @@ const ENTRANCE_HERBS: String = "이단의 제단이 부서진 뒤로 던전 입�
 ## PROVISIONAL words.
 const ASH_LEFT: String = "무너진 사당 둘레의 오염 {n}칸 남음 · 다 씻으면 터를 되찾습니다"
 const RECLAIMED: String = "터를 되찾았습니다 · 아침마다 되찾은 터 하나에 약초나 버섯이 돋습니다"
+const RECLAIMED_EVERY: String = "터를 되찾았습니다 · 아침마다 되찾은 터에 약초나 버섯이 돋습니다"  # from Reclaimed.ALL_TIER on
 const RECLAIMED_GREW: String = "되찾은 터에 {what} 돋았습니다 · {way}"
+const RECLAIMED_GREW_ON: String = "되찾은 터 {n}곳에 {what} 돋았습니다 · {way}"
 ## What a villager's tale brought this morning (VillageTales).
 const TALE_NEW: Dictionary[StringName, String] = {
 	&"farmer": "농부가 새 허수아비를 세우고 씨앗을 두었습니다 · {way} 밭", &"smith": "대장장이가 숫돌을 새로 놓았습니다 · {way} 대장간",
@@ -1526,6 +1532,7 @@ const NIGHT_ENDED: Dictionary[LampNight.End, Array] = {
 ## A star falls (FallingStar), `way` (px) from the player.
 const POT_TONIGHT: String = "오늘의 부탁을 모두 들어주었습니다 · 저녁에 제단 앞에 냄비가 걸립니다"
 const POT_HANGS: String = "제단 앞에 냄비가 걸렸습니다 · 다가서면 수프 한 그릇, 곁에 {item}"
+const POT_HANGS_BARE: String = "제단 앞에 냄비가 걸렸습니다 · 다가서면 수프 한 그릇"
 const STAR_FALLS: String = "별똥별이 {way}으로 떨어집니다"
 ## The night many fall (StarShower), PROVISIONAL words: as each falls, with the ways so far; what lies there still; the farmer that day, at his first word.
 const SHOWER_FALLS: String = "별이 쏟아집니다 · {ways}"
@@ -1541,6 +1548,7 @@ const NEW_RARE: String = "못 보던 발자국이 보여요. {beasts} 같아요.
 const NEW_RARE_TELL: String = "못 보던 발자국이 보여요. {beasts} 같아요. 아처 분께 알려 주세요."  # he is none, and another player is
 const NEW_RARE_SEE: String = "못 보던 발자국이 보여요. {beasts} 같아요. 사냥은 아처만 하지만, 따라가면 구경은 하실 거예요."  # no archer here
 const FEAST_TONIGHT: String = "주민들이 춤을 추러 제단 앞에 모입니다"
+const LAST_EVENING: String = "오늘은 모두 제단 곁에 모입니다"  # LastEvening. PROVISIONAL words
 ## What a dancer says to who went round with them (DanceAlong). PROVISIONAL words.
 const FEAST_ALONG: Dictionary[StringName, String] = {&"farmer": "한 바퀴 다 도셨네요! 발이 아주 가벼우세요.",
 	&"innkeeper": "같이 도니까 더 좋네요. 한 바퀴 더 도실래요?", &"smith": "박자를 잘 맞추시는군요. 저보다 낫습니다.",
@@ -1652,6 +1660,10 @@ static func ring_grew(way: Vector2) -> String:
 	return RING_GREW.format({"way": _compass(way)})
 
 
+static func fireflies_gather(way: Vector2) -> String:
+	return FIREFLIES.format({"way": _compass(way)})
+
+
 ## `herbs`, `mushrooms`: which of the two stand there.
 static func flock_down(way: Vector2, herbs: bool, mushrooms: bool) -> String:
 	return FLOCK_DOWN.format({"what": "약초와 버섯이" if herbs and mushrooms else ("버섯이" if mushrooms else "약초가"), "way": _compass(way)})
@@ -1678,12 +1690,22 @@ static func entrance_herbs(way: Vector2) -> String:
 	return ENTRANCE_HERBS.format({"way": _compass(way)})
 
 
-## `by`: the broken shrine on `land` where it came up.
-static func reclaimed_grew(land: WorldData, by: Vector2i, way: Vector2) -> String:
-	var there: Array[Vector2i] = Reclaimed.lying(land, by)
+static func reclaimed(every: bool) -> String:
+	return RECLAIMED_EVERY if every else RECLAIMED
+
+
+## `all`: the broken shrines on `land` where it came up; `way`: to the first of them.
+static func reclaimed_grew(land: WorldData, all: Array[Vector2i], way: Vector2) -> String:
+	var there: Array[Vector2i] = Reclaimed.lying_by(land, all)
 	var herbs: bool = there.any(func(c: Vector2i) -> bool: return WildGrowth.HEART_OF.has(WorldItems.gatherable_at(land, c)))
 	var mushrooms: bool = there.any(func(c: Vector2i) -> bool: return WildGrowth.RING_OF.has(WorldItems.gatherable_at(land, c)))
-	return RECLAIMED_GREW.format({"what": "약초와 버섯이" if herbs and mushrooms else "버섯이" if mushrooms else "약초가", "way": _compass(way)})
+	var ways: PackedStringArray = []
+	for by: Vector2i in all:
+		var side: String = _compass(way + Vector2(by - all[0]) * Config.TILE)
+		if not ways.has(side):
+			ways.append(side)
+	return (RECLAIMED_GREW if all.size() == 1 else RECLAIMED_GREW_ON).format({"n": all.size(), "way": ", ".join(ways),
+		"what": "약초와 버섯이" if herbs and mushrooms else "버섯이" if mushrooms else "약초가"})
 
 
 static func ring_kept(way: Vector2) -> String:
@@ -2037,6 +2059,10 @@ static func next_enter2(way: Vector2i) -> String:
 	return NEXT_ENTER2.format({"side": entrance2_side(way)})
 
 
+static func next_demon() -> String:
+	return NEXT_DEMON.format({"name": BOSS_DEMON})
+
+
 static func next_enter(map: int, way: Vector2i) -> String:
 	return NEXT_ENTER3.format({"side": entrance2_side(way)}) if map == Config.MAP_DUNGEON3 else next_enter2(way)
 # --- end playtest: guide ---------------------------------------------------------------------------------------------------------
@@ -2096,6 +2122,7 @@ static func hat_note(id: StringName) -> String:
 const ENTRANCE2_OPEN: String = "{side}에 타락한 던전이 열렸습니다"
 const ENTRANCE3_OPEN: String = "{side}의 땅이 갈라졌습니다"
 const ENTRANCE2_HOLDS: String = "성자의 성유물이 타락한 던전에 있습니다"
+const ENTRANCE3_HOLDS: String = "가장 깊은 곳의 성유물이 갈라진 땅에 있습니다"  # 임시, as the two names
 const VILLAGE_UNDRAWN: String = "이 버전에는 이 마을의 그림이 없어 집이 보이지 않습니다"
 ## Named elites (temporary names, 사람에게 물을 것): each kind's first trick and its other one (Config.HERETIC_TRICKS), at most 8 syllables (HeadName).
 const TRICKS: Dictionary[StringName, Array] = {
@@ -2183,7 +2210,7 @@ static func talent_part(kind: StringName) -> String:
 const RELIC_GOT: Dictionary[StringName, String] = {
 	Config.BOSS_RELIC: "성유물을 얻었습니다 · 성물 제작대에서 제단을 1단계로 올리세요",
 	Config.SAINT_RELIC: "성자의 성유물을 얻었습니다 · 성물 제작대에서 제단을 2단계로 올리세요",
-	Config.DEMON_RELIC: "가장 깊은 곳의 성유물을 얻었습니다",  # 임시: 제단 3단계가 들어오면 그 말로
+	Config.DEMON_RELIC: "가장 깊은 곳의 성유물 · 성물 제작대에서 제단을 3단계로 올리세요",  # 임시 이름. With "을 얻었습니다" it is too wide
 }
 const RELIC_FELL: String = "가방이 가득 차 성유물이 바닥에 떨어졌습니다"
 ## The thief's trial (--test-thief): his name, what the screen says all the while, what he is told at the start and on his empty skill slots, how his
@@ -2208,7 +2235,7 @@ const THIEF_ITEM_INFO: Dictionary[StringName, Array] = {
 	&"dagger": ["앞을 짧고 빠르게 벱니다.", "시프가 처음 드는 무기"],
 	&"dagger_t1": ["피해가 {base}의 {t1}%입니다.", "시프의 무기 스킬에 쓰입니다. 모루에서 고칩니다."],
 	&"dagger_t2": ["피해가 {base}의 두 배입니다.", "시프의 무기 스킬에 쓰입니다. 모루에서 고칩니다."],
-	&"dagger_t3": ["피해가 {base}의 2.5배입니다.", "시프의 무기 스킬에 쓰입니다. 모루에서 고칩니다."],
+	&"dagger_t3": ["피해가 {base}의 2.5배이고, 맞히면 곁의 불 하나를 끕니다.", "시프의 무기 스킬에 쓰입니다. 모루에서 고칩니다."],
 }
 const THIEF_SPENDS: String = "연계 %d부터 쓸 수 있고 모두 씁니다"
 const THIEF_RUN_NAME: String = "연계"
@@ -2224,7 +2251,8 @@ const RELIC_USE: String = "성물 제작대에서 씁니다"
 ## playtest2 dungeon2-q6: where the bench the first relic needs is made (an anvil recipe, Config.STATION_RECIPES), said under its goal (one
 ## line would run over the effects' words).
 const RELIC_BENCH_HOW: Dictionary[StringName, String] = {Config.BOSS_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다",
-	Config.SAINT_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다"}
+	Config.SAINT_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다",
+	Config.DEMON_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다"}
 ## The procession (Procession; 임시 글).
 const PROCESSION_COMES: String = "제단의 {way} 사당에서 불빛이 움직입니다 · 밤에 이단의 행렬이 옵니다"
 const PROCESSION_PRAYS: String = "이단의 행렬이 제단의 {way}에서 기도합니다 · 끝나면 땅이 오염됩니다"
@@ -2567,6 +2595,8 @@ const REFUSALS: Dictionary[String, String] = {
 	Crafting.WHY_TIER_MAX: "제단이 이미 가장 높은 단계입니다", Crafting.WHY_NO_ALTAR: "올릴 제단이 없습니다",
 	Crafting.WHY_TIER_LOW: "제단이 아직 0단계입니다 · 먼저 이단의 지도자의 성유물이 필요합니다",
 	Crafting.WHY_TIER_PAST: "제단이 이미 1단계입니다 · 다음은 성자의 성유물이 필요합니다",
+	Crafting.WHY_TIER_LOW1: "제단이 아직 1단계입니다 · 먼저 성자의 성유물이 필요합니다",
+	Crafting.WHY_TIER_PAST2: "제단이 이미 2단계입니다 · 다음은 가장 깊은 곳의 성유물이 필요합니다",
 	Crafting.WHY_ALTAR_CARRIED: "제단을 내려놓은 다음 올리세요", Crafting.WHY_VOW_HELD: "이미 걸었습니다",
 	# The fields.
 	Farming.WHY_NO_GROUND: "밭으로 만들 수 없는 땅입니다", Farming.WHY_TILLED: "이미 갈아 둔 땅입니다", Farming.WHY_DARK: "제단 빛 안에서만 됩니다",
@@ -3248,14 +3278,16 @@ static func resource_how(class_id: String) -> String:
 ## relic's own line (one card row: tests/test_text.gd).
 const UPGRADE_DONE: String = "다 올렸습니다"
 const SAINT_RELIC_FROM: String = "타락한 성자가 남깁니다"
+const DEMON_RELIC_FROM: String = "등불을 삼킨 자가 남깁니다"  # 임시 이름
+const RELIC_FROM: Dictionary[StringName, String] = {Config.SAINT_RELIC: SAINT_RELIC_FROM, Config.DEMON_RELIC: DEMON_RELIC_FROM}
 ## A made upgrade's card while the altar may go higher: the relic of the next (the tier-2 row shows only once that relic was seen).
 const UPGRADE_NEXT: String = "다음은 %s"
 
 
-## The line naming the next upgrade's relic `relic` (and, the saint's, where it comes from).
+## The line naming the next upgrade's relic `relic` (and who leaves it, RELIC_FROM).
 static func upgrade_next(relic: StringName) -> String:
 	var text: String = UPGRADE_NEXT % item(relic)
-	return text + " · " + SAINT_RELIC_FROM if relic == Config.SAINT_RELIC else text
+	return text + " · " + RELIC_FROM[relic] if RELIC_FROM.has(relic) else text
 
 
 # --- R92: the oak village's people (world/villagers.gd, items/villager_talk.gd) ------------------------------------------------------
@@ -3423,6 +3455,7 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["지도자가 쓰러졌다지요. 오랜만에 푹 잤습니다.", {"leader": true, "saint": false}],
 		["성자까지 쉬게 해 주셨군요. 이제 먼 땅에도 풀이 나겠지요.", {"saint": true, "ground": false}],
 		["텃밭은 제가 보고 있을게요. 거긴 불이 땅에 남는다니 발밑부터 보세요.", {"ground": true}],
+		["그쪽이 조용하니 밭일이 손에 잡힙니다. 다음 씨앗을 골라 두려고요.", {"demon": true}],
 		["비가 오면 물뿌리개는 쉬어도 됩니다. 심은 작물은 알아서 젖어요.", {"sky": [Weather.Kind.RAIN]}],
 		["이런 날은 흙이 부드러워서 괭이가 쑥쑥 들어가요.", {"sky": [Weather.Kind.RAIN]}],
 		["안개가 깊네요. 밭두렁에서 발을 헛디디지 않게 조심하세요.", {"sky": [Weather.Kind.FOG]}],
@@ -3449,6 +3482,7 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["풍차가 도니까 빵 굽는 날이 늘었어요. 창문만 열면 냄새가 나지요?", {"tier": 2, "plot": &"mill"}],
 		["성자 이야기를 들었어요. 그분도 이제는 편히 쉬시겠지요.", {"saint": true}],
 		[GROUND_OPEN, {"ground": true}],
+		["손님들이 이제 갈라진 땅 얘기를 안 하세요. 저녁이 뭐냐고만 물으시네요.", {"demon": true}],
 		["비 맞지 말고 처마 밑으로 들어오세요. 수건 드릴까요?", {"sky": [Weather.Kind.RAIN]}],
 		["빗소리 들으면서 마시는 약초 차가 제일이에요.", {"sky": [Weather.Kind.RAIN]}],
 		["안개 낀 날엔 손님들이 길을 헤매요. 등불을 하나 더 걸어 둬야겠어요.", {"sky": [Weather.Kind.FOG]}],
@@ -3474,6 +3508,7 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["성자를 쓰러뜨린 무기라니, 언제 한번 구경시켜 주십시오.", {"saint": true}],
 		["이제 상인도 은광석을 조금 들여옵니다. 급할 때 들러 보십시오.", {"saint": true}],
 		["갈라진 땅 속 돌은 은보다 단단하답니다. 캐 오시면 모루에서 벼려 보십시오.", {"ground": true}],
+		["망치를 내려놓고 한참 서 있었습니다. 급한 일이 없는 날이 오긴 오는군요.", {"demon": true}],
 		["비 오는 날은 쇠가 빨리 식습니다. 손을 재게 놀려야지요.", {"sky": [Weather.Kind.RAIN]}],
 		["이 비에 장작까지 젖으면 큰일입니다.", {"sky": [Weather.Kind.RAIN]}],
 		["안개가 끼면 망치 소리가 멀리 못 갑니다. 조용해서 좋다는 사람도 있더군요.", {"sky": [Weather.Kind.FOG]}],
@@ -3498,6 +3533,7 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["이단 사당을 부수면 그 구역은 더 번지지 않습니다. 풍차 위에서 다 보이지요.", {"saint": false}],
 		["성자가 잠든 뒤로 먼 하늘이 맑아졌습니다. 자꾸 올려다보게 되네요.", {"saint": true, "ground": false}],
 		["풍차 위에 올라가면 갈라진 땅이 보입니다. 한 번 보고 얼른 내려왔습니다.", {"ground": true}],
+		["이제는 풍차 위에서 그쪽을 봐도 괜찮습니다. 내려오기가 싫어지네요.", {"demon": true}],
 		["비가 오면 밀가루가 눅눅해집니다. 자루를 안으로 들여야겠어요.", {"sky": [Weather.Kind.RAIN]}],
 		["풍차 지붕을 두드리는 빗소리가 꼭 박수 같지 않습니까?", {"sky": [Weather.Kind.RAIN]}],
 		["안개 낀 날 풍차 위에 서면 구름 속에 있는 것 같아요.", {"sky": [Weather.Kind.FOG]}],
@@ -3513,6 +3549,7 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 const VILLAGER_ASKS: Dictionary[StringName, Dictionary] = {
 	&"farmer": {
 		&"meat": "고된 날엔 고깃국이 제일이지요. {item} {n}개만 구해 주시면 은화 {money}닢 드릴게요.",
+		&"roast_meat": "밭에서 먹을 점심을 못 챙겨 나왔습니다. {item} {n}개만 구해 주시면 은화 {money}닢 드릴게요.",
 		&"potion_buff": "오늘은 밭을 두 뙈기나 갈아야 해요. {item} {n}개만 부탁드려요. 은화 {money}닢 드릴게요.",
 		&"wild_healing": "모종으로 쓸 {item}가 모자랍니다. {n}개만 구해 주시면 은화 {money}닢을 드릴게요.",
 		&"wild_buff": "허리가 뻐근해서 {item}를 달여 먹으려고요. {n}개만 부탁드려요. 은화 {money}닢이면 될까요?",
@@ -3524,6 +3561,7 @@ const VILLAGER_ASKS: Dictionary[StringName, Dictionary] = {
 		&"crystal_fire": "손님방 등잔에 넣을 결정이 필요해요. {item}이나 하나만 부탁드려요. 은화 {money}닢 드릴게요.",
 		&"torch": "밤길 가시는 손님께 들려 드릴 {item}이 떨어졌어요. {n}개만 부탁드려요. 은화 {money}닢이에요.",
 		&"meat": "저녁에 스튜를 끓이려는데 {item}가 없네요. {n}개만 구해 주시면 은화 {money}닢 드릴게요.",
+		&"mushroom_soup": "감기 든 손님이 계셔서요. {item} {n}그릇만 부탁드려요. 은화 {money}닢 드릴게요.",
 		&"log": "난로에 넣을 {item}가 간당간당해요. {n}개만 부탁드려요. 은화 {money}닢을 챙겨 둘게요.",
 		&"wild_healing": "손님들께 {item} 차를 내드리고 싶어요. {n}개만 구해 주시면 은화 {money}닢 드릴게요.",
 		&"potion_healing": "다친 손님이 있어서요. {item} {n}개만 구해 주실 수 있나요? 은화 {money}닢을 드릴게요.",
@@ -3537,6 +3575,7 @@ const VILLAGER_ASKS: Dictionary[StringName, Dictionary] = {
 		&"stone_a": "화덕 벽에 금이 갔습니다. {item}이나 {n}개만 모아 주십시오. 은화 {money}닢 드리지요.",
 		&"ingot_copper": "경첩을 만들려는데 {item}가 모자랍니다. {n}개에 은화 {money}닢, 어떻습니까?",
 		&"ore_silver": "제단 등잔을 손보려고 합니다. {item} {n}개만 구해 주시면 은화 {money}닢을 드리지요.",
+		&"ore_third": "한번 녹여 보고 싶은 돌이 있습니다. {item} {n}개만 캐 오시면 은화 {money}닢을 드리지요.",
 		&"crystal_fire": "연장에 박을 결정이 필요합니다. {item}이나 하나만 가져다주십시오. 은화 {money}닢 드리지요.",
 	},
 	&"miller": {
@@ -3546,6 +3585,7 @@ const VILLAGER_ASKS: Dictionary[StringName, Dictionary] = {
 		&"wild_buff": "밀가루 자루를 나르다 지쳤습니다. {item} {n}개만 구해 주시겠어요? 은화 {money}닢 드릴게요.",
 		&"log": "굴대를 받칠 {item}가 있어야겠어요. {n}개 가져다주시면 은화 {money}닢을 드리겠습니다.",
 		&"meat": "빵만 먹고 살 수는 없더군요. {item} {n}개만 구해 주시면 은화 {money}닢 드릴게요.",
+		&"pot_stew": "오늘은 다 같이 둘러앉아 먹고 싶습니다. {item} 하나만 끓여다 주시면 은화 {money}닢 드릴게요.",
 		&"ingot_copper": "맷돌 축에 두를 {item}가 모자랍니다. {n}개만 부탁드려요. 은화 {money}닢입니다.",
 	},
 }

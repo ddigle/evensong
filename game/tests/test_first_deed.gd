@@ -583,6 +583,7 @@ func _check_session() -> void:
 	main.net.members = {1: me}
 	main.net.local = me
 	var combat: NetCombat = NetCombat.new()
+	combat.known = true
 	main.net.client.combat = combat
 	var go: Callable = func(data: WorldData) -> void:
 		p.data = data
