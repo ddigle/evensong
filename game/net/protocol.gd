@@ -377,7 +377,7 @@ extends RefCounted
 ## 4-6 zero or the state is refused), and a CRAFT's recipe is a u16 (3 B: the recipes will pass 256). A version 28 peer on either
 ## side hears `refused: version` (the one new RPC, the collection message's below, sorts after every older one).
 ## The cells of each piece: an item with durability adds, after its durability, u8 inscription (ItemStack.inscription: bits 0-3 a rune, 4-5 a
-## second element, 6-7 zero) and u8 tempered uses (0..Config.HAMMER_KEEPS), so its slot in the inventory message and the sheet is 7 B (an item
+## second element, 6-7 the rune stone) and u8 tempered uses (0..Config.HAMMER_KEEPS), so its slot in the inventory message and the sheet is 7 B (an item
 ## without is 3 B as before), a chest slot (the chest edit, the snapshot's chests) 7 B. A set bit 6 or 7, more uses than the most, or either on
 ## an item that does not wear refuses the slot. The runes are the elites' talents (Talents: cut in alone, carried here); nothing sets a second element yet.
 ## The collection: its block in the surface's snapshot is COLLECTION_SIZE (292 B) whatever the table holds: 16 B the rows registered (row i in

@@ -288,7 +288,7 @@ const STACK_BYTES_V6: int = 5
 
 
 ## M7c: a chest slot's stack at `at` (STACK_BYTES): u8 item index + 1 (0 = empty), u8 count, u8 grade, u16 durability left, (v29) u8
-## inscription (ItemStack.inscription: bits 0-3 the rune, 4-5 the second element, 6-7 zero), u8 tempered uses (0..Config.HAMMER_KEEPS); both 0
+## inscription (ItemStack.inscription: bits 0-3 the rune, 4-5 the second element, 6-7 the rune stone), u8 tempered uses (0..Config.HAMMER_KEEPS); both 0
 ## for an item that does not wear.
 static func write_stack(out: PackedByteArray, at: int, st: ItemStack) -> void:
 	if st == null:
@@ -334,7 +334,7 @@ static func valid_stack(st: ItemStack) -> bool:
 	var def: ItemDB.ItemDef = ItemDB.get_def(st.id)
 	return def != null and st.count >= 1 and st.count <= def.stack_max and ItemDB.valid_grade(st.id, st.grade) \
 		and st.durability >= 0 and st.durability <= def.durability and st.rune >= 0 and st.rune <= ItemStack.RUNE_MAX \
-		and st.element2 >= 0 and st.element2 <= ItemStack.ELEMENT2_MAX and ItemStack.marks_refusal(def, st.inscription(), st.tempered).is_empty()
+		and st.element2 >= 0 and st.element2 <= ItemStack.ELEMENT2_MAX and st.stone >= 0 and st.stone <= ItemStack.STONE_MAX and ItemStack.marks_refusal(def, st.inscription(), st.tempered).is_empty()
 
 
 static func _write_edit(out: PackedByteArray, at: int, edit: WorldEdit) -> void:

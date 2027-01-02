@@ -6116,12 +6116,15 @@ func _name_row(named: bool) -> String:
 
 ## The last of all the row has to say (after _tower_says), to who has a name by a vow and the whole suit of silver: the next he has not got, till he has them all. Not
 ## while he has elites to count, on a day he tried (_tried_on), or once he was shown it for NAME_ROW_TICKS that day. Looked for as often as the row's own word (_aside).
+## The merchant's rune stone is told of in its place and its time, for one day in a run of the game (docs/design/gear.md "룬", ○ 총괄: once, and not beside the name).
 var _next_name: String = ""
 ## PROVISIONAL (○, docs/design/gear-late.md): a minute and a half of a day's fifteen. With nothing else to say the row would stand most of some days.
 const NAME_ROW_TICKS: int = 90 * 60
 ## How long it stood before him on `_name_day` (ticks it was seen, not under a window; not in the file).
 var _name_told: int = 0
 var _name_day: String = ""
+## The day the stone was told of ("": not yet).
+var _stone_day: String = ""
 
 
 func _next_name_says(map: int) -> String:
@@ -6132,10 +6135,26 @@ func _next_name_says(map: int) -> String:
 		if _name_day != today:
 			_name_day = today
 			_name_told = 0
-		var says: bool = _named_by_vow() and _tried_on != today and _name_told < NAME_ROW_TICKS and _elites_begun().is_empty() and silver_wanted(player.inventory, player.class_id()).is_empty() \
+		var says: bool = _named_by_vow() and _name_told < NAME_ROW_TICKS and _elites_begun().is_empty() and silver_wanted(player.inventory, player.class_id()).is_empty() \
 			and arena_here() != null and not Breath.in_fight(arena_here(), player)
-		_next_name = _name_row(true) if says else ""
+		var stone: int = stone_to_buy(player.inventory, _station_chests, world_shop(), world_progress()) if says and (_stone_day.is_empty() or _stone_day == today) else RuneStone.NONE
+		if stone > RuneStone.NONE:
+			_stone_day = today
+			_next_name = NamesKo.hint_stone(stone)
+		else:
+			_next_name = _name_row(true) if says and _tried_on != today else ""
 	return _next_name
+
+
+## The rune stone `shop` has for who carries bag `inv` and its price, while none is in a piece of his nor lies with him or in `stores` (RuneStone.NONE: none).
+static func stone_to_buy(inv: Inventory, stores: Dictionary[StringName, Array], shop: Shop, progress: WorldProgress) -> int:
+	if Gear.all_of(inv).any(func(s: ItemStack) -> bool: return s != null and s.stone > RuneStone.NONE):
+		return RuneStone.NONE
+	for stone: int in range(1, RuneStone.ITEMS.size()):
+		var id: StringName = RuneStone.ITEMS[stone]
+		if count_with(stores, &"sword_t2", inv, Crafting.Ingredient.new(id, 1)) == 0 and shop != null and Shop.sells_now(id, progress) and shop.left_of(id) > 0 and Shop.money_in(inv) >= Shop.price_of(id):
+			return stone
+	return RuneStone.NONE
 
 
 ## The first kind whose talents are open to `t`'s character while no silver piece of `class_id`'s own in bag `inv` they go into has one, and what one takes is

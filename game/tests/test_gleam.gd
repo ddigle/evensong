@@ -47,8 +47,8 @@ static func _bag(weapon: ItemStack, ingots: int) -> Inventory:
 func _check_rows() -> void:
 	var rows: Array[Crafting.Recipe] = Crafting.recipes().filter(func(r: Crafting.Recipe) -> bool: return r.gleams)
 	check_eq(rows.size(), Config.CLASSES.size(), "one for each class's weapon")
-	var end: int = Crafting.recipes().size() - Config.SILVER_TOOL_RECIPES.size()
-	check_eq(Crafting.recipes().slice(end - rows.size(), end), rows, "after every other row but the silver axe's, whose index a CRAFT sends")
+	var end: int = Crafting.recipes().size() - Config.SILVER_TOOL_RECIPES.size() - 8  # and a rune stone's (test_rune_stone)
+	check_eq(Crafting.recipes().slice(end - rows.size(), end), rows, "after every other row but the silver axe's and a rune stone's, whose index a CRAFT sends")
 	for class_id: String in Config.CLASSES:
 		var r: Crafting.Recipe = _row(class_id)
 		check(r != null and r.output == Vow.silver(class_id) and r.allows(class_id) and Config.CLASSES.count(class_id) == 1 and not r.classes.size() > 1, "%s: his own weapon's" % class_id)

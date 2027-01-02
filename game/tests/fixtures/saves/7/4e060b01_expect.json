@@ -44,6 +44,6 @@
 	"heretic_marks": {"0":[[1,true,0,false,false],[2,true,0,false,true]],"1":[[1,false,2,false,false],[2,false,0,true,true]],"2":[[1,false,1,false,false],[2,true,0,false,false]]},
 	"boss3": [2,77,5,9,[3,0],[true,false]],
 	"procession": [1,2,2400,20],
-	"fitted": {"world": ["surface: the shop's stock matched to this game's 18 offers (14 saved)"]},
+	"fitted": {"world": ["surface: the shop's stock matched to this game's 19 offers (14 saved)"]},
 	"made": {"did":["map 1 mined 2 cracked 1","map 1 heretics 2","map 1 boss dead true","tier 1","map 2 mined 2 cracked 1","map 2 heretics 2","map 2 boss dead true","tier 2","altar from 62,46 to 54,40","built stone_floor stone_floor stone_wall stone_wall door lantern workbench storage_chest","chest 0:wild_healing x5 (fine), 1:ingot_copper x3, 2:log x7, 3:pickaxe_t1 x1 [90/120]","fields tilled 3","trees 2","purified 7","spread clock=9/15 entrance@72,47 zone=4 hp=0 taken=40; shrine@12,15 zone=3 hp=57 taken=40; shrine@40,33 zone=2 hp=0 taken=0 stopped; shrine@48,78 zone=1 hp=60 taken=40; entrance@6,40 zone=5 hp=0 taken=0 stopped","deaths 1","wider cells: pieces, hat hidden, pinned potion_healing_common, collection counts and chosen skills, day 2, calls paid, marks on 5 heretics, priest 2","by hand into the files: BOS3's fight, PROC, gifts, a later build's keys"],"tag":"4e060b01"}
 }

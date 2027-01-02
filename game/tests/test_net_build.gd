@@ -324,6 +324,7 @@ func _check_inventory_codec_v8() -> void:
 	# format-29: a piece's inscription (a rune, a second element) and tempered uses ride after its durability.
 	inv.stack_at(0).rune = ItemStack.RUNE_MAX
 	inv.stack_at(0).element2 = ItemStack.ELEMENT2_MAX
+	inv.stack_at(0).stone = ItemStack.STONE_MAX
 	inv.stack_at(0).tempered = Config.HAMMER_KEEPS
 	inv.armor.rune = 2
 	inv.armor.tempered = 1
@@ -338,9 +339,9 @@ func _check_inventory_codec_v8() -> void:
 		check(back.stacks[0].id == &"sword_t1" and back.stacks[0].durability == 77 and back.stacks[2].durability == 0
 			and back.stacks[1].count == 40 and back.stacks[1].durability == 0, "durability rides with each gear stack (77, 0)")
 		check(back.armor != null and back.armor.id == &"armor_t1" and back.armor.durability == 61, "the armour worn and its 61")
-		check(back.stacks[0].rune == ItemStack.RUNE_MAX and back.stacks[0].element2 == ItemStack.ELEMENT2_MAX and back.stacks[0].tempered == Config.HAMMER_KEEPS
-			and not back.stacks[1].marked() and not back.stacks[2].marked() and back.armor.rune == 2 and back.armor.element2 == 0 and back.armor.tempered == 1,
-			"format-29: rune 15, second element 3 and tempered uses ride with the sword, the armour's too; the bow has none (%s | %s)" % [back.stacks[0], back.armor])
+		check(back.stacks[0].rune == ItemStack.RUNE_MAX and back.stacks[0].element2 == ItemStack.ELEMENT2_MAX and back.stacks[0].stone == ItemStack.STONE_MAX and back.stacks[0].tempered == Config.HAMMER_KEEPS
+			and not back.stacks[1].marked() and not back.stacks[2].marked() and back.armor.rune == 2 and back.armor.element2 == 0 and back.armor.stone == 0 and back.armor.tempered == 1,
+			"format-29: rune 15, second element 3, rune stone 3 and tempered uses ride with the sword, the armour's too; the bow has none (%s | %s)" % [back.stacks[0], back.armor])
 		var mine: Inventory = Inventory.new()
 		SessionClient.take_inventory(mine, back, back.selected)
 		check(mine.describe() == inv.describe() and Gear.describe(mine.armor) == Gear.describe(inv.armor) and Storage.same_stack(mine.armor, inv.armor)
@@ -361,10 +362,6 @@ func _check_inventory_codec_v8() -> void:
 	b.append(0)
 	cases["a byte after the armour slot"] = b
 	# format-29: the sword's inscription is the byte after its durability (header + 5), its tempered uses the next.
-	for bit: int in [0x40, 0x80]:
-		b = bytes.duplicate()
-		b[NetProtocol.INVENTORY_HEADER + 5] |= bit
-		cases["a sword's inscription with bit 0x%x set" % bit] = b
 	b = bytes.duplicate()
 	b[NetProtocol.INVENTORY_HEADER + 6] = Config.HAMMER_KEEPS + 1
 	cases["a sword tempered %d times over" % (Config.HAMMER_KEEPS + 1)] = b
@@ -382,19 +379,20 @@ func _check_chest_edit_codec() -> void:
 	var put: ItemStack = ItemStack.new(&"sword_t1", 1, 0, 33)
 	put.rune = 9  # format-29: the slot's last two bytes: the inscription (a rune, a second element) and the tempered uses
 	put.element2 = 2
+	put.stone = 1
 	put.tempered = 4
 	var e: EditLog.WorldEdit = EditLog.WorldEdit.chest_slot(Vector2i(62, 44), 15, put)
 	var bytes: PackedByteArray = EditLog.encode_one(e, 9, Config.MAP_SURFACE)
 	check_eq(bytes.size(), 18, "a chest slot edit is 18 B (format-29: 16 before the two bytes of a piece's cells)")
-	check(EditLog.STACK_BYTES == 7 and bytes[EditLog.HEADER_SIZE + 11] == (9 | 2 << 4) and bytes[EditLog.HEADER_SIZE + 12] == 4,
-		"a chest slot is 7 B; the inscription byte is rune | element << 4, the tempered uses after it")
+	check(EditLog.STACK_BYTES == 7 and bytes[EditLog.HEADER_SIZE + 11] == (9 | 2 << 4 | 1 << 6) and bytes[EditLog.HEADER_SIZE + 12] == 4,
+		"a chest slot is 7 B; the inscription byte is rune | element << 4 | rune stone << 6, the tempered uses after it")
 	var back: Array = EditLog.decode_one(bytes)
 	var be: EditLog.WorldEdit = back[1]
 	var idx: int = back[0]
 	check(idx == 9 and be != null and be.kind == EditLog.Kind.CHEST and be.cell == Vector2i(62, 44) and be.value == 15
 		and be.stack != null and be.stack.id == &"sword_t1" and be.stack.durability == 33, "the chest slot edit round trips")
-	check(be != null and be.stack != null and be.stack.rune == 9 and be.stack.element2 == 2 and be.stack.tempered == 4 and Storage.same_stack(be.stack, put),
-		"with its rune, second element and tempered uses")
+	check(be != null and be.stack != null and be.stack.rune == 9 and be.stack.element2 == 2 and be.stack.stone == 1 and be.stack.tempered == 4 and Storage.same_stack(be.stack, put),
+		"with its rune, second element, rune stone and tempered uses")
 	var plain_edit: PackedByteArray = EditLog.encode_one(EditLog.WorldEdit.chest_slot(Vector2i(62, 44), 15, ItemStack.new(&"sword_t1", 1, 0, 33)), 9, Config.MAP_SURFACE)
 	check(plain_edit.size() == 18 and plain_edit[EditLog.HEADER_SIZE + 11] == 0 and plain_edit[EditLog.HEADER_SIZE + 12] == 0, "a piece with none: both bytes 0")
 	var empty_e: Array = EditLog.decode_one(EditLog.encode_one(EditLog.WorldEdit.chest_slot(Vector2i(1, 2), 0, null), 0))
@@ -420,10 +418,6 @@ func _check_chest_edit_codec() -> void:
 	b = EditLog.encode_one(EditLog.WorldEdit.chest_slot(Vector2i(1, 2), 0, ItemStack.new(&"stone_a", 5, 0)), 0)
 	b.encode_u16(EditLog.HEADER_SIZE + 9, 4)
 	cases["durability on stones"] = b
-	for bit: int in [0x40, 0x80]:  # format-29
-		b = bytes.duplicate()
-		b[EditLog.HEADER_SIZE + 11] |= bit
-		cases["an inscription with bit 0x%x set" % bit] = b
 	b = bytes.duplicate()
 	b[EditLog.HEADER_SIZE + 12] = Config.HAMMER_KEEPS + 1
 	cases["%d tempered uses (the most is %d)" % [Config.HAMMER_KEEPS + 1, Config.HAMMER_KEEPS]] = b
@@ -500,9 +494,6 @@ func _check_snapshot_chests() -> void:
 	var armour_at: int = at + 2 + 4 + EditLog.STACK_BYTES * 15  # format-29: the first chest's last slot (the armour): 7 B, the cells its last two
 	check(raw[armour_at] == ItemDB.index_of(&"armor_t1") + 1 and raw[armour_at + 5] == (ItemStack.RUNE_MAX | ItemStack.ELEMENT2_MAX << 4)
 		and raw[armour_at + 6] == Config.HAMMER_KEEPS and raw[at + 2 + 4 + 5] == 0 and raw[at + 2 + 4 + 6] == 0, "the armour's cells are where the test expects them")
-	b = raw.duplicate()
-	b[armour_at + 5] |= 0x80
-	cases["an inscription with bit 7 set"] = b
 	b = raw.duplicate()
 	b[armour_at + 6] = Config.HAMMER_KEEPS + 1
 	cases["%d tempered uses" % (Config.HAMMER_KEEPS + 1)] = b

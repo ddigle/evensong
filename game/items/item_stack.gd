@@ -17,11 +17,14 @@ var tempered: int = 0
 ## uses. The runes from 1 up are the elites' talents (Talents, whose numbers those are); no rule reads a second element yet.
 var rune: int = 0
 var element2: int = 0
+## The rune stone set into it (RuneStone), 0 = none, 1..STONE_MAX (one this build has no rule for is carried as it is).
+var stone: int = 0
+## Its last use went by without wearing it (RuneStone.spares). Not in the files, nor on the wire.
+var spared: bool = false
 
 const RUNE_MAX: int = 15
 const ELEMENT2_MAX: int = 3
-## The inscription byte's bits in use: 0-3 the rune, 4-5 the second element. Bits 6-7 are the place of a first element and must be 0.
-const INSCRIPTION_BITS: int = 0x3f
+const STONE_MAX: int = 3
 
 
 ## `p_durability` -1 = full (the item's ItemDef.durability).
@@ -72,6 +75,7 @@ func copy() -> ItemStack:
 	c.tempered = tempered
 	c.rune = rune
 	c.element2 = element2
+	c.stone = stone
 	return c
 
 
@@ -82,9 +86,9 @@ func part(n: int) -> ItemStack:
 	return c
 
 
-## format-29: the inscription as the wire and the files carry it, one byte: bits 0-3 the rune, 4-5 the second element, 6-7 zero.
+## format-29: the inscription as the wire and the files carry it, one byte: bits 0-3 the rune, 4-5 the second element, 6-7 the rune stone.
 func inscription() -> int:
-	return clampi(rune, 0, RUNE_MAX) | (clampi(element2, 0, ELEMENT2_MAX) << 4)
+	return clampi(rune, 0, RUNE_MAX) | (clampi(element2, 0, ELEMENT2_MAX) << 4) | (clampi(stone, 0, STONE_MAX) << 6)
 
 
 ## format-29: the tempered uses as the wire and the files carry them, one byte (a writer never sends more than a reader takes).
@@ -96,6 +100,7 @@ func tempered_byte() -> int:
 func inscribe(byte: int) -> void:
 	rune = byte & 0x0f
 	element2 = (byte >> 4) & 0x03
+	stone = (byte >> 6) & 0x03
 
 
 ## The second element's name (Element.ALL), &"" for none.
@@ -105,17 +110,15 @@ func element2_name() -> StringName:
 
 ## Whether it carries anything of format-29's cells (an inscription or tempered uses): false for every item that does not wear.
 func marked() -> bool:
-	return rune != 0 or element2 != 0 or tempered != 0
+	return rune != 0 or element2 != 0 or stone != 0 or tempered != 0
 
 
 ## format-29: why inscription byte `byte` and `uses` tempered uses may not be on an item of `def` ("" = they may; the wire and a chest's cell
-## refuse on it): a bit outside INSCRIPTION_BITS, either on an item that does not wear (its kind: a broken piece still wears), more uses than
+## refuse on it): either on an item that does not wear (its kind: a broken piece still wears), more uses than
 ## Config.HAMMER_KEEPS (a world file and a character file cut that to the most, with a fit note, before this is asked).
 static func marks_refusal(def: ItemDB.ItemDef, byte: int, uses: int) -> String:
 	if def == null:
 		return "no item"
-	if byte & ~INSCRIPTION_BITS:
-		return "%s inscription %d: bits 6 and 7 must be 0" % [def.id, byte]
 	if def.durability <= 0 and (byte != 0 or uses != 0):
 		return "%s does not wear: it has no inscription and no tempered uses (%d, %d)" % [def.id, byte, uses]
 	if uses < 0 or uses > Config.HAMMER_KEEPS:
@@ -125,6 +128,6 @@ static func marks_refusal(def: ItemDB.ItemDef, byte: int, uses: int) -> String:
 
 func _to_string() -> String:
 	var dur: String = "" if max_durability() <= 0 or not worn() else " [%d/%d]" % [durability, max_durability()]
-	var marks: String = ("" if rune == 0 else " rune=%d" % rune) + ("" if element2 == 0 else " element2=%d" % element2) \
+	var marks: String = ("" if rune == 0 else " rune=%d" % rune) + ("" if element2 == 0 else " element2=%d" % element2) + ("" if stone == 0 else " stone=%d" % stone) \
 		+ ("" if tempered == 0 else " tempered=%d" % tempered)
 	return "%s x%d%s%s%s" % [id, count, "" if grade == ItemDB.Grade.NONE else " (%s)" % ItemDB.GRADE_NAMES[grade], dur, marks]

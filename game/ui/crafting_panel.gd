@@ -198,6 +198,9 @@ func refresh() -> void:
 		now.append_array(Crafting.recipes_for(station.kind).filter(func(v: Crafting.Recipe) -> bool: return (v.tomb or v.day) and vows.has(v.vow)))
 		cuts = Crafting.recipes_for(station.kind).filter(func(v: Crafting.Recipe) -> bool: return v.rune > 0 and talents != null and talents.open(v.rune) \
 			and v.allows(class_id) and Gear.to_enchant(inventory, v.inputs[0].items()) != null)
+		# A rune stone's rows while there is one to set, and the one just pressed till the window is closed.
+		cuts.append_array(Crafting.recipes_for(station.kind).filter(func(v: Crafting.Recipe) -> bool: return v.stone > RuneStone.NONE \
+			and Gear.to_enchant(inventory, v.inputs[0].items()) != null and (recipes.has(v) or Crafting.have_input(inventory, v.inputs[1], Crafting.stores(v, chests)) > 0)))
 		var silver: StringName = Vow.silver(class_id)
 		if progress != null:
 			progress.name_gleams = deeds.gleams_on(silver, class_id)
@@ -827,7 +830,7 @@ func _inputs(i: int, short: Array[Crafting.Ingredient] = []) -> void:
 	var from: Array[WorldData.Chest] = Crafting.stores(r, chests)
 	var free: int = inputs_max() - inputs_shown(r)
 	for ing: Crafting.Ingredient in r.inputs:
-		var piece: ItemStack = Gear.to_enchant(inventory, ing.items(), r.rune) if ing.stays else null  # R89: as worn as it is
+		var piece: ItemStack = Gear.to_enchant(inventory, ing.items(), r.rune, r.stone) if ing.stays else null  # R89: as worn as it is
 		var parts: Array[Array] = parts_of(r, ing, free, raw_of(r, ing) if short.is_empty() else &"")
 		free -= parts.size() - 1
 		for part: Array in parts:
@@ -863,7 +866,7 @@ func parts_of(r: Crafting.Recipe, ing: Crafting.Ingredient, free: int, raw: Stri
 		return out
 	var there: int = Crafting.have_input(inventory, ing, from)
 	if raw.is_empty() or there > 0:
-		var goes_on: ItemStack = Gear.to_enchant(inventory, ing.items(), r.rune) if r.rune > 0 and ing.stays else null  # the very one it is cut into
+		var goes_on: ItemStack = Gear.to_enchant(inventory, ing.items(), r.rune, r.stone) if (r.rune > 0 or r.stone > RuneStone.NONE) and ing.stays else null  # the very one it is cut into
 		out.append([goes_on.id if goes_on != null else Crafting.shown_input(inventory, ing, from), ing.count if raw.is_empty() or free < 1 else there, ing])
 	if not raw.is_empty() and (there == 0 or free > 0):
 		var by: Crafting.Recipe = Crafting.made_here(r, ing)

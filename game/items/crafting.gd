@@ -86,6 +86,7 @@ const WHY_NOTHING_TO_REPAIR: String = "nothing to repair"
 const WHY_BROKEN_PIECE: String = "broken: repair it first"
 const WHY_HAS_ELEMENT: String = "it has that element already"
 const WHY_HAS_TALENT: String = "it has that talent already"
+const WHY_HAS_STONE: String = "it has that rune stone already"
 const WHY_GLEAMS: String = "that name has its gleam already"
 ## M7-fix: a repair while Gear.repair_on is off (Config.GEAR_REPAIR_AT_ANVIL; M7-rf: on by the human's decision, so only a
 ## test that turns the switch off reaches it).
@@ -157,12 +158,14 @@ class Recipe:
 	## What it cuts into that piece (Talents; 0 = none), whose element stays. The panel shows such a row only to whom it is open (CraftingPanel.talents), and a
 	## host is never asked for one.
 	var rune: int = 0
+	## The rune stone it sets into that piece (RuneStone; 0 = none), which is its second input. The panel shows such a row to whoever has one there.
+	var stone: int = RuneStone.NONE
 	## It puts the gleam on the name that piece goes by (Vow.put_gleam), nothing on the piece.
 	var gleams: bool = false
 
-	## A row of the piece he has with him that says so itself, by what only his character knows: a talent's, a name's gleam (CraftingPanel.refresh shows it).
+	## A row of the piece he has with him that says so itself, by what only his character knows or by what he has there: a talent's, a name's gleam, a rune stone's (CraftingPanel.refresh shows it).
 	func for_him() -> bool:
-		return rune > 0 or gleams
+		return rune > 0 or gleams or stone > RuneStone.NONE
 
 	## An enchant whose element comes off an older piece (its second input, which stays too, plain) and takes no crystals.
 	func moves() -> bool:
@@ -345,6 +348,7 @@ static func _build_chain() -> void:
 	for class_id: String in Config.CLASSES:
 		_add_gleam(Vow.silver(class_id), class_id)
 	_add_rows(Config.SILVER_TOOL_RECIPES)
+	_add_stones()
 	if ItemDB.trial():
 		_build_blades()
 
@@ -372,6 +376,32 @@ static func _add_talents() -> void:
 			crystals.others.append_array(Element.CRYSTALS.slice(1))
 			r.inputs.append_array([piece, Ingredient.new(&"ingot_silver", Config.TALENT_INGOTS), crystals])
 			_recipes.append(r)
+
+
+## A rune stone set into a piece of the better gear, at the anvil, anyone's: a row for each piece.
+static func _add_stones() -> void:
+	for stone: int in range(1, RuneStone.ITEMS.size()):
+		for item: StringName in Element.gear().filter(func(id: StringName) -> bool: return RuneStone.fits(id, stone) and not Config.THIEF_GEAR.has(id)):
+			var r: Recipe = Recipe.new()
+			r.id = StringName("stone_%d_%s" % [stone, item])
+			r.station = ANVIL
+			r.stone = stone
+			r.output = item
+			var piece: Ingredient = Ingredient.new(item, 1)
+			piece.stays = true
+			for element: StringName in Element.ALL:
+				piece.others.append(Element.variant(item, element))
+			r.inputs.append_array([piece, Ingredient.new(RuneStone.ITEMS[stone], 1)])
+			_recipes.append(r)
+
+
+## The piece that row `r`, an enchant, changes (Gear.to_enchant; null: he has none with him), and whether there are two for it to choose from.
+static func piece_for(r: Recipe, inv: Inventory) -> ItemStack:
+	return Gear.to_enchant(inv, r.inputs[0].items(), r.rune, r.stone)
+
+
+static func two_for(r: Recipe, inv: Inventory) -> bool:
+	return Gear.two_to_enchant(inv, r.inputs[0].items(), r.rune, r.stone)
 
 
 ## The gleam of the name `weapon`, the silver one of `class_id`, goes by (Vow.gleams), at the anvil.
@@ -1302,6 +1332,8 @@ static func _refusal(r: Recipe, class_id: String, inv: Inventory, progress: Worl
 		return WHY_NOTHING_TO_REPAIR  # its row too stays after it was made
 	if r.rune > 0 and Gear.to_enchant(inv, r.inputs[0].items(), r.rune) == null and Gear.to_enchant(inv, r.inputs[0].items()) != null:
 		return WHY_HAS_TALENT
+	if r.stone > RuneStone.NONE and piece_for(r, inv) == null and Gear.to_enchant(inv, r.inputs[0].items()) != null:
+		return WHY_HAS_STONE
 	if r.gleams and progress != null and progress.name_gleams:
 		return WHY_GLEAMS
 	if r.enchants() and Gear.to_enchant(inv, r.inputs[0].items()) == null and Gear.to_enchant(inv, [r.output] as Array[StringName]) != null:
@@ -1311,7 +1343,7 @@ static func _refusal(r: Recipe, class_id: String, inv: Inventory, progress: Worl
 			return WHY_MISSING
 	if r.is_repair():
 		return ""
-	if r.enchants() and r.inputs.any(func(i: Ingredient) -> bool: return i.stays and Gear.to_enchant(inv, i.items(), r.rune).broken()):
+	if r.enchants() and r.inputs.any(func(i: Ingredient) -> bool: return i.stays and Gear.to_enchant(inv, i.items(), r.rune, r.stone).broken()):
 		return WHY_BROKEN_PIECE  # R89: no element works on it, and the crystals would be gone
 	if r.is_upgrade() or r.enchants() or not room:
 		return ""  # no item out (R89: or none new): no room needed
@@ -1397,9 +1429,10 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 		o.piece = target
 		return o
 	if r.enchants():
-		var piece: ItemStack = Gear.to_enchant(inv, r.inputs[0].items(), r.rune)
+		var piece: ItemStack = piece_for(r, inv)
 		o.stored += _take_inputs(r, inv, chests)
 		if r.for_him():
+			piece.stone = r.stone if r.stone > RuneStone.NONE else piece.stone
 			piece.rune = r.rune if r.rune > 0 else piece.rune  # its element stays, and so does what is left of it; a gleam is the name's (Main)
 			inv.changed.emit()
 			o.item = piece.id
