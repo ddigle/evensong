@@ -849,6 +849,28 @@ func _check_pause() -> void:
 	main.pause_menu.close()
 	p.make_frame(Vector2i.ZERO, p.sim_position, true, false, true, false)
 	check(not p._hold_taken, "closed with Esc: a button held since before is not swallowed")
+	# One that went down in the menu (on a slider) is, until it is up; let go in there, it is not.
+	for let_go: bool in [false, true]:
+		p.clear_input_buffer()
+		p.make_frame(Vector2i.ZERO, p.sim_position, true, false, false)
+		await await_frames(3)
+		main.pause_menu.open()
+		for down: bool in ([true, false] if let_go else [true]) as Array[bool]:
+			var click: InputEventMouseButton = InputEventMouseButton.new()
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.pressed = down
+			click.position = Vector2(-9000, -9000)  # (on no button)
+			click.global_position = click.position
+			main.get_viewport().push_input(click)
+		main.pause_menu.close()
+		for i: int in 3:
+			var held: NetProtocol.InputFrame = p.make_frame(Vector2i.ZERO, p.sim_position, true, false, true)
+			if not let_go:
+				check(p._hold_taken and held.op == NetProtocol.Op.NONE, "tick %d: pressed in the menu, still down as it closed: no blow" % i)
+			elif i == 0:
+				check_eq(held.op, NetProtocol.Op.USE, "pressed and let go in the menu: held after it, it is a blow")
+	p.clear_input_buffer()
+	p.make_frame(Vector2i.ZERO, p.sim_position, true, false, false)
 	# The button that went down on a panel is the panel's until it is let go, closed with Tab over it or not.
 	p.ui_locked = true
 	p.make_frame(Vector2i.ZERO, p.sim_position, true, false, false)

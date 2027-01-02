@@ -43,6 +43,8 @@ var _unsaved_leave: Button
 var _unsaved_stay: Button
 var _unsaved_then: Callable
 var _locked_here: bool = false
+## The use button went down in here (a click on a slider, a button) and is still down.
+var _pressed_here: bool = false
 
 ## The settings file this game's menus change (2-4: also the joined addresses, JoinCover).
 var settings: GameSettings
@@ -158,6 +160,7 @@ func is_open() -> bool:
 
 func open() -> void:
 	visible = true
+	_pressed_here = false
 	_menu.visible = true
 	_settings.visible = false
 	_ask.visible = false
@@ -302,6 +305,8 @@ func close() -> void:
 	_locked_here = false
 	if main.player != null and is_instance_valid(main.player):
 		main.player.take_presses()
+		if _pressed_here:
+			main.player.take_hold()
 	resumed.emit()
 
 
@@ -320,6 +325,12 @@ func _close_settings() -> void:
 	_settings.visible = false
 	_menu.visible = true
 	_resume.grab_focus()
+
+
+## Closed by a key with that button still down, it is no blow: one held since before the menu goes on, this one not before it is pressed anew.
+func _input(event: InputEvent) -> void:
+	if visible and event.is_action(&"use_item"):
+		_pressed_here = event.is_pressed()
 
 
 func _unhandled_input(event: InputEvent) -> void:

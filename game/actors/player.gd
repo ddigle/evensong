@@ -1672,7 +1672,12 @@ func let_go() -> void:
 	for action: StringName in [&"use_item", &"dash", &"skill_1", &"skill_2", &"skill_3", &"skill_signature", &"drink_heal"]:
 		if Input.is_action_pressed(action) or Input.is_action_just_pressed(action):
 			take_presses()
-	_hold_taken = true  # (until it is up or pressed anew: make_frame)
+	take_hold()
+
+
+## The use button, down by now, does nothing till it is up or pressed anew (make_frame).
+func take_hold() -> void:
+	_hold_taken = true
 
 
 ## 2-1b: forgets the held presses (Config.INPUT_BUFFER_TICKS): a panel, the altar carried, praying, down or staggered, another map.
