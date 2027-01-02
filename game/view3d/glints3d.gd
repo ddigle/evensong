@@ -1,7 +1,7 @@
 class_name Glints3D
 extends Node3D
 ## View only: the light a hit spark (Feel.Spark) throws on the ground and on whoever stands round it. A few lamps that take turns. And one more for the lantern
-## of a guide who casts (cast): in the turned look he hardly moves for it.
+## of a guide who casts (cast): in the turned look he hardly moves for it. And one for what is hot at the station whose window is open (heat).
 
 ## PROVISIONAL (by eye): how many at once, how long (s), how wide (units), how bright at night and by day.
 const MOST: int = 4
@@ -28,7 +28,15 @@ const CAST: Vector3 = Vector3(2.0, 0.5, 2.0)
 const CAST_REACH: float = 5.0
 const CAST_HUE: Color = Color(1.0, 0.85, 0.66)
 
+## PROVISIONAL (nobody has seen it; by the sums of CAST, which at its most makes the ground 1.3 times as bright): what the metal on the anvil or the pot that
+## simmers gives at its brightest, by day and at night, how far (units), and how fast it goes out when the window is closed on it (of its most, a second).
+const HEAT: Vector2 = Vector2(2.4, 1.2)
+const HEAT_REACH: float = 2.8
+const HEAT_PACE: float = 6.0
+
 var lantern: OmniLight3D
+var ember: OmniLight3D
+var _heat: float = 0.0
 var _lamps: Array[OmniLight3D] = []
 var _left: PackedFloat32Array = []  # 1 .. 0
 var _most: PackedFloat32Array = []
@@ -60,6 +68,13 @@ func setup(ground: Ground3D, hour: Callable) -> void:
 	lantern.visible = false
 	lantern.add_to_group(View3D.DEEDS)
 	add_child(lantern)
+	ember = OmniLight3D.new()
+	ember.omni_attenuation = 1.2
+	ember.omni_range = HEAT_REACH
+	ember.shadow_enabled = false
+	ember.visible = false
+	ember.add_to_group(View3D.DEEDS)
+	add_child(ember)
 
 
 ## A skill's burst of `kind`, `radius` px wide, that begins at `feet` on the map `host` draws. `blow`: a basic blow's.
@@ -139,6 +154,30 @@ func cast(folk: Array[Player], below: bool) -> void:
 	var full: float = CAST.z if below else lerpf(CAST.x, CAST.y, h)
 	lantern.position = _ground.at(Cards3D.between(by), maxf(-off.y, 6.0) / MapCam.now.rise) + MapCam.now.turned(Vector3(off.x * Ground3D.PX, 0.0, 0.5))
 	lantern.light_energy = full * most
+
+
+## docs/design/gear.md "세계의 모루와 솥도": the station of the window `panel` lights up with the row in it: the metal, or the pot in its potion's colour, as
+## bright as the row is (Hammer.glow). Struck or stirred in time it fades with it, missed it goes out.
+func heat(panel: CraftingPanel, delta: float) -> void:
+	var much: float = warmth(panel.hammer) if panel.station != null else 0.0
+	_heat = much if much > 0.0 else move_toward(_heat, 0.0, HEAT_PACE * delta)
+	ember.visible = _heat > 0.0
+	if not ember.visible:
+		return
+	var h: float = _hour.call()
+	ember.light_energy = lerpf(HEAT.x, HEAT.y, h) * _heat
+	if much > 0.0:
+		var pot: bool = panel.hammer is Brew
+		var top: Vector2i = FixtureView.ALCHEMY_TOP if pot else FixtureView.anvil_top()
+		ember.light_color = CraftingPanel.pot_ink(panel.hammer) if pot else Feel.SPARK_BURN
+		ember.position = _ground.at(Crafting.foot_of(panel.station) - Vector2(0, top.x), maxf(top.y, 6.0)) + MapCam.now.turned(Vector3(0.0, 0.0, 0.4))
+
+
+## How much of its light `h` gives now: 0 with nothing hot, or after a blow that missed.
+static func warmth(h: Hammer) -> float:
+	if h == null or h.blow == Hammer.Blow.EARLY or h.blow == Hammer.Blow.LATE:
+		return 0.0
+	return h.glow() * (1.0 - float(h.since) / Config.HAMMER_REST_TICKS)
 
 
 func follow(delta: float) -> void:

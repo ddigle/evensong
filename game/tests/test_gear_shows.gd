@@ -1,6 +1,9 @@
 extends "res://tests/base_test.gd"
 ## The pictures of --test-gear (core/gear_show.gd), each on a Main of its own, on both villages: what each is for is there. The gear itself: test_gear.gd.
 
+## What the third dungeon's is made of (first_third).
+const NEEDS: Dictionary[StringName, StringName] = {&"sword_t3": &"sword_t2", &"armor_t3": &"armor_t2"}
+
 
 func run() -> Array[String]:
 	await _check_shows()
@@ -150,6 +153,25 @@ func _check_shows(shows: PackedStringArray = GearShow.SHOWS) -> void:
 				main.hud.crafting.hammer = null  # the first has cooled
 				main.craft_row(main.hud.crafting.selected)
 				check(main._pieces(&"armor_t2") == 2 and not main.hud._note_texts.has(said), "first: the second is no first")
+			"first_third", "first_third_top":
+				var bag: Inventory = main.player.inventory
+				var own: StringName = Vow.third(main.player.class_id())
+				var order: Array[StringName] = [own, own, &"armor_t3", &"armor_t3"]
+				if what == "first_third_top":
+					order = [&"armor_t3", &"armor_t3", own, own]
+				for turn: int in order.size():
+					var id: StringName = order[turn]
+					if turn > 0:
+						main.hud._note_texts.clear()
+						main.hud._note_until.clear()
+						main.hud.crafting.hammer = null  # the last has cooled
+						for need: StringName in [NEEDS[id], &"ingot_third", &"crystal_fire"] as Array[StringName]:
+							bag.add(need, 1 if need == NEEDS[id] else 8)
+						main.hud.crafting.refresh()
+						main.craft_row(main.hud.crafting.recipes.find(Crafting.recipe(id)))
+					var notes: Array = Array(main.hud._note_texts)
+					check_eq(main._pieces(id), turn % 2 + 1, "%s %d: made" % [what, turn])
+					check_eq([notes.any(func(t: String) -> bool: return t.begins_with(NamesKo.first_silver(id))), notes.has(NamesKo.third_does(id))], [turn % 2 == 0, turn % 2 == 0], "%s: %s, told of the first time (%s)" % [what, id, notes])
 			"hint":
 				check(main.hud.prompt.size() == 2 and main.hud.prompt[1] == "제작 · 모루 · 고칠 것 2", "hint: the anvil's prompt counts both: %s" % main.hud.prompt)
 				var mine: Inventory = main.player.inventory

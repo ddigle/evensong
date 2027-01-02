@@ -191,10 +191,13 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"craft_wood": [-25.0, 2, 1, "tiny_handsaw", "만들기: 작업대"],
 	&"craft_food": [-24.0, 2, 1, "rsp_bubble,rsp_bubble2,rsp_bubble3", "만들기: 요리", -7.0],
 	&"craft_alchemy": [-24.0, 2, 1, "rsp_bubble,rsp_bubble2,rsp_bubble3", "만들기: 조제대"],
+	&"simmer": [-31.0, 1, 0, "rsp_bubble2", "젓기: 가장 밝아짐", 5.0],
+	&"stir": [-20.0, 1, 1, "rsp_bubble3", "젓기: 때가 맞음", -3.0],
 	&"craft_anvil": [-23.0, 2, 1, "anvil", "만들기: 모루"],
 	&"hammer_hit": [-18.0, 1, 1, "anvil", "망치질: 때가 맞음", 5.0],
 	&"hammer_miss": [-26.0, 1, 1, "wm_hammer_02", "망치질: 빗나감", -5.0],
 	&"gear_first": [-17.0, 1, 2, "bell_ding3", "첫 은 장비", -7.0],
+	&"gear_third": [-17.0, 1, 2, "bell_ding3", "첫 셋째 장비: 둘째 종", -12.0],
 	&"craft_relic": [-23.0, 2, 1, "bell_ding3", "만들기: 성물 제작대"],
 	&"vow_kept": [-19.0, 1, 1, "sign_vow_kept", "다짐을 지킴"],
 	&"vow_broken": [-22.0, 1, 1, "sign_vow_broken", "다짐이 깨짐"],
@@ -215,7 +218,7 @@ const GROUPS: Dictionary[StringName, String] = {
 ## Bells and chimes keep their note (no pitch wobble).
 const TUNED: Array[StringName] = [
 	&"lamp_lit", &"prayer_start", &"prayer_turn", &"prayer_end", &"nightfall", &"dawn", &"oath", &"craft_relic", &"blessing", &"saint_warn_cross", &"note",
-	&"runner_call", &"pilgrim", &"belfry", &"belfry_below", &"vow_kept", &"vow_broken", &"hammer_hit", &"talent_held",
+	&"runner_call", &"pilgrim", &"belfry", &"belfry_below", &"vow_kept", &"vow_broken", &"hammer_hit", &"talent_held", &"stir", &"simmer",
 ]
 ## The least time between two of one event (msec) where it is more than Sfx.SAME_MOMENT_MS: a held key, a crowd, a row of circles, a zone
 ## that heals twice a second (heard every other time).

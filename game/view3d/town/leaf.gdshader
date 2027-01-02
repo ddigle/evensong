@@ -203,7 +203,7 @@ void fragment() {
 		dark *= mix(0.52, 1.42, smoothstep(0.15, 0.85, t.r));    // the single leaves inside a tone
 		ALBEDO = mix(ALBEDO, max(dim * 0.25, vec3(0.002)), night);
 		ball_n = ball;
-		EMISSION = night > 0.0 ? dark * night : mix(ramp(lit * 0.6 + 0.1, row), vec3(0.1), 0.2) * fill * mix(vec3(1.0), mix(vec3(0.26, 1.7, 1.35), vec3(0.95, 1.8, 0.7), smoothstep(0.0, 0.3, lit)), green) * mix(0.4, 1.0, cu.w) + dusky(ramp(lit + 0.12, row)) * moon * mix(0.35, 1.0, green);
+		EMISSION = mix(mix(ramp(lit * 0.6 + 0.1, row), vec3(0.1), 0.2) * fill * mix(vec3(1.0), mix(vec3(0.26, 1.7, 1.35), vec3(0.95, 1.8, 0.7), smoothstep(0.0, 0.3, lit)), green) * mix(0.4, 1.0, cu.w) + dusky(ramp(lit + 0.12, row)) * moon * mix(0.35, 1.0, green), dark, night);
 		float edge = smoothstep(0.30, 0.92, dot(normalize(ball - INV_VIEW_MATRIX[2].xyz * 0.45), town_sun)) * smoothstep(0.35, 0.85, t.r) * mix(0.25, 1.0, cu.w);
 		edge *= smoothstep(0.15 + 0.35 * lobed * (1.0 - evening), 0.45 + 0.40 * lobed * (1.0 - evening), lit);    // yellow light on a leaf in the hollow made it olive brown
 		edge *= mix(1.0, smoothstep(mix(0.25, -0.35, lobed), mix(0.65, 0.95, lobed), high) * mix(1.7, mix(4.2, 2.1, lobed), green), night);    // by moonlight only the topmost leaves
@@ -230,21 +230,21 @@ void light() {
 	c.r *= 1.0 - 0.25 * deep * evening * green;
 	c.b *= 1.0 - 0.18 * evening * green;
 	c = mix(c, dot(c, vec3(0.3, 0.6, 0.1)) * vec3(0.8, 1.0, 1.05), c3.x * deep * evening * green);
-	if (night > 0.0) {
-		if (!LIGHT_IS_DIRECTIONAL) {
-			vec3 to = (INV_VIEW_MATRIX * vec4(LIGHT, 0.0)).xyz;
-			float m = ATTENUATION * max(LIGHT_COLOR.r, LIGHT_COLOR.g) / PI * smoothstep(-0.35, 0.95, dot(ball_n, to)) * smoothstep(lamp_side.x, lamp_side.y, dot(crown, to));    // the clump's side towards the lamp, on the crown's side towards the lamp
-			m = 1.0 - exp(-m * lamp_soft);
-			vec3 w = mix(lamp_low * mix(0.7, 1.5, smoothstep(0.1, 0.8, lit)), lamp_top, smoothstep(0.35, 0.90, m) * smoothstep(0.35, 0.95, dot(crown, to)));    // warm only on the crown's edge next to the lamp
-			w = mix(ramp(0.25 + 0.6 * lit, row) * vec3(0.60, 0.42, 0.24), w, green);
-			w *= mix(1.0, mix(0.22, 1.15, tone_), lobed);
-			DIFFUSE_LIGHT += w * m / ALBEDO * mass_c;
-		}
-	} else {
+	// Between the two the one's light goes as the other's comes: with the sun put out at the night's first step every crown of the village was black for some seconds, and again at dawn.
+	if (night > 0.0 && !LIGHT_IS_DIRECTIONAL) {
+		vec3 to = (INV_VIEW_MATRIX * vec4(LIGHT, 0.0)).xyz;
+		float m = ATTENUATION * max(LIGHT_COLOR.r, LIGHT_COLOR.g) / PI * smoothstep(-0.35, 0.95, dot(ball_n, to)) * smoothstep(lamp_side.x, lamp_side.y, dot(crown, to));    // the clump's side towards the lamp, on the crown's side towards the lamp
+		m = 1.0 - exp(-m * lamp_soft);
+		vec3 w = mix(lamp_low * mix(0.7, 1.5, smoothstep(0.1, 0.8, lit)), lamp_top, smoothstep(0.35, 0.90, m) * smoothstep(0.35, 0.95, dot(crown, to)));    // warm only on the crown's edge next to the lamp
+		w = mix(ramp(0.25 + 0.6 * lit, row) * vec3(0.60, 0.42, 0.24), w, green);
+		w *= mix(1.0, mix(0.22, 1.15, tone_), lobed);
+		DIFFUSE_LIGHT += w * m / ALBEDO * mass_c * night;
+	}
+	if (night < 1.0) {
 		if (!LIGHT_IS_DIRECTIONAL) {    // dusk: lamps warm the leaves near them instead of making them day green
 			c *= mix(vec3(1.0), vec3(1.30, 0.80, 0.35) * ATTENUATION, evening * green);
 		}
-		DIFFUSE_LIGHT += mass_c * c / ALBEDO * power * (LIGHT_IS_DIRECTIONAL ? max(ATTENUATION, mix(0.92, b.z, evening)) : ATTENUATION) * sunny;
+		DIFFUSE_LIGHT += mass_c * c / ALBEDO * power * (LIGHT_IS_DIRECTIONAL ? max(ATTENUATION, mix(0.92, b.z, evening)) : ATTENUATION) * sunny * (1.0 - night);
 	}
 	vec3 all = DIFFUSE_LIGHT * ALBEDO;
 	float top = max(all.r, max(all.g, all.b));

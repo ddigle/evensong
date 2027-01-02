@@ -1603,7 +1603,7 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	var before: Array[Array] = []
 	for chest: WorldData.Chest in chests:
 		before.append(Storage.copy_slots(chest))
-	var first: bool = not r.is_repair() and not r.enchants() and Gear.first_silver(p.inventory, r.output)  # as Main asks of his own
+	var first: bool = not r.is_repair() and not r.enchants() and Gear.first_made(p.inventory, r.output)  # as Main asks of his own
 	# Whether a name has its gleam (WorldProgress.name_gleams) is known to each machine of its own player alone: here it is the host's, and not asked.
 	var o: Crafting.Outcome = Crafting.craft(r, m.class_id, p.inventory, null if r.gleams else world_progress(), s.world.data, chests)
 	if not o.ok():
@@ -1618,6 +1618,7 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		var key: Vector2i = p.data.chests.find_key(chests[i])
 		for e: EditLog.WorldEdit in Storage.slot_edits(key, was, chests[i]):
 			apply_world_edit(e, m.map_id)
+	m.pot = 0 if not Brew.simmers(r) else m.pot + 1 if m.pot > 0 and m.hot_recipe == r and s.tick - m.hot_at < Config.HAMMER_TICKS else 1
 	m.hot = o.piece if Hammer.heats(r) else null  # another thing made: the last one's metal is left, as alone
 	m.hot_recipe = r
 	m.hot_at = s.tick
@@ -1731,6 +1732,9 @@ func _lamp(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 ## The one more blow on what `r` mended or made (Hammer), which its sender's machine judged a hit: the piece does not wear for its next Config.HAMMER_KEEPS uses,
 ## if `m` did that last, the ticks since then allow it and it still has the piece. One blow each; it never makes, spends or mends.
 func _strike(m: NetMember, frame: NetProtocol.InputFrame, r: Crafting.Recipe) -> void:
+	if Brew.simmers(r):
+		_stir(m, frame, r)
+		return
 	var piece: ItemStack = m.hot
 	var since: int = s.tick - m.hot_at
 	m.hot = null
@@ -1749,6 +1753,29 @@ func _strike(m: NetMember, frame: NetProtocol.InputFrame, r: Crafting.Recipe) ->
 	m.inventory_dirty = true
 	_changed = true
 	s.log_event("hammer", "slot=%d item=%s ticks=%d" % [m.slot, piece.id, since])
+
+
+## And the one at the alchemy table (Brew): the host's own count says whether a herb is left of it.
+func _stir(m: NetMember, frame: NetProtocol.InputFrame, r: Crafting.Recipe) -> void:
+	var potions: int = m.pot
+	var since: int = s.tick - m.hot_at
+	m.pot = 0
+	if potions == 0 or m.hot_recipe != r:
+		_refuse_op(m, frame, Hammer.LOG_COLD)
+		return
+	if not Hammer.allows(since):
+		_refuse_op(m, frame, Hammer.LOG_MISSED)
+		return
+	var left: bool = Brew.leaves(r, m.player.inventory, m.stirred, potions)
+	m.stirred = Brew.counted(m.stirred, potions, left)
+	m.count_done("stir")
+	var at: Crafting.StationAt = Crafting.station_of_kind_near(m.player.data, m.player.sim_position, r.station)
+	var heard: Arena = arenas.get(m.map_id, null)
+	BenchWork.tell(heard, m.player, r, at.rect if at != null else Rect2i(), (BenchWork.Did.STIRRED + maxi(Potions.effect_of(r.output), 0)) as BenchWork.Did)
+	if left:
+		m.inventory_dirty = true
+		_changed = true
+	s.log_event("stir", "slot=%d recipe=%s potions=%d ticks=%d herb=%d" % [m.slot, r.id, potions, since, int(left)])
 
 
 ## Whether a later notch of the host's own wheel waits to go: it shows already (NetSession.queue_op), and this one would step the hand back.

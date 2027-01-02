@@ -1,0 +1,2 @@
+shot|sword|--map=new --seed=9 --time=9000 --class=paladin --test-gear=first_third --test-altar-tier=2 --test-no-spawns --test-no-creatures --weather=clear
+shot|top|--map=new --seed=9 --time=9000 --class=cleric --test-gear=first_third_top --test-altar-tier=2 --test-no-spawns --test-no-creatures --weather=clear

@@ -28,7 +28,9 @@ func _go() -> void:
 	_who = "host" if _main.net.is_host() else "client"
 	while _main.net.slots().size() < 2 or _main.net.bots.bot == null:
 		await physics_frame
-	await _wait(120)
+	if _who == "client":
+		await _wait(60)
+		_main.net.bots.bot.parse("select:1;wait:99999")  # his window is up: the host waits for this
 	var him: Player = null
 	for slot: int in _main.net.slots():
 		if _main.net.members[slot] != _main.net.local:
@@ -36,6 +38,9 @@ func _go() -> void:
 	var guest: Player = him if _who == "host" else _main.player
 	var host: Player = _main.player if _who == "host" else him
 	if _who == "host":
+		while guest.inventory.selected != 0:
+			await physics_frame
+		await _wait(60)
 		guest.teleport(_meadow(guest.data))
 		host.teleport(guest.sim_position + Vector2(0, 64))
 		for slot: int in _main.net.slots():
@@ -43,7 +48,13 @@ func _go() -> void:
 			m.player.inventory.slots[Config.START_WEAPON_SLOT] = ItemStack.new(StringName(String(Combat.class_weapon(m.player.class_id())) + "_t3"), 1, 0)
 			m.player.inventory.changed.emit()
 			m.inventory_dirty = true
+	while not String(_main.player.inventory.slots[Config.START_WEAPON_SLOT].id).ends_with("_t3"):
+		await physics_frame
 	_main.net.bots.bot.parse("select:%d;wait:99999" % (Config.START_WEAPON_SLOT + 1))
+	while guest.inventory.selected != Config.START_WEAPON_SLOT or host.inventory.selected != Config.START_WEAPON_SLOT:
+		if _who == "client" and guest.inventory.selected == Config.START_WEAPON_SLOT:
+			break  # he is not told what the other holds
+		await physics_frame
 	await _wait(90)
 	await _round("sword", guest, 20.0)
 	await _round("bow", host, 64.0)
@@ -75,7 +86,7 @@ func _round(name: String, who: Player, off: float) -> void:
 		await _wait(4)
 		if who == _main.player:
 			_main.net.bots.bot.parse("aim:%d,-6;use:2;wait:40;aim:off;wait:99999" % roundi(off))
-		for i: int in 90:
+		for i: int in 90 if who == _main.player else 600:  # the other window may be slower
 			if _struck() > before:
 				break
 			await physics_frame
