@@ -17,6 +17,7 @@ func run() -> Array[String]:
 	_check_count()
 	await _check_asked()
 	await _check_row()
+	await _check_name_row()
 	for kind: int in KINDS:
 		await _check_played(kind)
 	return failures
@@ -388,6 +389,58 @@ func _check_row() -> void:
 	p.tales[Belfry.KEY] = p.tale(Belfry.KEY) | Belfry._bit(&"farmer")
 	var after: String = row.call(1)
 	check(after.begins_with("종루에 보탤 ") and not after.contains("통나무"), "a friend gave it: the next share (%s)" % after)
+	main.queue_free()
+	await await_frames(1)
+	Village.new_kind = Village.Kind.NONE
+
+
+## The tower done, nothing else to say, and one name by a vow: the row's last word is the next name, for NAME_ROW_TICKS of a day as he sees it, and again the
+## next day (test_vow has the rest of its rules).
+func _check_name_row() -> void:
+	Village.new_kind = Village.Kind.OAK
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(3)
+	main.set_physics_process(false)
+	var p: WorldProgress = main.world_progress()
+	p.altar_tier = 2
+	p.defeat_boss()
+	main.arenas[Config.MAP_DUNGEON].boss.sim.state = BossSim.State.DEAD
+	main.raise_village()
+	for id: StringName in VillagerTalk.IDS:
+		p.serve(id)
+	p.tales[Belfry.KEY] = Belfry.SIXTEEN * (Belfry.STAGES + 1)
+	check(Belfry.stands(p) and Belfry.left(p).is_empty(), "the tower is done")
+	main.day_clock.set_ticks(NOON)
+	_look(main)
+	_look(main)
+	main._next_done = true
+	main._village_calls = &""
+	main._field_row = ""
+	main._relic_stands = true
+	var inv: Inventory = main.player.inventory
+	for id: StringName in [&"sword_t2", &"armor_t2", &"hat_t2"] as Array[StringName]:
+		inv.add(id, 1)
+	inv.add(ItemDB.MONEY, 50)
+	main.talents.felled.clear()
+	main.vow.names.assign([&"few_wounds"])
+	var row: Callable = func(ticks: int) -> String:
+		for i: int in ticks:
+			main._aside_said = ""
+			main._aside_looked = main._ticks_run
+			main._update_next_step()
+		return main.hud.next_step[1] if main.hud.next_step.size() == 2 else ""
+	var name_row: String = NamesKo.hint_name(NamesKo.item(&"sword_t2"), Main.call_price(main._next_silver()), 50, true)
+	check_eq(row.call(Main.TOWER_ROW_AFTER), "", "nothing to say: not at once")
+	check_eq([row.call(1), main._name_told], [name_row, 1], "then the next name, where the tower's shares were counted")
+	main.hud.set_open(true)
+	check_eq([row.call(600), main._name_told], [name_row, 1], "under the open bag he does not see it: not told")
+	main.hud.set_open(false)
+	check_eq(row.call(Main.NAME_ROW_TICKS - 1), name_row, "a minute and a half as he sees it")
+	check_eq(row.call(1), "", "then it rests")
+	check_eq(row.call(3600), "", "all that day")
+	main._name_day = main._vow_day() + " before"
+	check_eq([row.call(1), main._name_told], [name_row, 1], "another day: again, from the start")
 	main.queue_free()
 	await await_frames(1)
 	Village.new_kind = Village.Kind.NONE
