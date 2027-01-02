@@ -36,6 +36,7 @@ func run() -> Array[String]:
 	_check_heights()
 	_check_lets_go()
 	_check_clots_fly()
+	_check_unseen_hands()
 	_check_fire()
 	_check_gathers()
 	_check_behind()
@@ -410,6 +411,32 @@ func _see_clots(s: Stage, out: Vector2, nm: String) -> void:
 ## Each clot is drawn once, by Stuck3D where the picture is of whole dots: on the rules' way, with its slime behind it, till it lands. Its picture is no larger than
 ## CLOT_MOST dots and keeps to its cell.
 const CLOT_MOST: int = 48
+
+## Where no view of the fight is to be had his clots still fly, and so does everything else in his room: an error there took every arrow out of the air.
+func _check_unseen_hands() -> void:
+	for how: int in 2:
+		var a: Arena = _fight(BossSim.SAINT)
+		var p: Player = _enemy(a, Vector2(60, 0))
+		var party: Array[Player] = [p]
+		a.boss.wake(party)
+		var view: CombatView = add_node(CombatView.new()) as CombatView if how == 1 else null
+		var air: Stuck3D = add_node(Stuck3D.new()) as Stuck3D
+		air.setup(a.data, Ground3D.new())
+		a.boss.begin_attack(BossSim.Attack.SCATTER, p, party)
+		a.shots.append(Arena.Shot.new())
+		B.run_world(a, party, 30)
+		a.shots.append(Arena.Shot.new())
+		air.follow(a, null, 1.0 / 60.0, view)
+		var clots: int = 0
+		var arrows: int = 0
+		for f: Stuck3D.Arrow in air.flying:
+			clots += int(f.trail == Stuck3D.Trail.CLOT)
+			arrows += int(f.trail != Stuck3D.Trail.CLOT)
+		check(clots > 0 and arrows > 0, "%s: %d clots and %d arrows in the air" % ["a view without one of him" if how == 1 else "no view", clots, arrows])
+		for n: Node in [view, air, p] as Array[Node]:
+			if n != null:
+				_end(n)
+
 
 func _check_clots_fly() -> void:
 	var img: Image = ShotArt.sheet("fine").get_image()
