@@ -70,6 +70,12 @@ extends "res://tests/base_test.gd"
 const Runner := preload("res://tests/run_all.gd")
 
 const PREDICTION_BOUND_PX: float = 0.5
+## But for a snare the host refused (the animal had run off there) while he walked: his own machine stood still for the throw, and the host walked on with the
+## frames he held a key in, up to the state that says so. One goes out every third tick: 0, 1 or 2 steps (2.4 px) by where in the three the click fell
+## (tests/test_net_wild.gd), and as many more as the host caught up on a busy machine (Config.NET_INPUT_CATCH_UP_FRAMES a tick). Once for each such snare.
+@warning_ignore("integer_division")
+const REFUSED_THROW_PX: float = PREDICTION_BOUND_PX + Config.WALK_SPEED * Config.NET_TICK \
+	* (Config.NET_TICK_RATE / Config.NET_STATE_HZ * Config.NET_INPUT_CATCH_UP_FRAMES - 1)
 ## Share of frames drawing a walking player past its newest state (100 ms buffer, localhost).
 const INTERP_STARVED_MAX: float = 0.1
 ## M10-fix: the same bound for a client on a lossy link (--net-loss > 0: lost state batches starve it by design; M10b's litany c1
@@ -1046,12 +1052,14 @@ func _check_agreement(label: String, host: Instance, clients: Array[Instance], p
 		check_eq(seen.size(), players, "%s/%s: sees all %d players" % [label, c.name, players])
 		var p: Dictionary = r.get("prediction", {})
 		var err: float = _num(p, "max_error_px", 999.0)
-		check(err <= PREDICTION_BOUND_PX, "%s/%s: prediction within %.1f px of the host (max %s px)" % [label, c.name,
-			PREDICTION_BOUND_PX, err])
+		var back: float = _captures_refused(h, str(roundi(_num(r, "slot"))))
+		var bound_px: float = PREDICTION_BOUND_PX if back == 0.0 else REFUSED_THROW_PX
+		check(err <= bound_px and (err <= PREDICTION_BOUND_PX or _num(p, "corrections") <= back),
+			"%s/%s: prediction within %.1f px of the host (max %s px, %s corrections, %d snares refused)" % [label, c.name, bound_px, err,
+			p.get("corrections", 0), back])
 		check(_num(p, "reconciles") > 5, "%s/%s: prediction was reconciled (%s)" % [label, c.name, p.get("reconciles", 0)])
 		check_eq(p.get("pending", -1), 0, "%s/%s: every input frame acknowledged" % [label, c.name])
 		check_eq(_num(p, "facing_corrections"), 0.0, "%s/%s: the host's derived facing = the predicted one" % [label, c.name])
-		var back: float = _captures_refused(h, str(roundi(_num(r, "slot"))))
 		# Looser for a starved client only where that was seen (brew: a buff of 30 s keeps it in the middle of something): elsewhere it stays a failure.
 		_check_corrections("%s/%s" % [label, c.name], host, c, "action corrections", _num(p, "action_corrections"), back,
 			"%s/%s: the host's body actions = the predicted ones, but for %d snares it refused" % [label, c.name, back], label.begins_with("brew"))

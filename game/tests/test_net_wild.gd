@@ -43,6 +43,7 @@ func run() -> Array[String]:
 	await _check_capture_refusals()
 	await _check_capture_budget()
 	await _check_capture_landing()
+	await _check_capture_late()
 	await _check_capture_cut_off()
 	await _check_two_archers()
 	await _check_full_inventory()
@@ -910,6 +911,69 @@ func _check_capture_landing() -> void:
 
 
 ## The throw's cut short: the archer is hit (the action ends), the creature dies meanwhile, the hold runs out.
+## One that runs off: a guest's snare reaches where his own screen had it, FoeTrail.TICKS ago and no longer, and the throw it began is not refused as it
+## lands; the host's own player is held to where it is. And one the host does refuse while he walks: his own machine stood still for the throw, the host
+## did not, so his feet are at most the ticks between two states off, once (this is what tests/test_net_herd.gd may see).
+func _check_capture_late() -> void:
+	var r: Rig = _rig(ARCHER)
+	await await_frames(1)
+	var herd: Creatures = r.host.herd_on(Config.MAP_SURFACE)
+	var f: Vector2 = spot(r)
+	var c: Client = await _join_quiet(r, 101, ARCHER, f)
+	var m: NetMember = member_of_peer(r, 101)
+	m.player.inventory.add(Capture.SNARE, 3)
+	var own: Player = r.s.local.player
+	own.inventory.add(Capture.SNARE, 1)
+	own.sim_position = f
+	var fox: CreatureSim = herd.put_resting(FOX, f + Vector2(Config.CAPTURE_REACH_PX, 0.0), 30)
+	_tick(r, FoeTrail.TICKS + 1)
+	for i: int in FoeTrail.TICKS:
+		fox.pos.x += 2.0
+		_tick(r)
+	check_eq(Capture.refusal(own, fox), Capture.WHY_REACH, "past the reach of the host's own snare")
+	check_eq(Capture.refusal(m.player, fox), "", "%d ticks ago it was in the guest's: his screen has it there" % FoeTrail.TICKS)
+	fox.pos.x += 2.0
+	_tick(r)
+	_refused(r, m, cap_for(m, fox.id), Capture.WHY_REACH, "a tick later it is not any more")
+	fox.pos.x -= 2.0
+	_tick(r, FoeTrail.TICKS + 1)
+	fox.pos.x = f.x + Config.CAPTURE_REACH_PX
+	_tick(r, FoeTrail.TICKS + 1)
+	for i: int in 3:
+		fox.pos.x += 2.0
+		_tick(r)
+	r.host.run_frame(m, cap_for(m, fox.id))
+	check_eq(m.player.action_anim, Config.CAPTURE_ANIM, "the guest's throw at it begins")
+	_tick(r, FoeTrail.TICKS + 1)  # held, it has stood past his reach for longer than that as the snare lands
+	_land(r, m)
+	check_eq([r.host.captures, herd.by_id(fox.id) == null], [1, true], "and takes it")
+	_free_rig(r)
+	for phase: int in 3:
+		r = _rig(PALADIN)
+		await await_frames(1)
+		herd = r.host.herd_on(Config.MAP_SURFACE)
+		c = _join(r, 101, ARCHER, f)
+		_tick(r, 4)
+		member_of_peer(r, 101).player.inventory.add(Capture.SNARE, 1)
+		member_of_peer(r, 101).inventory_dirty = true
+		fox = herd.put_resting(FOX, f + Vector2(30, 0), 30)
+		_tick(r, 8)
+		c.action = _select(slot_of(c.s.local.player.inventory, Capture.SNARE))
+		_tick(r, 8 + phase)
+		fox.pos.x += 60.0  # gone on the host before his screen knows
+		c.action = _click(Creatures.aim_point(_drawn(r, c)[fox.id]))
+		_tick(r)
+		c.action = NetBot.Action.new()
+		c.action.dir = Vector2i(1, 0)
+		_tick(r, 12)
+		c.action = null
+		_tick(r, 6)
+		var seen: Prediction = c.s.client.prediction
+		check_eq([r.host.capture_refusals, seen.action_corrections], [{Capture.WHY_REACH: 1} as Dictionary[String, int], 1], "the host refuses it (%d)" % phase)
+		check(seen.corrections <= 1 and seen.max_error_px <= 2.0 * Config.WALK_SPEED * Config.NET_TICK + 0.01, "he is put right once, by %s px" % seen.max_error_px)
+		_free_rig(r)
+
+
 func _check_capture_cut_off() -> void:
 	var r: Rig = _rig(PALADIN)
 	await await_frames(1)
