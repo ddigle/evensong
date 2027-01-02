@@ -108,7 +108,11 @@ void fragment() {
 		}
 	}
 	if (over) { own = 0.10 * lift * near_; }
+#ifdef STANDS
+	vec3 k = COLOR.rgb * 2.0;    // DeepHall.HALF
+#else
 	vec3 k = COLOR.rgb;
+#endif
 	if (above) k = mix(k, k / vec3(0.62, 0.60, 0.62), smoothstep(1.012, 1.022, k.r / max(k.g, 1e-4)));
 	if (by > 0.0 && holed(by, c.rgb, at)) { discard; }
 	ALBEDO = c.rgb * k * hole_cut(by, c.rgb, at);

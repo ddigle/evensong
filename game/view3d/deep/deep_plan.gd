@@ -118,7 +118,7 @@ func _init(p_data: WorldData, lair: BossRoom.Layout, p_buried: Buried) -> void:
 	for p: Vector3 in DungeonGen.lava_pools(made):
 		pools[Vector2i((Vector2(p.x, p.y) / Config.TILE).floor())] = p.z / Config.TILE
 	if third and boss_room >= 0:
-		fires = DeepHall.fires(self, rooms[boss_room])
+		fires = DeepHall.fires(self, made, rooms[boss_room])
 	changed()
 	opened()
 

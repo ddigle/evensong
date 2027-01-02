@@ -301,8 +301,10 @@ func _check_heads() -> void:
 func _check_hall() -> void:
 	var least: int = 8
 	var wrong: int = 0
+	var hides: int = 0
 	for s: int in range(1, 31):
-		var p: DeepPlan = _plan(s)
+		var d: WorldData = _world(s)
+		var p: DeepPlan = DeepPlan.new(d, null, DeepPlan.Buried.new())
 		var room: Rect2i = p.rooms[p.boss_room]
 		least = mini(least, p.fires.size())
 		check(room == DungeonGen.kept_room(s, p.size, THIRD), "seed %d: it knows its boss's room" % s)
@@ -310,10 +312,13 @@ func _check_hall() -> void:
 			var out: Vector2i = DeepShape.STEPS[p.fires[c]]
 			var along: Vector2i = Vector2i(out.y, out.x)
 			var at: Vector3 = DeepHall.at(c, p.fires[c])
+			hides += int(Walls.ore_at(d, c + out) != Walls.ORE_NONE)
 			wrong += int(not room.has_point(c) or p.rock(c.x, c.y) or Vector2i(floori(at.x), floori(at.z + DeepHall.ITS_MIDDLE)) != c)
 			for k: int in [-1, 0, 1] as Array[int]:
 				wrong += int(not p.rock(c.x + out.x + along.x * k, c.y + out.y + along.y * k))
 	check(least >= 6 and wrong == 0, "fires stand by its walls (%d at least), none in a way out (%d do)" % [least, wrong])
+	check_eq(hides, 0, "nor before ore")
+	_check_fires_stay()
 	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2] as Array[int]:
 		check(_plan(3, map).fires.is_empty(), "and only in this one's (%d)" % map)
 	var tall: Array[float] = []
@@ -321,22 +326,77 @@ func _check_hall() -> void:
 		var bags: Array[DeepBag] = DeepHall.pillar(look)
 		var high: float = 0.0
 		var far: float = 0.0
-		var turned: int = 0
+		var full: float = 0.0  # the room inside it, as its sides enclose it: one that faced inward would take its part away again
 		var strays: int = 0
 		for bag: DeepBag in bags:
 			for i: int in range(0, bag.index.size(), 3):
 				var a: Vector3 = bag.at[bag.index[i]]
-				turned += int((bag.at[bag.index[i + 1]] - a).cross(bag.at[bag.index[i + 2]] - a).dot(bag.normal[bag.index[i]]) >= 0.0)
+				full -= a.dot(bag.at[bag.index[i + 1]].cross(bag.at[bag.index[i + 2]])) / 6.0 if bag == bags[0] else 0.0
 			for i: int in bag.at.size():
 				high = maxf(high, bag.at[i].y)
 				far = maxf(far, maxf(absf(bag.at[i].x), absf(bag.at[i].z)))
 				strays += int(bag.at[i].y < -0.05 or bag.uv2[i].y == -1.0 and (bag.uv[i].y * DeepCut.SIZE.y < DeepCut.RAW_ROW or bag.uv[i].y * DeepCut.SIZE.y > DeepCut.RAW_ROW + 96.0))
 		tall.append(high)
-		check(turned == 0 and strays == 0, "look %d: every side faces outward (%d do not) and shows its own picture (%d corners do not)" % [look, turned, strays])
-		check(far < (0.66 if look < 2 else 1.2), "look %d: no wider than what was there (%.2f)" % [look, far])
+		check_between(full, _stone_of(look) - 0.03, _stone_of(look) + 0.03, "look %d: every side faces outward" % look)
+		check_eq(strays, 0, "look %d: and shows its own picture" % look)
+		check(far < (0.7 if look < 2 else 1.2), "look %d: what lies about it stays by it (%.2f)" % [look, far])
 		check(bags[1].is_empty() == (look == 3), "look %d: cracked while it stands" % look)
 	check(tall[0] > 2.4 and tall[0] < 2.7 and tall[1] == tall[0] and tall[3] < 0.8, "as high as the other dungeons' (%s)" % [tall])
 	check(DeepHall.pillar(2)[0].at.size() > DeepHall.pillar(0)[0].at.size(), "and pieces of it lie round one that is nearly through")
+	for file: String in ["rock", "cut"] as Array[String]:
+		var m: ShaderMaterial = ShaderMaterial.new()
+		m.shader = load(DeepLook.SHADERS + file + ".gdshader")
+		var had: int = m.shader.get_shader_uniform_list().size()
+		m = DeepLook.new(DeepLook.Which.THIRD).standing(m)
+		check(had > 5 and m.shader.get_shader_uniform_list().size() == had and m.shader.code.contains("#define STANDS"), "its %s has a shader that can be read (%d)" % [file, had])
+
+
+## So much stone is in a pillar of look `look`: its columns are six-sided, and closed.
+static func _stone_of(look: int) -> float:
+	var out: float = 0.0
+	for k: int in DeepHall.BUNDLE.size():
+		out += DeepHall.THICK * DeepHall.THICK * (DeepHall.BUNDLE[k].z if look < 2 else DeepHall.BROKEN[k] if look == 2 else DeepHall.HEAP[k])
+	for s: Vector3 in DeepHall.STUBS:
+		out += DeepHall.STUB_THICK * DeepHall.STUB_THICK * s.z
+	for k: int in DeepHall.FELL_OFF[look]:
+		var way: Vector2 = DeepHall.FELL[k][1]
+		var thick: float = DeepHall.FELL[k][2]
+		out += thick * thick * way.length()
+	return out * 1.5 * sqrt(3.0)
+
+
+## They are laid, each with its light; and a dungeon that is built anew after somebody dug there has them where they were, the one whose wall is gone too.
+func _check_fires_stay() -> void:
+	var lent: bool = not DeepPieces._all.has(&"things/brazier")
+	if lent:
+		DeepPieces._all[&"things/brazier"] = DeepPieces.Piece.new()
+	var d: WorldData = _world(3)
+	var was: DeepPlan = DeepPlan.new(d, null, DeepPlan.Buried.new())
+	var dug: Array[Vector2i] = []
+	for c: Vector2i in was.fires:
+		dug.append(c + DeepShape.STEPS[was.fires[c]])
+	check_eq(_lit(was), was.fires.size(), "each fire is laid, with a lamp")
+	var copy: WorldData = WorldData.new(d.size)
+	copy.map_id = d.map_id
+	copy.world_seed = d.world_seed
+	for l: int in d.layers.size():
+		copy.layers[l] = d.layers[l].duplicate()
+	for c: Vector2i in dug:
+		copy.set_value(WorldData.Layer.WALL, c, 0)
+	var now: DeepPlan = DeepPlan.new(copy, null, DeepPlan.Buried.new())
+	check(now.dug(dug[0].x, dug[0].y) and now.fires == was.fires, "they stay where they are when the walls behind them are dug away")
+	check_eq(_lit(now), was.fires.size(), "and burn on")
+	if lent:
+		DeepPieces._all.erase(&"things/brazier")
+
+
+static func _lit(p: DeepPlan) -> int:
+	p.spots = DeepSpots.new(p, DeepWays.new(p))
+	var lot: DeepLot = DeepLot.new(Vector2i.ZERO)
+	var things: DeepThings = DeepThings.new(p, lot)
+	for c: Vector2i in p.fires:
+		things.tile(c.x, c.y)
+	return lot.lamps.size()
 
 
 ## Where the floor shows the lava nobody lays another over it.

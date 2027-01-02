@@ -111,7 +111,7 @@ void fragment() {
 	float damp = 0.0;
 	if (hall.z > 0.0) {    // whole columns in two rings round the middle were worn pale
 		float ring = length(mid - hall.xy) / hall.z;
-		c *= ring > 1.0 ? 1.0 : ring > 0.84 || ring > 0.30 && ring < 0.46 ? 1.9 : ring < 0.30 ? 0.7 : 1.0;
+		c *= ring > 1.0 ? 1.0 : ring > 0.84 || ring > 0.30 && ring < 0.46 ? 2.8 : ring < 0.30 ? 0.7 : 1.0;
 	}
 #else
 	float damp = smoothstep(0.42, 0.50, A.a + (n.g - 0.5) * 0.22 - h * 0.05);

@@ -13,7 +13,11 @@ varying vec3 at;
 void vertex() { wn = normalize(MODEL_NORMAL_MATRIX * NORMAL); at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 #include "res://view3d/deep/dots.gdshaderinc"
 void fragment() {
+#ifdef STANDS
+	float by = gate_by(at, CAMERA_POSITION_WORLD);
+#else
 	float by = look_turn.y != 0.0 ? gate_by(at, CAMERA_POSITION_WORLD) : 0.0;    // as arch_open()
+#endif
 	vec4 c = crisp(atlas, UV);
 	float in_ = texture(land, (at.xz - frame.xy) / frame.zw).a * 6.5 + 0.5;
 	c.rgb *= mix(1.0, 0.30, smoothstep(0.8, 2.4, in_));

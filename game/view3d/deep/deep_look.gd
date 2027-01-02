@@ -52,7 +52,7 @@ const SHADER_NAMES: PackedStringArray = ["rock", "cut", "shade", "ground", "smal
 static var _there: int = -1  # not looked for yet
 static var _third: int = -1
 static var _melt: Shader
-static var _stands: Shader
+static var _stands: Dictionary[String, Shader] = {}
 
 var which: Which
 var _n: String
@@ -135,12 +135,12 @@ func rock() -> ShaderMaterial:
 
 
 ## The same stone for what stands free in a room (DeepHall.pillar).
-func standing() -> ShaderMaterial:
-	var m: ShaderMaterial = rock()
-	if _stands == null:
-		_stands = Shader.new()
-		_stands.code = m.shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define STANDS")
-	m.shader = _stands
+func standing(m: ShaderMaterial = rock()) -> ShaderMaterial:
+	var file: String = m.shader.resource_path
+	if not _stands.has(file):
+		_stands[file] = Shader.new()
+		_stands[file].code = m.shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define STANDS")
+	m.shader = _stands[file]
 	return m
 
 

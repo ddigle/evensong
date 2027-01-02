@@ -83,7 +83,7 @@ func tile(x: int, y: int) -> void:
 				lot.mote(Vector3(x + _chance(x + i, y + 70), 0.05, y + _chance(x + i, y + 71)), SPORES[0 if _chance(x + i, y + 73) < 0.6 else 1], _chance(x + i, y + 72))
 		if plan.third:
 			DeepThird.over_lava(lot, plan, x, y)
-			if plan.fires.has(c) and plan.fires[c] != DeepCut.Facing.NORTH:
+			if plan.fires.has(c) and (plan.fires[c] != DeepCut.Facing.NORTH or k == DeepPlan.Kind.OPEN):  # or its wall was dug away
 				_fire(c, plan.fires[c])
 	if plan.shrine.has_area() and c == plan.shrine.position:
 		lot.put(&"shrine" if plan.shrine_burns else &"shrine_broken", shrine_at(plan), false, 1.0, false)

@@ -32,6 +32,7 @@ const HALF: float = 0.62 / 2.0
 ## So many tiles of floor the arch over the stairs can hide.
 const BEHIND: int = 3
 const MATERIALS: Array[StringName] = [&"rock", &"cut", &"dim", &"sheet", &"small", &"things", &"flames", &"halos", &"paint", &"dust", &"teeth"]
+const STANDING: Array[StringName] = [&"stands", &"stands_cut"]  ## the third dungeon's pillars' (DeepHall)
 ## Step of the ray that looks for the rock under the mouse (units).
 const RAY: float = 0.05
 ## So many tiles of rock dug or built while nobody was there (take): each brings the land of SHAPE (221 tiles) with it, and all of a dungeon's is 4,800.
@@ -108,6 +109,9 @@ func begin(p_work: DeepWork) -> void:
 	_to_do = [_people, _pictures]
 	for k: StringName in MATERIALS:
 		_to_do.append(func() -> void: _mats[k] = _material(k))
+	if plan.third:
+		for k: StringName in STANDING:
+			_to_do.append(func() -> void: _mats[k] = _material(k))
 	for l: DeepLot in work.fresh:
 		_to_do.append(_show_lot.bind(l))
 	_to_do.append_array([_show_rest, _under_all, _stairs] as Array[Callable])
@@ -181,6 +185,10 @@ func _material(k: StringName) -> ShaderMaterial:
 			return _gated(_over_land(look.rock()))
 		&"cut":
 			return _gated(_over_land(look.cut()))
+		&"stands":
+			return _over_land(look.standing())
+		&"stands_cut":
+			return _over_land(look.standing(look.cut()))
 		&"dim":
 			return DeepLook.material("shade", {&"tone": look.color(DeepLook.FOOT_SHADE)})
 		&"sheet":
@@ -407,7 +415,7 @@ func shine(at: Vector3, hero: Vector3, folk: Array[Vector3], things: Array[Vecto
 			windows.append(Vector4(p.x, p.z, HALF * 2.0, DeepThings.H))
 	var many: int = windows.size()
 	windows.resize(WINDOWS)  # the rest is not read
-	for k: StringName in [&"rock", &"things", &"cut", &"day", &"shaft"] as Array[StringName]:
+	for k: StringName in [&"rock", &"things", &"cut", &"day", &"shaft", &"stands", &"stands_cut"] as Array[StringName]:
 		if _mats.has(k):  # no stairs, no day
 			_mats[k].set_shader_parameter(&"folk", windows)
 			_mats[k].set_shader_parameter(&"many", many)
@@ -520,9 +528,9 @@ func body(solid: StringName) -> ArrayMesh:
 	if not _bodies.has(key) and plan.third and String(key).begins_with("pillar"):
 		var bags: Array[DeepBag] = DeepHall.pillar(String(key).right(1).to_int())
 		_bodies[key] = bags[1].mesh(bags[0].mesh())
-		_bodies[key].surface_set_material(0, _over_land(look.standing()))
+		_bodies[key].surface_set_material(0, _mats[&"stands"])
 		if not bags[1].is_empty():
-			_bodies[key].surface_set_material(1, _mats[&"cut"])
+			_bodies[key].surface_set_material(1, _mats[&"stands_cut"])
 	if not _bodies.has(key):
 		var lot: DeepLot = DeepLot.new(Vector2i.ZERO)
 		lot.put(key, Vector3.ZERO)
