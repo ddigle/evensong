@@ -1620,10 +1620,19 @@ func _check_why(main: Main, line: Callable) -> void:
 	check_eq(turns.call(3), [why.left(6), why.left(6), why.left(6)], "nothing else to say: what he is to be beaten for")
 	_without(bag, [&"potion_healing"])
 	main._ticks_run = 0
+	var stood: Vector2 = main.player.sim_position
+	var way_in: Vector2 = Vector2(SurfaceGen.entrance_rect(main.player.data).get_center()) * Config.TILE
+	main.player.sim_position = way_in + Vector2(0.0, 20.0) * Config.TILE  # the way in is not on his screen
 	var said: Array = line.call()
 	check_eq([said[1], main.hud.next_hint_other.left(6)], [why, "물약은 셋쯤"], "short of potions: the two by turns, as wide as the wider")
 	check_eq(turns.call(4), [why.left(6), "물약은 셋쯤", why.left(6), "물약은 셋쯤"], "turn about")
 	check_eq(main.hud.next_hint_other, why, "the other of the two")
+	main.player.sim_position = way_in + Vector2(0.0, 3.0) * Config.TILE
+	check_eq(turns.call(3), ["물약은 셋쯤", "물약은 셋쯤", "물약은 셋쯤"], "the way in before him: the potions alone")
+	bag.add(&"potion_healing", Main.LEADER_POTIONS)
+	check_eq(turns.call(2), [why.left(6), why.left(6)], "he has them: what it is for, to the last")
+	_without(bag, [&"potion_healing"])
+	main.player.sim_position = stood
 	main._leader_met = true
 	check_eq(turns.call(3), ["물약은 셋쯤", "물약은 셋쯤", "물약은 셋쯤"], "been in his room with him up: no more of it")
 	main._leader_met = met
@@ -1663,12 +1672,15 @@ func _check_both_told(main: Main, line: Callable) -> void:
 		check(str(first[0]) == leader and str(first[1]).begins_with("물약은 셋쯤"), "role %d: the potions first (%s)" % [role, first])
 		check_eq([then, line.call(role)], [[leader, NamesKo.hint_herbs_too()], first], "role %d: then the herbs, and the potions again" % role)
 		main._leader_met = false
+		var stood: Vector2 = p.sim_position
+		p.sim_position = Vector2(SurfaceGen.entrance_rect(p.data).get_center() + Vector2i(0, 20)) * Config.TILE  # the way in is not on his screen
 		var three: Array[String] = []
 		for turn: int in 3:
 			main._ticks_run = turn * Main.HINT_TURN_TICKS
 			three.append(str(line.call(role)[1]))
 			check(UiText.width(three[turn]) <= main.hud._next_step_width(), "turn %d has room" % turn)
 		check(three.has(NamesKo.HINT_WHY_LEADER) and three.has(str(first[1])) and three.has(str(then[1])), "role %d, not been to him: all three in their turns (%s)" % [role, three])
+		p.sim_position = stood
 		main._leader_met = true
 	bag.add(&"potion_healing", Main.LEADER_POTIONS)
 	check_eq([line.call(), line.call(NetSession.Role.CLIENT)], [[NamesKo.next_herbs(0, 3), NamesKo.hint_herbs()], [NamesKo.next_herbs(0, 3), NamesKo.hint_herbs()]], "three potions: the herbs")

@@ -6117,11 +6117,14 @@ var _potion_asked: StringName = &""
 
 
 ## The row under the line, and by turns with it what the leader is to be beaten for, till he has been in his room (Errand.why; docs/design/life-first.md, ○):
-## nothing else says so before he is beaten, and a first-time reader of the first half hour asked it. Alone where the row has nothing to say.
+## nothing else says so before he is beaten, and a first-time reader of the first half hour asked it. Alone where the row has nothing to say; and not by the
+## dungeon's way in while he is short of potions: who goes down there is to have read of them.
 func _row_under(e: Errand) -> String:
 	var says: String = _row_of(e)
 	if not e.why or says.is_empty():
 		return NamesKo.HINT_WHY_LEADER if e.why else says
+	if e.way.is_empty() and not e.wants.is_empty():
+		return says
 	var turns: int = 2 if e.in_turn.is_empty() else 3
 	@warning_ignore("integer_division")
 	var now: bool = _ticks_run / HINT_TURN_TICKS % turns == 0
