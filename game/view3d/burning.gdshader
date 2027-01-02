@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
 #include "zone.gdshaderinc"
 #include "solid.gdshaderinc"
+#include "bark.gdshaderinc"
 // A tree the fire dust burns down (Solids3D): it goes black and is eaten from the crown down, the edge aglow. For that while instead of solid.gdshader.
 uniform sampler2D atlas : source_color, filter_linear, repeat_disable;
 uniform float top = 1.0;    // its height
@@ -18,6 +19,9 @@ void vertex() {
 void fragment() {
 	vec4 c = crisp(atlas, UV);
 	vec3 w = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	if (look_dots > 1.5 && UV2.y <= 0.0) {
+		c.rgb = wood_of(c.rgb, at, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz * mat3(MODEL_MATRIX));
+	}
 	float left = mix(1.25, -0.2, gone) - at.y / top + (hash(floor(at * 8.0)) - 0.5) * 0.34;
 	if (left < 0.0) {
 		discard;

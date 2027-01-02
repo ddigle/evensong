@@ -163,6 +163,9 @@ func _check_share(casts: Casts3D) -> void:
 	for g: CastFx.Glow in glows:
 		g.free()
 	check(casts._glows.size() == were, "none is kept")
+	var tree: MeshInstance3D = casts._tree(Vector3.ZERO)
+	check_eq(tree.get_instance_shader_parameter(&"tree_tall"), -1.0, "the tree of a skill has bark too")
+	tree.free()
 
 
 ## One player's skills shine as they were made, however many go on; three players' in one place are held down, and across the room they are not. Every sheet of
@@ -1776,6 +1779,8 @@ func _check_game() -> void:
 			check(typeof(told) == TYPE_FLOAT and is_equal_approx(Village.real(told), n.mesh.get_aabb().end.y), "%s: as high as its model" % e.spec.key)
 		elif Village.real(told) != 0.0:
 			fail("%s: it is no tree" % e.spec.key)
+	var beyond: Array[Node] = view.get_children().filter(func(n: Node) -> bool: return n is MeshInstance3D and range(10).any(func(i: int) -> bool: return (n as MeshInstance3D).mesh == Solids3D.mesh(StringName("tree_%d" % i))))
+	check(beyond.size() > 20 and beyond.all(func(n: Node) -> bool: return Village.real((n as MeshInstance3D).get_instance_shader_parameter(&"tree_tall")) == -1.0), "the %d trees past the map's edge have bark too" % beyond.size())
 	felled.sprite.modulate.a = 1.0
 	# felled: its stump is there at once, and it goes over, lies and is gone
 	world.data.set_value(WorldData.Layer.PLACEABLE, tree_at, WorldData.PLACEABLE_STUMP)
@@ -1784,6 +1789,10 @@ func _check_game() -> void:
 	view.solids.players = func() -> Array[Vector2]: return [world.fixtures.tree_foot(tree_at) + Vector2(400, 0), world.fixtures.tree_foot(tree_at) + Vector2(12, 4)]
 	view.solids.follow(0.0)
 	check(view.solids.falling.size() == 1 and not view.solids.shown.has(felled) and is_instance_valid(trunk), "a felled tree does not vanish")
+	var stumps: Array = view.solids.shown.keys().filter(func(e: SolidStage.Seen) -> bool: return e.spec.key == &"stump")
+	check(stumps.size() == 1, "setup: its stump")
+	for e: SolidStage.Seen in stumps:
+		check_eq(view.solids.shown[e].get_instance_shader_parameter(&"tree_tall"), -1.0, "a stump is told by it, for its rings")
 	view.solids.follow(Solids3D.FALL_TIME)
 	check(trunk.basis.y.normalized().y < 0.6 and trunk.basis.y.x < 0.0, "it goes over, away from the nearest player")
 	for seen_by: MapCam in [MapCam.OLD, MapCam.MA] as Array[MapCam]:

@@ -1354,6 +1354,7 @@ func _plant(at: Vector2, tree: int) -> void:
 	n.mesh = Solids3D.mesh(StringName("tree_%d" % tree))
 	n.position = ground.at(at)
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.set_instance_shader_parameter(&"tree_tall", -1.0)  # bark, and no more: nobody stands behind it
 	add_child(n)
 
 
