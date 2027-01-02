@@ -22,6 +22,7 @@ const float SHAPE_SEEN = 0.35;    // so much of it is himself
 const vec2 SHAPE_MUCH = vec2(0.80, 0.90);    // how much of it is drawn: inside, its edge
 const float BRIEF = 1.0;    // so high over his feet (units) no grass hides him
 global uniform float past_roof;    // over 0: he is behind a roof (Cards3D._look_past); 0: a trunk stands before him
+uniform float by_stone = 0.0;    // over 0: what hides him is a pillar of a wide dungeon, and he is as dark as behind a roof
 // PROVISIONAL (judges): what a trunk hides of him is himself, but for his feet (dots over them): dark, it parted his face in two. (It hides a sword, or an arm: right behind it
 // it is cut.)
 const vec2 OVER_ROOTS = vec2(6.0, 20.0);
@@ -259,7 +260,7 @@ void fragment() {
 #ifdef THROUGH
 	bool edge = outline(ivec2(bare), ivec4(box));
 	float over_feet = ((1.0 - under) - UV.y) * box.w * (coarse > 0.0 ? 4.0 : 1.0);
-	float himself = past_roof > 0.0 ? 0.0 : 1.0;
+	float himself = past_roof + by_stone > 0.0 ? 0.0 : 1.0;
 	ALBEDO *= himself;    // the rest by no light: it is a sign
 	EMISSION = mix(edge ? edge_tint : mix(SHAPE, c.rgb * SHAPE_TINT, SHAPE_SEEN), EMISSION, himself);
 	ALPHA = himself > 0.0 ? smoothstep(OVER_ROOTS.x, OVER_ROOTS.y, over_feet) : (edge ? SHAPE_MUCH.y : SHAPE_MUCH.x) * mix(SHAPE_LOW.x, 1.0, smoothstep(0.0, SHAPE_LOW.y, over_feet));

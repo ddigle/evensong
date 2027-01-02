@@ -141,6 +141,7 @@ func _check_seen() -> void:
 	view.world.data.blockers.erase(tile)
 	_check_roof(cards, his, foes)
 	_check_trunk(cards, his, foes)
+	_check_pillar(cards, his, foes)
 	p.visible = false
 	_stand(cards, foes, [Vector2(0, 8), far, far])
 	check_eq(foes[0].veil, 1.0, "nobody to be hidden")
@@ -249,7 +250,44 @@ func _check_trunk(cards: Cards3D, his: Cards3D.Card, foes: Array[Cards3D.Card]) 
 	check(not his.roofed, "nor does he show through a tree with a workbench before him too: he would be drawn over the bench")
 	for c: Vector2i in was:
 		d.set_value(WorldData.Layer.PLACEABLE, c, was[c])
-	check_has(Cards3D.through().code, "float himself = past_roof > 0.0 ? 0.0 : 1.0;", "over a trunk he is himself, over a roof a dark shape")
+	check_has(Cards3D.through().code, "float himself = past_roof + by_stone > 0.0 ? 0.0 : 1.0;", "over a trunk he is himself, over a roof a dark shape")
+
+
+## Behind a pillar of a wide dungeon whoever it may hide shows through it, dark with an edge, friend or foe; before it, beside it and far behind it nobody does.
+func _check_pillar(cards: Cards3D, his: Cards3D.Card, foes: Array[Cards3D.Card]) -> void:
+	var far: Vector2 = Vector2(150, 60)
+	var me: Vector2i = Aim.cell_of(cards.hero_at)
+	cards.deep = Deep3D.new()
+	cards.deep.plan = DeepPlan.new(DungeonGen.generate(3, DungeonSet.WIDE.sizes[Config.MAP_DUNGEON]), null, DeepPlan.Buried.new())
+	var rows: Dictionary[Vector2i, bool] = {Vector2i(1, 1): true, Vector2i(2, 2): true, Vector2i(2, 1): true, Vector2i(4, 4): false, Vector2i(-1, -1): false, Vector2i(5, 0): false, Vector2i(0, 5): false}
+	for off: Vector2i in rows:
+		cards.deep.plan.pillars = [me + Vector2i(40, 0), me + off] as Array[Vector2i]
+		_stand(cards, foes, [Vector2(5, -3), far, far])
+		check_eq([his.roofed, foes[0].roofed, foes[1].roofed], [rows[off], rows[off], false], "a pillar %s tiles from him: whether he shows through it, and a foe by him; no foe far away" % off)
+	cards.deep.plan.pillars = [me + Vector2i(1, 1)] as Array[Vector2i]
+	_stand(cards, foes, [Vector2(0, 8), far, far])
+	check(his.roofed and foes[0].veil == Cards3D.VEIL and not foes[0].roofed, "who stands before him there is see-through, and no more than that")
+	var boss: Cards3D.Card = Cards3D.Card.new()
+	boss.node = add_node(BossView.new()) as Node2D
+	boss.mesh = add_node(MeshInstance3D.new()) as MeshInstance3D
+	boss.roofed = cards._by_pillar(boss.node, cards.hero_at)
+	cards._see_through(boss, 0.0)
+	check_eq(boss.mesh.material_override, cards._roofed_mats[1], "a boss too, with a foe's edge")
+	check(not cards._by_pillar(add_node(Node2D.new()) as Node2D, cards.hero_at), "and nothing that is nobody")
+	MapCam.now.dotted = false
+	_stand(cards, foes, [far, far, far])
+	check(not his.roofed, "only where the picture is of whole dots: else a hole is opened")
+	MapCam.now.dotted = true
+	var there: Cards3D = Cards3D.new()
+	there.deep = cards.deep
+	there.setup(add_node(Node2D.new()) as Node2D, cards.ground, cards.solids)
+	check_eq(there._sheet_mat.shader, Cards3D.marking(), "down there they leave their mark too: nobody shows through who stands before him")
+	for i: int in 2:
+		check_eq([(there._roofed_mats[i].next_pass as ShaderMaterial).get_shader_parameter(&"by_stone"), (cards._roofed_mats[i].next_pass as ShaderMaterial).get_shader_parameter(&"by_stone")], [1.0, 0.0],
+			"dark behind a pillar, himself behind a trunk")
+	there.free()
+	cards.deep.free()
+	cards.deep = null
 
 
 ## Each so far (px, in the picture) from the player, long enough.

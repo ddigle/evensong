@@ -237,6 +237,7 @@ const VEIL: float = 0.7
 const ROOF_NEAR: float = 7.0 * Config.TILE
 const FOE_EDGE: Color = Color(0.85, 0.10, 0.06)    # card_behind.gdshader's: a foe's by night
 const ROOF_KEEPS: float = 1.15    # so much farther for who does already, or one on the brink blinked
+const PILLAR_NEAR: Vector2 = Vector2(40.0, 64.0)    # IMPL: so far behind a pillar (px aside, a boss is broad, and away from the camera) it may hide some of who stands there
 const SHOWN: Vector2 = Vector2(10.0, 20.0)    # IMPL: who shows through a roof is drawn so much later (units nearer), the player the last: over the pools and what burns under him
 const HIDES_FROM: float = 0.8    # units nearer than he is: what is before him by less, grass and flowers, is no roof
 ## Whoever is see-through in this frame and was in the last one: a boss, or a foe (_veil).
@@ -354,6 +355,8 @@ func setup(entities: Node2D, p_ground: Ground3D, p_solids: Solids3D) -> void:
 		_behind.shader = View3D.shader("res://view3d/card_behind.gdshader")
 		_behind.set_shader_parameter(&"sheet", sheet.get_texture())
 		_behind.render_priority = 1
+	elif deep != null and MapCam.now.dotted:
+		_sheet_mat.shader = marking()    # for through(): who is behind a pillar
 	_sheer_mat = _sheet_mat.duplicate() as ShaderMaterial
 	var inside: ShaderMaterial = _sheet_mat.duplicate() as ShaderMaterial
 	inside.shader = clear()
@@ -361,6 +364,7 @@ func setup(entities: Node2D, p_ground: Ground3D, p_solids: Solids3D) -> void:
 	for foes_: bool in [false, true] as Array[bool]:
 		var over_it: ShaderMaterial = _sheet_mat.duplicate() as ShaderMaterial
 		over_it.shader = through()
+		over_it.set_shader_parameter(&"by_stone", 1.0 if deep != null else 0.0)
 		if foes_:
 			over_it.set_shader_parameter(&"edge_tint", FOE_EDGE)
 		_roofed_mats.append(_sheet_mat.duplicate() as ShaderMaterial)
@@ -672,6 +676,9 @@ func _show_body(c: Card) -> void:
 			c.body.mesh = own
 			c.body.scale = Vector3.ONE
 			c.body.position = deep.body_at(key, Vector2i((c.node.position / Config.TILE).floor()))
+			if String(key).begins_with("pillar"):
+				c.opens = 0.0
+				c.body.set_instance_shader_parameter(&"veils", 0.0)
 		if key == &"sack":
 			_on_top(c)
 		_light_wicks(c, key)
@@ -1064,7 +1071,7 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 				comes = 0.0 if (n as Heretic).warned else 1.0 - there
 				there = 1.0
 		var fore: float = _fore(c) if not _sheer_was.is_empty() and (n is Player or n is Heretic or n is CreatureView) else 0.0
-		var roofed: bool = n == hero and _trunk or _past > 0.0 and (n is Player or n is Heretic or n is CreatureView) and at.distance_to(hero_at) < ROOF_NEAR * (ROOF_KEEPS if c.roofed else 1.0) and _behind_roof(at)
+		var roofed: bool = n == hero and _trunk or deep != null and c.veil == 1.0 and _by_pillar(n, at) or _past > 0.0 and (n is Player or n is Heretic or n is CreatureView) and at.distance_to(hero_at) < ROOF_NEAR * (ROOF_KEEPS if c.roofed else 1.0) and _behind_roof(at)
 		if roofed != c.roofed:
 			c.roofed = roofed
 			c.mesh.sorting_offset = 0.0 if not roofed else SHOWN.y if n == hero else SHOWN.x
@@ -1381,7 +1388,7 @@ func _veil(c: Card, him: TallView, delta: float) -> void:
 ## Draws card `c` as see-through as it is now, below row `from` of its cell. Who shows through a roof is whole where he is seen: there is one thing more drawn of him already.
 func _see_through(c: Card, from: float) -> void:
 	c.mesh.set_instance_shader_parameter(&"veil", Vector2(1.0 if c.struck or c.roofed else c.veil, from))
-	c.mesh.material_override = _roofed_mats[int(c.node is Heretic)] if c.roofed else _sheer_mat if c.veil < 1.0 and MapCam.now.dotted else _sheet_mat
+	c.mesh.material_override = _roofed_mats[int(c.node is Heretic or c.node is BossView)] if c.roofed else _sheer_mat if c.veil < 1.0 and MapCam.now.dotted else _sheet_mat
 
 
 ## Whether this machine's player is behind a roof: he shows through it then, and with him who is near him and what warns of something (past_roof). And whether a
@@ -1392,6 +1399,18 @@ func _look_past() -> void:
 		_past = past
 		RenderingServer.global_shader_parameter_set(&"past_roof", past)
 	_trunk = MapCam.now.dotted and cave == null and deep == null and hero != null and is_instance_valid(hero) and FixtureView.trunk_before(data, hero_at)
+
+
+## Whether `n`, who has his feet `at`, is somebody behind a pillar of a wide dungeon's last room. It stays whole and what it hides of him shows through it, dark with a pale
+## edge as a roof's: with a hole in it he stood on what was left, a statue on its foot, whether he was one step behind it or four.
+func _by_pillar(n: Node2D, at: Vector2) -> bool:
+	if not MapCam.now.dotted or not (n is Player or n is Heretic or n is BossView or n is CreatureView):
+		return false
+	for c: Vector2i in deep.plan.pillars:
+		var off: Vector2 = MapCam.now.in_picture((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE - at)
+		if off.y > 0.0 and off.y < PILLAR_NEAR.y and absf(off.x) < PILLAR_NEAR.x:
+			return true
+	return false
 
 
 func _behind_roof(at: Vector2) -> bool:
