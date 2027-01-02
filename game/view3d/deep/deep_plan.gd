@@ -323,8 +323,12 @@ func high_at(p: Vector2) -> float:
 	var c: Vector2i = Vector2i(p.floor())
 	if not rock(c.x, c.y):
 		return 0.0
-	var h: Vector4 = tops(c.x, c.y)
-	return lerpf(lerpf(h.x, h.y, p.x - c.x), lerpf(h.z, h.w, p.x - c.x), p.y - c.y)
+	return between(tops(c.x, c.y), p - Vector2(c))
+
+
+## The height of a tile with such corners (`tops`) at `p` from its north-west one (tiles).
+static func between(h: Vector4, p: Vector2) -> float:
+	return lerpf(lerpf(h.x, h.y, p.x), lerpf(h.z, h.w, p.x), p.y)
 
 
 ## So many tiles of rock lie between rock (x, y) and the nearest floor that `way`, `most` at most.
