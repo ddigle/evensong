@@ -652,6 +652,11 @@ func _check_before() -> void:
 	check(MapCam.now.on_map(Vector2(0, -1)).is_equal_approx(back) and Vector2(-sin(MapCam.now.yaw), -cos(MapCam.now.yaw)).is_equal_approx(back), "setup: that is the way one looks")
 	MapCam.use(MapCam.OLD)
 	check_has(code, "behind = vec2(look_turn.y, -look_turn.x) / frame.zw;", "and the way it is asked for")
+	check_has(code, "front = max(front, (1.0 - smoothstep(0.0, 0.07 + 0.05 * float(i), texture(land, here + behind * (float(i) * AWAY + grain * 0.5)).a)) * min(1.0, float(BEFORE + 1 - i) / 3.0));", "as it is reckoned below")
+	check_has(code, "lit = front * max(mix(FRONT.x, FRONT.y, smoothstep(3.0, 6.0, back)), FRONT.z * crest);", "so much of it is seen")
+	check_has(code, "\n\tEMISSION += c.rgb * k * lit * hole_cut(by, c.rgb, at);", "in the stone's own colours, and not where a hole is cut")
+	var most: PackedStringArray = code.get_slice("const vec3 FRONT = vec3(", 1).get_slice(")", 0).split(", ")
+	check(most.size() == 3 and most[0].to_float() > 0.3 and most[2].to_float() > most[0].to_float() and most[1].to_float() > 0.2, "lighter than what six judges took for a pit, and the crest the lightest (%s)" % [most])
 	for map: int in MAPS:
 		var plan: DeepPlan = DeepPlan.new(_dungeon(map, 3), null, DeepPlan.Buried.new())
 		var land: DeepLand = DeepLand.new(plan)
