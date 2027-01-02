@@ -611,7 +611,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		c.line(does)
 	if r.is_upgrade() and progress != null and progress.altar_tier > r.from_tier():
 		c.line(NamesKo.UPGRADE_DONE, UiText.DIM)  # playtest 12-11 (dungeon2-10): done, nothing short; the next relic while there is one
-		for n: Crafting.Recipe in Crafting.recipes() if progress.can_raise() else []:
+		for n: Crafting.Recipe in Crafting.recipes() if progress.can_raise(surface) else []:
 			if n.is_upgrade() and n.from_tier() == progress.altar_tier and not n.inputs.is_empty():
 				c.line(NamesKo.upgrade_next(n.inputs[0].item), UiText.DIM)
 				if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:
@@ -693,8 +693,8 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 			var two: bool = Crafting.two_for(r, inv)
 			extras.push_front([NamesKo.forge_keeps(Crafting.piece_for(r, inv), row_width()), UiText.DIM])
 			extras.push_front([(NamesKo.FORGES_HELD if Crafting.piece_for(r, inv) == inv.stack_at(inv.selected) else NamesKo.FORGES_HOLD) if two else "", UiText.INK])
-	elif from.is_empty() and r.inputs.any(func(i: Crafting.Ingredient) -> bool: return i.item == Config.SAINT_RELIC and Crafting.have_input(inv, i) < i.count):
-		extras = [[NamesKo.SAINT_RELIC_FROM, UiText.DIM]]
+	elif from.is_empty() and r.inputs.any(func(i: Crafting.Ingredient) -> bool: return NamesKo.RELIC_FROM.has(i.item) and Crafting.have_input(inv, i) < i.count):
+		extras = [[NamesKo.RELIC_FROM[r.inputs[0].item], UiText.DIM]]
 	elif r.rune > 0:
 		extras = [["" if over or not which else NamesKo.CUTS_HELD if cut == inv.stack_at(inv.selected) else NamesKo.CUTS_HOLD, UiText.INK],
 			[NamesKo.TALENT_STAYS, UiText.DIM]]

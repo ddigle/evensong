@@ -33,6 +33,7 @@ func run() -> Array[String]:
 	_check_struck()
 	_check_metal()
 	_check_rumble()
+	_check_last_blow()
 	for n: Node in [_feel, _foe, _other]:
 		n.get_parent().remove_child(n)
 		n.free()
@@ -1416,6 +1417,46 @@ func _check_pillar() -> void:
 		p.free()
 	_clear()
 	for n: Node in [cam, root] as Array[Node]:
+		_owned_nodes.erase(n)
+		n.get_parent().remove_child(n)
+		n.free()
+
+
+## The blow that ends a boss weighs in his hand what any blow of his does: his pose holds, the metal is heard. The ground shakes as it does for a boss's end, whoever
+## did it and however, and no harder for its being his.
+func _check_last_blow() -> void:
+	var p: Player = Player.new()
+	p.local_input = false
+	p.setup(C.open_world(Vector2i(60, 40)), "paladin", AT + Vector2(-20, 0))
+	p.inventory.slots.fill(null)
+	p.inventory.slots[0] = ItemStack.new(&"sword_t1", 1, 0)
+	p.inventory.select(0)
+	add_node(p)
+	var cam: PlayerCamera = add_node(PlayerCamera.new()) as PlayerCamera
+	cam.target = p
+	cam.global_position = AT
+	cam.force_update_scroll()
+	for how: HereticSim.Struck in Config.BLOW_WEIGHTS:
+		for killed: bool in [false, true]:
+			for by: int in [p.get_instance_id(), 7]:
+				_clear()
+				_feel._frame = -1
+				_feel._metal_frame = -Feel.METAL_SWING_FRAMES
+				_feel.played.clear()
+				p._hold = 0
+				p.action_item = &"sword_t1"
+				cam.trauma = 0.0
+				cam.raised = 0.0
+				Feel.foe_hit(_foe, AT, 30, killed, false, 20, 40, true, false, Element.Foe.BOSS, by, how)
+				var what: String = "%s %s, %s" % [HereticSim.Struck.keys()[how], "the last" if killed else "a blow", "his" if by != 7 else "a friend's"]
+				check_eq(p._hold, Config.BLOW_WEIGHTS[how][3] if by != 7 else 0, "%s: ticks his pose holds" % what)
+				check_eq(_feel.played.has(&"blow_iron"), by != 7 and how == HereticSim.Struck.BY_HAND, "%s: the iron is heard" % what)
+				if killed:
+					check_eq(cam.felt(), Config.SHAKE_BOSS_DEATH * PlayerCamera.shake_share, "%s: the ground shakes" % what)
+				else:
+					check(cam.felt() < Config.SHAKE_BOSS_DEATH * PlayerCamera.shake_share, "%s: no more than a blow's" % what)
+	_clear()
+	for n: Node in [cam, p] as Array[Node]:
 		_owned_nodes.erase(n)
 		n.get_parent().remove_child(n)
 		n.free()

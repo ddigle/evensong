@@ -342,6 +342,8 @@ var _heals_bag: Inventory = null
 var _relic_told: Dictionary[StringName, bool] = {}
 ## The tier of the altar here (Main._guide_tick): a relic it is past is not told to raise it.
 var altar_tier: int = 0
+## And the last it may have in this world (WorldProgress.top_of): nor is a relic that raises it past that, brought from another.
+var altar_top: int = Config.ALTAR_TIER_MAX
 ## A relic bench is there already (Main._guide_tick): how to make one is not told.
 var relic_bench: bool = false
 ## There is an anvil somewhere, or in his bag (Main._stations_gone): what breaks can be mended without making one.
@@ -1288,8 +1290,8 @@ func _dry_step() -> int:
 func _watch_relics(before: Dictionary[StringName, int], now: Dictionary[StringName, int]) -> void:
 	for id: StringName in NamesKo.RELIC_GOT:
 		if now.get(id, 0) > before.get(id, 0) and not _relic_told.has(id):
-			var which: int = WorldProgress.RELICS.find(id)  # the third's raises nothing yet
-			if which >= 0 and altar_tier > WorldProgress.RELIC_FROM[which]:  # a spare one, the raise is done
+			var which: int = WorldProgress.RELICS.find(id)
+			if which >= 0 and (altar_tier > WorldProgress.RELIC_FROM[which] or WorldProgress.RELIC_FROM[which] >= altar_top):  # a spare one, the raise is done
 				continue
 			_relic_told[id] = true
 			if NamesKo.RELIC_BENCH_HOW.has(id) and not relic_bench:

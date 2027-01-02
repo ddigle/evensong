@@ -22,6 +22,7 @@ func run() -> Array[String]:
 	check(QuietRooms.roams(4, _set_of(true).sizes[Config.MAP_DUNGEON2], Config.MAP_DUNGEON2).is_empty(), "a dungeon with no two deep rooms joined by deep ground has no pack")
 	_check_claims()
 	_check_come()
+	_check_first_time()
 	_check_dens()
 	_check_den_told()
 	_check_walled()
@@ -78,6 +79,53 @@ static func _till_pack(a: Arena, players: Array[Player], most: int = 60 * 60) ->
 			return t
 		a.step(players)
 	return most
+
+
+## A world's first time down: the pack waits for each kind in it to have been fought by itself, and 20 seconds more, or three minutes in all; the elites that come by
+## themselves have their turn meanwhile. Left, it is as ever for good.
+func _check_first_time() -> void:
+	for drives: bool in [false, true]:
+		var a: Arena = _arena(5, true)
+		var ps: Array[Player] = [_player(a.data, DungeonGen.arrival_point(a.data))]
+		var r: Roamers = a.roamers
+		r.always = int(drives)
+		r.first = a.data.progress
+		for kind: StringName in [HereticSim.HOUND, HereticSim.BLOATED] if drives else [HereticSim.HOUND] as Array[StringName]:
+			r.step(a, ps)
+			check(r.wait > Roamers.MET_TICKS and not r.claims(a), "%s not fought yet: far from due" % kind)
+			var h: HereticSim = a.spawn_heretic(Arena.spawn_feet(r.stops[0].get_center()), kind)
+			h.has_target = true
+			for t: int in 600:
+				r.step(a, ps)
+			check(r.wait > Roamers.MET_TICKS, "%s is still at it" % kind)
+			a.heretics.clear()
+		r.step(a, ps)
+		check_eq(r.wait, Roamers.MET_TICKS - 1, "fought, all there are (driven: %s): so long yet" % drives)
+		for t: int in Roamers.MET_TICKS - 2:
+			r.step(a, ps)
+		check(r.lead == null, "not before")
+		for t: int in 20 * Roamers.LOOK_TICKS:
+			if r.lead == null:
+				r.step(a, ps)
+		check(r.lead != null and r.drives == drives, "then it comes")
+	var b: Arena = _arena(5, true)
+	var him: Array[Player] = [_player(b.data, DungeonGen.arrival_point(b.data))]
+	b.roamers.first = b.data.progress
+	for t: int in Roamers.MOST_TICKS - 30:
+		b.roamers.step(b, him)
+	check(b.roamers.lead == null and b.roamers.claims(b), "nothing fought: nearly three minutes, and it is soon due (%d)" % b.roamers.wait)
+	for t: int in 20 * Roamers.LOOK_TICKS:
+		if b.roamers.lead == null:
+			b.roamers.step(b, him)
+	check(b.roamers.lead != null, "and comes")
+	var c: Arena = _arena(5, true)
+	c.roamers.first = c.data.progress
+	c.roamers.step(c, him)
+	c.occupied = true
+	c.idle_tick()
+	check_eq([c.data.progress.tale(Roamers.KEY), c.roamers.wait], [1, Config.ROAM_FIRST_TICKS], "all gone up: that was the first time")
+	c.roamers.step(c, him)
+	check_eq(c.roamers.wait, Config.ROAM_FIRST_TICKS - 1, "the next time it waits for nobody")
 
 
 ## The pack of world `s`, on its way (`far` places of it still ahead of the leader; 0: as it came up), and somebody by the stairs.
@@ -890,6 +938,8 @@ func _check_main() -> void:
 	main.ensure_combat(Config.MAP_DUNGEON2)
 	var a: Arena = main.arenas[Config.MAP_DUNGEON2]
 	check(a.roamers != null and a.roamers.stops.size() >= 2 and (main.arenas[Config.MAP_SURFACE] as Arena).roamers == null, "the second dungeon has a pack, the surface none (world %d, %s, %d rooms)" % [a.data.world_seed, a.data.size, a.roamers.stops.size()])
+	main._mark_the_day()
+	check(a.roamers.first != null and a.roamers.first == main.world_progress(), "it knows its world: the first time down is another thing (Roamers.first)")
 	var h: HereticSim = a.spawn_heretic(main.player.sim_position + Vector2(Sfx.REACH_PX / Config.ROAM_CARRY + 16.0, 0.0), HereticSim.HOUND, true)
 	h.walking = true
 	main._guide_tick()

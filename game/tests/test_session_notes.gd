@@ -168,6 +168,7 @@ func _check_boss(main: Main) -> void:
 	me.player = main.player
 	me.map_id = Config.MAP_DUNGEON
 	main.net.local = me
+	combat.known = true
 	main.net.client.combat = combat
 	main.current_map = Config.MAP_DUNGEON
 	var f: BossFight = ma.boss

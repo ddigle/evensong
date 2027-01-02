@@ -154,6 +154,7 @@ func setup(p_fight: BossFight, p_entities: Node2D) -> void:
 		looks.append(-1)
 		_flashes.append(-1)
 	sync()
+	boss.unseen()
 
 
 func clear() -> void:

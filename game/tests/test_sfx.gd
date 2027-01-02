@@ -1228,9 +1228,9 @@ func _check_main() -> void:
 	check_eq(count(&"altar_lift"), 1, "and lifted")
 	main.world.data.altar_rect = was
 	check(SurfaceGen.entrance2_rect(main.world.data).has_area(), "the world has its sealed entrance")
-	for turn: int in range(1, Config.ALTAR_TIER_MAX + 2):
-		var raised: int = mini(turn, Config.ALTAR_TIER_MAX)
-		if turn > raised:  # the last once more, with a third way down
+	for turn: Array in [[1, false, 1], [2, false, 0], [2, true, 1], [3, true, 0]]:  # to which tier, with a third way down or not, how many seals break
+		var raised: int = turn[0]
+		if turn[1] and not SurfaceGen.entrance3_rect(main.world.data).has_area():
 			for e: EditLog.WorldEdit in SurfaceGen.entrance2_edits(SurfaceGen.entrance3_spot(main.world.data), WorldData.PLACEABLE_ENTRANCE3):
 				main.world.apply_edit(e)
 			check(SurfaceGen.entrance3_rect(main.world.data).has_area(), "a third way down")
@@ -1241,13 +1241,14 @@ func _check_main() -> void:
 		main.world.show_altar_raise()
 		main.world.hold_altar_raise(24)  # as Main's camera does for an altar off the screen
 		scene._physics_process(TICK)
+		check(main.world.altar.tier == mini(raised - 1, Altar.TIER_ART.size() - 1), "raised to %d: the old picture meanwhile" % raised)
 		check(main.world.raise_view.age < 0 and count(&"altar_raise") == 0, "raised to %d: it waits for the camera %s" % [raised, heard()])
 		main.world.raise_view.advance(-main.world.raise_view.age)
 		scene._physics_process(TICK)
 		scene._physics_process(TICK)
 		check(count(&"altar_raise") == 1 and count(&"seal_break") == 0, "and is heard with its light: %s" % [heard()])
 		await main.get_tree().create_timer(SfxScene.SEAL_AFTER + 0.2).timeout
-		check_eq(count(&"seal_break"), 1 if raised == Config.ENTRANCE2_TIER or turn > raised else 0, "then the far seal breaks, on its tier only (%d)" % turn)
+		check_eq(count(&"seal_break"), turn[2], "then the far seal breaks, on its tier only (%s)" % [turn])
 	# a door in the shown world, not in the hidden one
 	forget()
 	var c: Vector2i = Vector2i(r.position.x - 3, r.end.y + 2)

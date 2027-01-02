@@ -72,7 +72,7 @@ func _check_cli_and_bot() -> void:
 	var at_off: bool = o2.test_boss_at == Vector2i(0, 3)
 	check(o2.errors.is_empty() and at_off, "--test-boss=dx,dy")
 	for bad: String in ["--test-boss=1", "--test-boss=x,2", "--test-boss-hp=0", "--test-boss-hp=x", "--test-boss-attack=bite",
-			"--test-pillar-hits=0:1", "--test-pillar-hits=1", "--test-pillar-hits=9:1", "--test-altar-tier=3", "--test-altar-tier=-1"]:
+			"--test-pillar-hits=0:1", "--test-pillar-hits=1", "--test-pillar-hits=9:1", "--test-altar-tier=4", "--test-altar-tier=-1"]:
 		check(not CliOptions.parse(PackedStringArray([bad])).errors.is_empty(), "%s is refused" % bad)
 	check_eq(NetBot.new().parse("aimboss;bossfight:60;bossfight:60,20;waitboss:awake;waitboss:dead,300"), "", "the bot's boss commands parse")
 	for bad2: String in ["aimboss:1", "bossfight", "bossfight:0", "bossfight:x", "waitboss", "waitboss:angry", "waitboss:dead,0"]:
