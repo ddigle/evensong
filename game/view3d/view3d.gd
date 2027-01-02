@@ -1592,6 +1592,7 @@ func _follow(delta: float) -> void:
 	glints.follow(delta)
 	if main.hud != null:
 		glints.heat(main.hud.crafting, delta)
+		glints.cool(delta, Crafting.foot_of(main.hud.crafting.station) if glints.ember.visible and main.hud.crafting.station != null else Vector2.INF)
 	glints.cast(cards.folk(), cave != null)
 	var fight: Arena = main.arena_here()
 	var shots: CombatView = main.combat_view_here()

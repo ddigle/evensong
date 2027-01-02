@@ -29,8 +29,24 @@ func _check_who_is_told() -> void:
 	var at: Rect2i = Rect2i(10, 9, 2, 1)
 	var foot: Vector2 = Vector2(11, 10) * Config.TILE
 	var b: Arena.Burst = _work(a, p, &"sword_t1", at)
-	check(b != null and b.pos == foot and b.owner_id == p.get_instance_id() and BenchWork.HEARD[b.aim] == &"craft_anvil", "a sword at the anvil")
-	check(_work(a, p, &"sword_t1", at) == null, "the next one right after it: not told")
+	check(b != null and b.pos == foot and b.owner_id == p.get_instance_id() and BenchWork.HEARD[b.aim] == &"craft_anvil" and roundi(b.radius) == BenchWork.Did.HEATED, "a sword at the anvil")
+	b = _work(a, p, &"sword_t1", at)
+	check(b != null and BenchWork.HEARD[b.aim].is_empty() and roundi(b.radius) == BenchWork.Did.HEATED, "the next one right after it: told for its light alone")
+	check(_work(a, p, &"ingot_iron", at) == null, "a bar right after it: not told")
+	var pot: Rect2i = Rect2i(30, 9, 3, 1)
+	for row: Array in [[&"potion_healing_common", BenchWork.Did.SIMMERS, BenchWork.Did.STIRRED], [&"potion_buff_common", BenchWork.Did.SIMMERS_BUFF, BenchWork.Did.STIRRED_BUFF],
+			[&"potion_poison_common", BenchWork.Did.SIMMERS_POISON, BenchWork.Did.STIRRED_POISON]] as Array[Array]:
+		var id: StringName = row[0]
+		var hot: BenchWork.Did = row[1]
+		var stirred: BenchWork.Did = row[2]
+		a.now += BenchWork.GAP_TICKS
+		b = _work(a, p, id, pot)
+		check(b != null and BenchWork.HEARD[b.aim] == &"craft_alchemy" and roundi(b.radius) == hot, "%s: it simmers, in its colour" % id)
+		a.now += BenchWork.GAP_TICKS
+		b = _work(a, p, id, pot, stirred)
+		check(b != null and BenchWork.HEARD[b.aim] == &"stir" and roundi(b.radius) == stirred, "%s: stirred" % id)
+		b = _work(a, p, id, pot)
+		check(b != null and BenchWork.HEARD[b.aim].is_empty() and roundi(b.radius) == hot, "%s: the next one right after the stir glows too, and is not heard" % id)
 	check(_work(a, p, &"planks", Rect2i(20, 9, 2, 1)) != null, "at another station: told")
 	a.now += BenchWork.GAP_TICKS
 	check(_work(a, p, &"sword_t1", at) != null and _work(a, p, &"sword_t1", at, BenchWork.Did.STRUCK) != null, "a while later: told again; and the blow in time at once")
@@ -74,7 +90,7 @@ func _check_who_is_told() -> void:
 	Gear.wear_on_death(inv, [inv.slots[1], inv.slots[0]] as Array[ItemStack])
 	check_eq(inv.broke, 3, "by a death")
 	for e: StringName in BenchWork.HEARD + ([&"hammer_hit"] as Array[StringName]):
-		check(SfxTable.EVENTS.has(e), "%s is a sound" % e)
+		check(SfxTable.EVENTS.has(e) or e.is_empty(), "%s is a sound" % e)
 	for e: StringName in Sfx.CRAFT_EVENTS.values():
 		check(BenchWork.HEARD.has(e), "%s: every station has its sound" % e)
 
@@ -118,6 +134,17 @@ func _check_seen() -> void:
 		check_eq(str(sounds), str(row[3]), what + ": heard once, as it is")
 		check_eq(feel.played.get(&"forged", 0), row[4], what + ": its embers")
 		check_eq(feel.played.get(&"enchanted", 0), int(who == friend and (Crafting.recipe(id).station == Crafting.CIRCLE or did >= BenchWork.Did.STIRRED)), what + ": its light over the circle, or the pot")
+	# One more right after: nothing is heard, and no embers.
+	forget()
+	feel.played.clear()
+	a.bursts.clear()
+	_work(a, friend, &"sword_t1", anvil)
+	a.bursts.clear()
+	_work(a, friend, &"sword_t1", anvil)
+	for i: int in 3:
+		view.sync(none)
+		_sfx.clock_ms += 300
+	check(a.bursts.size() == 1 and heard().is_empty() and not feel.played.has(&"forged"), "within the gap: its light alone (%s, %s)" % [heard(), feel.played])
 	# His gear gave out: where he stands.
 	for who: Player in [friend, me] as Array[Player]:
 		forget()

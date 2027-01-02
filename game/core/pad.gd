@@ -13,7 +13,7 @@ extends Node
 ##   an open window   (the bag, a station, the chest, the shop, the collection) left stick or cross = the next place that takes a click
 ##                    (Hud.pad_targets, a gold frame), A = click, X = Shift+click, B = close, Y in a crafting window = keep the recipe
 ##                    on the screen (PIN), in the chest = stow what is alike, LT there = what the frame is on is to stay (MARK), at the merchant's likewise (Y = sell all that was picked up), in the bag
-##                    alone = it goes down on the ground, in a crafting window = the next station within reach;
+##                    alone = it goes down on the ground (Y = half of it), in a crafting window = the next station within reach;
 ##                    the player stands still meanwhile, and a button held as the window closes does nothing until it is let go
 ##   menus of buttons (the start menu, the pause menu, the settings) Godot's own focus: cross or left stick, A, B
 ##
@@ -59,6 +59,8 @@ const STROLL_RESTS: float = 0.1
 ## at rest aims this far straight ahead).
 const AIM_FAR_PX: float = 112.0
 const AIM_NEAR_PX: float = 32.0
+## PROVISIONAL: past this share of that way a torch in hand is thrown where it points, and under it put down beside him (TorchThrow.wanted).
+const OUT_TILT: float = 0.5
 ## PROVISIONAL: the least with a weapon in hand. It counts from 14 px over the feet (_aim_from), so a skill placed up there still takes in one
 ## close by; with a potion or a snare in hand that would be his own figure.
 const AIM_ARMED_PX: float = 20.0
@@ -338,6 +340,12 @@ static func dir4(v: Vector2) -> Vector2i:
 	if v.length() < STICK_DEAD:
 		return Vector2i.ZERO
 	return Vector2i(int(signf(v.x)), 0) if absf(v.x) > absf(v.y) else Vector2i(0, int(signf(v.y)))
+
+
+## Whether it is pushed out, and not just leaned (OUT_TILT).
+static func pushed_out() -> bool:
+	_take_aim()
+	return aiming() and _tilt >= OUT_TILT
 
 
 ## Whether the right stick aims now (the player then faces the aim, as with a moving mouse).
@@ -676,6 +684,11 @@ static func can_drop() -> bool:
 	return not _opens(MARK)
 
 
+## Whether PIN puts half of that down there.
+static func can_halve() -> bool:
+	return not _opens(PIN)
+
+
 ## Whether MARK goes on to the next station within reach in the crafting panel (Main.turn_bench).
 static func can_turn() -> bool:
 	return not _opens(MARK)
@@ -718,6 +731,9 @@ func _window_button(code: String) -> void:
 		return
 	if code == MARK and can_drop() and main.bag_alone():
 		main.drop_slot(main.hud.slot_at(main.hud.pad_at))
+		return
+	if code == PIN and can_halve() and main.bag_alone():
+		main.drop_slot(main.hud.slot_at(main.hud.pad_at), true)
 		return
 	match code:
 		"b:0":

@@ -1052,6 +1052,11 @@ func _check_agreement(label: String, host: Instance, clients: Array[Instance], p
 		check_eq(p.get("pending", -1), 0, "%s/%s: every input frame acknowledged" % [label, c.name])
 		check_eq(_num(p, "facing_corrections"), 0.0, "%s/%s: the host's derived facing = the predicted one" % [label, c.name])
 		var back: float = _captures_refused(h, str(roundi(_num(r, "slot"))))
+		# A snare the host refused while he walked puts him a step or two off for one state (Prediction.refused_snares, tests/test_net_wild.gd): told apart
+		# from the bound above, which stays as it is, but never more often than the host refused, and he is back where the host has him.
+		check(_num(p, "refused_snares") <= back and (back == 0.0 or _num(p, "last_error_px", 999.0) == 0.0),
+			"%s/%s: put right after a refused snare (%s of %d, off by %s px at most, %s px at the end)" % [label, c.name, p.get("refused_snares"), back,
+			p.get("max_refused_px"), p.get("last_error_px")])
 		# Looser for a starved client only where that was seen (brew: a buff of 30 s keeps it in the middle of something): elsewhere it stays a failure.
 		_check_corrections("%s/%s" % [label, c.name], host, c, "action corrections", _num(p, "action_corrections"), back,
 			"%s/%s: the host's body actions = the predicted ones, but for %d snares it refused" % [label, c.name, back], label.begins_with("brew"))

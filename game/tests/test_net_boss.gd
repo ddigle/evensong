@@ -57,6 +57,7 @@ func run() -> Array[String]:
 	_check_struck_at()
 	await _check_hand_foreseen()
 	await _check_pillar_foreseen()
+	await _check_shrine_foreseen()
 	return failures
 
 
@@ -1837,6 +1838,86 @@ func _check_hand_foreseen() -> void:
 			check(held.size() == landed and held.all(func(v: Vector2i) -> bool: return v.x == 0), "%s: it holds as each comes down (%s of %d)" % [what, held, landed])
 			check(held.any(func(v: Vector2i) -> bool: return v.y <= holds and v.y > holds - 2) and held.any(func(v: Vector2i) -> bool: return v.y > holds), "%s: longer for his skill (%s)" % [what, held])
 		_free_rig(r)
+	feel.get_parent().remove_child(feel)
+	feel.free()
+
+
+## A guest at the altar below and at a small shrine above: each blow of his is told as his and how he struck, to the last one, his pose holds as it comes down here, and a
+## friend's are not his.
+func _check_shrine_foreseen() -> void:
+	var feel: Feel = add_node(Feel.new()) as Feel
+	var spreads: bool = rig_spread
+	rig_spread = true
+	for row: Array in [[3, false, PALADIN, true], [8, false, CLERIC, true], [3, true, MINER, true], [8, true, "archer", true], [3, true, PALADIN, false], [3, false, PALADIN, false]]:
+		var delay: int = row[0]
+		var small: bool = row[1]
+		var class_id: String = row[2]
+		var own: bool = row[3]
+		var what: String = "%s, %s, %d ticks away%s" % ["a small shrine" if small else "the altar", class_id, delay, "" if own else ", a friend's blows"]
+		var r: Rig = _rig(CLERIC if class_id != CLERIC else PALADIN)
+		r.delay = delay
+		await await_frames(1)
+		var c: Client = _join(r, 101, class_id)
+		var map: int = Config.MAP_SURFACE if small else Config.MAP_DUNGEON
+		var a: Arena = r.host.arenas[map]
+		if not small:
+			a.shrine_hp = 70
+			r.host.move_to_map(hm(r, c), map)
+		var src: CorruptionSpread.Source = a.spread.sources[a.spread.standing_shrines()[0]] if small else null
+		var rect: Rect2i = src.rect if small else a.shrine_rect()
+		var mid: Vector2 = (Vector2(rect.position) + Vector2(rect.size) / 2.0) * Config.TILE
+		var at: Vector2 = Vector2.INF
+		var far: int = 0 if class_id in [PALADIN, MINER] else 40
+		for way: Vector2 in [Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT] as Array[Vector2]:
+			for off: int in range(far + 1, far + 26):
+				var feet: Vector2 = mid + way * (Vector2(rect.size) * Config.TILE / 2.0 + Vector2(off, off))
+				at = feet if not at.is_finite() and Movement.can_stand(a.data, feet) else at
+		hm(r, c).player.teleport(at)
+		_tick(r, 20 + 2 * delay)
+		var me: Player = c.s.local.player
+		var nc: NetCombat = c.s.client.combat
+		nc.bodies[c.s.local.slot] = me.get_instance_id()  # as the views have it
+		nc.sample(float(r.s.tick - delay), SessionClient.interp_delay_ticks())
+		var seen: Array[int] = []  # how each was struck, by the guest's machine: -1 not his
+		var held: Array[int] = []
+		var was: bool = false
+		var blows: int = 0
+		var left: int = src.hp if small else a.shrine_hp
+		var drawn: int = left
+		for t: int in 330:
+			hm(r, c).player.vitals.hp = Config.PLAYER_HP_MAX
+			a.heretics.clear()
+			c.action = swing_at(mid) if own and t < 290 else NetBot.Action.new()
+			if own and t == 60:
+				c.action.skill_slot = Skills.Slot.WEAPON
+			if not own and t % 40 == 10:
+				for e: EditLog.WorldEdit in a.damage_ash_shrine(a.spread.sources.find(src), 12, 12345) if small else a.damage_shrine(12, 12345):
+					r.host.apply_world_edit(e, map)
+			_tick(r)
+			var has: int = src.hp if small else a.shrine_hp
+			blows += 1 if has < left else 0
+			left = has
+			nc.sample(float(r.s.tick - delay), SessionClient.interp_delay_ticks())
+			var mirror: CorruptionSpread.Source = nc.arena.spread.sources[a.spread.sources.find(src)] if small else null
+			var now: int = mirror.hp if small else nc.arena.shrine_hp
+			if now < drawn:
+				var by: int = mirror.struck_by if small else nc.arena.shrine_by
+				seen.append((mirror.struck_how if small else nc.arena.shrine_how) if by == me.get_instance_id() else -1)
+			drawn = now
+			if me.pose_held() and not was:
+				held.append(me.action_tick - me.landing_tick())
+			was = me.pose_held()
+		check(left == 0 and drawn == 0, "%s: it breaks, here too (%d, %d left)" % [what, left, drawn])
+		check(blows >= 4 and seen.size() == blows, "%s: each blow seen once (%s of %d)" % [what, seen, blows])
+		if own:
+			check(not seen.has(-1), "%s: all his (%s)" % [what, seen])
+			var by_hand: bool = class_id in [PALADIN, MINER]
+			check_eq(seen.has(HereticSim.Struck.HAND_SKILL), by_hand, "%s: the skill's too (%s)" % [what, seen])
+			check(held.size() == (blows if by_hand else 0) and held.count(0) == held.size(), "%s: his pose holds as each comes down (%s of %d)" % [what, held, blows])
+		else:
+			check(held.is_empty() and seen.count(-1) == seen.size(), "%s: none of it his (%s, %s)" % [what, held, seen])
+		_free_rig(r)
+	rig_spread = spreads
 	feel.get_parent().remove_child(feel)
 	feel.free()
 
