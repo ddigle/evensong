@@ -77,6 +77,10 @@ func _check_guest_drinks() -> void:
 		check_eq([m.player.vitals.hp, c.s.client.prediction.sim.vit.hp], [40 + Config.POTION_HEAL_HP[ItemDB.Grade.COMMON], 40 + Config.POTION_HEAL_HP[ItemDB.Grade.COMMON]], "healed, there and here")
 		check_eq([m.player.inventory.count_of(HEAL), mine.inventory.count_of(HEAL), m.player.bottles_used, mine.bottles_used], [1, 1, 1, 1], "one gone, there and here, and counted")
 		check_eq([m.player.inventory.selected, mine.inventory.selected, _refused(m)], [0, 0, 0], "the sword still in his slot, nothing refused")
+		mine.ui_locked = true  # a window is open on his machine (Main._window_input)
+		mine.ask_drink()
+		_tick(r, PlayerSim.action_ticks(Config.DRINK_ANIM) + 2 * delay + 30)
+		check_eq([m.player.inventory.count_of(HEAL), mine.inventory.count_of(HEAL), _refused(m)], [0, 0, 0], "and out of an open window the other")
 		_free_rig(r)
 
 
