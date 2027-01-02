@@ -103,7 +103,7 @@ func _tooth(out: DeepBag, at: Vector3, tall: float, look: int) -> void:
 	var half: float = tall * TOOTH.size.x / TOOTH.size.y / 2.0
 	var from: Vector2 = (TOOTH.position + Vector2(look * TOOTH_APART, 0)) / TEETH_SHEET
 	var to: Vector2 = from + TOOTH.size / TEETH_SHEET
-	var tint: Color = Color(TOOTH_TINT[int(plan.second)], fposmod(at.x * 0.37 + at.z * 0.71, 1.0))
+	var tint: Color = Color(Color.WHITE if plan.third else TOOTH_TINT[int(plan.second)], fposmod(at.x * 0.37 + at.z * 0.71, 1.0))
 	var p: PackedVector3Array = [at + Vector3(-half, tall, 0), at + Vector3(half, tall, 0), at + Vector3(half, 0, 0), at + Vector3(-half, 0, 0)]
 	var uv: PackedVector2Array = [from, Vector2(to.x, from.y), to, Vector2(from.x, to.y)]
 	for i: int in [0, 1, 2, 0, 2, 3] as Array[int]:

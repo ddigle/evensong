@@ -148,7 +148,7 @@ func _check_own_first() -> void:
 			var own: int = 0
 			while own < panel.recipes.size() and Gear.base(panel.recipes[own].output) == Combat.class_weapon(class_id):
 				own += 1
-			check(own == (2 if class_id == Thief.ID else 3) and not panel.recipes.slice(own).any(func(r: Crafting.Recipe) -> bool: return not r.is_repair() and Gear.base(r.output) == Combat.class_weapon(class_id)),
+			check(own == 3 and not panel.recipes.slice(own).any(func(r: Crafting.Recipe) -> bool: return not r.is_repair() and Gear.base(r.output) == Combat.class_weapon(class_id)),
 				"%s: his iron and his silver weapon first, and what that is forged to (%s)" % [class_id, orders[-1].slice(0, 4)])
 			var rest: Array = Crafting.shown_recipes(Crafting.ANVIL, inv).map(func(r: Crafting.Recipe) -> StringName: return r.id)
 			for id: StringName in orders[-1].slice(0, own):

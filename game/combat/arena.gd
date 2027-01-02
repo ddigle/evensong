@@ -177,8 +177,9 @@ class Hit:
 ## a corruption pool cleared (POOL_CLEAN, `radius` the pool's), a bloated one bursting (BODY_BURST, `radius` its burst's), a root dug out by
 ## the miner's pickaxe (ROOT_DUG, on the root). GULP: a root swallows its spit (Gulp; at its mouth).
 ## BREATH: the saint's breath lands in its one great circle (Breath.great_on, `radius` its reach).
+## WORKED is no fight's: what one of a session does at a station, told to the others (BenchWork).
 enum BurstKind { TAUNT, SLAM, HEAL, OATH, HOLY, RAIN, ROCKS, CRUSH, HEAVY, SWEEP, CAPTURE, SHIELD_BREAK, FIRE_OUT, DAZE, POOL_CLEAN,
-	BODY_BURST, ROOT_DUG, GULP, BREATH, GUARDED }
+	BODY_BURST, ROOT_DUG, GULP, BREATH, GUARDED, WORKED }
 
 
 class Burst:
@@ -462,6 +463,7 @@ var striking_rune: int = Talents.NONE
 ## The heretics and leaders the last arc or circle met (no creature): what a class's meter fills by.
 var foes_met: int = 0
 var bursts: Array[Burst] = []
+var worked: Dictionary[int, int] = {}  # a station, or who works by hand (BenchWork.place) -> the tick it was last told of
 ## M9b: the strikes waiting to land and the healing zones.
 var strikes: Array[Strike] = []
 ## The choice skills (slot 3) at work.
@@ -1076,7 +1078,7 @@ func _note_trails() -> void:
 	for h: HereticSim in heretics:
 		if h.trail == null:
 			h.trail = FoeTrail.new()
-		h.trail.note(h.pos)
+		h.trail.note(h.pos, h.facing)
 	for c: CreatureSim in hunted():
 		if c.trail == null:
 			c.trail = FoeTrail.new()
@@ -1957,7 +1959,7 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0, reels: bool = true, pi
 	casts.note(by, h)
 	if by != 0:
 		_noticed(h, by)
-	h.hurt_guarded = amount > 0 and not pierces and h.guards(_comes_from(h, by))
+	h.hurt_guarded = amount > 0 and not pierces and _guarded(h, by)
 	if h.hurt_guarded:
 		amount = maxi(amount * Config.GUARD_PCT / 100, 1)
 		add_burst(BurstKind.GUARDED, h.pos, float(Config.TILE), 0, by).aim = Combat.aim_code(Vector2(PlayerSim.facing_vector(h.facing)))
@@ -2010,6 +2012,16 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0, reels: bool = true, pi
 		h.state = HereticSim.State.HURT
 		h.state_ticks = 0
 	_sink(h)
+
+
+## Whether the horned one's shield takes the blow that lands on `h` now. A guest's blow by hand, to his side alone, as his screen has it too (FoeTrail): it turned
+## round after its attack in the time he had not seen yet, and a fifth of what he struck its back with was halved.
+func _guarded(h: HereticSim, by: int) -> bool:
+	var from: Vector2 = _comes_from(h, by)
+	if not h.guards(from):
+		return false
+	var p: Player = Creatures.player_of(by) if h.trail != null and striking in [HereticSim.Struck.BY_HAND, HereticSim.Struck.HAND_SKILL] else null
+	return p == null or not p.sees_late or h.guards(from, h.trail.looked())
 
 
 ## Where the blow that lands on `h` now comes from (INF: from nowhere, as a splash): the player `by` who strikes, the middle of a circle, the way a shot flies.
@@ -5095,7 +5107,7 @@ func _burn(fire: Fire, players: Array[Player], key: String = "fire_hits", pool: 
 		var steady: bool = pool and p.gear_on and Gear.steady(p.inventory)
 		if pool and _pool_next.get(pid, 0) > _pool_clock:
 			continue
-		var ev: int = p.take_hit(fire.damage, true, pool, Element.Hit.NONE, fire.pos if key == "burst_hits" else Vector2.INF)
+		var ev: int = p.take_hit(fire.damage, true, pool, Element.Hit.FIRE if key == "fire_hits" else Element.Hit.NONE, fire.pos if key == "burst_hits" else Vector2.INF)
 		if pool and ev & PlayerSim.HURT:
 			_pool_next[pid] = _pool_clock + Config.HURT_INVULN_TICKS
 			if steady:
@@ -5115,9 +5127,10 @@ func _burns_at(fire: Fire, feet: Vector2) -> bool:
 	return feet.distance_to(fire.pos) <= fire.radius and (Config.HERETIC_ENTERS_LIGHT or not in_light(feet)) and Combat.ground_clear(data, fire.pos, feet)
 
 
-## Whether `p` stands in a fire or a pool that will hurt him and have him reel (a pool has not who is steady, Gear.steady).
+## Whether `p` stands in a fire or a pool that will hurt him and break off his blow (a pool not of who is steady, Gear.steady; a fire not under the hat of
+## Gear.stands_fire).
 func burns(p: Player) -> bool:
-	return fires.any(func(f: Fire) -> bool: return _burns_at(f, p.sim_position)) or not (p.gear_on and Gear.steady(p.inventory)) \
+	return not (p.gear_on and Gear.stands_fire(p.inventory, true)) and fires.any(func(f: Fire) -> bool: return _burns_at(f, p.sim_position)) or not (p.gear_on and Gear.steady(p.inventory)) \
 			and pools.any(func(f: Fire) -> bool: return not f.rising() and _burns_at(f, p.sim_position))
 
 

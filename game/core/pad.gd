@@ -28,6 +28,7 @@ const BUTTONS: Array[Array] = [
 ]
 ## The walk's label.
 const STICK: String = "스틱"
+const STICK_HALF: String = "스틱 반"
 ## Start, like Esc: the pause menu (never picked).
 const START: String = "b:6"
 ## PROVISIONAL (R89): in the crafting panel, keeps the framed recipe on the screen (Hud.pin_row); the way of WORDS' A and X: a window's own button.
@@ -49,6 +50,11 @@ const FIXED_IN: String = "가방: "
 const STICK_DEAD: float = 0.35
 const PRESS: float = 0.5
 const RELEASE: float = 0.3
+## PROVISIONAL: the left stick under this share of its way walks, and from there on it runs (Player.wants_stroll).
+const STROLL_UNDER: float = 0.7
+## PROVISIONAL (by sums, a thumb that moves it in 2 to 14 ticks): but only once it moves by no more than this share of its way a tick. Pushed out to the rim, turned round or let
+## go it goes through there, and for 1 to 3 ticks he walked.
+const STROLL_RESTS: float = 0.1
 ## PROVISIONAL: how far (world px) a full tilt of the right stick aims (a thrown bottle flies Config.THROW_RANGE_PX), and the least (the stick
 ## at rest aims this far straight ahead).
 const AIM_FAR_PX: float = 112.0
@@ -78,6 +84,9 @@ static var on: bool = false
 static var device: int = 0
 static var left: Vector2 = Vector2.ZERO
 static var right: Vector2 = Vector2.ZERO
+## How far the left one was out a tick ago, and whether he walked (strolls).
+static var _was_out: float = 0.0
+static var _strolled: bool = false
 ## The sticks as last heard, also while the keyboard is in hand (an event tells of one axis alone).
 var _heard: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]
 ## action -> code (GameSettings.apply; the defaults without a settings file).
@@ -167,6 +176,11 @@ static func move_dir(four: bool = false) -> Vector2i:
 	return dir4(left) if four else dir8(left)
 
 
+static func strolls() -> bool:
+	var out: float = left.length()
+	return on and not _held_back and out >= STICK_DEAD and out < STROLL_UNDER and (_strolled or absf(out - _was_out) <= STROLL_RESTS)
+
+
 ## A stick as one of 8 directions (ZERO within STICK_DEAD).
 static func dir8(v: Vector2) -> Vector2i:
 	if v.length() < STICK_DEAD:
@@ -228,6 +242,8 @@ static func _drop_leans() -> void:
 ## its aim stands still.
 static func step(waits: bool) -> void:
 	_take_aim()
+	_strolled = strolls()
+	_was_out = left.length()
 	if _kept_left > 0 and not waits:
 		_kept_left -= 1
 	_tick += 1

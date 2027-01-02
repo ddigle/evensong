@@ -217,6 +217,7 @@ func _check_hand_light(c: Character) -> void:
 	for held: StringName in [&"potion_healing", &"holy_light"]:
 		sfx.played.clear()
 		far.state_held = held
+		far.told_drinks = held == &"potion_healing"
 		far.show_state(far.sim_position, RigData.Dir.SOUTH, false, false, RigData.Anim.MAGIC, 1)
 		far.state_held = &"" if held == &"potion_healing" else held
 		far.show_state(far.sim_position, RigData.Dir.SOUTH, false, false, RigData.Anim.MAGIC, 20)
