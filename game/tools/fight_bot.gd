@@ -372,6 +372,8 @@ func _fight(hand: String, c: String, gear: String, world_seed: int) -> PlayerBot
 		if p.data.collection == null:
 			p.data.collection = Collection.new()
 		p.data.collection.put_test_page(p.class_id())
+		if not p.data.collection.benefit(&"all"):  # the rows of a class only being tried count for nothing (Collection.count): what everyone gets of so many entries he has of another's
+			p.data.collection.put_test_page("paladin", Collection.needed_for(&"all"))
 	if soup:
 		p.meal.fill()
 	if zeal > 0:
