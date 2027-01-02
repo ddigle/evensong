@@ -242,21 +242,21 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 	if me == null:
 		return Config.HITSTOP_TICKS
 	var far: float = me.sim_position.distance_to(feet)
-	if boss and killed and far <= Config.SHAKE_NEAR_PX:
-		PlayerCamera.add_trauma(Config.SHAKE_BOSS_DEATH)
-		if mine and not poison:
-			Rumble.feel(Rumble.Motor.MINE, Config.SHAKE_BOSS_DEATH)
-	elif mine:
+	var ends: bool = boss and killed and far <= Config.SHAKE_NEAR_PX
+	if ends:
+		PlayerCamera.add_trauma(Config.SHAKE_BOSS_DEATH)  # whoever did it; of his own blow the rest is as of any other
+	if mine:
 		var weighs: Array = Config.BLOW_WEIGHTS[own]
 		var kills: float = weighs[1]
-		var shakes: float = kills if killed else weighs[0]
+		var shakes: float = Config.SHAKE_BOSS_DEATH if ends else kills if killed else weighs[0]
 		var holds: int = weighs[3]
 		if not poison:
 			Rumble.feel(Rumble.Motor.MINE, shakes)
 		if holds > 0:
 			_live._count(&"own_hit")
 			_hold(me, holds)
-			PlayerCamera.add_trauma(shakes, kills)
+			if not ends:
+				PlayerCamera.add_trauma(shakes, kills)
 		else:
 			_live._count(&"own_far")
 			PlayerCamera.raise_trauma(shakes)
