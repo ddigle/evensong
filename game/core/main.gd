@@ -401,6 +401,8 @@ var _deer_told: int = -1  # the day he was told of the deer (DeerHerd)
 var _deer_at: Vector2 = Vector2.INF  # a session's guest: where the host said they are (NetProtocol.Note.DEER_PASS)
 var _ring_due: bool = false  # a morning has come since: they are told of as soon as he is on the surface
 var _star_said: int = -1
+## The day of whose evening he was, or is still to be, told that many fall that night (_tell_shower).
+var _shower_said: int = -1
 ## The captured creatures that live in the altar's light, on this machine's surface (step_beasts), and the data they were made for.
 var beasts: VillageBeasts
 var _beasts_data: WorldData
@@ -3582,6 +3584,30 @@ func _show_daylight() -> void:
 	if _ticks_run % 30 == 0:
 		_note_weather()
 	_note_star()
+	_tell_shower()
+
+
+## The one night many stars fall, told of again that evening (docs/design/life-days.md): the farmer's word of it was in the morning, and nine bots of nine had
+## gone down just before the first. Once, on any map, after a fight or a boss and what else there is to read (Hud.note_while), and not once they are over.
+func _tell_shower() -> void:
+	if hud == null or _shower_said == sky_day() or _shower_words().is_empty():
+		return
+	_shower_said = sky_day()
+	hud.note_while(_shower_words)
+
+
+func _shower_words() -> String:
+	if not _shower_awaited(StarShower.MANY - 1):
+		return ""
+	if day_clock.phase() == DayClock.Phase.DUSK:
+		return NamesKo.SHOWER_SOON
+	return NamesKo.SHOWER_NOW if current_map != Config.MAP_SURFACE or _shower_awaited() else ""  # up here each tells of itself (_note_shower)
+
+
+## Whether it is that evening, or night, and star `n` is still to come.
+func _shower_awaited(n: int = 0) -> bool:
+	var land: GameWorld = _live_world(Config.MAP_SURFACE)
+	return land != null and land.data != null and StarShower.awaits(land.data.world_seed, sky_day(), day_clock.ticks, n)
 
 
 ## The night's star as this machine knows it, and one on its way is told of once, with which way it goes from the player.
@@ -6229,6 +6255,8 @@ func _village_says(own: String = "") -> PackedStringArray:
 		calls = NamesKo.tower_hint(_tower_calls) if not _tower_calls.is_empty() else _field_row
 	elif _village_calls == VillagerTalk.Visit.LAMPS:
 		calls = NamesKo.HINT_LAMPS
+	if _village_calls != VillagerTalk.Visit.LAMPS and _shower_awaited():
+		return [NamesKo.HINT_SHOWER, ""]  # for two minutes of a world's life
 	var brew: String = _brew_says()
 	if brew.is_empty():
 		return [calls, ""]

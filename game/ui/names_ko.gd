@@ -1448,6 +1448,10 @@ const STAR_FALLS: String = "별똥별이 {way}으로 떨어집니다"
 const SHOWER_FALLS: String = "별이 쏟아집니다 · {ways}"
 const SHOWER_LEFT: String = "떨어진 별이 {n}개 남았습니다 · 가까운 별은 {way}"
 const SHOWER_DONE: String = "떨어진 별을 모두 찾았습니다"
+## That evening again, once and on any map (Main._shower_words): at dusk, and to who reads it only by night; and the row under the line till the first falls.
+const SHOWER_SOON: String = "오늘 밤 별이 쏟아집니다 · 밤이 되면 곧, 지상에서 보입니다"
+const SHOWER_NOW: String = "별이 쏟아지는 밤입니다 · 지상에서 보입니다"
+const HINT_SHOWER: String = "곧 별이 쏟아집니다 · 지상에서 기다려 보세요"
 const SHOWER_TONIGHT: String = "오늘 밤에는 하늘이 맑겠어요. 별이 많이 떨어질 것 같으니 한번 올려다보세요."
 ## The farmer's word on the rare kinds the altar's light brought (VillagerTalk.Visit.tells_of_new_rare). PROVISIONAL words.
 const NEW_RARE: String = "못 보던 발자국이 보여요. {beasts} 같아요. 아침에 따라가 보세요."
