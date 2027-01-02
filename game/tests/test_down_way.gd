@@ -4,14 +4,16 @@ extends "res://tests/base_test.gd"
 
 const B := preload("res://tests/test_boss.gd")
 const S := preload("res://tests/test_boss2.gd")
+const Third := preload("res://tests/test_boss3.gd")
 const K := preload("res://tests/test_kinds.gd")
 const C := preload("res://tests/test_combat.gd")
 const TICK: float = 1.0 / Config.NET_TICK_RATE
 const STONE: Vector2i = Vector2i(16, 16)
-const BOSS: Dictionary[StringName, int] = {&"bolt": BossSim.Attack.VOLLEY, &"burn": BossSim.Attack.BURN, &"scatter": BossSim.Attack.SCATTER}
+const BOSS: Dictionary[StringName, int] = {&"bolt": BossSim.Attack.VOLLEY, &"burn": BossSim.Attack.BURN, &"scatter": BossSim.Attack.SCATTER,
+	&"embers": BossSim.Attack.EMBERS}
 ## By what, how far he stands from who does it, or from the middle of its circle: where a dash at it is to hold, or is to fail.
 const ROWS: Array[Array] = [[&"knife", 24.0], [&"burn", 16.0], [&"crossbow", 80.0], [&"root", 80.0], [&"flagellant", 60.0], [&"hound", 16.0], [&"hound", 40.0],
-	[&"bolt", 64.0], [&"scatter", 20.0], [&"debris", 20.0], [&"roof", 16.0], [&"horned", 18.0], [&"shadow", 60.0]]
+	[&"bolt", 64.0], [&"scatter", 20.0], [&"embers", 20.0], [&"debris", 20.0], [&"roof", 16.0], [&"horned", 18.0], [&"shadow", 60.0]]
 
 var _warns: int = 0
 var _sorely: bool = false  # the horned one's heavy blow, an elite scorcher
@@ -117,7 +119,7 @@ func _struck(what: StringName, far: float, at: int, way: Vector2i) -> bool:
 	var p: Player = Player.new()
 	p.local_input = false
 	if BOSS.has(what) or what == &"debris":
-		a = S.saint_on() if what == &"scatter" else B.fight_on(B.open_dungeon(), B.test_room(stones))
+		a = S.saint_on() if what == &"scatter" else Third.demon_on() if what == &"embers" else B.fight_on(B.open_dungeon(), B.test_room(stones))
 		p.setup(a.data, "paladin", B.near_home(a, Vector2(far if what == &"bolt" else 60.0, 0)))
 		a.boss.wake([p] as Array[Player])
 	else:
@@ -150,14 +152,14 @@ func _struck(what: StringName, far: float, at: int, way: Vector2i) -> bool:
 		elif what == &"scorcher":
 			foe.attack_at = p.sim_position
 		_warns = foe.telegraph()
-	var placed: bool = not what in [&"burn", &"scatter"]
+	var placed: bool = not what in [&"burn", &"scatter", &"embers"]
 	for t: int in _warns + 70:
 		if a.boss != null:
 			a.boss.sim.recover = 9999
 			if not placed and not a.boss.circles.is_empty():
 				placed = true
 				p.sim_position = a.boss.circles[0].pos + Vector2(far, 0)
-			elif placed and what == &"scatter" and a.boss.circles.all(func(c: BossFight.Circle) -> bool: return c.erupted):
+			elif placed and what in [&"scatter", &"embers"] and a.boss.circles.all(func(c: BossFight.Circle) -> bool: return c.erupted):
 				break  # the pools it leaves are another matter
 		elif foe != null and foe.state != HereticSim.State.ATTACK:
 			foe.cooldown = 9999

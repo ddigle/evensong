@@ -5,7 +5,7 @@ extends SaintView
 
 ## PROVISIONAL (borrowed looks, not seen in a window yet).
 const TINT: Color = Color(1.0, 0.55, 0.42)
-const HALO_COLOURS: Dictionary[String, Color] = {
+const CROWN_COLOURS: Dictionary[String, Color] = {
 	"k": Color8(0x1a, 0x10, 0x10), "g": Color8(0xd9, 0x4a, 0x1a), "s": Color8(0xb0, 0x6a, 0x5a), "S": Color8(0x6e, 0x3c, 0x36),
 	"F": Color8(0xff, 0xc4, 0x4a),
 }

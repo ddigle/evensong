@@ -59,6 +59,8 @@ const R89: Array[StringName] = [&"crystal_fire", &"crystal_ice", &"crystal_earth
 const SILVER_TOOLS: Array[StringName] = [&"axe_t2"]
 ## The third dungeon's ore (docs/design/foes.md 4), after it.
 const THIRD_ORES: Array[StringName] = [&"ore_third"]
+## What the boss there leaves (docs/design/foes.md 8), after it.
+const THIRD_RELIC: Array[StringName] = [Config.DEMON_RELIC]
 ## The dishes (docs/design/life.md 7).
 const DISHES: Array[StringName] = [&"roast_meat", &"mushroom_soup", &"pot_stew"]
 ## The hats (docs/design/gear.md 1), after the rest with their elements.
@@ -96,12 +98,14 @@ func _check_table() -> void:
 	var r89: int = R89.size() + 3 * (M7_WEAPONS.size() + M7_ARMOR.size() + R79_WEAPONS.size() + 2) + Dust.ALL.size()  # armor_rare and armor_t2 too
 	var hats: int = HATS.size() * (1 + Element.ALL.size())
 	check_eq(ids.size(), TOOLS.size() + M4_TOOLS.size() + ART.size() + PLACEABLES.size() + POTIONS.size() + SEEDS.size()
-		+ CONSUMABLES.size() + m7 + m7b + m8 + m11 + m12 + r89 + hats + DISHES.size() + SILVER_TOOLS.size() + THIRD_ORES.size(),
+		+ CONSUMABLES.size() + m7 + m7b + m8 + m11 + m12 + r89 + hats + DISHES.size() + SILVER_TOOLS.size() + THIRD_ORES.size() + THIRD_RELIC.size(),
 		"item count = 6 tools (M4a: + holy_light) + 3 materials (M3a: 2 ores) + 15 gatherables + 1 placeable (M3a: the torch; M6a: + the alchemy table) + 3 potions (M6a) + 3 seeds (M5a) + holy water (M5b) + 14 (M7a) + 5 (M7b) + money (M8a) + 3 (M11a) + 3 (M11b) + the relic (M12a)")
-	var before_m7: int = ids.size() - m7 - m7b - m8 - m11 - m12 - r89 - hats - DISHES.size() - SILVER_TOOLS.size() - THIRD_ORES.size()
+	var before_m7: int = ids.size() - m7 - m7b - m8 - m11 - m12 - r89 - hats - DISHES.size() - SILVER_TOOLS.size() - THIRD_ORES.size() \
+		- THIRD_RELIC.size()
 	check_eq(ids.slice(124, 127), DISHES, "the dishes after the 124 there were")
 	check_eq(ids.slice(127, 128), SILVER_TOOLS, "the silver axe after the 127 there were")
-	check_eq(ids.slice(128), THIRD_ORES, "the third ore after the 128 there were")
+	check_eq(ids.slice(128, 129), THIRD_ORES, "the third ore after the 128 there were")
+	check_eq(ids.slice(129), THIRD_RELIC, "the third relic after the 129 there were")
 	check_eq(ids.slice(116, 124), [&"hat_t1", &"hat_t2", &"hat_t1_fire", &"hat_t1_ice", &"hat_t1_earth", &"hat_t2_fire", &"hat_t2_ice", &"hat_t2_earth"]
 		as Array[StringName], "the hats and theirs with an element after the 116 before them")
 	check_eq(ItemDB.index_of(&"armor_t1"), 47, "M7b: the M7a items keep their wire indices")
@@ -192,7 +196,7 @@ func _check_table() -> void:
 			check(def.kind == ItemDB.Kind.MATERIAL and def.stack_max == Config.STACK_MATERIAL and not def.graded and def.action == -1,
 				"R79: the silver ingot is a material")
 			continue
-		if M12_RELIC.has(id) or R77_RELIC.has(id):
+		if M12_RELIC.has(id) or R77_RELIC.has(id) or THIRD_RELIC.has(id):
 			check_eq(def.kind, ItemDB.Kind.RELIC, "M12a: %s is a relic" % id)
 			check(def.is_relic() and not def.is_tool() and def.action == -1 and def.place == WorldData.PLACEABLE_NONE,
 				"M12a: %s is neither used nor placed" % id)

@@ -1288,7 +1288,7 @@ func _dry_step() -> int:
 func _watch_relics(before: Dictionary[StringName, int], now: Dictionary[StringName, int]) -> void:
 	for id: StringName in NamesKo.RELIC_GOT:
 		if now.get(id, 0) > before.get(id, 0) and not _relic_told.has(id):
-			if altar_tier > (1 if id == Config.SAINT_RELIC else 0):  # Config.ALTAR_UPGRADE_FROM: a spare one, the raise is done
+			if altar_tier > (2 if id == Config.DEMON_RELIC else 1 if id == Config.SAINT_RELIC else 0):  # Config.ALTAR_UPGRADE_FROM: a spare one, the raise is done
 				continue
 			_relic_told[id] = true
 			if NamesKo.RELIC_BENCH_HOW.has(id) and not relic_bench:
@@ -2160,7 +2160,7 @@ func _draw_boss_bar() -> void:
 	if w > 0:
 		canvas.draw_rect(Rect2(Vector2(at), Vector2(w, BOSS_BAR.y)), SaintView.WARD if boss_warded else BOSS_FILL)
 	var mark: Array = SaintView.HALO_MAP if boss_who != BossSim.LEADER else LeaderArt.MITRE_MAP
-	var colours: Dictionary[String, Color] = DemonView.HALO_COLOURS if boss_who == BossSim.DEMON else SaintView.HALO_COLOURS if boss_who == BossSim.SAINT else LeaderArt.MITRE_COLOURS
+	var colours: Dictionary[String, Color] = DemonView.CROWN_COLOURS if boss_who == BossSim.DEMON else SaintView.HALO_COLOURS if boss_who == BossSim.SAINT else LeaderArt.MITRE_COLOURS
 	var first: String = mark[0]
 	var mitre_w: int = first.length()
 	var mitre_at: Vector2i = at + Vector2i(-mitre_w - 4, BOSS_BAR.y / 2 - mark.size() / 2 - 1)

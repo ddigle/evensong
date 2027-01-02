@@ -245,7 +245,7 @@ func _check_flag() -> void:
 	check(main.world.fixtures.nodes[way.position].name == &"Entrance3Open" and main.world.fixtures.verify()["mismatches"] == 0, "then open")
 	said = main.prompt_for(main.player)
 	check(said.size() == 2 and said[1].contains(NamesKo.BELOW[THIRD]), "and says where to: %s" % str(said))
-	check(main.pick_up() and main.current_map == THIRD and main.boss_fight() == null, "F goes down, where no boss is yet")
+	check(main.pick_up() and main.current_map == THIRD and main.boss_fight() != null and main.boss_fight().id == BossSim.DEMON, "F goes down, to its boss")
 	var below: GameWorld = main.worlds[THIRD]
 	check(below.visible and below.view_check()["mismatches"] + below.view_check()["overlay_mismatches"] == 0 and below.lava_view.pools.size() > 0, "it is drawn, its lava too")
 	await await_frames(2)

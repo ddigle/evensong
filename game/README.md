@@ -171,7 +171,8 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 "$GODOT" --path game -- --class=paladin --test-at=63,56 --time=night --test-heretic=60,64/66,58/63,60/61,53/65,53 --test-heretic-kind=knife:elite,crossbow,firebomb,flagellant:elite,priest   # 밤, 이단 다섯 종류(정예 둘)
 "$GODOT" --path game -- --spread-fast --test-at=20,34 --test-no-spawns --time=day   # 오염 확산을 빨리, 재 구역 사당 옆(시드 1)
 "$GODOT" --path game -- --dungeon2   # 둘째 입구 앞(열림, `--test-altar-tier=0`이면 봉인), 호스트(`--host`)도 같다(2-4b). 던전 2 안은 `--start-map=dungeon2`(혼자 할 때만)
-"$GODOT" --path game -- --dungeon3   # 셋째 입구 앞(열림), 안은 `--start-map=dungeon3`. 셋째 던전은 `--third-dungeon`(이 둘도 켠다)을 준 월드에만 놓이고, 놓인 월드는 깃발 없이 열어도 지닌다. 보스가 생기기 전까지 시험용
+"$GODOT" --path game -- --dungeon3   # 셋째 입구 앞(열림), 안은 `--start-map=dungeon3`. 셋째 던전은 `--third-dungeon`(이 둘도 켠다)을 준 월드에만 놓이고, 놓인 월드는 깃발 없이 열어도 지닌다. 마지막 보스가 다 될 때까지 시험용
+"$GODOT" --path game -- --start-map=dungeon3 --test-boss   # 그 마지막 보스의 방 문 앞(그림은 성자의 것을 빌린다). `--test-boss-hp`·`--test-boss-attack=embers|fan|crush`
 "$GODOT" --path game -- --boss2 --seed=3 --class=paladin   # 보스 2(타락한 성자) 방 문 앞, 1티어 장비로. `--test-boss-hp`·`--test-boss-attack=scatter|cross|slam`, 은 장비는 `--boss2-gear=silver`
 "$GODOT" --path game -- --altar2 --class=paladin   # 1단계 제단 옆 성물 제작대 앞, 성자의 성유물과 은광석을 들고(Tab으로 2단계로 올리기, 오른쪽 모루에서 은 장비). `--altar2=call`은 두 보스를 잡은 뒤(다시 부르기)
 "$GODOT" --headless --path game --script res://tools/boss2_bot.gd -- --gears=iron,silver --seeds=1,2,3   # 보스 2 앞의 한 사람: 클래스마다 승패·시간 표(`--boss=leader`면 이단의 지도자, `--hp`로 체력 바꿔 보기, 들고 갈 것은 `--potions`·`--herbs`·`--poison`·`--water`, 솜씨와 반응은 아래의 개 봇과 같음. 이 틀의 봇은 모두 `--classes=thief`를 받고, `--cancels`면 맞힌 뒤의 동작을 대시로 끊는다)

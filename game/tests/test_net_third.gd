@@ -48,6 +48,10 @@ func _check_third(h: KindsTest) -> void:
 	var arrival: Vector2 = DungeonGen.arrival_point(r.dungeon3.data)
 	check(t < 120 and m.map_id == Config.MAP_DUNGEON3 and c.s.local.player.sim_position == arrival, "down at its arrival point (%s)" % c.s.local.player.sim_position)
 	check(c.dungeon3.data != null and c.dungeon3.data.content_hash() == r.dungeon3.data.content_hash() and DungeonGen.lava_pools(c.dungeon3.data).size() > 0, "with the host's third dungeon, lava and all")
+	var boss: BossFight = r.host.arenas[Config.MAP_DUNGEON3].boss
+	var mirror: BossFight = c.s.client.combat.arena.boss
+	check(boss != null and boss.id == BossSim.DEMON and mirror != null and mirror.id == BossSim.DEMON and mirror.site().describe() == boss.site().describe(),
+		"its boss asleep in the same room, for the host and for him")
 	var stairs: Vector2i = portal_near(r.dungeon3.data, arrival, Config.MAP_SURFACE)
 	h._tick(r, Config.NET_OP_INTERVAL_TICKS)
 	press_f(h, r, c, stairs)
