@@ -111,7 +111,7 @@ func _check_sack(a: Arena, view: CombatView, ground: Ground3D, look: MapCam) -> 
 			var rows: int = Burst3D.SHAPES if where == Burst3D.Where.RIM or where == Burst3D.Where.FRONT else 1
 			rows = {"flare": 2, "blaze": 3, "crumble": 2 * Debris3D.STONES.size() - 1}.get(sheet, rows)  # struck and spent; the flames' heights
 			check_eq(Vector2i(ShotArt.sheet(sheet).get_size()), Vector2i(Burst3D.COLUMNS, rows) * int(cell * MapCam.DOTS_PX), "%s: by the same cells" % sheet)
-			check(foot + radius * sin(MapCam.MA.angle) < cell / 2.0 and radius < cell / 2.0, "%s: its circle has room" % sheet)
+			check(where == Burst3D.Where.SHORE or foot + radius * sin(MapCam.MA.angle) < cell / 2.0 and radius < cell / 2.0, "%s: its circle has room" % sheet)
 	a.bursts.clear()
 	for kind: int in [Arena.BurstKind.BODY_BURST, Arena.BurstKind.BODY_BURST, Arena.BurstKind.CRUSH] as Array[int]:
 		var strip: StringName = SkillVfx.BURSTS[kind][0]
@@ -348,6 +348,32 @@ func _check_cleared(a: Arena, view: CombatView, ground: Ground3D, look: MapCam, 
 	check_eq(seen, PackedStringArray(["clear_big" if radius > 28.0 else "clear" if radius > 19.0 else "clear_small", "doused"]) if look.dotted else PackedStringArray(), "a pool of %d px and a fire" % roundi(radius))
 	for b: Arena.Burst in a.bursts:
 		check((view.bursts[b.id].get_node(^"Sprite") as Sprite2D).visible != look.dotted, "their strips elsewhere")
+	if look.dotted:
+		_check_shore(a, ground)
+
+
+## Fire put out where the lava had run over: round the pool, on the ground that burnt, and none upon the lava.
+func _check_shore(a: Arena, ground: Ground3D) -> void:
+	var at: Vector2 = C.feet(Vector2i(20, 12))
+	for r: float in Config.LAVA_RADII:
+		var pool: Vector3 = Vector3(at.x, at.y, r * Config.TILE)
+		a.bursts.clear()
+		var b: Arena.Burst = a.add_burst(Arena.BurstKind.FIRE_OUT, at, LavaSpill.reach(pool))
+		for i: int in Burst3D.OF[Arena.BurstKind.FIRE_OUT].size():
+			var one: Burst3D = add_node(Burst3D.new(Arena.BurstKind.FIRE_OUT, i)) as Burst3D
+			b.age = 0
+			one.follow(a, ground)
+			check(Array(one.cells).all(func(c: int) -> bool: return c == Burst3D.SHORE_FROM), "%.0f: embers from the first, no circle of their own (%s)" % [pool.z, str(one.cells)])
+			b.age = Config.SKILL_BURST_TICKS - 1
+			one.follow(a, ground)
+			check(one.cells.size() >= 6 if one.where == Burst3D.Where.SHORE else one.cells.is_empty(), "%.0f: %d of them" % [pool.z, one.cells.size()])
+			for t: Transform3D in one.broken:
+				var far: float = Ground3D.px_of(t.origin).distance_to(at)
+				check(far > pool.z and far < LavaSpill.reach(pool), "%.0f: between the shore and the rim (%.1f)" % [pool.z, far])
+			check(Array(one.cells).all(func(c: int) -> bool: return c == Burst3D.COLUMNS - 1), "%.0f: all at its last picture (%s)" % [pool.z, str(one.cells)])
+			one.get_parent().remove_child(one)
+			one.free()
+	a.bursts.clear()
 
 
 ## The skills that strike the ground: the ridge goes out with its ring and stands in no wall, the arrows' and the rocks' are where those came down, the oath has two.

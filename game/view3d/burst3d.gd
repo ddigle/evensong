@@ -10,7 +10,7 @@ extends Splash3D
 ##   splat  a root's spit that ended (HereticKindsView.splashes: no burst of the arena's): where it flew, and its drops on the ground under that
 ##   dug    the ground breaks open: earth, and torn roots; for a root the saint calls too (BossFight.flashes, "rise")
 ##   clear  a corruption pool cleansed: it burns away in light from its rim in, and thin steam goes up
-##   doused burning ground put out: its flames sink to embers, a few threads of smoke
+##   doused burning ground put out: its flames sink to embers, a few threads of smoke; round the pool where the lava had run over (SHORE), not upon it
 ##   heave  the ground slammed: heaps of earth all round, that run out to the circle as its ring does (SkillVfx "slam_ground"); round the saint's too, out sooner (slam_out)
 ##   kick, shatter   what the arrows of the rain and the rocks do to the ground, each where it came down; a kick too for the third blow of a sword or a bow,
 ##          which has the slam's or the rain's ring, but a third as wide (Config.THIRD_HITS)
@@ -24,7 +24,7 @@ extends Splash3D
 ##          Those before the hero go no higher than his waist: he has to see where he can get out
 ##   gather the sparks that come in to his fire while he makes ready
 ##   crumble   a tile of wall comes down (no burst either: Debris3D.falls): its lumps break on the floor, and its dust lies low
-enum Where { MIDDLE, SPOTS, RIM, FRONT }
+enum Where { MIDDLE, SPOTS, RIM, FRONT, SHORE }
 const SPLAT: int = -1
 ## Of a boss's (BossFight.Flash.what) what is drawn as a burst of that kind too.
 const FLASHES: Dictionary[int, StringName] = {Arena.BurstKind.ROOT_DUG: &"rise", Arena.BurstKind.SLAM: &"slam"}
@@ -44,7 +44,8 @@ const OF: Dictionary[int, Array] = {Arena.BurstKind.BODY_BURST: [["sack", 288.0 
 	LIES: [["rubble", 96.0 / MapCam.DOTS_PX, 18.0 / MapCam.DOTS_PX, NAN, Where.SPOTS]],
 	SPLAT: [["splat", 192.0 / MapCam.DOTS_PX, 38.0 / MapCam.DOTS_PX, 0.0]], Arena.BurstKind.ROOT_DUG: [["dug", 192.0 / MapCam.DOTS_PX, 38.0 / MapCam.DOTS_PX, 16.0]],
 	Arena.BurstKind.POOL_CLEAN: [["clear_small", 176.0 / MapCam.DOTS_PX, 30.0 / MapCam.DOTS_PX, 16.0], ["clear", 224.0 / MapCam.DOTS_PX, 38.0 / MapCam.DOTS_PX, 22.0], ["clear_big", 320.0 / MapCam.DOTS_PX, 48.0 / MapCam.DOTS_PX, 34.0]],
-	Arena.BurstKind.FIRE_OUT: [["doused", 224.0 / MapCam.DOTS_PX, 38.0 / MapCam.DOTS_PX, 20.0]],
+	Arena.BurstKind.FIRE_OUT: [["doused", 224.0 / MapCam.DOTS_PX, 38.0 / MapCam.DOTS_PX, 20.0],
+		["doused", 224.0 / MapCam.DOTS_PX, 38.0 / MapCam.DOTS_PX, 56.0, Where.SHORE]],
 	Arena.BurstKind.SLAM: [["heave", 64.0 / MapCam.DOTS_PX, 12.0 / MapCam.DOTS_PX, NAN, Where.FRONT]],
 	Arena.BurstKind.RAIN: [["kick", 96.0 / MapCam.DOTS_PX, 18.0 / MapCam.DOTS_PX, NAN, Where.SPOTS]],
 	Arena.BurstKind.ROCKS: [["shatter", 96.0 / MapCam.DOTS_PX, 18.0 / MapCam.DOTS_PX, NAN, Where.SPOTS]],
@@ -54,7 +55,10 @@ const OF: Dictionary[int, Array] = {Arena.BurstKind.BODY_BURST: [["sack", 288.0 
 const RIM_STEP: float = 22.0
 const FRONT_STEP: float = 8.4
 const FRONT_EASES: float = 2.2
-const INSIDE: Dictionary[int, float] = {Where.FRONT: 5.0, Where.RIM: 2.0}  ## their feet stay so far within the circle (px): what flies off them does too
+const SHORE_STEP: float = 34.0
+const SHORE_FROM: int = 2  ## the first of its pictures that has no circle of its own drawn in it: so many of those side by side were all rings
+## Their feet stay so far within the circle (px): what flies off them does too. SHORE: in the middle of the ground that burnt between the pool and the circle.
+const INSIDE: Dictionary[int, float] = {Where.FRONT: 5.0, Where.RIM: 2.0, Where.SHORE: Config.LAVA_SPILL_PX / 2.0}
 const SHAPES: int = 4  ## of the heaps and of the motes: a row of their sheet for each
 const AT_MOST: int = 72
 const LIE_AT_MOST: int = 140  ## PROVISIONAL: six loose roofs' pieces, within LIE_NEAR of each other
@@ -146,7 +150,8 @@ func _look_for(arena: Arena, ground: Ground3D) -> void:
 	for b: Arena.Burst in arena.bursts:
 		if (Arena.BurstKind.RAIN if b.blow and b.kind == Arena.BurstKind.SLAM else LIKE.get(b.kind, b.kind)) != kind or not _for(b.radius):
 			continue
-		var frame: int = clampi(b.age * COLUMNS / maxi(Config.SKILL_BURST_TICKS, 1), 0, COLUMNS - 1)
+		var from: int = SHORE_FROM if where == Where.SHORE else 0
+		var frame: int = clampi(from + b.age * (COLUMNS - from) / maxi(Config.SKILL_BURST_TICKS, 1), 0, COLUMNS - 1)
 		match Where.MIDDLE if b.blow else where:
 			Where.MIDDLE:
 				_breaks(b.pos, frame, ground, posmod(b.id, 2) == 1)  # two at once are not twins
@@ -160,13 +165,13 @@ func _look_for(arena: Arena, ground: Ground3D) -> void:
 
 ## Those of the blow `id` at `pos`, all along its circle, or `gone` (0 .. 1) of the way out to it; none where nobody can stand: in a wall, on the water.
 func _round(arena: Arena, pos: Vector2, radius: float, id: int, frame: int, gone: float, ground: Ground3D) -> void:
-	var n: int = maxi(roundi(TAU * radius / (FRONT_STEP if where == Where.FRONT else RIM_STEP)), 6)
 	var out: float = (radius - INSIDE[where]) * gone
+	var n: int = maxi(roundi(TAU * out / SHORE_STEP if where == Where.SHORE else TAU * radius / (FRONT_STEP if where == Where.FRONT else RIM_STEP)), 6)
 	for i: int in n:
 		var at: Vector2 = pos + Vector2.from_angle((i + 0.5) * TAU / n) * out
 		var c: Vector2i = Aim.cell_of(at)
 		if arena.data == null or arena.data.in_bounds(c) and not Movement.is_blocked(arena.data, c):
-			_breaks(at, posmod(i * 5 / 3 + id, SHAPES) * COLUMNS + frame, ground, i % 2 == 1)
+			_breaks(at, (0 if where == Where.SHORE else posmod(i * 5 / 3 + id, SHAPES) * COLUMNS) + frame, ground, i % 2 == 1)
 
 
 ## How much of its way the front has gone `age` ticks after the blow.

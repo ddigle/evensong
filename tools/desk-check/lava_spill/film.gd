@@ -2,8 +2,10 @@ extends SceneTree
 ## The third dungeon's lava as it runs over (LavaSpill): a small pool and a large one, each in the dark as it lies and then between four torches. He stands by the shore
 ## with a foe over from him, and goes a step out of it before it burns; the foe stays in it.
 ## Pictures: OUT/<small | large>_<dark | bright>_<rise | burn>_<ticks since>.png. Does the circle show against the glow of the lava, and where the ground burns against it?
+## And <small | large>_<low | out>_<ticks since>.png: the burning ground struck low by a third dungeon's weapon, he in it, and then put out by ice dust. Does the ring say so?
 const RISES: PackedInt32Array = [4, 15, 30, 45, 57]
 const BURNS: PackedInt32Array = [3, 20, 90, 180, 290]
+const PUTS_OUT: PackedInt32Array = [1, 5, 10, 15, 20, 30]
 var _out: String = OS.get_environment("OUT")
 var _blind: bool = DisplayServer.get_name() == "headless" or _out.is_empty()  # then only the course is run
 var _main: Main
@@ -40,6 +42,7 @@ func _go() -> void:
 				_main.current_world().apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_TORCH))
 		await _wait(60)
 		await _pool(p, name + "_bright", by, over, off)
+		await _put_out(p, name, by)
 	print("FILM done ", ",".join(done.keys()))
 	quit()
 
@@ -75,6 +78,29 @@ func _pool(p: Vector3, name: String, by: Vector2, over: Vector2, off: Vector2) -
 		await _shot("%s_burn_%03d" % [name, at])
 	print("FILM %s: reach %.0f, the foe lost %d, he has %d" % [name, LavaSpill.reach(p), 1000 - foe.hp, _main.player.vitals.hp])
 	a.heretics.erase(foe)
+	await _wait(60)
+
+
+func _put_out(p: Vector3, name: String, by: Vector2) -> void:
+	var a: Arena = _held
+	a.spill.due = [0]
+	a.spill.busy.clear()
+	while a.fires.is_empty():
+		await _wait(1)
+	_main.player.vitals.hp = Config.PLAYER_HP_MAX
+	_main.player.teleport(by)
+	await _wait(20)
+	for what: String in ["low", "out"] as Array[String]:
+		if what == "low":
+			a._quell(_main.player)
+		else:
+			a._put_out(func(_f: Arena.Fire) -> bool: return true, 0)
+		var age: int = 0
+		for at: int in PUTS_OUT:
+			await _wait(at - age)
+			age = at
+			await _shot("%s_%s_%02d" % [name, what, at])
+		print("FILM %s %s: %d fires, %d low" % [name, what, a.fires.size(), a.fires.filter(func(f: Arena.Fire) -> bool: return f.quelled).size()])
 	await _wait(60)
 
 
