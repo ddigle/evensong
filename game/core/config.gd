@@ -1131,7 +1131,7 @@ const SHOP_LANES: Dictionary[StringName, Array] = {
 		&"sword_t1", &"bow_t1", &"holy_light_t1", &"pickaxe_t1", &"sickle_t1", &"armor_t1", &"hat_t1", &"ore_third"],
 	&"hunt": [&"hide_worn", &"hide_fine", &"meat", &"rare_essence"],
 }
-const SHOP_DAY_BUYS: Array[int] = [100, 200]
+const SHOP_DAY_BUYS: Array[int] = [100, 200, 200, 300]
 ## PROVISIONAL (○ docs/design/life.md, "세션의 날"): so much more of it for each who plays with the first (four: 175), as the enemies grow (HERETIC_PER_PLAYER_PCT).
 const SHOP_DAY_PER_PLAYER_PCT: int = 25
 ## PROVISIONAL (not in the docs): an item with durability sells for its SHOP_BUYS price times the share of its durability left,
@@ -1870,12 +1870,13 @@ const BOSS_RESPAWNS: bool = false
 ## radius = the light's by tier (tier 0 is SAFE_RADIUS_TILES, as before; ● gameplay-design §7 R79: tier 2 is 12). Appended after every other
 ## recipe of its time (a CRAFT index keeps its meaning).
 ## 2-3 (● R79 "단계마다 그 단계의 성유물만 쓴다"): ALTAR_UPGRADE_FROM: the tier each upgrade raises from (the leader's relic 0 -> 1, the saint's
-## 1 -> 2: ALTAR_UPGRADE2_RECIPES); on any other tier it is refused. ALTAR_CLEANSE_TIER (● R79): the raise to that tier also makes the corrupted
-## land in the new light and at its edge clean (CorruptionSpread.cleanse_cells).
+## 1 -> 2: ALTAR_UPGRADE2_RECIPES, the third dungeon's 2 -> 3, in a world that has one: WorldProgress.top_of); on any other tier it is refused.
+## ALTAR_CLEANSE_TIER (● R79; ○ from that tier on, docs/design/life-third.md 6): the raise to it also makes the corrupted land in the new light and at its edge clean (CorruptionSpread.cleanse_cells).
 const ALTAR_UPGRADE: StringName = &"altar_upgrade"
 const ALTAR_UPGRADE_RECIPES: Array = [["relic", ALTAR_UPGRADE, 1, [[BOSS_RELIC, 1]]]]
 const ALTAR_UPGRADE2: StringName = &"altar_upgrade2"
-const ALTAR_UPGRADE_FROM: Dictionary[StringName, int] = {ALTAR_UPGRADE: 0, ALTAR_UPGRADE2: 1}
+const ALTAR_UPGRADE3: StringName = &"altar_upgrade3"
+const ALTAR_UPGRADE_FROM: Dictionary[StringName, int] = {ALTAR_UPGRADE: 0, ALTAR_UPGRADE2: 1, ALTAR_UPGRADE3: 2}
 const ALTAR_CLEANSE_TIER: int = 2
 ## Calling a dead boss back (● docs/design/spine.md 4: 40 / 80 / 160 money, 4 of the stage's ore and a crystal, no relic; the rules docs/design/foes.md 3):
 ## relic bench rows without an item out, shown once that boss was killed. BOSS_CALL_REWARD: [item, count] rows for the one who paid.
@@ -1980,8 +1981,8 @@ const WIDE_TOMB_VOW_BLOWS: Dictionary[int, Dictionary] = {
 	0: {"paladin": 2, "archer": 2, "cleric": 1, "miner": 8, "herbalist": 7, "thief": 3},
 	1: {"": 1},
 	2: {"paladin": 2, "archer": 2, "cleric": 1, "miner": 5, "herbalist": 6, "thief": 4}}
-const ALTAR_TIER_MAX: int = 2
-const ALTAR_TIER_RADIUS_TILES: PackedInt32Array = [SAFE_RADIUS_TILES, 9, 12]
+const ALTAR_TIER_MAX: int = 3
+const ALTAR_TIER_RADIUS_TILES: PackedInt32Array = [SAFE_RADIUS_TILES, 9, 12, 15]
 ## PROVISIONAL M12b (not in the docs; ○ game-concept §9.3 the light grows with the tier, and a heretic never stands in the light, M4a): when the
 ## altar goes up a tier, a heretic standing where the wider light now reaches forgets its target and walks straight out of it (away from
 ## the altar's middle, never nearer it) and makes its home where it got out - the creatures' M11a rule (Creatures._walk_clear) for a
@@ -2883,6 +2884,8 @@ const HAMMER_REST_TICKS: int = 24
 const HAMMER_LAG_TICKS: int = 12
 ## ● R79: the saint's relic raises tier 1 to tier 2 (ALTAR_UPGRADE_FROM).
 const ALTAR_UPGRADE2_RECIPES: Array = [["relic", ALTAR_UPGRADE2, 1, [[SAINT_RELIC, 1]]]]
+## ○ docs/design/spine.md 1 (the light 15 tiles wide): the third dungeon's boss's raises tier 2 to tier 3.
+const ALTAR_UPGRADE3_RECIPES: Array = [["relic", ALTAR_UPGRADE3, 1, [[DEMON_RELIC, 1]]]]
 ## IMPL (view only, world/altar_raise.gd): how long the ring of light runs from the altar to the new light's edge (ticks), and how long the
 ## flare over the altar plays (art/fable/altar_raise_f01.png).
 const ALTAR_RAISE_RING_TICKS: int = 48
@@ -3042,6 +3045,14 @@ const VILLAGER_REQUESTS: Dictionary[StringName, Array] = {
 	&"miller": [
 		[&"planks", 2, 4, 6, 3], [&"wild_buff", 2, 3, 4, 4], [&"log", 2, 3, 5, 4], [&"meat", 2, 2, 3, 5], [&"ingot_copper", 2, 2, 3, 7],
 		[&"stone_a", 2, 6, 9, 2], [&"potion_healing", 2, 1, 2, 9]],
+}
+## PROVISIONAL (○ docs/design/life-third.md 2): what each asks for from that tier on every second time the turn comes to one of its rows, in the place of it
+## (by the row's item; the rows as above). No row more, or the turns (VillagerTalk._turn_of) and the crystals counted by them would shift.
+const VILLAGER_REQUESTS_BY_TURNS: Dictionary[StringName, Dictionary] = {
+	&"farmer": {&"meat": [&"roast_meat", 3, 1, 2, 10]},
+	&"innkeeper": {&"meat": [&"mushroom_soup", 3, 1, 2, 13]},
+	&"smith": {&"ore_silver": [&"ore_third", 3, 2, 3, 16]},
+	&"miller": {&"meat": [&"pot_stew", 3, 1, 1, 26]},
 }
 ## PROVISIONAL (○, as VILLAGER_WELCOME_PX): what one asks for on a new world's first day: the next step has its player fell a tree just then.
 ## Not for one who asks for crystals: VillagerTalk.crystals_asked counts by the turns alone.

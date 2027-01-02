@@ -9,6 +9,8 @@ extends RefCounted
 ## dead, the others are hounds like any. Stepped by its arena while someone is on the map; nothing of it is saved.
 ## Every other day (drives_on; docs/design/foes.md "부푼 자의 무리") the four are bloated ones: the hound drives them before it at their own pace, so close
 ## that a body's burst reaches the next (Config.BURST_HURTS_FOES), the hounds that come to its howl and itself. All else is as with the hounds.
+## The first time anybody of a world is down there (first; docs/design/foes.md "첫 방문", ○) they wait till each kind that walks with them has been fought by
+## itself (_waits).
 
 ## Once a pack is due, or no way is found, how often it looks again.
 const LOOK_TICKS: int = 60
@@ -16,11 +18,22 @@ const LOOK_TICKS: int = 60
 const TRIES_TICKS: int = 20 * 60
 ## So often in a row (LOOK_TICKS and more apart) there was no way to any of the others: walled in, the pack is one no more, and another may come.
 const SHUT_IN: int = 30
+## A world's first time down (`first`): over once all have gone up, for good (a number by this name in WorldProgress.tales, as FirstVisit's). PROVISIONAL, both (measured:
+## fewer fall on the first life): how long after the last of its kinds was fought the first pack comes, and how long after somebody came down whatever was fought.
+const KEY: StringName = &"below2"
+const MET_TICKS: int = 20 * 60
+const MOST_TICKS: int = 180 * 60
 
 ## Which pack comes, for a bot, a test and a picture (-1: the day's, drives_on; 0: the hounds, 1: the bloated ones).
 var always: int = -1
 ## Of this pack, or the last one, the leader drives bloated ones before it (drives_on).
 var drives: bool = false
+## Given by who runs the world (Main alone, SessionHost); null (a test's or a bot's own arena): nobody waits.
+var first: WorldProgress = null
+## On that first time: how long somebody has been down, which kinds are after somebody, and which were and are no more.
+var _down: int = 0
+var _after: Dictionary[StringName, bool] = {}
+var _met: Dictionary[StringName, bool] = {}
 
 ## The floors they walk between.
 var stops: Array[Rect2i] = []
@@ -63,6 +76,7 @@ func setup(rooms: Array[Rect2i]) -> void:
 func step(a: Arena, players: Array[Player]) -> void:
 	_watch(a)
 	if lead == null:
+		_waits(a)
 		_come(a, players)
 		return
 	if not lead.alive() or not a.heretics.has(lead):
@@ -154,6 +168,32 @@ func _howl(a: Arena, players: Array[Player], prey: HereticSim) -> void:
 	a.count("roamers_called", places.size())
 
 
+## The world's first pack on its first time down comes MET_TICKS after hounds, and bloated ones on their day, have been fought by themselves, or MOST_TICKS after
+## the arrival. Till then it is not due, and the elites that come by themselves have their turn (claims).
+func _waits(a: Arena) -> void:
+	if first == null or packs > 0 or first.tale(KEY) != 0 or _down > MOST_TICKS:
+		return
+	_down += 1
+	var now: Dictionary[StringName, bool] = {}
+	for h: HereticSim in a.heretics:
+		if h.alive() and h.has_target:
+			now[h.kind] = true
+	for k: StringName in _after:
+		if not now.has(k):
+			_met[k] = true
+	_after = now
+	var due: int = MOST_TICKS - _down
+	if _met.has(HereticSim.HOUND) and (_met.has(HereticSim.BLOATED) or not _drives_next(a)):
+		_down = MOST_TICKS + 1
+		due = mini(due, MET_TICKS)
+	wait = maxi(due, 1) if _down > MOST_TICKS else maxi(wait, due)
+
+
+## Whether the next pack's leader drives bloated ones.
+func _drives_next(a: Arena) -> bool:
+	return always == 1 if always >= 0 else a.mixed_on and drives_on(a.data.world_seed, WorldProgress.of(a.data))
+
+
 ## Whether the leaders drive bloated ones today, in the world of `world_seed` and `p`: which of the days is the seed's.
 static func drives_on(world_seed: int, p: WorldProgress) -> bool:
 	return p != null and p.day > 0 and posmod(p.day + hash([world_seed, "driven"]), Config.ROAM_DRIVE_EVERY) == 0
@@ -234,7 +274,7 @@ func _come(a: Arena, players: Array[Player]) -> void:
 	if open.is_empty():
 		return
 	at = open[posmod(hash([a.kind_seed, packs, 5]) - wait / LOOK_TICKS, open.size())]  # one a look, each in its turn
-	drives = always == 1 if always >= 0 else a.mixed_on and drives_on(a.data.world_seed, WorldProgress.of(a.data))
+	drives = _drives_next(a)
 	var places: Array[Vector2] = _apart(a, stops[at], Vector2.INF, _off())
 	if places.size() <= Config.ROAM_PACK or not a._leads_away(Aim.feet_cell(places[0]), players, [] as Array[Dictionary]):
 		return
@@ -441,3 +481,7 @@ func _over() -> void:
 ## The map's last player left: they stand where they are.
 func emptied() -> void:
 	_search = null
+	if first != null and first.tale(KEY) == 0:
+		first.tales[KEY] = 1
+		if packs == 0:
+			wait = Config.ROAM_FIRST_TICKS

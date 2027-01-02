@@ -19,9 +19,17 @@ func run() -> Array[String]:
 
 
 func _check_which() -> void:
+	_check_ids()
+	ItemDB.set_trial(true)  # the thief's blades with them
+	check(Gear.quells(ItemStack.new(&"dagger_t3", 1, 0)), "the thief's too")
+	_check_ids()
+	ItemDB.set_trial(false)
+
+
+func _check_ids() -> void:
 	for id: StringName in ItemDB.ids():
 		var s: ItemStack = ItemStack.new(id, 1, 0)
-		check_eq(Gear.quells(s), Config.GEAR_T3_BASE.has(Element.plain(id)), "%s: whether it puts out fire" % id)
+		check_eq(Gear.quells(s), Config.GEAR_T3_BASE.has(Element.plain(id)) or Element.plain(id) == &"dagger_t3", "%s: whether it puts out fire" % id)
 		if Gear.quells(s):
 			check(NamesKo.item_does(id).contains("불 하나를 끕니다"), "%s: its card says so" % id)
 			s.durability = 0

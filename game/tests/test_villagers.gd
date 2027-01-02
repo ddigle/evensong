@@ -1195,8 +1195,10 @@ func _check_lines() -> void:
 							heard[text] = true
 						if sky != Weather.Kind.CLEAR:
 							check(not VillagerTalk.lines_for(id, phase, p).has(fits[0]), "%s speaks of the %s first: %s" % [id, Weather.NAMES[sky], fits[0]])
-		for text: String in VillagerTalk.lines_for(id, DayClock.Phase.DAY, split.progress, split):  # of the third way down, where there is one
-			heard[text] = true
+		for down: bool in [false, true]:
+			split.progress.boss3_defeated = down
+			for text: String in VillagerTalk.lines_for(id, DayClock.Phase.DAY, split.progress, split):  # of the third way down, where there is one
+				heard[text] = true
 		check_eq(heard.size(), rows.size(), "%s: every line comes up some time" % id)
 		var visit: VillagerTalk.Visit = VillagerTalk.Visit.new(1, false)
 		for talks: int in 3:
@@ -1261,7 +1263,8 @@ func _check_requests() -> void:
 				kinds[r.item] = true
 				last = r.item
 				_finished(NamesKo.villager_ask(id, r.item, r.count, r.reward), "%s asking for %s" % [id, r.item])
-			check(kinds.size() == VillagerTalk.rows_at(id, tier).size() and kinds.size() >= 4, "%s at tier %d asks for each of its %d things" % [id, tier, kinds.size()])
+			var turns: int = Config.VILLAGER_REQUESTS_BY_TURNS[id].size() if tier >= 3 else 0
+			check(kinds.size() == VillagerTalk.rows_at(id, tier).size() + turns and kinds.size() >= 4, "%s at tier %d asks for each of its %d things" % [id, tier, kinds.size()])
 			# the altar goes up during the day: the next one's is another thing still
 			var same: int = 0
 			for seed: int in 40:
@@ -1345,7 +1348,7 @@ func _check_no_profit() -> void:
 	var cost: Dictionary[StringName, float] = _costs()
 	check(cost.has(&"ingot_copper") and is_equal_approx(cost[&"ingot_copper"], 8.0), "an ingot costs its ore")
 	for id: StringName in Config.VILLAGER_REQUESTS:
-		for row: Array in Config.VILLAGER_REQUESTS[id]:
+		for row: Array in VillagerTalk.every_row(id):
 			var item: StringName = row[0]
 			var least: int = row[2]
 			var most: int = row[3]
