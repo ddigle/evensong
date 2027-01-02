@@ -582,6 +582,7 @@ func _check_milestone_fits() -> void:
 		for ore: StringName in [&"ore_copper", &"ore_iron", &"ore_silver"] as Array[StringName]:
 			lines.append_array([NamesKo.sensed(99, 98, ore, turn, 12), NamesKo.sensed(99, 99, ore, turn, 12)])
 	lines.append(NamesKo.CALL_EACH)
+	lines.append(NamesKo.CALL_EACH_HERE)
 	lines.append(NamesKo.PACK_ROAMS)
 	lines.append_array(PackedStringArray(NamesKo.MIXED.values()))
 	lines.append_array(PackedStringArray(NamesKo.PAIRS.values()))

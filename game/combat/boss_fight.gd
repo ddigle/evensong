@@ -44,7 +44,7 @@ class Site:
 	var hits: PackedInt32Array = PackedInt32Array()
 	var fallen: Array[bool] = []
 
-	## The room as a layout (its walkable rows, home and pillars; no doorways: a client never picks pillars).
+	## The room as a layout (its walkable rows, home and pillars; its doorways are its map's to say: mirror).
 	func layout() -> BossRoom.Layout:
 		var out: BossRoom.Layout = BossRoom.Layout.new()
 		out.room = room
@@ -395,6 +395,7 @@ static func mirror(p_arena: Arena, site: Site, defeated: bool, who: StringName =
 	f.data = p_arena.data
 	f.data.boss_fight = f
 	f.room = site.layout()
+	f.room.doors = BossRoom.doorways(f.data, f.room.walk)
 	for i: int in site.pillars.size():
 		var p: Pillar = Pillar.new()
 		p.tile = site.pillars[i]

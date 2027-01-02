@@ -20,6 +20,7 @@ func run() -> Array[String]:
 	_check_away()
 	_check_relic_away()
 	_check_twice()
+	_check_at_the_door()
 	_check_saint()
 	_check_no_tomb()
 	_check_reopened()
@@ -386,6 +387,56 @@ func _check_twice() -> void:
 	_pays(r, [r.clients[0]])
 	check(_money(pal.player) == money and pal.refused(Crafting.WHY_CALLED) == 1, "an old call: it stands there already (%s)" % [pal.ops_refused])
 	_free_rig(r)
+
+
+## Paid for by the boss's own door, where no bench is (a broken vow taken again, Main._press_again): the presser's money, the first has it stand up for
+## everybody, the next pays for his own as at the bench. Not from elsewhere, not for the other boss, not from within.
+func _check_at_the_door() -> void:
+	for id: StringName in [LEADER, Config.CALL_SAINT] as Array[StringName]:
+		var map: int = Config.MAP_DUNGEON if id == LEADER else Config.MAP_DUNGEON2
+		var r: Rig = _bench_rig([PALADIN, ARCHER], id)
+		var pal: NetMember = hm(r, r.clients[0])
+		var arch: NetMember = hm(r, r.clients[1])
+		var f: BossFight = r.host.boss_fight(map)
+		var row: int = Crafting.index_of(id)
+		var price: int = Main.call_price(&"few_wounds" if id == LEADER else &"short_night")
+		for m: NetMember in [r.s.local, pal, arch] as Array[NetMember]:
+			r.host.move_to_map(m, map)
+			m.player.teleport(DungeonGen.arrival_point(f.data))
+		_tick(r, 10 + 2 * r.delay)
+		var door: Vector2 = Arena.spawn_feet(Main.outside_door(f.room, f.data))
+		check(not Vow.by_door(f, pal.player), "%s: setup: the stairs are no door of his" % id)
+		var theirs: BossFight = r.clients[0].s.client.combat.boss.fight
+		check(not f.room.doors.is_empty() and theirs.room.doors == f.room.doors, "%s: a guest's machine knows the same doors (%s, %s)" % [id, theirs.room.doors, f.room.doors])
+		_pays(r, [r.clients[0]], row)
+		check(not f.called and pal.refused(Crafting.WHY_NO_STATION) == 1, "%s: by the stairs: no (%s)" % [id, pal.ops_refused])
+		pal.player.teleport(door)
+		arch.player.teleport(door)
+		_tick(r, 10 + 2 * r.delay)
+		_pays(r, [r.clients[0]], Crafting.index_of(Config.CALL_SAINT if id == LEADER else LEADER))
+		_pays(r, [r.clients[0]], Crafting.index_of(&"sword_t1"))
+		check(pal.refused(Crafting.WHY_NO_STATION) == 3 and _money(pal.player) == 100, "%s: nor the other's there, nor a thing that is made (%s)" % [id, pal.ops_refused])
+		r.s.local.player.teleport(room_feet(f, Vector2i(0, 2)))
+		_tick(r, 2)
+		_heard[101].clear()
+		_pays(r, [r.clients[0]], row)
+		check(not f.called and _money(pal.player) == 100 and _heard[101] == [[NetProtocol.Note.CALL_REFUSED, Vector2i(Crafting.CALL_WHYS.find(Crafting.WHY_ROOM_TAKEN), 0), pal.slot, map]],
+			"%s: a friend in his room: no, and why (%s)" % [id, _heard[101]])
+		r.s.local.player.teleport(door)
+		_tick(r, 2)
+		for peer: int in _heard:
+			_heard[peer].clear()
+		_pays(r, [r.clients[0]], row)
+		var stands: Array = [NetProtocol.Note.CALL_STANDS, Walls.NO_CELL, pal.slot, map]
+		check(f.called and f.sim.state == BossSim.State.SLEEP and _money(pal.player) == 100 - price and _money(arch.player) == 100 and _money(r.s.local.player) == 100,
+			"%s: by the door: it stands there, and he alone has paid (%s, %s)" % [id, BossSim.State.keys()[f.sim.state], [pal, arch, r.s.local].map(func(m: NetMember) -> int: return _money(m.player))])
+		check(_heard[0] == [stands] and _heard[101] == [stands] and _heard[102] == [stands], "%s: everybody hears who called it (%s)" % [id, _heard])
+		check(Vow.by_door(theirs, r.clients[0].s.local.player) and theirs.called and not theirs.sim.awake() and r.clients[1].s.client.progress.call_refusal(id, ARCHER).is_empty()
+			and r.clients[0].s.client.progress.call_refusal(id, PALADIN) == Crafting.WHY_CALL_PAID, "%s: and their machines that it stands there, whose part is paid and whose is not" % id)
+		_pays(r, [r.clients[0], r.clients[1]], row)
+		check(_money(pal.player) == 100 - price and pal.refused(Crafting.WHY_CALL_PAID) == 1 and _money(arch.player) == 100 - price
+			and r.host.world_progress().paid_by(WorldProgress.boss_of_call(id)) == _bit(PALADIN) | _bit(ARCHER), "%s: once each (%s, %s, %s)" % [id, _money(pal.player), _money(arch.player), pal.ops_refused])
+		_free_rig(r)
 
 
 ## The saint: two pay for her, each has a share of silver, the third none.

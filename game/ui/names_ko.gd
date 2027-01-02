@@ -608,6 +608,7 @@ const WEAR_FROM_BAG: String = "가방에서"
 const CALL_STANDS: String = "{boss}가 제 방에 다시 섰습니다"
 const CALL_FRIEND: String = "{who} 님이 {boss}를 다시 불렀습니다"
 const CALL_EACH: String = "깨어나기 전에 성물 제작대에서 값을 낸 사람만 보상을 받습니다"
+const CALL_EACH_HERE: String = "깨어나기 전에 값을 낸 사람만 보상을 받습니다"  # by his door with a broken vow: F there pays too (Main._press_again)
 const CALL_PAID: String = "값을 냈습니다 · {boss}를 쓰러뜨리면 보상을 받습니다"
 const CALL_PAID_FRIEND: String = "{who} 님도 {boss}의 값을 냈습니다"
 const CALL_REFUSED: String = "지금은 부를 수 없습니다"
@@ -630,8 +631,10 @@ const VOW_ROWS: Dictionary[StringName, String] = {&"few_wounds": "덜 맞기 다
 	&"dry_flask": "물약 끊기 다짐", &"remembers_iron": "철 장비 다짐"}
 const VOW_DOES: String = "{asks}. 지키면 {weapon}에 '{name}' 이름만 붙습니다."  # a name for the one he has: no other weapon, and none stronger
 ## By the door of a boss who fell with the vow on him broken (Main._press_again; PROVISIONAL words): what F does, once and once more; what the first says, and short of money.
-const PROMPT_AGAIN: Array[String] = ["깨진 {row} 다시 하기 · {price}닢", "{price}닢 내고 다시 부르기"]
+## Once a friend has called him back he pays for his own alone: PROMPT_AGAIN's last, AGAIN_JOIN.
+const PROMPT_AGAIN: Array[String] = ["깨진 {row} 다시 하기 · {price}닢", "{price}닢 내고 다시 부르기", "{price}닢 내고 함께하기"]
 const AGAIN_OFFER: String = "다시 부릅니다: {asks} · {price}닢 · 한 번 더 누르세요"
+const AGAIN_JOIN: String = "함께합니다: {asks} · {price}닢 · 한 번 더 누르세요"
 const AGAIN_SHORT: String = "다시 부르는 데 {price}닢이 듭니다 · 지금 {have}닢"
 const VOW_TAKEN: String = "다짐: {asks} · 깨지면 이번에는 이름만 못 얻습니다"  # one try with each call (the bench: the boss waits already), and nothing else is lost
 const VOW_DOES_SHORT: String = "{asks}. 지키면 '{name}' 이름만 붙습니다."  # in a session, whose card has more to ask (VOW_SHARE_SHORT)

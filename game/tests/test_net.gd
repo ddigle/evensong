@@ -1080,6 +1080,7 @@ func _check_enemy_kind_byte() -> void:
 		check(not one.same_as(other), "%s: another kind is another record" % one.kind)
 	_check_load(kind_at, marks_at)
 	_check_keeper(kind_at, marks_at)
+	_check_held(kind_at, marks_at)
 	var knife: NetProtocol.EnemyState = NetProtocol.EnemyState.new()
 	knife.hp = 1
 	var plain: PackedByteArray = NetProtocol.encode_enemies(1, Config.MAP_SURFACE, 0, [knife] as Array[NetProtocol.EnemyState])
@@ -1218,6 +1219,33 @@ func _check_load(kind_at: int, marks_at: int) -> void:
 	var dead: PackedByteArray = _sent(h)
 	dead[kind_at] = 0x80
 	check(not NetProtocol.decode_enemies(dead).ok, "a load on a dead one")
+
+
+## A talent that holds one is its bit 5: of any kind, beside the load and the shrine, on a stunned one only; any other refuses the batch.
+func _check_held(kind_at: int, marks_at: int) -> void:
+	for i: int in HereticSim.KINDS.size():
+		var h: HereticSim = HereticSim.new()
+		h.make(HereticSim.KINDS[i], false)
+		h.hp = 1
+		h.stun_ticks = 9
+		var bare: PackedByteArray = _sent(h)
+		h.by_talent = true
+		var bytes: PackedByteArray = _sent(h)
+		var back: NetProtocol.EnemyBatch = NetProtocol.decode_enemies(bytes)
+		check(bytes.size() == bare.size() and bytes[kind_at] == 0x20 | i and bytes[marks_at] == NetProtocol.MARK_STUNNED and back.ok and back.enemies[0].held
+			and back.enemies[0].kind == HereticSim.KINDS[i] and back.enemies[0].same_as(NetProtocol.enemy_of(h, 500)), "a %s held by a talent, there and back" % HereticSim.KINDS[i])
+		check(not back.enemies[0].same_as(NetProtocol.decode_enemies(bare).enemies[0]), "stunned by a skill it is another record")
+		h.stun_ticks = 0
+		check_eq(_sent(h)[kind_at], i, "over: no more of it, though it is not forgotten there")
+		bytes[marks_at] = 0
+		check(not NetProtocol.decode_enemies(bytes).ok, "held, and not stunned: refused")
+		h.stun_ticks = 9
+		h.keeper = true
+		var both: NetProtocol.EnemyBatch = NetProtocol.decode_enemies(_sent(h))
+		check(both.ok and both.enemies[0].held and both.enemies[0].keeper, "a shrine's keeper too")
+		h.state = HereticSim.State.DEAD
+		h.hp = 0
+		check(NetProtocol.decode_enemies(_sent(h)).ok and _sent(h)[kind_at] == i, "dead: nor that")
 
 
 ## A shrine's keeper is its bit 6: up, no elite, without a load, not in the second dungeon, which has none; any other refuses the batch.
