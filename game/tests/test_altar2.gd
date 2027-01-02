@@ -60,6 +60,39 @@ static func ash_round(d: WorldData, near: int, far: int) -> int:
 	return n
 
 
+## The bench shows a raise until this world's altar is past it, and past it only to who has its relic with him (from another world): he is told why. A window
+## that is open keeps the row a friend's raise is past, where it stood.
+func _check_rows(one: Crafting.Recipe, two: Crafting.Recipe) -> void:
+	var inv: Inventory = Inventory.new()
+	for id: StringName in [Config.BOSS_RELIC, Config.SAINT_RELIC, &"ingot_copper", &"planks"] as Array[StringName]:
+		inv.note_seen(id)
+	var progress: WorldProgress = WorldProgress.new()
+	progress.defeat_boss()
+	progress.heard_calls = 0
+	for tier: int in 3:
+		progress.altar_tier = tier
+		var rows: Array[Crafting.Recipe] = Crafting.shown_recipes(Crafting.RELIC, inv, progress)
+		check_eq([rows.has(one), rows.has(two)], [tier < 1, tier < 2], "tier %d: the raises left" % tier)
+		for k: int in 2:
+			var with_it: Inventory = Inventory.new()
+			with_it.add(Config.BOSS_RELIC if k == 0 else Config.SAINT_RELIC, 1)
+			check(Crafting.shown_recipes(Crafting.RELIC, with_it, progress).has(one if k == 0 else two), "tier %d: its relic in the bag: the row tells" % tier)
+	progress.altar_tier = 0
+	var panel: CraftingPanel = add_node(CraftingPanel.new()) as CraftingPanel
+	var at: Crafting.StationAt = Crafting.StationAt.new()
+	at.kind = Crafting.RELIC
+	panel.progress = progress
+	panel.open_for(at, inv, "paladin")
+	var before: Array[Crafting.Recipe] = panel.recipes.duplicate()
+	check(before.has(one) and before.has(two) and before.any(func(r: Crafting.Recipe) -> bool: return not r.call.is_empty()), "setup: both raises, and a call under them")
+	progress.altar_tier = 1
+	panel.refresh()
+	check(panel.recipes == before, "raised by a friend while it is open: nothing moves under the mouse")
+	panel.open_for(at, inv, "paladin")
+	check(not panel.recipes.has(one) and panel.recipes.has(two) and panel.recipes.size() == before.size() - 1, "opened again: that one is gone")
+	panel.queue_free()
+
+
 func _check_upgrades() -> void:
 	var one: Crafting.Recipe = Crafting.recipe(Config.ALTAR_UPGRADE)
 	var two: Crafting.Recipe = Crafting.recipe(Config.ALTAR_UPGRADE2)
@@ -89,6 +122,7 @@ func _check_upgrades() -> void:
 				if not ok:
 					var said: String = NamesKo.refusal(o.why, "recipe")
 					check(not said.is_empty() and said != NamesKo.REFUSED_ANY, "%s: the player is told why (%s)" % [o.why, said])
+	_check_rows(one, two)
 	d.progress.altar_tier = 0
 	check_eq(d.content_hash(), hash, "the craft itself edits nothing (its caller applies the edits)")
 	# carried, missing, unseen, no world
@@ -373,10 +407,14 @@ func _check_old_world() -> void:
 	for i2: int in Config.RELIC_BENCH_FOOTPRINT.x:
 		main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, at + Vector2i(i2, 0), WorldData.PLACEABLE_RELIC))
 	p.teleport(Arena.spawn_feet(at + Vector2i(1, 1)))
-	var row: int = _open_row(main, Config.ALTAR_UPGRADE)
-	main.craft_row(row)
-	check(main.world_progress().altar_tier == 1 and p.inventory.count_of(Config.SAINT_RELIC) == 1 and main.hud.refused_now() ==
-		NamesKo.refusal(Crafting.WHY_TIER_PAST, "recipe"), "the leader's upgrade at tier 1: refused, and told")
+	main.open_crafting(Crafting.station_near(d, p.sim_position))
+	check(main.crafting_open() and not main.hud.crafting.recipes.has(Crafting.recipe(Config.ALTAR_UPGRADE)), "the leader's raise, done long ago: no row of it")
+	main.close_crafting()
+	p.inventory.add(Config.BOSS_RELIC, 1)
+	main.craft_row(_open_row(main, Config.ALTAR_UPGRADE))
+	check(main.world_progress().altar_tier == 1 and p.inventory.count_of(Config.SAINT_RELIC) == 1 and p.inventory.count_of(Config.BOSS_RELIC) == 1 and main.hud.refused_now() ==
+		NamesKo.refusal(Crafting.WHY_TIER_PAST, "recipe"), "with another of its relics at tier 1: refused, and told")
+	p.inventory.remove(SessionHost.slot_with(p.inventory, Config.BOSS_RELIC), 1)
 	main.craft_row(_open_row(main, Config.ALTAR_UPGRADE2))
 	check(main.world_progress().altar_tier == 2 and p.inventory.count_of(Config.SAINT_RELIC) == 0, "the saint's raises it")
 	check(main.world.safe_zone.radius == 192.0 and main.world.altar.tier == 2 and main.world.raise_view != null and not main.crafting_open(), "12 tiles, the ring, the panel closed")
