@@ -177,6 +177,8 @@ var hurt_by: int = -1
 var hurt_how: Struck = Struck.AFAR
 ## The middle of what struck it, where that was a circle on the ground (px; INF: whoever struck it): Fall.
 var hurt_from: Vector2 = Vector2.INF
+## Its shield took half of that (guards).
+var hurt_guarded: bool = false
 ## 2-3: its kind (Config.HERETIC_KINDS) and whether it is an elite (saved; 2-4a: and sent, the enemy batch's marks byte).
 var kind: StringName = KNIFE
 var elite: bool = false
@@ -511,7 +513,12 @@ func frame() -> int:
 	var own: int = clock + chance() % (WALK_FRAME_TICKS * IDLE_FRAME_TICKS * 12)  # a pack comes up in one tick: it does not step and breathe as one
 	if walking:
 		return (own / WALK_FRAME_TICKS) % FRAME_COUNTS[Anim.WALK]
-	return (own / IDLE_FRAME_TICKS) % FRAME_COUNTS[Anim.IDLE]
+	return still_frame()
+
+
+## The frame of one that only stands there.
+func still_frame() -> int:
+	return ((clock + chance() % (WALK_FRAME_TICKS * IDLE_FRAME_TICKS * 12)) / IDLE_FRAME_TICKS) % FRAME_COUNTS[Anim.IDLE]
 
 
 ## A number of its own, the same on every screen: for what only the picture needs (its id cannot do: a pack's may all be odd). None without an id.

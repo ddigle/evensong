@@ -559,13 +559,19 @@ func _check_pictures_and_sounds() -> void:
 		var got: Dictionary[StringName, int] = _watch_shield(as_client)
 		check(got == ({&"shield_hit": 2, &"shield_break": 1, &"foe_held": 3} as Dictionary[StringName, int]), "%s: held twice, then broken (%s)" % [
 			"a client" if as_client else "alone", got])
+	# The horned one struck on its front: its shield sounds and nothing else, and it never reddens nor leans, whosever blow it was.
+	for as_client: bool in [false, true]:
+		var got: Dictionary[StringName, int] = _watch_shield(as_client, HereticSim.HORNED)
+		check(got == ({&"shield_hit": 3, &"guarded": 3, &"foe_hit": 3, &"number": 3} as Dictionary[StringName, int]), "%s: three blows on its front (%s)" % ["a client" if as_client else "alone", got])
 
 
-## What is heard and shown (event -> times: Sfx, Feel) while a shielded heretic takes two blows the shield holds and one that breaks it with nothing left over.
-func _watch_shield(as_client: bool) -> Dictionary[StringName, int]:
+## What is heard and shown (event -> times: Sfx, Feel) while a shielded heretic takes two blows the shield holds and one that breaks it with nothing left over;
+## a horned one, three from before it.
+func _watch_shield(as_client: bool, kind: StringName = HereticSim.CROSSBOW) -> Dictionary[StringName, int]:
 	var w: Wire = wire()
-	var h: HereticSim = w.host.spawn_heretic(CombatTest.feet(Vector2i(12, 10)), HereticSim.CROSSBOW)
-	h.shield = 30
+	var h: HereticSim = w.host.spawn_heretic(CombatTest.feet(Vector2i(12, 10)), kind)
+	var horned: bool = kind == HereticSim.HORNED
+	h.shield = 0 if horned else 30
 	h.shield_ticks = 1000
 	h.cooldown = 1000
 	w.players = []
@@ -584,7 +590,9 @@ func _watch_shield(as_client: bool) -> Dictionary[StringName, int]:
 	for t: int in 200:
 		sfx.clock_ms += 17
 		if t in [20, 60, 100]:
-			w.host.hit_heretic(h, 10)
+			w.host.striking_from = h.pos + Vector2(PlayerSim.facing_vector(h.facing)) * 20.0 if horned else Vector2.INF
+			w.host.hit_heretic(h, 10, root.get_instance_id() if horned else 0)
+			w.host.striking_from = Vector2.INF
 		if as_client:
 			if t == 60:  # the second is this machine's own
 				w.nc.bodies[w.nc.local_slot] = 77
@@ -594,6 +602,10 @@ func _watch_shield(as_client: bool) -> Dictionary[StringName, int]:
 				check_eq(w.nc.arena.heretics[0].hurt_by, 77 if t == 99 else -1, "a client: whose blow the shield held at %d" % t)
 		w.step()
 		view.sync(w.players)
+		for seen: Heretic in view.heretics.values():
+			if horned and (seen.body.modulate == Player.HIT_FLASH or seen.fable_anim == "hurt"):
+				fail("tick %d, a client %s: it looks hurt" % [t, as_client])
+				break
 	var out: Dictionary[StringName, int] = sfx.played.duplicate()
 	out.merge(feel.played)
 	w.link.clear()

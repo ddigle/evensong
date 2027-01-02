@@ -27,6 +27,7 @@ func run() -> Array[String]:
 	_check_falls()
 	_check_rocks()
 	_check_held()
+	_check_guarded()
 	_check_struck()
 	_check_metal()
 	_check_rumble()
@@ -496,6 +497,65 @@ func _check_held() -> void:
 	_clear()
 	_owned_nodes.erase(cam)
 	cam.get_parent().remove_child(cam)
+	cam.free()
+	p.free()
+
+
+## The horned one struck on its shield does not look struck (his "the front is no use, go round"): no red, no lean, no slide, no shake, a small star on the shield's
+## side and a grey number. On its back it looks as any other, and where its rules are the same.
+func _check_guarded() -> void:
+	var d: WorldData = C.open_world(Vector2i(60, 40))
+	var a: Arena = Arena.new()
+	a.setup(d, 1)
+	a.spawning = false
+	var p: Player = Player.new()
+	p.sim_position = AT
+	var cam: PlayerCamera = add_node(PlayerCamera.new()) as PlayerCamera
+	cam.target = p
+	for front: bool in [true, false]:
+		var h: HereticSim = a.spawn_heretic(AT + Vector2(24, 0), HereticSim.HORNED)
+		h.facing = RigData.Dir.WEST if front else RigData.Dir.EAST
+		var view: Heretic = add_node(Heretic.new()) as Heretic
+		view.data = d
+		view.show_sim(h)
+		var stands: Array = [view.fable_anim, view.position]
+		_clear()
+		_feel._frame = -1
+		p._hold = 0
+		cam.trauma = 0.0
+		cam.raised = 0.0
+		a.striking = HereticSim.Struck.BY_HAND
+		a.striking_from = p.sim_position
+		a.hit_heretic(h, 14, p.get_instance_id())
+		view.show_sim(h)
+		var what: String = "its front" if front else "its back"
+		check(h.state == HereticSim.State.HURT and h.max_hp() - h.hp == (7 if front else 14), "%s: the rules" % what)
+		check_eq(view.body.modulate == Player.HIT_FLASH, not front, "%s: red" % what)
+		check_eq([view.fable_anim, view.position] == stands, front, "%s: it stands as it stood (%s %s)" % [what, view.fable_anim, view.position - stands[1]])
+		var stars: Array[Node] = _feel.get_children().filter(func(n: Node) -> bool: return n is Feel.Spark)
+		if check_eq([stars.size(), _numbers().size()], [1, 1], "%s: a star, a number" % what):
+			var star: Feel.Spark = stars[0] as Feel.Spark
+			check_eq(star.scale.x < 1.0, front, "%s: small" % what)
+			check(star.start.x < h.pos.x - 3.0 or not front, "%s: on the shield's side (%s)" % [what, star.start - h.pos])
+			check_eq(_numbers()[0].tone == Feel.Tone.WARDED, front, "%s: grey" % what)
+		check_eq(p._hold, Config.BLOW_WEIGHTS[HereticSim.Struck.BY_HAND][3] / (2 if front else 1), "%s: ticks his pose holds" % what)
+		check_eq(cam.felt() == 0.0, front, "%s: no shake" % what)
+		for t: int in HereticSim.hurt_ticks() - 1:
+			h.state_ticks += 1
+			h.flash_ticks = maxi(h.flash_ticks - 1, 0)
+			view.show_sim(h)
+			if (view.fable_anim == "hurt") == front:
+				fail("%s: %s, %d ticks on" % [what, view.fable_anim, t])
+				break
+		a.hit_heretic(h, 999, p.get_instance_id())
+		view.show_sim(h)
+		check(not h.alive() and view.fable_anim == "death", "%s: it dies as any other" % what)
+		_owned_nodes.erase(view)
+		view.get_parent().remove_child(view)
+		view.free()
+		a.heretics.clear()
+	a.striking_from = Vector2.INF
+	_owned_nodes.erase(cam)
 	cam.free()
 	p.free()
 
