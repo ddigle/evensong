@@ -1,6 +1,6 @@
 extends "res://tests/base_test.gd"
-## Weather3D in a picture of whole dots: more and thinner rain, fog that thickens down whoever stands in it; every other look has what it had. (How it looks is asked
-## of a window.)
+## Weather3D in a picture of whole dots: more and thinner rain, fog that thickens down whoever stands in it, a wind that is seen by what it bends and drives; every
+## other look has what it had. (How it looks is asked of a window.)
 
 
 func run() -> Array[String]:
@@ -30,6 +30,7 @@ func run() -> Array[String]:
 				g.free()
 			check(w.sheets[0].custom_aabb.has_point(Vector3.ZERO) and w.sheets[0].custom_aabb.size.x > 100.0, "never out of the picture")
 			_check_follow(w)
+		_check_wind(w, fine)
 	MapCam.use(MapCam.MA)
 	_check_numbers()
 	_check_wade()
@@ -55,6 +56,30 @@ func _check_follow(w: Weather3D) -> void:
 	var px: Vector2i = img.get_size() / 2
 	var there: Vector3 = Vector3(w._land_at.position.x + px.x + 0.5, 0.0, w._land_at.position.y + px.y + 0.5)
 	check(absf(img.get_pixelv(px).r - ground.bed(Ground3D.px_of(there))) < 0.001, "as high as the land is there")
+
+
+## Lines run with it, but for the picture of whole dots: there larger leaves do, and all that grows, in the village as in the fields, bends by the same fronts.
+func _check_wind(w: Weather3D, fine: bool) -> void:
+	var air: Weather = Weather.new()
+	w.follow(air, Ground3D.new(), Vector3.ZERO, 0.0, 0.1)
+	check(not w.leaves.emitting and not w.gusts.visible, "dotted %s: a still day" % fine)
+	air.wind = 1.0
+	w.follow(air, Ground3D.new(), Vector3.ZERO, 0.0, 0.1)
+	check(w.leaves.emitting and w.gusts.visible != fine, "dotted %s: a wind: leaves, and lines %s" % [fine, w.gusts.visible])
+	check((w.leaves.draw_pass_1 as QuadMesh).material == View3D.bit_look(View3D.Bit.BLOWN) or not fine, "dotted %s: its own leaves" % fine)
+	if not fine:
+		return
+	var large: Image = ShotArt.sheet("bits").get_image().get_region(Rect2i(0, View3D.Bit.BLOWN * 15, 120, 15))
+	var small: Image = ShotArt.sheet("bits").get_image().get_region(Rect2i(0, View3D.Bit.LEAF * 15, 120, 15))
+	var dots: Array[int] = [0, 0]
+	for y: int in 15:
+		for x: int in 120:
+			dots[0] += int(large.get_pixel(x, y).a > 0.5)
+			dots[1] += int(small.get_pixel(x, y).a > 0.5)
+	check(dots[0] > dots[1] * 2, "larger than those that fall on a still day (%s)" % [dots])
+	for file: String in ["card.gdshader", "solid.gdshaderinc", "town/plants.gdshader", "town/leaf.gdshader", "town/grain.gdshader"] as Array[String]:
+		var code: String = FileAccess.get_file_as_string("res://view3d/" + file)
+		check(code.contains("gale.gdshaderinc") and code.contains("bent(at.xz, "), "%s bends by the fronts" % file)
 
 
 ## Puddles asks with the shaders' own numbers.

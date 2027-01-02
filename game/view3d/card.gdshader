@@ -11,6 +11,7 @@ uniform sampler2D sheet : source_color, filter_linear, repeat_disable;
 uniform float sway = 0.0;
 global uniform float shine;
 #include "by_look.gdshaderinc"
+#include "gale.gdshaderinc"
 #ifdef THROUGH
 // PROVISIONAL (judges, by still pictures): as he is anywhere, half clear, he stood on the roof for them; a dark shape with a pale edge is who is hidden behind it, and with
 // something of his face in it he is still himself. An edge as bright down to his feet was a sticker on the roof.
@@ -26,7 +27,6 @@ global uniform float past_roof;    // over 0: he is behind a roof (Cards3D._look
 const vec2 OVER_ROOTS = vec2(6.0, 20.0);
 const vec2 SHAPE_LOW = vec2(0.25, 56.0);    // of that, at his feet; and how far over them it is all of it (dots)
 #endif
-global uniform float gale;    // the wind over the ordinary (Weather)
 global uniform float folk_lift;    // more of the light for who and what stands there, not for what grows (Town3D.lift)
 instance uniform vec4 cell : instance_index(0);    // x, y, w, h in px of the sheet
 instance uniform float rim : instance_index(1) = 0.0;    // how much of the moon its edge catches: whoever is to be seen coming in the dark
@@ -81,7 +81,7 @@ void vertex() {
 	box = many ? INSTANCE_CUSTOM : cell;
 	float hand = as_far < 0.0 && dot(MODEL_MATRIX[0].xz, look_turn) < 0.0 ? -1.0 : 1.0;    // one that is turned over leans with the wind all the same
 	bool still = many && INSTANCE_CUSTOM.x >= still_from;
-	VERTEX.x += hand * (still ? 0.0 : sway) * VERTEX.y * (sin(TIME * 1.6 - at.x * 0.5 - at.z * 0.3) * (1.0 + 0.8 * gale) + gale * (1.1 + 0.7 * sin(TIME * 5.3 - at.x * 0.9)));
+	VERTEX.x += hand * (still ? 0.0 : sway) * VERTEX.y * (sin(TIME * 1.6 - at.x * 0.5 - at.z * 0.3) * (1.0 + 0.8 * gale) + (look_dots > 1.5 ? bent(at.xz, TIME) * (1.6 + 0.4 * sin(TIME * 5.3 - at.x * 0.9)) : gale * (1.1 + 0.7 * sin(TIME * 5.3 - at.x * 0.9))));
 	if (many) {
 		box.y = 0.0;
 		if (INSTANCE_CUSTOM.y > 0.0) {
