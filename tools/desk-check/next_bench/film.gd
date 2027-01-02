@@ -35,19 +35,19 @@ func _go() -> void:
 	for id: StringName in had:
 		inv.add(id, had[id])
 	inv.add_stack(ItemStack.new(&"sword_t1", 1, 0, 50))
-	_put(data, WorldData.PLACEABLE_WORKBENCH, here + Vector2i(1, 0))
+	_put(WorldData.PLACEABLE_WORKBENCH, here + Vector2i(1, 0))
 	await _wait(90)
 	_open(Crafting.WORKBENCH)
 	await _shot("alone")
 	_main.close_crafting()
-	_put(data, WorldData.PLACEABLE_ANVIL, here + Vector2i(-2, 0))
+	_put(WorldData.PLACEABLE_ANVIL, here + Vector2i(-2, 0))
 	await _wait(30)
 	_open(Crafting.WORKBENCH)
 	await _shot("two")
 	_main.close_crafting()
-	_put(data, WorldData.PLACEABLE_ALCHEMY, here + Vector2i(-2, -2))
-	_put(data, WorldData.PLACEABLE_CIRCLE, here + Vector2i(1, -2))
-	_put(data, WorldData.PLACEABLE_RELIC, here + Vector2i(1, 2))
+	_put(WorldData.PLACEABLE_ALCHEMY, here + Vector2i(-2, -2))
+	_put(WorldData.PLACEABLE_CIRCLE, here + Vector2i(1, -2))
+	_put(WorldData.PLACEABLE_RELIC, here + Vector2i(1, 2))
 	await _wait(30)
 	_open(Crafting.WORKBENCH)
 	var panel: CraftingPanel = _main.hud.crafting
@@ -71,9 +71,12 @@ func _open(kind: StringName) -> void:
 	_main.open_crafting(Crafting.station_of_kind_near(_main.world.data, _main.player.sim_position, kind))
 
 
-func _put(data: WorldData, value: int, c: Vector2i) -> void:
+## As an edit: put into the data alone it is there and not drawn.
+func _put(value: int, c: Vector2i) -> void:
 	var size: Vector2i = WorldItems.FOOTPRINT_OF[value]
-	data.put_placeable(Rect2i(c, size), value)
+	for y: int in size.y:
+		for x: int in size.x:
+			_main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c + Vector2i(x, y), value))
 
 
 func _clear(data: WorldData, rect: Rect2i) -> bool:

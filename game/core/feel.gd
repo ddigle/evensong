@@ -103,6 +103,9 @@ const FIRST_GAP_SEC: float = 0.05
 ## the night round the anvil nearly white for a frame or two. Struck in time it is no brighter. PROVISIONAL (measured on the desktop: at 1 the night's
 ## picture went from 72 to 77 where the four had made it 114, too little to be seen on the ground).
 const HAMMER_LIGHT: float = 2.0
+## No brighter than this is the pot stirred in time, by day as the hammer, at night half of it: PROVISIONAL (by eye, in the night's picture the bottles on the
+## table were lost in it).
+const STIR_MOST: float = Glints3D.NIGHT * HAMMER_LIGHT / 2.0
 ## What flies off struck metal (Ember): a streak with the dark rim of STAR's rays, from the edge of the star there outward, then
 ## down; each has a smaller one behind it, EMBER_TURN (radians) higher. PROVISIONAL (by eye, on the desktop's picture of 2027-01-01: with no rim, as streaks or
 ## as dots, they are lost before the flowers): where they start round it, how far they fly and fall (px), how long they are and last, and the colours they
@@ -831,15 +834,15 @@ static func gleamed(host: CanvasItem, foot: Vector2, gleam: Color) -> void:
 
 
 ## Another's work at the circle whose middle on the ground is `foot`, its top `up` px over it (BenchWork): what was put on, in its colour `tint`, flies up and
-## lights the ground there.
-static func enchanted(host: CanvasItem, foot: Vector2, up: int, tint: Color) -> void:
+## lights the ground there, no brighter than `most`.
+static func enchanted(host: CanvasItem, foot: Vector2, up: int, tint: Color, most: float = INF) -> void:
 	if not shown(host) or not _live._room():
 		return
 	_live._count(&"enchanted")
 	for turn: float in [MAIL_TURNS[0].x, MAIL_TURNS[0].y]:
 		_live._bit(foot, BODY_UP, Vector2.UP.rotated(turn), tint)
 	if _live.glow.is_valid():
-		_live.glow.call(foot, float(up), tint, HAMMER_LIGHT, Glints3D.SEC)
+		_live.glow.call(foot, float(up), tint, HAMMER_LIGHT, Glints3D.SEC, most)
 
 
 ## The basic blow of the local player `me`, by hand or from afar, met one with feet at `feet`, its middle `up` over them: the metal of what is one is heard, and two

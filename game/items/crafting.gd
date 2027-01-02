@@ -985,13 +985,48 @@ class Take:
 ## The storage chests that crafting at station `at` may take from (docs/design/gear.md, ○): those within
 ## Config.CRAFT_CHEST_TILES of its footprint with no wall or door between, the nearest first, then row by row (an empty one too: it may be filled
 ## while this list is held). By hand (HAND: no station), or with the station gone: none. Whoever crafts passes them on: Main offline, a
-## session's host for the station of the recipe's kind nearest the player (SessionHost._craft).
+## session's host for the station of the recipe's kind nearest the player (SessionHost._craft). Behind them the other stations as near (Beside).
 static func chests_near(data: WorldData, at: StationAt) -> Array[WorldData.Chest]:
 	var out: Array[WorldData.Chest] = []
 	if data == null or at == null or at.kind == HAND or at.map != data.map_id \
 			or station_kind(data.get_value(WorldData.Layer.PLACEABLE, at.rect.position)) != at.kind:
 		return out
-	return chests_about(data, at.rect)
+	out = chests_about(data, at.rect)
+	for kind: StringName in _kinds_about(data, at):
+		out.append(Beside.of(kind))
+	return out
+
+
+## Another station beside the one in use, among the chests there (docs/design/gear.md "곁의 것도 먼저"): nothing lies in it, and what is made at it of one thing
+## alone can be made first for what is made here (made_here). One for each kind: the list is the same as long as the same stand there.
+class Beside:
+	extends WorldData.Chest
+	static var _all: Dictionary[StringName, Beside] = {}
+	var kind: StringName = &""
+
+	func _init(p_kind: StringName) -> void:
+		super(1)
+		kind = p_kind
+
+	static func of(p_kind: StringName) -> Beside:
+		if not _all.has(p_kind):
+			_all[p_kind] = Beside.new(p_kind)
+		return _all[p_kind]
+
+
+## The kinds of the other stations that stand as near to `at` as a chest it takes from may (chests_about), in STATION_ORDER.
+static func _kinds_about(data: WorldData, at: StationAt) -> Array[StringName]:
+	var there: Dictionary[StringName, bool] = {}
+	var about: Rect2i = at.rect.grow(Config.CRAFT_CHEST_TILES)
+	for y: int in range(about.position.y, about.end.y):
+		for x: int in range(about.position.x, about.end.x):
+			var kind: StringName = station_kind(data.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y))) if data.in_bounds(Vector2i(x, y)) else &""
+			if kind.is_empty() or kind == at.kind or there.has(kind):
+				continue
+			var rect: Rect2i = data.footprint_at(Vector2i(x, y))
+			if not _walled_off(data, at.rect, rect) and not _walled_off(data, rect, at.rect):
+				there[kind] = true
+	return STATION_ORDER.filter(func(kind: StringName) -> bool: return there.has(kind))
 
 
 ## chests_near's reach and order round footprint `about` (a chest's own: itself first). What a wall hides from either end is hidden from both
@@ -1224,8 +1259,8 @@ static func refusal(r: Recipe, class_id: String, inv: Inventory, progress: World
 	return _chain(r, class_id, inv, progress, surface, chests).why if why == WHY_MISSING else why
 
 
-## What is made first, at the same station and in the same go, for a recipe that is short of it: a bar for the sword, of the ore in the bag; a plank for
-## the door, of a log (docs/design/gear.md 발굴 "광석을 들고 바로"). `why`: why it may not be made that way either ("" = it may).
+## What is made first, in the same go, for a recipe that is short of it: a bar for the sword, of the ore in the bag; a plank for the door, of a log
+## (docs/design/gear.md 발굴 "광석을 들고 바로"). At the same station, or at another one beside it (Beside): the plank for the sword. `why`: why it may not be made that way either ("" = it may).
 class Chain:
 	extends RefCounted
 	var steps: Array[Recipe] = []
@@ -1278,11 +1313,20 @@ static func steps(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 	return c.steps
 
 
-## The recipe for what `i` of `r` is made of, where that is one thing alone and made at the station `r` is made at (null: there is none).
-static func made_here(r: Recipe, i: Ingredient) -> Recipe:
+## The recipe for what `i` of `r` is made of, where that is one thing alone and made at the station `r` is made at, or at one of those `beside` it (Beside, among
+## the chests there; null: there is none).
+static func made_here(r: Recipe, i: Ingredient, beside: Array[WorldData.Chest] = []) -> Recipe:
 	if i.stays or r.is_upgrade() or r.sets_fight():
 		return null
-	for by: Recipe in recipes_for(r.station):
+	var by: Recipe = _made_at(r.station, i)
+	for chest: WorldData.Chest in beside:
+		if by == null and chest is Beside:
+			by = _made_at((chest as Beside).kind, i)
+	return by
+
+
+static func _made_at(station: StringName, i: Ingredient) -> Recipe:
+	for by: Recipe in recipes_for(station):
 		if by.output == i.item and by.inputs.size() == 1 and not by.is_repair() and not by.enchants():
 			return by
 	return null
@@ -1310,7 +1354,7 @@ static func times_first(by: Recipe, i: Ingredient, inv: Inventory, chests: Array
 ## the class nor the room.
 static func _lacks_of(r: Recipe, i: Ingredient, inv: Inventory, chests: Array[WorldData.Chest]) -> int:
 	var short: int = maxi(i.count - have_input(inv, i, chests), 0)
-	var by: Recipe = made_here(r, i) if short > 0 else null
+	var by: Recipe = made_here(r, i, chests) if short > 0 else null
 	if by == null or not unlocked(by, inv):  # a friend gave him the bars, he never held the ore: not known yet
 		return short
 	return maxi(times_first(by, i, inv, chests) * by.inputs[0].count - have_input(inv, by.inputs[0], chests), 0)
@@ -1364,7 +1408,7 @@ static func _chain(r: Recipe, class_id: String, inv: Inventory, progress: WorldP
 	var boxes: Array[WorldData.Chest] = _copies(chests)
 	var tray: Tray = Tray.new()
 	for i: Ingredient in short_of(r, inv, chests):
-		var by: Recipe = made_here(r, i)
+		var by: Recipe = made_here(r, i, chests)
 		for n: int in times_first(by, i, inv, chests):
 			c.why = _refusal(by, class_id, bag, progress, surface, boxes, false)
 			if not c.why.is_empty():
@@ -1384,6 +1428,9 @@ static func _chain(r: Recipe, class_id: String, inv: Inventory, progress: WorldP
 static func _copies(chests: Array[WorldData.Chest]) -> Array[WorldData.Chest]:
 	var out: Array[WorldData.Chest] = []
 	for chest: WorldData.Chest in chests:
+		if chest is Beside:
+			out.append(chest)
+			continue
 		var box: WorldData.Chest = WorldData.Chest.new(chest.slots.size())
 		for i: int in chest.slots.size():
 			box.slots[i] = chest.slots[i].copy() if chest.slots[i] != null else null
