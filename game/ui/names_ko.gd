@@ -3003,27 +3003,40 @@ static func from_chests(n: int) -> String:
 
 ## What is made first for a recipe (Crafting.Chain), before he presses it: how much of what goes for how much, how many of those come out of the chests, and what is left.
 const CHAIN: String = "{raw} {n}→{made} {m}"
+const CHAIN_AT: String = " (%s)"  # made at another station beside this one: at which
 const CHAIN_STORED: String = "그중 %d개는 창고에서"
 const CHAIN_LEFT: String = "쓰고 남는 %s"  # "남는" alone: before it or after?
 const CHAIN_LEFT_ORES: String = "쓰고 남는 광석: %s"  # of two kinds: on the line under "구리 광석 1→" the second was read as one more that is wanted
 const CHAIN_LEFT_ORES_TIGHT: String = "남는 광석: %s"
+const CHAIN_LEFT_ALL: String = "쓰고 남는 것: %s"  # wood among them
+const CHAIN_LEFT_ALL_TIGHT: String = "남는 것: %s"
 const ORE_OF: Dictionary[StringName, String] = {&"ore_iron": "철", &"ore_copper": "구리", &"ore_silver": "은"}
 const CHAIN_NONE: String = "만들지 못했습니다 · 재료는 그대로입니다"  # in a session, the host having made none
 
 
-static func chain(by: Crafting.Recipe, times: int) -> String:
+## `here`: the station the whole is made at.
+static func chain(by: Crafting.Recipe, times: int, here: StringName = &"") -> String:
 	var raw: Crafting.Ingredient = by.inputs[0]
-	return CHAIN.format({"raw": ingredient(raw), "n": times * raw.count, "made": item(by.output), "m": times * by.out_count})
+	return CHAIN.format({"raw": ingredient(raw), "n": times * raw.count, "made": item(by.output), "m": times * by.out_count}) \
+		+ (CHAIN_AT % station(by.station) if not here.is_empty() and by.station != here else "")
 
 
 ## What is `left` of each raw thing (item -> how many), on one row of a card `wide` px wide.
 static func chain_left(left: Dictionary[StringName, int], wide: int) -> String:
-	var each: String = ""
+	var each: PackedStringArray = []
+	var brief: PackedStringArray = []
 	for id: StringName in left:
-		if left.size() == 1:
-			return CHAIN_LEFT % ("%s %d" % [item(id), left[id]])
-		each += "%s%s %d" % ["" if each.is_empty() else " · ", ORE_OF.get(id, item(id)), left[id]]
-	return CHAIN_LEFT_ORES % each if UiText.width(CHAIN_LEFT_ORES % each) <= wide else CHAIN_LEFT_ORES_TIGHT % each
+		each.append("%s %d" % [item(id), left[id]])
+		brief.append("%s %d" % [ORE_OF.get(id, item(id)), left[id]])
+	if left.size() == 1:
+		return CHAIN_LEFT % each[0]
+	var ores: bool = left.keys().all(func(id: StringName) -> bool: return ORE_OF.has(id))
+	var ways: PackedStringArray = [CHAIN_LEFT_ORES % " · ".join(brief), CHAIN_LEFT_ORES_TIGHT % " · ".join(brief)] if ores \
+		else [CHAIN_LEFT_ALL % " · ".join(each), CHAIN_LEFT_ALL_TIGHT % " · ".join(each), CHAIN_LEFT_ALL_TIGHT % " · ".join(brief)]
+	for way: String in ways:
+		if UiText.width(way) <= wide:
+			return way
+	return ways[-1]
 
 
 ## On the card of a recipe that would use up what the one kept on the screen takes.

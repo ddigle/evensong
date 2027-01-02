@@ -6867,7 +6867,7 @@ static func silver_way(inv: Inventory, item: StringName, stores: Dictionary[Stri
 	if have >= need:
 		for more: Crafting.Ingredient in r.inputs.slice(1):  # a weapon's plank: who comes up out of a dungeon may have none
 			var had: int = count_with(stores, item, inv, more)
-			if had < more.count:
+			if had < more.count and not made_beside(stores, item, inv, more):
 				return NamesKo.HINT_SILVER_SHORT.format({"item": NamesKo.item(item), "more": NamesKo.HOW_MORE.format({"of": NamesKo.ingredient(more), "have": had, "need": more.count})})
 		return NamesKo.hint_silver_all(pieces, map == Config.MAP_SURFACE)
 	if not down and not last:
@@ -7039,7 +7039,7 @@ static func station_step(what: StringName, inv: Inventory, miner: bool, stores: 
 	for id: StringName in [&"ore_iron", &"ingot_copper", &"ingot_iron", Config.MINED_ROCK_ITEM, &"planks"] as Array[StringName]:
 		var ing: Crafting.Ingredient = station_input(what, id, false)
 		var have: int = count_with(stores, what, inv, ing) if ing != null else 0
-		if ing == null or have >= ing.count:
+		if ing == null or have >= ing.count or made_beside(stores, what, inv, ing):
 			continue
 		var smelted: Crafting.Ingredient = station_input(id, &"ore_copper" if id == &"ingot_copper" else &"ore_iron", false)
 		if what == Crafting.ANVIL and id == &"ore_iron":
@@ -7503,13 +7503,11 @@ func _stations_gone() -> Array[StringName]:
 	return _gone
 
 
-## For the stations the guide's things are made at, the chests each one standing on `maps` takes from (Crafting.chests_near): kind -> one list a
-## station, those with none left out.
+## For the stations the guide's things are made at, the chests each one standing on `maps` takes from and the other stations beside it (Crafting.chests_near):
+## kind -> one list a station, those with none left out.
 static func chests_by_station(maps: Array[WorldData]) -> Dictionary[StringName, Array]:
 	var out: Dictionary[StringName, Array] = {}
 	for d: WorldData in maps:
-		if d.chests.is_empty():
-			continue
 		for value: int in Crafting.STATION_OF:
 			var at: Crafting.StationAt = Crafting.StationAt.new()
 			at.kind = Crafting.STATION_OF[value]
@@ -7654,6 +7652,19 @@ static func count_with(stores: Dictionary[StringName, Array], output: StringName
 		for near: Array[WorldData.Chest] in stores[r.station]:
 			stored = maxi(stored, Crafting.chests_have(ing, near))
 	return count_any(inv, ing) + stored
+
+
+## Whether what is short of `ing` for `output` is made in the same go at another station that stands beside the one `output` is made at (`stores`:
+## chests_by_station; Crafting.Beside): the line says to make the thing there, as its window does.
+static func made_beside(stores: Dictionary[StringName, Array], output: StringName, inv: Inventory, ing: Crafting.Ingredient) -> bool:
+	var r: Crafting.Recipe = Crafting.recipe(output) if not stores.is_empty() else null
+	if r == null or not stores.has(r.station):
+		return false
+	for near: Array[WorldData.Chest] in stores[r.station]:
+		var by: Crafting.Recipe = Crafting.made_here(r, ing, near)
+		if by != null and by.station != r.station and not Crafting.held_up_by(r, inv, near).has(ing):
+			return true
+	return false
 
 
 ## playtest start-1: a hand recipe the bag's things just unlocked says so once (a loaded character and a guest know their own: FreshRows.look). Those of
@@ -8732,7 +8743,7 @@ func open_crafting(at: Crafting.StationAt, benches: Array[Crafting.StationAt] = 
 	hud.set_open(true)
 	player.ui_locked = true
 	print("EVENSONG_CRAFT open station=%s at=%d,%d recipes=%d chests=%d" % [at.kind, at.rect.position.x, at.rect.position.y,
-		hud.crafting.recipes.size(), hud.crafting.chests.size()])
+		hud.crafting.recipes.size(), hud.crafting.chests.filter(func(c: WorldData.Chest) -> bool: return not c is Crafting.Beside).size()])
 
 
 ## docs/design/gear.md "곁의 제작대로": from the open window to that of `at`, another station within reach of where he stands, without leaving the first and
@@ -9215,7 +9226,7 @@ func _stir(pot: Brew) -> void:
 		else panel.stirred + pot.potions >= Config.STIR_POTIONS and player.inventory.room_for(herb.item, herb.grade) > 0
 	print("EVENSONG_CRAFT stirred recipe=%s potions=%d tick=%d count=%d herb=%d" % [pot.recipe.id, pot.potions, pot.ticks, panel.stirred + pot.potions, int(left)])
 	Sfx.ui(&"stir", SfxScene.STIR_STEPS[mini(panel.stirred + pot.potions, SfxScene.STIR_STEPS.size()) - 1])
-	Feel.enchanted(player, _station_feet() - Vector2(0, FixtureView.ALCHEMY_TOP.x), FixtureView.ALCHEMY_TOP.y, CraftingPanel.pot_ink(pot))
+	Feel.enchanted(player, _station_feet() - Vector2(0, FixtureView.ALCHEMY_TOP.x), FixtureView.ALCHEMY_TOP.y, CraftingPanel.pot_ink(pot), Feel.STIR_MOST)
 	panel.stirred = Brew.counted(panel.stirred, pot.potions, left)
 	pot.left = left
 	panel.stirs += 1
