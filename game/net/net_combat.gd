@@ -599,6 +599,8 @@ class CastTrack:
 	var owner: int = NetProtocol.NO_SLOT
 	var tick: int = 0
 	var seen: bool = false
+	## His own: how many of its spots came down at the host's (_own_blows).
+	var struck: int = 0
 
 	func over(t: float, now: float) -> bool:
 		return never_came(now) if not told else floori(t) - tick >= cast.over_at()
@@ -782,6 +784,8 @@ class OwnBlow:
 	var arc_deg: float = 0.0
 	## The slip its bite was for (slipped_at then; -1: it had none).
 	var slip: int = -1
+	## The choice skill whose blow it was (null: none), which throws whom it meets its own way.
+	var cast: ChoiceCasts.Cast = null
 
 	func _init(p_tick: float, p_at: Vector2, p_reach: float, p_how: HereticSim.Struck, p_from: Vector2 = Vector2.INF) -> void:
 		tick = p_tick
@@ -805,6 +809,16 @@ class OwnBlow:
 		var o: OwnBlow = OwnBlow.new(p_tick, p_at, p_reach, of_shot(t.item))
 		o.flew = t.dir
 		return o
+
+	## Spot `i` of cast `c` of his, begun at host tick `p_began`, came down.
+	static func by_cast(c: ChoiceCasts.Cast, i: int, p_began: int) -> OwnBlow:
+		var o: OwnBlow = OwnBlow.new(p_began + c.lands_at(i), c.spots[i], c.radius + OWN_BLOW_PX, ChoiceCasts.struck(c, i), c.spots[i])
+		o.cast = c
+		return o
+
+	## Where it came from for a foe with feet at `feet` (HereticSim.hurt_from).
+	func came_from(feet: Vector2) -> Vector2:
+		return from if cast == null else feet - ChoiceCasts.away(cast, from, feet) * Config.TILE
 
 	## Whether it could have hurt a foe with feet at `feet`, its body `wide` and `high` (px).
 	func meets(feet: Vector2, wide: float = 0.0, high: float = 0.0) -> bool:
@@ -1626,7 +1640,7 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 				var o: OwnBlow = _own_blow(h.pos, since, foes[id].state_drawn)
 				h.hurt_by = bodies.get(local_slot, -1) if o != null else -1
 				h.hurt_how = o.how if o != null else HereticSim.Struck.AFAR
-				h.hurt_from = o.from if o != null else Vector2.INF
+				h.hurt_from = o.came_from(h.pos) if o != null else Vector2.INF
 				h.hurt_guarded = h.kind == HereticSim.HORNED and _guarded_at(h.pos, t_draw)
 			foes[id].hp_drawn = h.hp
 			foes[id].flash_drawn = h.flash_ticks
@@ -1939,7 +1953,7 @@ func _sample_creatures(t_draw: float, positions: Dictionary[int, Vector2]) -> vo
 				var o: OwnBlow = _own_blow(c.pos, since, tr.state_drawn)
 				c.hurt_by = bodies.get(local_slot, -1) if o != null else -1
 				c.hurt_how = o.how if o != null else HereticSim.Struck.AFAR
-				c.hurt_from = o.from if o != null else Vector2.INF
+				c.hurt_from = o.came_from(c.pos) if o != null else Vector2.INF
 			tr.hp_drawn = c.hp
 			arena.herd.list.append(c)
 	var sorted: bool = true
@@ -2123,6 +2137,10 @@ func _sample_skills(t_fresh: float, t_draw: float, positions: Dictionary[int, Ve
 	for id: int in casts_on.keys():
 		var ct: CastTrack = casts_on[id]
 		var t4: float = t_fresh if ct.owner == local_slot else t_draw
+		while ct.owner == local_slot and ct.told and ct.struck < ct.cast.spots.size() and ct.tick + ct.cast.lands_at(ct.struck) <= floori(t_fresh):
+			if Skills.num_i(ct.cast.skill, "poison_ticks") <= 0:  # what poison does to one is nobody's blow
+				_own_blows.append(OwnBlow.by_cast(ct.cast, ct.struck, ct.tick))
+			ct.struck += 1
 		if ct.over(t4, _own_now):
 			casts_on.erase(id)
 			continue
