@@ -2304,7 +2304,8 @@ const AMBUSHED: String = "발소리가 다가옵니다"
 ## By dungeon, those of its other orders (Config.AMBUSH_OTHERS): who comes first.
 const AMBUSHED_BY: Dictionary[int, Array] = {
 	Config.MAP_DUNGEON: ["중얼거리는 소리가 다가옵니다", "타는 냄새가 다가옵니다"],
-	Config.MAP_DUNGEON2: ["발밑에서 뿌리가 꿈틀거립니다", "젖은 발소리가 다가옵니다"]}
+	Config.MAP_DUNGEON2: ["발밑에서 뿌리가 꿈틀거립니다", "젖은 발소리가 다가옵니다"],
+	Config.MAP_DUNGEON3: ["벽에서 그림자가 길어집니다", "뜨거운 바람이 불어옵니다"]}
 const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
 ## The ring it leaves in the second dungeon, by Ambush.Ring (임시 글; none: nothing is said).
 const AMBUSH_MORE: Dictionary[int, String] = {Ambush.Ring.OPEN: "발자국을 밟으면 한 물결이 더 옵니다 · 은광석 {n}개", Ambush.Ring.PROMISED: "곧 다음 물결이 옵니다",

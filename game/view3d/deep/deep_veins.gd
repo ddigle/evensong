@@ -16,6 +16,15 @@ const CREST_LUMPS: int = 3
 const CREST_BEFORE: int = 4
 const CREST_NEAR: float = 0.08
 const CREST_TINT: Color = Color(1.5, 1.5, 1.5)  ## the lamps stand behind them
+## With the ground turned rock turns its back on who looks along the floor to its west as well, and as the dungeon was made nothing before it hides that edge: there
+## the lumps lie in one heap on it, (how far along it, how far in) in tiles. PROVISIONAL (judges): singly, over the top, they were taken for what one may walk over.
+const HEAP: Array[Vector2] = [Vector2(0.16, 0.14), Vector2(0.50, 0.10), Vector2(0.84, 0.14), Vector2(0.33, 0.34), Vector2(0.68, 0.34)]
+const HEAP_FRONT: int = 3    ## those from here on lie before the others: not all, nor in every heap
+const HEAP_BIG: Array[int] = [0, 1, 3, 5]    ## the big ones of DeepCut.LUMPS: one in the middle of each heap
+## PROVISIONAL (by eye), in the third dungeon: so much farther in they lie (tiles), past the columns along the edge, and so much over the heads there (units): with the floor to the
+## north of it, and to the west, where more heads stand before them.
+const HEADS_IN: float = 0.34
+const HEADS_UP: Vector2 = Vector2(0.10, 0.42)
 const RIM_HIGH: float = 0.25  ## of the stones along a hewn wall's upper edge (DeepMason)
 const CRACKS: int = 3  ## three looks of cracks, three stages each
 const CRACK_ROWS: int = 60
@@ -67,6 +76,9 @@ func on_top(x: int, y: int, tall: Vector4) -> void:
 		DeepThird.lay_on_heads(cut, x, y, tall, Rect2(a, Vector2(VEIN, VEIN)), c)
 	else:
 		cut.cards.quad(p[0], p[1], p[2], p[3], Vector3.UP, DeepCut.uv(a.x, a.y), DeepCut.uv(a.x + VEIN, a.y), DeepCut.uv(a.x + VEIN, a.y + VEIN), DeepCut.uv(a.x, a.y + VEIN), c, c, c, c, true)
+	if plan.turned and turns_its_back(plan, x, y):
+		_heap(x, y, ore, tall, heads)
+		return
 	if on_crest(plan, x, y):
 		_on_crest(x, y, ore)
 		return
@@ -80,6 +92,47 @@ func on_top(x: int, y: int, tall: Vector4) -> void:
 		if heads:
 			at.y = DeepThird.up_at(cut, x, y, tall, Vector2(at.x - x, at.z - y))
 		cut.card(DeepCut.lump(ore, x + k, y * 3 + k), at + Vector3((DeepPlan.hash01(x, y + k) - 0.5) * 0.2, -0.06, 0), Color.WHITE)
+
+
+## No floor before it shows one of its faces: to the north or the west of it alone.
+static func turns_its_back(plan: DeepPlan, x: int, y: int) -> bool:
+	return plan.rock(x, y) and plan.rock(x, y + 1) and plan.rock(x + 1, y) and not (plan.rock(x - 1, y) and plan.rock(x, y - 1))
+
+
+func _heap(x: int, y: int, ore: int, tall: Vector4, heads: bool) -> void:
+	var west: bool = cut.plan.rock(x, y - 1)
+	if cut.plan.third:
+		cut.cards.brim = Vector4.ONE * (DeepThird.OWN_LIGHT if ore == Walls.ORE_THIRD else DeepThird.METAL_LIGHT)
+	for k: int in HEAP.size():
+		var chance: float = DeepPlan.hash01(x * 5 + k, y * 3 + 1)
+		if k >= HEAP_FRONT and chance < 0.35:
+			continue
+		var by: Vector2 = HEAP[k] + Vector2(DeepPlan.hash01(x * 3 + k, y) - 0.5, DeepPlan.hash01(x, y * 3 + k) - 0.5) * Vector2(0.16, 0.10)
+		if west:
+			by = Vector2(by.y, by.x)
+		var which: int = HEAP_BIG[int(chance * HEAP_BIG.size())] if k == 1 else int(chance * DeepCut.LUMPS.size())
+		var r: Rect2 = DeepCut.LUMPS[which]
+		r.position.x += (mini(ore, Walls.ORE_SILVER) - Walls.ORE_COPPER) * DeepCut.LUMPS_APART
+		if heads:
+			by += Vector2(HEADS_IN, 0.0) if west else Vector2(0.0, HEADS_IN)
+		var at: Vector3 = _laid(x, y, tall, by)
+		if heads:
+			at.y = maxf(at.y, DeepThird.up_at(cut, x, y, tall, by)) + (HEADS_UP.y if west else HEADS_UP.x)
+		at.y -= 0.03
+		cut.facing(r, at, CREST_TINT)
+		if k == 1 or DeepPlan.hash01(x + k, y + k) < SPARKLES:
+			cut.glints.append([at + Vector3(0.1, 0.24, 0.1), ore, DeepPlan.hash01(x * 11 + k, y), DeepPlan.hash01(x * 11 + k + 1, y)])
+	cut.cards.brim = Vector4.ZERO
+
+
+## Where the top of rock (x, y) has the point that is `by` from its corner, as it is laid: DeepShape moves its net, and draws a broken edge back.
+func _laid(x: int, y: int, tall: Vector4, by: Vector2) -> Vector3:
+	var q: Vector2 = by * DeepShape.NET
+	var n: Vector2i = Vector2i(q.floor()).clampi(0, DeepShape.NET - 1)
+	var p: PackedVector3Array = []
+	for o: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)] as Array[Vector2i]:
+		p.append(cut.shape.top(tall, x, y, n.x + o.x, n.y + o.y))
+	return p[0].lerp(p[1], q.x - n.x).lerp(p[2].lerp(p[3], q.x - n.x), q.y - n.y)
 
 
 static func on_crest(plan: DeepPlan, x: int, y: int) -> bool:

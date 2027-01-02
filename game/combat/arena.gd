@@ -2335,6 +2335,44 @@ func creature_at(point: Vector2, but: int = 0, flies: bool = false) -> CreatureS
 	return null
 
 
+## The shrines that stand within `px` of ground point `at`: the altar below, the small ones above.
+func shrines_by(at: Vector2, px: float) -> Array[Rect2i]:
+	var out: Array[Rect2i] = []
+	if shrine_rect().has_area() and Combat.tiles_px(shrine_rect()).grow(px).has_point(at):
+		out.append(shrine_rect())
+	if spreading():
+		for s: CorruptionSpread.Source in spread.sources:
+			if s.kind == CorruptionSpread.Kind.SHRINE and Combat.tiles_px(s.rect).grow(px).has_point(at) and spread.standing(s):
+				out.append(s.rect)
+	return out
+
+
+## The one of `shrines` that a shot at ground point `at`, which flies along `dir` with `left` px to go, strikes though it passes beside its tiles (no area: none): as
+## it is nearest to it or about to be farther off than Config.SHRINE_SHOT_PX, nothing between. One that would meet somebody farther on was meant for him and flies on. `but`: whom it has
+## struck already (heretic_at). A guest's machine asks this of its own shots too (NetCombat.ShotTrack.seen_at).
+func shrine_beside(shrines: Array[Rect2i], at: Vector2, dir: Vector2, left: float, but: int = 0) -> Rect2i:
+	for rect: Rect2i in shrines:
+		var px: Rect2 = Combat.tiles_px(rect)
+		var wide: Rect2 = px.grow(Config.SHRINE_SHOT_PX)
+		if wide.has_point(at) and (dir.dot(px.get_center() - at) <= 0.0 or not wide.has_point(at + dir * 2.0 * Config.SHOT_STEP_PX)) \
+				and Combat.line_clear(data, at, at.clamp(px.position + Vector2.ONE, px.end - Vector2.ONE), rect) and not _meets_on(at, dir, left, but):
+			return rect
+	return Rect2i()
+
+
+## Whether a shot at `at` that flies `left` px along `dir` meets somebody before what stops it.
+func _meets_on(at: Vector2, dir: Vector2, left: float, but: int) -> bool:
+	var was: Vector2 = at
+	for n: int in ceili(left / Config.SHOT_STEP_PX) + 1:
+		var q: Vector2 = at + dir * n * Config.SHOT_STEP_PX
+		if Combat.stops(data, Aim.cell_of(q), was, q):
+			return false
+		if heretic_at(q, but, true) != null or creature_at(q, but, true) != null or boss != null and boss.shot_hits(q):
+			return true
+		was = q
+	return false
+
+
 ## Whether a shot at ground point `point` gets at whoever stands at `feet`: a drawn figure is taller than a village's thin fence is deep
 ## (WorldData.fine), so its box reaches over one that stops the shot, and sight and every other blow (whole tiles keep them farther apart).
 func _gets_at(point: Vector2, feet: Vector2) -> bool:
@@ -3244,6 +3282,7 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	var dist: float = s.speed / Config.NET_TICK_RATE
 	var steps: int = maxi(ceili(dist / Config.SHOT_STEP_PX), 1)
 	var rect: Rect2i = shrine_rect()
+	var beside: Array[Rect2i] = shrines_by(s.pos, Config.SHRINE_SHOT_PX + dist)
 	for i: int in steps:
 		var from: Vector2 = s.pos
 		s.pos += s.dir * (dist / steps)
@@ -3271,6 +3310,11 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 				if cc != c:
 					s.pos = from  # a tile the step crossed between its two points: it stops before it
 				break
+		if why.is_empty() and not beside.is_empty():
+			var by: Rect2i = shrine_beside(beside, s.pos, s.dir, s.left * dist, s.through)
+			if by.has_area():
+				why = "shrine"
+				ash = spread.shrine_at(by.position) if spreading() else -1
 		if why == "shrine":
 			var on_shrine: int = Element.blow(s.damage, s.element, Element.Foe.SHRINE)
 			edits.append_array(damage_ash_shrine(ash, on_shrine, s.owner_id) if ash >= 0 else damage_shrine(on_shrine, s.owner_id))

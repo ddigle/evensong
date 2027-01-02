@@ -661,10 +661,13 @@ class ShotTrack:
 			return Vector2.INF
 		var real: float = t - tick + 1.0 if told else 0.0
 		var on: float = ahead(now)
+		var dist: float = speed / Config.NET_TICK_RATE
+		var beside: Array[Rect2i] = a.shrines_by(raw(free), Config.SHRINE_SHOT_PX + dist * (maxf(on - free, 0.0) + 1.0))
 		while free < on and free < life and on > real:
 			var from: Vector2 = raw(free)
 			var to: Vector2 = raw(free + OWN_LOOK)
-			if not pierce and a._figure_at(to) != Vector2.INF or Combat.cells_on_line(from, to).any(func(c: Vector2i) -> bool: return Combat.stops(a.data, c, from, to)):
+			if not pierce and a._figure_at(to) != Vector2.INF or Combat.cells_on_line(from, to).any(func(c: Vector2i) -> bool: return Combat.stops(a.data, c, from, to)) \
+					or a.shrine_beside(beside, to, dir, (life - free) * dist).has_area():
 				break
 			free += OWN_LOOK
 		var p: Vector2 = raw(goes(maxf(real, minf(on, free)), now))
@@ -1109,7 +1112,7 @@ func on_shots(s: NetProtocol.ShotEvents) -> bool:
 			if shots[e.id].owner == local_slot and OWN_STOPS.has(shots[e.id].why):
 				_own_blows.append(OwnBlow.by_shot(shots[e.id], e.tick, e.pos, OWN_BLOW_PX))
 			elif shots[e.id].owner == local_slot and shots[e.id].why == "shrine":
-				_at_shrines.append(OwnBlow.by_shot(shots[e.id], e.tick, e.pos, 2.0 * Config.SHOT_STEP_PX))
+				_at_shrines.append(OwnBlow.by_shot(shots[e.id], e.tick, e.pos, Config.SHRINE_SHOT_PX + 2.0 * Config.SHOT_STEP_PX))
 	return true
 
 
@@ -1802,16 +1805,6 @@ func _draw_shot(tr: ShotTrack, t: float) -> void:
 	arena.shots.append(s)
 
 
-func _shrines_up() -> Array[Rect2i]:
-	var out: Array[Rect2i] = []
-	if arena.shrine_rect().has_area():
-		out.append(arena.shrine_rect())
-	if arena.spread != null:
-		for i: int in arena.spread.standing_shrines():
-			out.append(arena.spread.sources[i].rect)
-	return out
-
-
 ## How this player `p`, whose blow comes down now, strikes the boss or a shrine where he sees it (HereticSim.Struck; by hand: BY_HAND, HAND_SKILL), or -1: for his own pose alone
 ## (Feel.foreseen). Of the boss and, a miner's, its pillars and of the shrines only, which are large and go slowly or not at all: what runs or backs off was often no longer there at the host's (docs/design/combat.md, 화살 쳐 내기). Nor as it is about to
 ## strike him: that cuts his blow short before the host, `trip` ticks there and back from host tick `t_fresh`, has it come down.
@@ -1836,7 +1829,7 @@ func meets(p: Player, t_fresh: float, trip: int) -> int:
 	var dir: Vector2 = Combat.aim_vector(p.action_aim)
 	if fights and arena.boss.in_arc(p.sim_position, dir, reach, arc_deg):
 		return how
-	if item != Skills.GROUND_SLAM and _shrines_up().any(func(r: Rect2i) -> bool: return Combat.melee_hits_rect(arena.data, p.sim_position, dir, r, reach, arc_deg, p.action_cell)):
+	if item != Skills.GROUND_SLAM and arena.shrines_by(p.sim_position, reach + Config.TILE).any(func(r: Rect2i) -> bool: return Combat.melee_hits_rect(arena.data, p.sim_position, dir, r, reach, arc_deg, p.action_cell)):
 		return how
 	if not fights or not BossFight.miner_blow(p, &"" if how == HereticSim.Struck.HAND_SKILL else item):
 		return -1
@@ -1877,15 +1870,11 @@ func _tell_pillar(p: BossFight.Pillar, at: int) -> void:
 	p.struck_how = his.how if his != null else HereticSim.Struck.AFAR
 
 
-static func _px(rect: Rect2i) -> Rect2:
-	return Rect2(Vector2(rect.position * Config.TILE), Vector2(rect.size * Config.TILE))
-
-
 ## The heaviest of this player's blows that the shrine on `rect` can have taken after host tick `since` and by `state`; null: it was somebody else's.
 func _own_on_shrine(rect: Rect2i, since: int, state: int) -> OwnBlow:
 	var best: OwnBlow = null
 	for o: OwnBlow in _own_blows + _at_shrines:
-		if o.tick <= state + OWN_BLOW_TICKS and o.tick > since - OWN_BLOW_TICKS and o.meets_shrine(_px(rect)) \
+		if o.tick <= state + OWN_BLOW_TICKS and o.tick > since - OWN_BLOW_TICKS and o.meets_shrine(Combat.tiles_px(rect)) \
 				and (best == null or Config.BLOW_WEIGHTS[o.how][0] > Config.BLOW_WEIGHTS[best.how][0]):
 			best = o
 	return best
@@ -1895,7 +1884,7 @@ func _own_on_shrine(rect: Rect2i, since: int, state: int) -> OwnBlow:
 func _own_fresh_on_shrine(rect: Rect2i, at: int, off: int = OWN_BLOW_TICKS) -> OwnBlow:
 	var his: OwnBlow = _own_on_shrine(rect, at - off, at + off - OWN_BLOW_TICKS)
 	for o: OwnBlow in untold.values():
-		if his == null and absf(o.tick - at) <= STRUCK_TICKS and o.meets_shrine(_px(rect)):
+		if his == null and absf(o.tick - at) <= STRUCK_TICKS and o.meets_shrine(Combat.tiles_px(rect)):
 			his = o
 	return his
 

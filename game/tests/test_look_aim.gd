@@ -27,6 +27,7 @@ func run() -> Array[String]:
 		_check_by_wall()
 		await _check_keys(main, view)
 		_check_sight()
+		await _check_small_shrine(main, view)
 		main.travel(Config.MAP_DUNGEON)
 		await await_frames(3)
 		await _check_all(main, view, "below")
@@ -123,6 +124,59 @@ func _check_heads(main: Main, view: View3D, where: String) -> void:
 	check(tries > 40 and worst < 1.5 and missed.is_empty(), "%s: a shot at any part of a figure's picture hits him (%d tries, %.2f px off, missed %s)" % [where, tries, worst, ", ".join(missed.slice(0, 5))])
 	check(behind.is_empty(), "%s: and what works on the ground is meant for his feet (not %s)" % [where, ", ".join(behind.slice(0, 5))])
 	main.process_mode = Node.PROCESS_MODE_INHERIT
+
+
+## The mouse on the middle of a small shrine's picture, which is wider than its tile: from wherever he shoots it is struck (Arena.shrine_beside).
+func _check_small_shrine(main: Main, view: View3D) -> void:
+	var arena: Arena = main.arenas[main.current_map]
+	var was: Vector2 = main.player.sim_position
+	if not check(arena.spreading() and not arena.spread.standing_shrines().is_empty(), "setup: a small shrine stands"):
+		return
+	var s: CorruptionSpread.Source = arena.spread.sources[arena.spread.standing_shrines()[0]]
+	var mid: Vector2 = s.centre_px()
+	var tries: int = 0
+	var missed: PackedStringArray = []
+	arena.heretics.clear()
+	for w: int in 8:
+		for far: float in [48.0, 88.0, 148.0]:
+			var at: Vector2 = mid + Vector2.from_angle(TAU * w / 8.0) * far
+			if not Movement.can_stand(arena.data, at) or not Combat.line_clear(arena.data, Combat.body_point(at), mid, s.rect):
+				continue
+			main.player.teleport(at)
+			await await_frames(3)
+			view._off = Vector2.INF
+			view._follow(1.0)
+			var node: Node2D = main.current_world().fixtures.nodes.get(s.rect.position, null)
+			if not check(node != null and view.cards._of.has(node), "setup: and is in the picture"):
+				return
+			var body: MeshInstance3D = view.cards._of[node].body
+			var solid: TriangleMesh = body.mesh.generate_triangle_mesh()
+			var there: Transform3D = body.global_transform.affine_inverse()
+			var box: AABB = body.get_aabb()
+			var on: Rect2 = Rect2(view.cam.unproject_position(body.global_transform * box.get_center()), Vector2.ZERO)
+			for i: int in 8:
+				on = on.expand(view.cam.unproject_position(body.global_transform * box.get_endpoint(i)))
+			for i: int in 12 * 12:
+				var spot: Vector2 = on.position + on.size * (Vector2(i % 12, i / 12) + Vector2(0.5, 0.5)) / 12.0
+				var met: Dictionary = solid.intersect_ray(there * view.cam.project_ray_origin(spot), (there.basis * view.cam.project_ray_normal(spot)).normalized())
+				var up: Vector3 = met.get("position", Vector3.ZERO)
+				if met.is_empty() or up.y < box.end.y / 3.0 or not view.get_viewport().get_visible_rect().has_point(spot):
+					continue  # beside it, or on its foot
+				M._put_mouse(view, spot)
+				tries += 1
+				s.hp = Config.ASH_SHRINE_HP
+				arena.shots.clear()
+				arena.player_attack(main.player, &"bow", main.player.make_frame(Vector2i.ZERO, main.player.mouse_world(), true, false, false).aim)
+				for shot: Arena.Shot in arena.shots:
+					for t: int in 120:
+						arena._step_shot(shot, [] as Array[Player])
+				if s.hp == Config.ASH_SHRINE_HP:
+					missed.append("%s of %s from %s" % [spot - on.position, on.size, at - mid])
+	s.hp = Config.ASH_SHRINE_HP
+	arena.shots.clear()
+	main.player.teleport(was)
+	await await_frames(3)
+	check(tries > 300 and missed.size() * 50 <= tries, "a shot at any part of a small shrine's picture over its foot strikes it (%d tries, %d missed: %s)" % [tries, missed.size(), ", ".join(missed.slice(0, 5))])
 
 
 ## Bare ground: the way of the shot, as it is drawn, against the way to the mouse from where it begins.
