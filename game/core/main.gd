@@ -2964,7 +2964,8 @@ func _step_order(here: bool) -> void:
 
 ## A number stands over the farmer's scarecrow since the last tick: he may have a word on it (StrawWord).
 func _step_straw(here: bool) -> void:
-	var straw: Straw = combat_views[Config.MAP_SURFACE].straw if combat_views.has(Config.MAP_SURFACE) else null
+	var view: CombatView = combat_view_here() if current_map == Config.MAP_SURFACE else null  # a session's is its own, and a guest's a new one each time he comes up
+	var straw: Straw = view.straw if view != null else null
 	if straw == null or straw.shown == _straw_shown:
 		return
 	_straw_shown = straw.shown

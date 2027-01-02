@@ -42,7 +42,6 @@ func _check_game() -> void:
 	await await_frames(2)
 	main._apply_test_options(CliOptions.parse(PackedStringArray(["--test-no-spawns", "--test-no-creatures", "--time=9000"])))
 	await await_frames(3)
-	var straw: Straw = main.combat_views[Config.MAP_SURFACE].straw
 	var farmer: VillagerView = null
 	for v: VillagerView in main.folk.views:
 		if v.id == &"farmer":
@@ -50,6 +49,7 @@ func _check_game() -> void:
 	main.set_physics_process(false)
 	var strike: Callable = func(item: StringName, amount: int, off: float) -> void:
 		main.player.sim_position = farmer.position + Vector2(off, 0.0)
+		var straw: Straw = main.combat_view_here().straw  # his own screen's
 		straw.shown += 1
 		straw.shown_item = item
 		straw.shown_amount = amount
@@ -70,6 +70,30 @@ func _check_game() -> void:
 	main.visit.today += 1
 	strike.call(&"sword_t2", 28, 80.0)
 	check_eq(_said(farmer), NamesKo.STRAW_FIRST[1], "the next day another first word")
+	# with friends: each of them strikes the scarecrow of his own screen (Main.combat_view_here)
+	var role: NetSession.Role = main.net.role
+	var his: CombatView = main.combat_views[Config.MAP_SURFACE]
+	main.combat_views.clear()  # a session's Main has none
+	main.net.role = NetSession.Role.CLIENT
+	main.net.client = SessionClient.new(main.net)
+	main.net.client._combat_on(Config.MAP_SURFACE, main.worlds[Config.MAP_SURFACE])
+	_hush(main)
+	main.visit.today += 1
+	strike.call(&"sword_t2", 28, 80.0)
+	check(not _said(farmer).is_empty(), "a guest's blow has his word too")
+	main.net.client.drop_combat()
+	main.net.client = null
+	main.net.role = NetSession.Role.HOST
+	main.net.options = CliOptions.current()
+	main.net.host = SessionHost.new(main.net)
+	main.net.host.views[Config.MAP_SURFACE] = his
+	_hush(main)
+	main.visit.today += 1
+	strike.call(&"sword_t2", 28, 80.0)
+	check(not _said(farmer).is_empty(), "and the host's")
+	main.net.host = null
+	main.net.role = role
+	main.combat_views[Config.MAP_SURFACE] = his
 	main.get_parent().remove_child(main)
 	main.free()
 	Village.new_kind = was
