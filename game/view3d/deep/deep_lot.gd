@@ -18,9 +18,11 @@ const ROUND: Array[StringName] = [&"brazier", &"torch0", &"torch1", &"candles0",
 	&"pods0", &"pods1", &"pods2"]
 ## Of many such pictures among what is built: each of them by itself. Not the idol that fell: it is rolled over (its normal), and lies along the steps.
 const SHRINES: Array[StringName] = [&"shrine", &"shrine_broken"]
-## The first pictures of the shrine: how far each turns, and how much nearer it is drawn than it would be. The cloth hangs down the altar's front. The idol goes half
-## the way, as its robe lies on that altar: all the way the robe hung over the end of it. What stands beside the idol is before that robe as it was.
-const ON_ALTAR: Array[Vector2] = [Vector2(0.0, 0.0), Vector2(0.5, 0.0), Vector2(1.0, 0.3), Vector2(1.0, 0.3), Vector2(1.0, 0.3), Vector2(1.0, 0.3)]
+## The pictures of the shrine: how far each turns, how much nearer it is drawn than it would be, and where it goes to the south. The cloth hangs down the altar's
+## front. The idol goes half the way, as its robe lies on that altar: all the way the robe hung over the end of it. The skulls and the candles beside it are before that
+## robe as they were. The bowls stood on the front edge of their posts, which from here was to the left of them.
+const ON_ALTAR: Array[Vector3] = [Vector3(0.0, 0.0, 0.0), Vector3(0.5, 0.0, 0.0), Vector3(1.0, 0.3, 0.0), Vector3(1.0, 0.3, 0.0), Vector3(1.0, 0.3, 0.0), Vector3(1.0, 0.3, 0.0),
+	Vector3(1.0, 0.3, -0.21), Vector3(1.0, 0.3, -0.21)]
 const CARD: int = 6  ## a picture's corners
 const ON_IT: float = 0.05  ## so near a picture a fire is one of its
 ## What holds a fire: how much that lights it, and how far down (units); BY_FIRE and more in UV2: it is known by that. PROVISIONAL (by eye): iron so dark that the
@@ -138,7 +140,7 @@ func put(key: StringName, at: Vector3, mirrored: bool = false, big: float = 1.0,
 	for f: DeepPieces.Fire in piece.fires:
 		burning.append(t * f.at)
 	if turned and (ROUND.has(key) or SHRINES.has(key)):
-		var ways: Array[Vector2] = []
+		var ways: Array[Vector3] = []
 		if key == SHRINES[0]:
 			ways = ON_ALTAR
 		_face(piece, points, normals, burning, ways)
@@ -169,7 +171,7 @@ func put(key: StringName, at: Vector3, mirrored: bool = false, big: float = 1.0,
 
 
 ## Each picture in `piece` turns to face who looks, and the fires on it with it: the first ones as `ways` has it, the others all the way.
-func _face(piece: DeepPieces.Piece, points: PackedVector3Array, normals: PackedVector3Array, burning: PackedVector3Array, ways: Array[Vector2]) -> void:
+func _face(piece: DeepPieces.Piece, points: PackedVector3Array, normals: PackedVector3Array, burning: PackedVector3Array, ways: Array[Vector3]) -> void:
 	var boxes: Dictionary[int, AABB] = {}  # by its first corner
 	for from: int in range(0, points.size() - CARD + 1, CARD):
 		if piece.tint[from].a < 0.5 and piece.normal[from].is_equal_approx(Vector3.RIGHT):
@@ -177,9 +179,9 @@ func _face(piece: DeepPieces.Piece, points: PackedVector3Array, normals: PackedV
 			for i: int in range(from + 1, from + CARD):
 				box = box.expand(points[i])
 			boxes[from] = box
-	var way: Dictionary[int, Vector2] = {}
+	var way: Dictionary[int, Vector3] = {}
 	for from: int in boxes:
-		way[from] = ways[way.size()] if way.size() < ways.size() else Vector2(1.0, 0.0)
+		way[from] = ways[way.size()] if way.size() < ways.size() else Vector3(1.0, 0.0, 0.0)
 	for i: int in burning.size():
 		var its: int = -1  # the last it is on: candles stand before a skull
 		for from: int in boxes:
@@ -194,11 +196,11 @@ func _face(piece: DeepPieces.Piece, points: PackedVector3Array, normals: PackedV
 
 ## Turned about the middle of the picture it is on. The right side, which goes back then, is drawn from as near as where it stood (it went into the step and
 ## the wall behind): nearer along the way one looks it is seen in the same place.
-func _faced(p: Vector3, box: AABB, way: Vector2) -> Vector3:
+func _faced(p: Vector3, box: AABB, way: Vector3) -> Vector3:
 	var middle: Vector3 = box.get_center()
 	var back: Vector3 = MapCam.MA.back()
 	var yaw: float = MapCam.MA.yaw * way.x
-	return middle + (p - middle).rotated(Vector3.UP, yaw) + back * ((p.x - box.position.x) / 2.0 * sin(yaw) / back.z + way.y)
+	return middle + Vector3(0.0, 0.0, way.z) + (p - middle).rotated(Vector3.UP, yaw) + back * ((p.x - box.position.x) / 2.0 * sin(yaw) / back.z + way.y)
 
 
 ## `piece`, laid last, is lit by its own fire, the more the nearer that is: things.gdshader's HOT.

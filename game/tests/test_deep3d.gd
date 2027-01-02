@@ -224,9 +224,9 @@ func _check_faces() -> void:
 		_check_faced(lot, 12, Vector3(0.0, 1.9, 0.06), 0.7, all * 0.5, false, what + "its idol")
 		_check_faced(lot, 18, Vector3(-0.5, 1.15, 0.14), 0.3, all, false, what + "its skull", all * 0.3)
 		_check_faced(lot, 24, Vector3(-0.7, 1.15, 0.10), 0.3, all, false, what + "its candles", all * 0.3)
-		_check_faced(lot, 42, Vector3(1.15, 1.25, 0.51), 0.25, all, false, what + "its bowl")
+		_check_faced(lot, 42, Vector3(1.15, 1.25, 0.51 - all * 0.21), 0.25, all, false, what + "its bowl, on the middle of its post", all * 0.3)
 		_check_before_it(lot, 0, Vector3(-0.7, 1.2, 0.10), 0.1, 0.3, turned, false, what + "its candles", all * 0.3)
-		_check_before_it(lot, 1, Vector3(1.15, 1.3, 0.51), 0.0, 0.25, turned, false, what + "its bowl")
+		_check_before_it(lot, 1, Vector3(1.15, 1.3, 0.51 - all * 0.21), 0.0, 0.25, turned, false, what + "its bowl", all * 0.3)
 	# broken: a heap of skulls, the idol that fell
 	var broken: DeepPieces.Piece = DeepPieces.Piece.new()
 	_card(broken, Rect2(-1.3, 0.0, 1.0, 0.8), 1.16)
