@@ -2810,6 +2810,8 @@ func _pot_words(day: int) -> String:
 	var c: Vector2i = EveningPot.places(land.data)[0]
 	if player.data == land.data and c != EveningPot.NOWHERE and player.sim_position.distance_to(Villagers.feet(c)) <= EveningPot.REACH:
 		return ""
+	if LastEvening.on(land.data) and not EveningPot.all_served(land.data):
+		return NamesKo.POT_HANGS_BARE
 	return NamesKo.pot_hangs(EveningPot.crystal(land.data.world_seed, day))
 
 
@@ -3253,13 +3255,14 @@ func _rains_today() -> Array[Vector2i]:
 ## Whether the people of the houses `stand` dance this evening, and that they gather for it is told of once.
 func _look_for_feast(stand: Array[StringName]) -> void:
 	var day: int = sky_day()
-	feast = folk.dance(day >= 0 and Feast.on(world.data.world_seed, day) and Feast.has_room(world.data), stand)
+	LastEvening.forget(world.data)
+	feast = folk.dance(day >= 0 and (Feast.on(world.data.world_seed, day) or LastEvening.on(world.data)) and Feast.has_room(world.data), stand)
 	if visit != null:
 		visit.feast = feast
 	if not feast or _feast_said == day or day_clock.ticks < Feast.TOLD_AT or day_clock.ticks >= Feast.end() or current_map != Config.MAP_SURFACE or hud == null:
 		return
 	_feast_said = day
-	hud.note(NamesKo.FEAST_TONIGHT, Config.NOTE_GOAL_MS)
+	hud.note(NamesKo.LAST_EVENING if LastEvening.on(world.data) else NamesKo.FEAST_TONIGHT, Config.NOTE_GOAL_MS)
 	print("EVENSONG_FEAST day=%d ticks=%d" % [day, day_clock.ticks])
 
 
@@ -9169,6 +9172,7 @@ func _on_altar_raised(tier: int, cleansed: int) -> void:
 			hud.unsay(NamesKo.RELIC_GOT[WorldProgress.RELICS[i]])  # that it is to be raised
 	if tier >= WorldProgress.top_of(world.data):
 		hud.note(NamesKo.ALTAR_TOP, Config.ALTAR_TOP_NOTE_MS)  # R83 (dungeon2-10): the slice's last goal, said once (the top tier is reached once)
+		LastEvening.begin(world.data, day_clock.ticks)
 	_note_opened(tier)
 	if camera != null and camera.is_inside_tree() and current_map == Config.MAP_SURFACE and world.data.altar_rect.has_area():
 		world.hold_altar_raise(ceili(camera.glance(world.data.altar_center_px(), Config.ALTAR_RAISE_GLANCE_SEC) * Config.NET_TICK_RATE))

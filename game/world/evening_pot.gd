@@ -48,7 +48,7 @@ static func _comes_at(data: WorldData, id: StringName) -> int:
 ## Whether the pot hangs on surface `data` at the clock's `ticks`. One that was hung stays till dawn, though somebody new moves in.
 static func hangs(data: WorldData, ticks: int) -> bool:
 	return data != null and data.progress != null and ticks >= FROM and data.altar_rect.has_area() \
-		and (data.progress.marked(WorldProgress.MARK_POT) or all_served(data))
+		and (data.progress.marked(WorldProgress.MARK_POT) or all_served(data) or LastEvening.on(data))
 
 
 ## The tiles of the pot and of the crystal (NOWHERE: no room).
@@ -64,7 +64,7 @@ static func places(data: WorldData) -> Array[Vector2i]:
 ## Alone and on a session's host, every tick: the crystal, once a day as the pot is hung (empty: not now, or the map holds all the drops it may).
 static func gift(data: WorldData, ticks: int) -> Array[EditLog.WorldEdit]:
 	var out: Array[EditLog.WorldEdit] = []
-	if ticks < FROM or data.progress == null or data.progress.marked(WorldProgress.MARK_POT) or not hangs(data, ticks) or data.drops.size() >= Config.MAX_DROPS:
+	if ticks < FROM or data.progress == null or data.progress.marked(WorldProgress.MARK_POT) or not all_served(data) or not hangs(data, ticks) or data.drops.size() >= Config.MAX_DROPS:
 		return out
 	var c: Vector2i = places(data)[1]
 	if c == NOWHERE:
