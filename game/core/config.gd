@@ -2810,6 +2810,9 @@ const SILVER_TOOL_BASE: Dictionary[StringName, StringName] = {&"axe_t2": &"axe"}
 const SILVER_TOOL_RECIPES: Array = [["anvil", &"axe_t2", 1, [[&"ingot_silver", 4], [&"planks", 1]]]]
 const SILVER_AXE_LEFT_HITS: int = 2
 const HATS_SHOT: Array[StringName] = [&"hat_t2", &"hat_t3"]
+## ● 2027-01-02 (docs/design/gear-third.md 1): the third dungeon's ground burns. While it is not broken the coat of these keeps burning ground from stopping its
+## wearer's walk, the hat from breaking off what he does, a blow and a skill too (Gear.stands_fire). The damage and the moment of invulnerability stay.
+const FIRE_ARMOR: Array[StringName] = [&"armor_t3", &"hat_t3"]
 ## PROVISIONAL (docs/design/gear-third.md 2, 3; the names too): the third dungeon's gear, each forged anew of its silver piece (Crafting.Recipe.forges): that piece, so many
 ## bars of the third ore and so many crystals of any element. It does all that the silver did (Gear.is_silver), what is in it stays, and silver mends it. In tables of
 ## their own at the end of every list. Nobody sells any of it; the merchant buys the ore (SHOP_BUYS).

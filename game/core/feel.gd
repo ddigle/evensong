@@ -706,9 +706,11 @@ func _mail(p: Player, side: Vector2i, by: StringName) -> void:
 		_bit(p.sim_position, BODY_UP, Vector2.UP.rotated(turn), MAIL_COLOURS[ev] if by.is_empty() else SPARK_ELEMENT[Element.ALL.find(by)])
 
 
-## A pulse hurt `p`: in a corruption pool, in the armour that keeps him from flinching there, it shows that it does (STOOD_FRAMES).
+## A pulse hurt `p`: in a corruption pool, in the armour that keeps him from flinching there, or as he walks through fire in the one that keeps him walking, it
+## shows that it does (STOOD_FRAMES). What his hat holds shows at the hat (hat_held).
 func _stood(p: Player) -> void:
-	if not Gear.steady(p.inventory) or not HereticKindsView.pool_at(p.sim_position):
+	var walks: bool = Gear.stands_fire(p.inventory, false) and not p.busy() and not p.vitals.staggered() and HereticKindsView.burning_at(p.sim_position)
+	if not walks and not (Gear.steady(p.inventory) and HereticKindsView.pool_at(p.sim_position)):
 		return
 	var since: int = Engine.get_physics_frames() - _stood_frame
 	_stood_frame = Engine.get_physics_frames()
