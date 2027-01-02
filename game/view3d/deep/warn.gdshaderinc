@@ -52,11 +52,19 @@ void vertex() {
 	up_ = (UV - 0.5) * vec2(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[2].xyz));
 	// drawn as if it lay a little nearer: over grave slabs and the footing, never over a person's shoes (their cards do the same)
 	vec4 here = PROJECTION_MATRIX * VIEW_MATRIX * vec4(wp, 1.0);
-	vec4 near = PROJECTION_MATRIX * VIEW_MATRIX * vec4(wp + normalize(CAMERA_POSITION_WORLD - wp) * (0.26 + past_roof), 1.0);
+	float nearer = 0.26;
+#ifdef STAR
+	nearer = look_dots > 1.5 ? 0.74 : nearer;    // before all of who threatens: his card is drawn half a unit nearer than it stands, and leans toward whoever looks
+#endif
+	vec4 near = PROJECTION_MATRIX * VIEW_MATRIX * vec4(wp + normalize(CAMERA_POSITION_WORLD - wp) * (nearer + past_roof), 1.0);
 	here.z = near.z / near.w * here.w;
 	POSITION = here;
 #ifdef UNDER
 	if (c_.x > 4.5) { POSITION = vec4(2.0, 2.0, 2.0, 1.0); }    // the ring, the flash and the dots have no dark
+#elif defined(STAR)
+	if (abs(c_.x - 6.0) > 0.5) { POSITION = vec4(2.0, 2.0, 2.0, 1.0); }    // the flash alone
+#else
+	if (abs(c_.x - 6.0) < 0.5) { POSITION = vec4(2.0, 2.0, 2.0, 1.0); }    // it has a pass of its own (warn_star.gdshader)
 #endif
 }
 // Whole lines are where it hurts, all along them; what is dotted (the way of what is thrown, over one's head) only tells.

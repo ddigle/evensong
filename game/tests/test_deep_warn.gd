@@ -263,6 +263,7 @@ func _check_dark() -> void:
 	check(light.render_priority < stars.material_override.render_priority, "the stars over both")
 	check(w.under.shader.code.contains("stencil_mode read, write, compare_greater, 1;"), "and once at any place, and not over the folk, who leave a 2")
 	check(light.shader.code.contains("stencil_mode read, compare_not_equal, 2;"), "nor the light")
+	_check_star(w)
 	w.follow(null, Vector2.INF, 0.4)
 	check_eq(w.under.get_shader_parameter(&"lit"), 0.4, "it goes by the skills' light")
 	check_eq(light.get_shader_parameter(&"lit"), 0.4, "as the light over it does")
@@ -272,6 +273,30 @@ func _check_dark() -> void:
 	check(HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px") < DeepWarn.STONES_FROM and HereticSim.kind_num(HereticSim.FLAGELLANT, "hit_radius_px") < DeepWarn.STONES_FROM,
 		"not the flask's nor the run's: there it hid how full they are")
 	check(BossSim.attack_num(BossSim.Attack.SLAM, "radius_px") >= DeepWarn.STONES_FROM, "but the saint's slam")
+
+
+## The flash of who is about to strike stands before him: with the light of the signs it would be left out wherever he is (his card's mark).
+func _check_star(w: DeepWarn) -> void:
+	var light: ShaderMaterial = w.material_override
+	check(w.under.next_pass == w.star and w.star.next_pass == null and w.star.render_priority >= light.render_priority, "the flashes have a pass of their own, not under the others")
+	var code: String = w.star.shader.code
+	check(not code.contains("stencil_mode") and code.contains("#define STAR\n#include"), "that asks for nobody")
+	var drawn: String = FileAccess.get_file_as_string("res://view3d/deep/warn.gdshaderinc")
+	check_has(drawn, "#elif defined(STAR)\n\tif (abs(c_.x - 6.0) > 0.5) { POSITION = vec4(2.0, 2.0, 2.0, 1.0); }", "nothing but the flashes is in it")
+	check_has(drawn, "#else\n\tif (abs(c_.x - 6.0) < 0.5) { POSITION = vec4(2.0, 2.0, 2.0, 1.0); }", "and they are not in the light too")
+	var nearer: float = drawn.get_slice("nearer = look_dots > 1.5 ? ", 1).get_slice(" ", 0).to_float()
+	var cam: MapCam = MapCam.now
+	for s: DeepSign in [DeepSign.flash(Vector2(160, 160), DeepWarn.FLASH_UP, DeepWarn.FLASH_SIZE.x + DeepWarn.FLASH_SIZE.y), DeepSign.flash(Vector2(160, 160), DeepWarn.FLASH_UP_BOSS, 0.42 * 1.5)] as Array[DeepSign]:
+		MapCam.use(MapCam.MA)
+		var at: Transform3D = DeepWarn.flash_lies(MapCam.now, s, Vector2.ONE)
+		var back: Vector3 = MapCam.now.back()
+		MapCam.use(cam)
+		for v: float in [-1.0, 0.0, 1.0] as Array[float]:
+			var p: Vector3 = at.origin + at.basis.z.normalized() * v * s.wide
+			var up: float = (p - Vector3(160, 0, 160) * DeepWarn.PX).dot(back.cross(at.basis.x).normalized())  # on his card, upright where he stands, what is seen at the same place
+			var his: Vector3 = Vector3(160, 0, 160) * DeepWarn.PX + Vector3.UP * absf(up) / Vector3(back.x, 0.0, back.z).length()
+			check(p.dot(back) + nearer > his.dot(back) + 0.5, "%.1f of a star %.0f px up is before him (%.2f, %.2f)" % [v, s.up, p.dot(back) + nearer, his.dot(back) + 0.5])
+		check(at.origin.dot(back) + nearer < 160.0 * DeepWarn.PX * (back.x + back.z) + s.up * DeepWarn.PX * back.y + 1.0, "and behind who stands a tile before him")
 
 
 ## Over a land (DeepWarn.over) a sign lies as high as the ground is, and its colour on the flat picture is the one that signed.gdshaderinc leaves out.
@@ -287,6 +312,8 @@ func _check_land() -> void:
 	w.over(hill)
 	var light: ShaderMaterial = w.material_override
 	check(light.next_pass == w.under and w.under.render_priority < light.render_priority and w.under.render_priority > 22, "after all that the village lays over the picture, the dark first")
+	check(w.star.render_priority >= light.render_priority, "and the flashes")
+	check_eq(w.star.get_shader_parameter(&"land"), light.get_shader_parameter(&"land"), "as high as the ground is")
 	var tex: ImageTexture = light.get_shader_parameter(&"land")
 	var at: Vector4 = light.get_shader_parameter(&"land_at")
 	check_eq(w.under.get_shader_parameter(&"land"), tex, "the dark lies as the light does")
