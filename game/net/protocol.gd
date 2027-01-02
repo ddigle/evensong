@@ -105,7 +105,7 @@ extends RefCounted
 ##               is on; a client draws only the players on its own map)
 ##               M4b: flags bit 7 = a vitals block follows (16 B, VITALS_SIZE): u8 hp, u8 stamina, u8
 ##               life, u8 stamina wait, u8 regen tick, u8 dash ticks, u8 dash direction (0..8 like a frame
-##               code), u8 dash cooldown, u8 hurt ticks, u8 invulnerable ticks, u8 hit flash, u8 give-up
+##               code, + 9 for each time it has turned), u8 dash cooldown, u8 hurt ticks, u8 invulnerable ticks, u8 hit flash, u8 give-up
 ##               hold, u16 life ticks, u16 revive ticks. Without it the player is at rest (full HP and
 ##               stamina, no timer running, up: Vitals.at_rest), so a session without a fight sends M3b's
 ##               17 B states. A state is 17 or 33 B.
@@ -2893,7 +2893,7 @@ static func put_vitals(out: PackedByteArray, at: int, v: Vitals) -> void:
 	out.encode_u8(at + 3, clampi(v.stamina_wait, 0, 255))
 	out.encode_u8(at + 4, clampi(v.regen_tick, 0, 255))
 	out.encode_u8(at + 5, clampi(v.dash_ticks, 0, 255))
-	out.encode_u8(at + 6, dir_code(v.dash_dir))
+	out.encode_u8(at + 6, dir_code(v.dash_dir) + DIR_CODES * v.dash_turns)
 	out.encode_u8(at + 7, clampi(v.dash_cooldown, 0, 255))
 	out.encode_u8(at + 8, clampi(v.hurt_ticks, 0, 255))
 	out.encode_u8(at + 9, clampi(v.invuln_ticks, 0, 255))
@@ -2933,12 +2933,13 @@ static func get_vitals(bytes: PackedByteArray, at: int) -> Vitals:
 	v.revive_ticks = bytes.decode_u16(at + 14)
 	if v.hp > Config.PLAYER_HP_MAX or v.stamina > Config.STAMINA_MAX or v.life > Vitals.Life.DEAD \
 			or v.stamina_wait > Config.STAMINA_REGEN_DELAY_TICKS or v.regen_tick >= maxi(Config.STAMINA_REGEN_TICKS, 1) \
-			or v.dash_ticks > Config.DASH_TICKS or dir >= DIR_CODES \
+			or v.dash_ticks > Config.DASH_TICKS or dir >= DIR_CODES * (Vitals.DASH_TURNS + 1) \
 			or v.dash_cooldown > Config.DASH_COOLDOWN_TICKS + Config.DASH_TICKS or v.hurt_ticks > Config.HURT_TICKS \
 			or v.invuln_ticks > Config.HURT_INVULN_TICKS or v.flash_ticks > Config.HIT_FLASH_TICKS \
 			or v.give_up_ticks > Config.GIVE_UP_HOLD_TICKS:
 		return null
-	v.dash_dir = dir_from_code(dir)
+	v.dash_dir = dir_from_code(dir % DIR_CODES)
+	v.dash_turns = dir / DIR_CODES
 	if (life & EFFECTS_FLAG) != 0:
 		if bytes.size() < at + VITALS_SIZE + EFFECTS_SIZE:
 			return null

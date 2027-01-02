@@ -65,14 +65,20 @@ func begin() -> void:
 	_n = 0
 
 
-## One more: `at` where the middle of the feet is (units), `lies` the ground's two directions there, `wide` the feet (units), `much` of it (0..1).
-func put(at: Vector3, lies: Basis, wide: float, much: float) -> void:
+## One more: `at` where the middle of the feet is (units), `lies` the ground's two directions there, `wide` the feet (units), `much` of it (0..1); `deep` what it is
+## the other way where somebody lies (units).
+func put(at: Vector3, lies: Basis, wide: float, much: float, deep: float = 0.0) -> void:
 	if _n >= multimesh.instance_count or much < 0.02:
 		return
-	var half: Vector2 = Vector2(wide / 2.0 + PAST, DEEP + DEEPER * wide)
+	var half: Vector2 = half_of(wide, deep)
 	multimesh.set_instance_transform(_n, Transform3D(Basis(lies.x * half.x, lies.y, lies.z * half.y), at + Vector3(0.0, UP, 0.0)))
 	multimesh.set_instance_custom_data(_n, Color(half.x, half.y, much, lerpf(NEARER.x, NEARER.y, minf((1.0 - lies.y.y) / STEEP, 1.0))))
 	_n += 1
+
+
+## Half of it (units), along the picture and into it.
+static func half_of(wide: float, deep: float) -> Vector2:
+	return Vector2(wide / 2.0 + PAST, maxf(DEEP + DEEPER * wide, deep / 2.0 + PAST))
 
 
 func end() -> void:

@@ -56,6 +56,22 @@ static func _with(of: Dictionary, layer: String) -> Dictionary:
 	return of
 
 
+## Who lies there has the dark under all that is seen of him, and not at the feet he stood on.
+func _check_lies(t: TallView, far: float, when: String) -> void:
+	check(is_equal_approx(t.lies(), far), "%s: so far over he lies (%.2f)" % [when, t.lies()])
+	if far < 1.0:
+		check(t.deep() == 0.0 and t.feet().z == 0.0 and t.feet().y < 15.0, "%s: the dark is at his feet (%s, %.1f)" % [when, t.feet(), t.deep()])
+		return
+	var b: Sprite2D = t.body()
+	var seen: Rect2 = t.transform * b.transform * b.get_rect()
+	var dark: Vector3 = t.feet()
+	check(seen.size.y > 4.0 and seen.end.y <= 0.5, "%s: setup: he is drawn from his foot's row up (%s)" % [when, seen])
+	var row: float = -dark.z * MapCam.now.sine  # as it is seen: the ground goes back by more than it goes up in the picture
+	check(absf(dark.x - seen.get_center().x) < 0.01 and row < seen.get_center().y + seen.size.y * 0.3 and row > seen.position.y + seen.size.y * 0.3,
+		"%s: the dark has its middle under him (%s, %s)" % [when, dark, seen])
+	check(dark.y > seen.size.x * 0.7 and t.deep() * MapCam.now.sine > seen.size.y * 0.7, "%s: and is as large (%s, %.1f)" % [when, dark, t.deep()])
+
+
 func _check_form() -> void:
 	var s: TallSheet = _made(foe())
 	if not check(s != null, "a foe's is taken"):
@@ -143,6 +159,7 @@ func _check_foe() -> void:
 		h.state_ticks = row.x
 		v.show_sim(h)
 		check(_frame(v, &"death") == row.y and v.tall.rotation == 0.0, "dead for %d ticks: he lies as his picture has it" % h.state_ticks)
+		_check_lies(v.tall, 0.0 if row.x == 0 else 1.0, "dead for %d ticks" % row.x)
 	h.state = HereticSim.State.CHASE
 	h.state_ticks = 0
 	h.walking = true
@@ -152,6 +169,7 @@ func _check_foe() -> void:
 		v.show_sim(h)
 		steps[_frame(v, &"walk")] = true
 	check(steps.size() == 8 and not steps.has(-1), "he goes by the way, all of his steps (%s)" % [steps.keys()])
+	_check_lies(v.tall, 0.0, "up again")
 	# What there is to know of him is not lost: an elite's colours, his load.
 	h.elite = true
 	v.show_sim(h)
@@ -800,6 +818,31 @@ func _check_cells() -> void:
 	var look: MapCam = MapCam.now
 	var dot: Vector2 = Vector2(other.mesh.scale.x / Cards3D.MIDDLE.x, other.mesh.scale.y * cos(look.angle) / Cards3D.MIDDLE.y) * cards.lens / other.as_far
 	check(dot.distance_to(Vector2.ONE) < 0.0002, "a dot of a foe's is one of the picture's (%s)" % dot)
+	# One falls: what keeps the sun off the ground lies there as he does, and stands again when he does, or is seen by his small body.
+	check_eq(other.mesh.get_instance_shader_parameter(&"laid"), 0.0, "he stands, and so does his shadow")
+	var fallen: HereticSim = all.filter(func(h: HereticSim) -> bool: return main.combat_views[main.current_map].heretics[h.id] == other.node)[0]
+	fallen.state = HereticSim.State.DEAD
+	fallen.state_ticks = HereticSim.death_ticks() + 1
+	await _both(3)
+	check_eq([other.laid, other.mesh.get_instance_shader_parameter(&"laid")], [1.0, 1.0], "he lies there, and so does his shadow")
+	check(other.shade.y < -4.0, "and the dark under him goes up the picture to his middle (%s)" % other.shade)
+	TallSheet._known[FOE] = null
+	await _both(2)
+	check_eq([other.tall, other.mesh.get_instance_shader_parameter(&"laid")], [false, 0.0], "his small body keeps its own")
+	TallSheet._known[FOE] = _made(foe())
+	fallen.state = HereticSim.State.CHASE
+	fallen.state_ticks = 0
+	await _both(3)
+	check_eq(other.mesh.get_instance_shader_parameter(&"laid"), 0.0, "and up again")
+	# A player who falls by another way than a foe's: he lies on the ground as well, and is not in the air.
+	mine.figure._lies = 1.0
+	mine.shade.x = INF
+	cards._shade(mine, p.position, 1.0, 1.0)
+	check(mine.feet.z > FootShade3D.AIR_PX and mine.shade.y < 0.0 and mine.shade.w == 1.0, "and the dark under a player who lies there is under him (%s, %s)" % [mine.feet, mine.shade])
+	mine.figure._lies = 0.0
+	mine.shade.x = INF
+	await _both(2)
+	check(mine.laid == 0.0 and mine.shade.y > -FootShade3D.AIR_PX, "until he stands (%s)" % mine.shade)
 	# One of them goes far away, and one who had none has his cell; he comes back, and is small.
 	var gone: Cards3D.Card = with_one[5]
 	var cell: Vector2i = cards._corner(gone)

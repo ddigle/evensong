@@ -4081,6 +4081,7 @@ func _setup_collection() -> void:
 		return
 	if s.world.data.collection == null:
 		s.world.data.collection = Collection.new()
+	s.world.data.collection.look_at(s.world.data)
 	for map: int in s.worlds:
 		var w: GameWorld = s.worlds[map]
 		if w != null and w.data != null:
@@ -4175,7 +4176,7 @@ func _note_collection() -> void:
 	var fresh: Array[StringName] = col.take_fresh()
 	for i: int in fresh.size():
 		var unit: String = Collection.row_of(fresh[i])["unit"]
-		s.log_event("collection", "entry=%s unit=%s count=%d/%d" % [fresh[i], unit, col.count_with(fresh, i), Collection.total()])
+		s.log_event("collection", "entry=%s unit=%s count=%d/%d" % [fresh[i], unit, col.count_with(fresh, i), col.there_are()])
 		s.collection_grew.emit(fresh[i], col.count_with(fresh, i))
 	for which: StringName in col.take_lit():
 		s.log_event("collection", "benefit=%s at=%d" % [which, col.counted_for(which)])
