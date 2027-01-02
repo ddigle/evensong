@@ -227,9 +227,10 @@ func _check_seen() -> void:
 	mine.heal_key_on = true
 	var his: Player = w.s.members[m.slot].player
 	for how: String in ["the key", "a click", "a prayer"]:
-		c.s.client.select(0 if how == "the key" else 1) if c.s.client.has_method("select") else mine.inventory.select(0 if how == "the key" else 1)
+		press(r, null, c, _select(0 if how == "the key" else 1))
 		m.player.vitals.hp = 40
 		_tick(r, 80)
+		check_eq(w.s.members[m.slot].interp.latest().held, rod if how == "the key" else HEAL, how + ": setup: what he holds")
 		var act: NetBot.Action = _drink_key() if how == "the key" else click_at(mine.sim_position + Vector2(0, 30)) if how == "a click" else throw_at(mine.sim_position)
 		press(r, null, c, act)
 		check_eq(mine.action_anim, Config.DRINK_ANIM, how + ": setup: the same movement")

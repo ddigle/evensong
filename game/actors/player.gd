@@ -2138,7 +2138,8 @@ func _sounds() -> void:
 				_shown_bites = _front_bites()  # as it begins: the wall this swing breaks is gone here before the swing lands
 			if from < 0 and action_anim == RigData.Anim.BOW and action_tick <= SHOWN_LATE_TICKS:
 				Sfx.play(&"bow_draw_third" if third_drawn() else &"bow_draw", sim_position)
-			var ev: StringName = Sfx.action_event(action_anim, heard_item(), _tool_bites(), strokes.seen_on(character)) if not shown_casts else &""
+			var prays: bool = shown_casts or action_anim == Config.DRINK_ANIM and Potions.is_drink(heard_item()) and not sips()  # with a bottle in his hand
+			var ev: StringName = Sfx.action_event(action_anim, heard_item(), _tool_bites(), strokes.seen_on(character)) if not prays else &""
 			var land: int = landing_tick()
 			if not ev.is_empty() and from < land and land <= action_tick:
 				Sfx.play(ev, sim_position)
