@@ -2841,6 +2841,10 @@ const GEAR_REPAIR_THIRD: Dictionary[StringName, StringName] = {
 	&"sickle_t3": &"ingot_silver", &"armor_t3": &"ingot_silver", &"hat_t3": &"ingot_silver",
 }
 const GEAR_REPAIR_THIRD_COST: int = 1
+## ● 2027-01-02 (docs/design/gear-third.md 1): a plain blow with the third dungeon's weapon that meets somebody takes QUELL_TICKS off one fire on the ground, the
+## nearest of those whose edge is within QUELL_PX (three tiles) of his own feet, once a fire (Arena._quell): a heretic's goes out, the demon's burns half as long.
+const QUELL_PX: float = 48.0
+const QUELL_TICKS: int = 4 * 60
 ## The hat that goes with an armour: a character from before the hats is given the one of its best armour, once (CharacterSave.give_hat), so its
 ## defence is what it was.
 const HAT_OF: Dictionary[StringName, StringName] = {&"armor_t1": &"hat_t1", &"armor_rare": &"hat_t2", &"armor_t2": &"hat_t2", &"armor_t3": &"hat_t3"}
