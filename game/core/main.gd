@@ -2385,6 +2385,8 @@ func _break_day(stood: Array[StringName]) -> void:
 	var farm: Farm = farms.get(Config.MAP_SURFACE)
 	if visit != null:
 		visit.night_end = lamp_night.ends(land.data)
+		visit.night_his = true  # alone
+		visit.night_felled = true
 		visit.night_told_on = sky_day()
 	var put: Callable = func(e: EditLog.WorldEdit) -> void:
 		land.apply_edit(e)
@@ -2684,7 +2686,7 @@ func step_folk() -> void:
 			visit.among_others = _in_session()
 			visit.hunts = player.class_id() == Config.HUNTER_CLASS
 			visit.hunter_about = _plays_here(Config.HUNTER_CLASS)
-			if net.role == NetSession.Role.CLIENT:
+			if _in_session():
 				visit.hears_of_lamps(world_progress())
 			visit.lamps_together = LampEvening.awaits(world.data, visit.today) and LampHelp.comes(world.data, visit.today)
 			# no word of it once they are out themselves
@@ -2836,7 +2838,7 @@ func _tell_lamps() -> void:
 		for n: int in VillagerTalk.IDS.size():
 			folk.hop(VillagerTalk.IDS[n], n * 6)
 		if visit != null and net.role != NetSession.Role.CLIENT and world_progress().tale(LampHelp.KEY) == LampHelp.AFTER:
-			visit.lamps_promised = true
+			visit.promise()
 			var by: StringName = folk.near(player.sim_position, Vector2.ZERO, true, Config.VILLAGER_WELCOME_HELLO_PX)
 			if not by.is_empty():  # else whoever he meets next (Visit.tells_of_promise): most lamps stand far from where they are by then
 				folk.say(by, visit.tells_of_promise())
@@ -3290,6 +3292,8 @@ func _gave_share(id: StringName, r: VillagerTalk.Reply, stage: int = 0) -> void:
 func _thanked(id: StringName, r: VillagerTalk.Reply, favour: String) -> void:
 	print("EVENSONG_VILLAGE request id=%s item=%s n=%d silver=%d favour=%s" % [id, r.gave.item, r.gave.count, r.gave.reward, favour])
 	var same: bool = false
+	if r.ends:
+		visit.ended[id] = true
 	if folk != null and current_map == Config.MAP_SURFACE:
 		same = not r.ends and visit.same_again(id, VillageFavour.lasting(id, favour, world.data))
 		if not r.ends:
@@ -5375,21 +5379,21 @@ func _log_edit(e: EditLog.WorldEdit) -> void:
 	if e.kind == EditLog.Kind.CELL and e.layer == WorldData.Layer.PLACEABLE and e.value == WorldData.PLACEABLE_SHRINE_BROKEN:
 		print("EVENSONG_COMBAT shrine broken at=%d,%d" % [e.cell.x, e.cell.y])
 		if spread != null:
-			_note_broken(e.value)
+			_note_broken(e.value, e.cell)
 	if e.kind == EditLog.Kind.CELL and e.layer == WorldData.Layer.PLACEABLE and e.value == WorldData.PLACEABLE_ASH_SHRINE_BROKEN:
 		print("EVENSONG_SPREAD shrine broken at=%d,%d" % [e.cell.x, e.cell.y])  # 2-3
-		_note_broken(e.value)
+		_note_broken(e.value, e.cell)
 
 
 ## 2-3: the HUD says whose spread a broken shrine's tile stops (offline _log_edit; 2-4a a session's: NetSession.shrine_broken): an ash zone's
 ## small one, or the dungeon's, the entrance's (one note for its six tile edits).
-func _note_broken(placeable: int) -> void:
+func _note_broken(placeable: int, cell: Vector2i) -> void:
 	if hud == null:
 		return
 	if placeable == WorldData.PLACEABLE_ASH_SHRINE_BROKEN:
 		hud.unsay(NamesKo.SHRINE_CRIES)
 		hud.note("이단 사당이 무너졌습니다: 이 구역의 오염이 멈춥니다")
-		if _in_session() and player != null and player.data == world.data and FirstDeed.shrines_on(world.data) == 0:
+		if _in_session() and player != null and player.data == world.data and _firsts.shrine_fell(cell, player.sim_position, world.data):
 			_done_first(FirstDeed.SHRINES)
 		if player != null and player.class_id() == Purify.PALADIN:
 			hud.note(NamesKo.SEAL_HERE)
@@ -5573,6 +5577,7 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 			visit.night_end = n as LampNight.End
 			visit.night_told_on = sky_day() + int(day_clock.ticks >= Config.DAY_TICKS)  # a guest's own clock may have a moment of that night left
 			visit.night_his = lamp_night.his
+			visit.night_felled = net.local != null and (cell.x >> net.local.slot & 1) == 1
 		lamp_night.his = false
 		return
 	if hud == null or player == null:
@@ -7535,6 +7540,8 @@ func add_ally(class_id: String, down: bool) -> Player:
 ## (its footprint may not cover anyone: the other players and the heretics on the map are passed along). M5a: seeds
 ## are planted (Farm.plant).
 func _on_place_requested(slot: int, cell: Vector2i) -> void:
+	if visit != null and player != null and current_map == Config.MAP_SURFACE and Building.piece_in(player.inventory, slot) == Building.LANTERN and not visit.lamps_put.has(cell):
+		visit.lamps_put.append(cell)
 	if _in_session() or player == null:
 		return
 	if not Building.piece_in(player.inventory, slot).is_empty():

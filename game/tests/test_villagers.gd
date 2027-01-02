@@ -45,6 +45,7 @@ func run() -> Array[String]:
 	_check_true_lines()
 	_check_deeds()
 	_check_notices()
+	_check_his()
 	_check_renown()
 	_check_requests()
 	_check_no_profit()
@@ -1041,6 +1042,55 @@ func _finished(text: String, what: String) -> void:
 	check(not text.is_empty() and not text.contains("{") and not text.contains("!") and text.right(1) in [".", "?"], "%s is a finished line: '%s'" % [what, text])
 	var lines: PackedStringArray = SpeechBubble.lines_of(text)
 	check(lines.size() <= 4 and " ".join(lines) == text and SpeechBubble.size_of(lines).x <= Config.BUBBLE_TEXT_W + 2 * SpeechBubble.PAD.x, "%s fits four short lines (%d): '%s'" % [what, lines.size(), text])
+
+
+## In a session what speaks of the hearer's own doing is only for who did it, as far as this machine knows.
+func _check_his() -> void:
+	var d: WorldData = _oak(1)
+	d.progress = _progress(1)
+	d.collection = Collection.new()
+	var p: WorldProgress = d.progress
+	p.tales[&"smith"] = VillageTales.ENDS
+	var v: VillagerTalk.Visit = VillagerTalk.Visit.new(1, false, d)
+	v.mind(p)  # his first look round: the road is news after that
+	var at: Vector2i = Vector2i.ZERO
+	for i: int in 3:
+		at = PilgrimRoad.spot(d, PilgrimRoad.wanted(PilgrimRoad.posts(d))[0])
+		d.set_value(WorldData.Layer.PLACEABLE, at, WorldData.PLACEABLE_LANTERN)
+	var heard: Callable = func() -> Array:
+		var out: Dictionary[String, bool] = {}
+		for day: int in 12:
+			p.day += 1
+			p.serve(&"smith")
+			for i: int in 8:
+				out[v.talk(&"smith", p, null, DayClock.Phase.DAY).text] = true
+			p.served.clear()
+		return [out.has(NamesKo.ROAD_BY_HIM), out.has(NamesKo.POSTS_BY_HIM)]
+	v.among_others = true
+	check_eq(heard.call(), [false, false], "a session: others set the lamps up and did his last favour")
+	v.lamps_put.append(Vector2i(1, 1))
+	check_eq(heard.call(), [false, false], "a lamp of his own, but not on the road")
+	v.lamps_put.append(at)
+	check_eq(heard.call(), [true, false], "one of them is his")
+	v.ended[&"smith"] = true
+	check_eq(heard.call(), [true, true], "and the lamp posts were given to him")
+	v.among_others = false
+	v.lamps_put.clear()
+	v.ended.clear()
+	check_eq(heard.call(), [true, true], "alone: who else")
+	# they will come too: said where he stood as the last was lit, and not again; else as he comes up
+	var w: VillagerTalk.Visit = VillagerTalk.Visit.new(1, false, d)
+	w.among_others = true
+	p.tales[LampHelp.KEY] = LampHelp.AFTER - 1
+	w.hears_of_lamps(p)
+	p.tales[LampHelp.KEY] = LampHelp.AFTER
+	w.hears_of_lamps(p)
+	check_eq([w.tells_of_promise(), w.tells_of_promise()], [NamesKo.LAMPS_PROMISE_ALL, ""], "a host who was below: once")
+	w._lamps_go = 0
+	w.promise()
+	w.tells_of_promise()
+	w.hears_of_lamps(p)
+	check_eq(w.tells_of_promise(), "", "who was told on the spot is not told again")
 
 
 ## What he carries (Renown): a name is told of once by each who has a word for its kind, while his weapon goes by it and he has it with him; a gleam is no deed.
