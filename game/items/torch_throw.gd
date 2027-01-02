@@ -1,9 +1,9 @@
 class_name TorchThrow
 extends RefCounted
 ## ○ docs/design/gear.md "횃불 던지기": with a torch in hand and Shift down a click throws it at the tile under the mouse, where it stands like one put
-## there by hand: a look into a dark room from its door. It is thrown with the bottle's action (as long, as open to a blow), burns in the air, hurts
+## there by hand: a look into a dark room from its door. With a controller the stick that aims, pushed out, is Shift (Pad.pushed_out). It is thrown with the bottle's action (as long, as open to a blow), burns in the air, hurts
 ## nobody and, thrown, stands by a hand's rules (WorldItems.tile_refusal): what would refuse it says so before it leaves the hand. In a session the
-## THROW request names the tile, the host looks at it again and lays it down (Falling); every machine draws its own Flight. No controller's button yet.
+## THROW request names the tile, the host looks at it again and lays it down (Falling); every machine draws its own Flight.
 
 const TORCH: StringName = &"torch"
 const NOWHERE: Vector2i = Vector2i(-1, -1)
@@ -19,27 +19,42 @@ const TURNED: StringName = &"turned"
 const TURNS: int = 8
 ## A session (view): so long a Flight that is down waits for the host's word of the torch on its tile (Config.NET_TICK_RATE a second).
 const WAIT_TICKS: int = 40
+## PROVISIONAL: the keys that throw, the first that no other action of his is on (GameSettings.keys: who dashes with Shift means to dash).
+const KEYS: Dictionary[Key, String] = {KEY_SHIFT: "Shift", KEY_CTRL: "Ctrl"}
+## IMPL: how far apart as_far looks (world px).
+const STEP_PX: float = 4.0
 
 
-## Shift is down, and nothing else is on it (GameSettings.keys: who dashes with Shift means to dash). Who goes the way `way` with the walk's key down walks, as most
-## do who have a torch in hand: that click puts it down. He throws standing.
+## The throw's key is down, or the controller's stick is pushed out. Who goes the way `way` with the walk's key down walks, as most do who have a torch in hand:
+## that click puts it down. He throws standing.
 static func wanted(way: Vector2i = Vector2i.ZERO) -> bool:
-	return Input.is_key_pressed(KEY_SHIFT) and offered() and not (way != Vector2i.ZERO and Input.is_action_pressed(&"walk"))
+	if Pad.on:
+		return Pad.pushed_out()
+	if not KEYS.keys().any(func(k: Key) -> bool: return Input.is_key_pressed(k)):
+		return false
+	return Input.is_key_pressed(key()) and not (way != Vector2i.ZERO and Input.is_action_pressed(&"walk"))
 
 
 ## Whether this machine's keys have a throw.
 static func offered() -> bool:
-	if Pad.on:
-		return false
-	for row: Array in GameSettings.ACTIONS:
-		var action: StringName = row[0]
-		if action == &"walk":
-			continue
-		for e: InputEvent in InputMap.action_get_events(action):
-			var key: InputEventKey = e as InputEventKey
-			if key != null and (key.keycode == KEY_SHIFT or key.physical_keycode == KEY_SHIFT):
-				return false
-	return true
+	return Pad.on or key() != KEY_NONE
+
+
+## Of KEYS, the one he throws with (KEY_NONE: he has something else on each).
+static func key() -> Key:
+	for k: Key in KEYS:
+		if not GameSettings.ACTIONS.any(func(row: Array) -> bool:
+			var action: StringName = row[0]
+			return action != &"walk" and on_it(action, k)):
+			return k
+	return KEY_NONE
+
+
+## Whether `action` is on key `k`.
+static func on_it(action: StringName, k: Key) -> bool:
+	return InputMap.action_get_events(action).any(func(e: InputEvent) -> bool:
+		var its: InputEventKey = e as InputEventKey
+		return its != null and (its.keycode == k or its.physical_keycode == k))
 
 
 ## The tile a throw from `feet` toward `mouse` goes to: the one under the mouse, or the last one that far. NOWHERE: his hand reaches it (a click puts it
@@ -49,6 +64,18 @@ static func aimed(feet: Vector2, mouse: Vector2) -> Vector2i:
 	var c: Vector2i = Aim.cell_of(from + (mouse - from).limit_length(Config.TORCH_THROW_RANGE_PX))
 	var off: Vector2i = (c - Aim.feet_cell(feet)).abs()
 	return c if maxi(off.x, off.y) > Config.REACH_TILES else NOWHERE
+
+
+## The same for a controller, whose stick tells a way more than a place: of the tiles on that way, up to where it points, the last one where the torch may go, so
+## that it flies into a small room as into a wide one. None of them: aimed (refusal says why).
+static func as_far(data: WorldData, feet: Vector2, point: Vector2) -> Vector2i:
+	var first: Vector2i = aimed(feet, point)
+	var c: Vector2i = first
+	var far: float = feet.distance_to(point)
+	while c != NOWHERE and not refusal(data, feet, c).is_empty():
+		far -= STEP_PX
+		c = aimed(feet, feet + (point - feet).limit_length(far))
+	return c if c != NOWHERE else first
 
 
 ## Whether some point of the mouse makes a throw from `feet` go to tile `c` (aimed): the host asks it of a tile he is told.

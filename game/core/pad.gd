@@ -59,6 +59,8 @@ const STROLL_RESTS: float = 0.1
 ## at rest aims this far straight ahead).
 const AIM_FAR_PX: float = 112.0
 const AIM_NEAR_PX: float = 32.0
+## PROVISIONAL: past this share of that way a torch in hand is thrown where it points, and under it put down beside him (TorchThrow.wanted).
+const OUT_TILT: float = 0.5
 ## PROVISIONAL: the least with a weapon in hand. It counts from 14 px over the feet (_aim_from), so a skill placed up there still takes in one
 ## close by; with a potion or a snare in hand that would be his own figure.
 const AIM_ARMED_PX: float = 20.0
@@ -338,6 +340,12 @@ static func dir4(v: Vector2) -> Vector2i:
 	if v.length() < STICK_DEAD:
 		return Vector2i.ZERO
 	return Vector2i(int(signf(v.x)), 0) if absf(v.x) > absf(v.y) else Vector2i(0, int(signf(v.y)))
+
+
+## Whether it is pushed out, and not just leaned (OUT_TILT).
+static func pushed_out() -> bool:
+	_take_aim()
+	return aiming() and _tilt >= OUT_TILT
 
 
 ## Whether the right stick aims now (the player then faces the aim, as with a moving mouse).
