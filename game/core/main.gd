@@ -7413,7 +7413,7 @@ func _stations_gone() -> Array[StringName]:
 	return _gone
 
 
-## For the stations the guide's things are made at, the chests each one standing on `maps` takes from (Crafting.chests_near): kind -> one list a
+## For the stations the guide's things are made at, the chests each one standing on `maps` takes from (Crafting.chests_about): kind -> one list a
 ## station, those with none left out.
 static func chests_by_station(maps: Array[WorldData]) -> Dictionary[StringName, Array]:
 	var out: Dictionary[StringName, Array] = {}
@@ -7431,7 +7431,7 @@ static func chests_by_station(maps: Array[WorldData]) -> Dictionary[StringName, 
 				var c: Vector2i = Vector2i(i % d.size.x, i / d.size.x)
 				at.rect = d.footprint_at(c)
 				if at.rect.position == c:  # once a footprint
-					var near: Array[WorldData.Chest] = Crafting.chests_near(d, at)
+					var near: Array[WorldData.Chest] = Crafting.chests_about(d, at.rect)
 					if not near.is_empty():
 						if not out.has(at.kind):
 							out[at.kind] = []
@@ -8642,7 +8642,7 @@ func open_crafting(at: Crafting.StationAt, benches: Array[Crafting.StationAt] = 
 	hud.set_open(true)
 	player.ui_locked = true
 	print("EVENSONG_CRAFT open station=%s at=%d,%d recipes=%d chests=%d" % [at.kind, at.rect.position.x, at.rect.position.y,
-		hud.crafting.recipes.size(), hud.crafting.chests.size()])
+		hud.crafting.recipes.size(), hud.crafting.chests.filter(func(c: WorldData.Chest) -> bool: return not c is Crafting.Beside).size()])
 
 
 ## docs/design/gear.md "곁의 제작대로": from the open window to that of `at`, another station within reach of where he stands, without leaving the first and

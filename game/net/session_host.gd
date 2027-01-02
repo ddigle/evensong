@@ -1614,6 +1614,8 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	if not r.call.is_empty():
 		tell(NetProtocol.Note.CALL_STANDS if o.first else NetProtocol.Note.CALL_PAID, Walls.NO_CELL, m.slot, of, true)
 	for i: int in chests.size():
+		if chests[i] is Crafting.Beside:
+			continue
 		var was: Array[ItemStack] = before[i]
 		var key: Vector2i = p.data.chests.find_key(chests[i])
 		for e: EditLog.WorldEdit in Storage.slot_edits(key, was, chests[i]):

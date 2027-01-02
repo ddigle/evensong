@@ -566,9 +566,9 @@ static func _material(inv: Inventory, i: Crafting.Ingredient, chests: Array[Worl
 	return PackedStringArray([whole]) if UiText.width(whole) <= row_width() else PackedStringArray([text, from])
 
 
-## What `steps` (Crafting.steps), made first for a recipe, take of the bag and of `chests`: a line for each kind, one for how many of them all come out of the
+## What `steps` (Crafting.steps), made first for `r`, take of the bag and of `chests`: a line for each kind, one for how many of them all come out of the
 ## chests, and one for what is left of each.
-static func _chain_lines(steps: Array[Crafting.Recipe], inv: Inventory, chests: Array[WorldData.Chest]) -> PackedStringArray:
+static func _chain_lines(r: Crafting.Recipe, steps: Array[Crafting.Recipe], inv: Inventory, chests: Array[WorldData.Chest]) -> PackedStringArray:
 	var times: Dictionary[Crafting.Recipe, int] = {}
 	for by: Crafting.Recipe in steps:
 		times[by] = times.get(by, 0) + 1
@@ -577,7 +577,8 @@ static func _chain_lines(steps: Array[Crafting.Recipe], inv: Inventory, chests: 
 	var stored: int = 0
 	for by: Crafting.Recipe in times:
 		var takes: Crafting.Ingredient = Crafting.input_of(by.inputs[0], times[by])
-		out.append(NamesKo.chain(by, times[by]))
+		var says: String = NamesKo.chain(by, times[by], r.station)
+		out.append(says if UiText.width(says) <= row_width() else NamesKo.chain(by, times[by]))
 		left[takes.item] = Crafting.have_input(inv, takes, chests) - takes.count
 		stored += Crafting.from_chests(inv, takes, chests)
 	if stored > 0:
@@ -629,7 +630,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	for one: Crafting.Ingredient in Crafting.as_paid(r, inv).inputs:
 		var i: Crafting.Ingredient = Crafting.input_of(one, batch.times) if sums and batch != null else one
 		var have: int = Crafting.have_input(inv, i, chests)
-		if have == 0 and not steps.is_empty() and Crafting.made_here(r, one) != null:
+		if have == 0 and not steps.is_empty() and Crafting.made_here(r, one, chests) != null:
 			continue  # all of it is made first: its line below says how many
 		var color: Color = BAD if have < i.count and held_up.has(one) else UiText.INK
 		var says: PackedStringArray = [NamesKo.cuts_into(cut, inv)] if which and over and one == r.inputs[0] else _material(inv, i, chests)
@@ -642,7 +643,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 			block = []
 	if block.size() > 0:
 		c.blocks.append(block)
-	var made_first: PackedStringArray = _chain_lines(steps, inv, chests)
+	var made_first: PackedStringArray = _chain_lines(r, steps, inv, chests)
 	for text: String in made_first:
 		c.line(text)
 	var why: String = Crafting.refusal(r, class_id, inv, progress, surface, chests)
@@ -718,7 +719,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		vow_words(c, r, class_id)
 	if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:  # materials of three digits, each with its chest's share in a line of its own
 		c.leave_out([does])
-	if r.forges and not made_first.is_empty() and height_of(c, rows_of(c).size()) > BESIDE_MAX_H:  # three materials and a chest's share of one: what ore is left over goes unsaid
+	if not made_first.is_empty() and height_of(c, rows_of(c).size()) > BESIDE_MAX_H:  # three materials and a chest's share of one: what is left over goes unsaid
 		c.leave_out([made_first[-1]])
 	if r.forges and height_of(c, rows_of(c).size()) > BESIDE_MAX_H:  # and that it is whole again
 		change.assign(change.filter(func(seg: Array) -> bool: return not str(seg[0]).begins_with("내구 ")))

@@ -955,7 +955,7 @@ func _inputs(i: int, short: Array[Crafting.Ingredient] = []) -> void:
 func raw_of(r: Crafting.Recipe, ing: Crafting.Ingredient) -> StringName:
 	if Crafting.have_input(inventory, ing, Crafting.stores(r, chests)) >= ing.count or not Crafting.refusal(r, class_id, inventory, progress, surface, chests).is_empty():
 		return &""
-	var by: Crafting.Recipe = Crafting.made_here(r, ing)
+	var by: Crafting.Recipe = Crafting.made_here(r, ing, chests)
 	return by.inputs[0].item if by != null else &""
 
 
@@ -974,7 +974,7 @@ func parts_of(r: Crafting.Recipe, ing: Crafting.Ingredient, free: int, raw: Stri
 		var goes_on: ItemStack = Gear.to_enchant(inventory, ing.items(), r.rune, r.stone) if (r.rune > 0 or r.stone > RuneStone.NONE) and ing.stays else null  # the very one it is cut into
 		out.append([goes_on.id if goes_on != null else Crafting.shown_input(inventory, ing, from), ing.count if raw.is_empty() or free < 1 else there, ing])
 	if not raw.is_empty() and (there == 0 or free > 0):
-		var by: Crafting.Recipe = Crafting.made_here(r, ing)
+		var by: Crafting.Recipe = Crafting.made_here(r, ing, from)
 		var goes: Crafting.Ingredient = Crafting.input_of(by.inputs[0], Crafting.times_first(by, ing, inventory, from))
 		out.append([raw, goes.count, goes])
 	return out

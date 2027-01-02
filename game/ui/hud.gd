@@ -1147,7 +1147,7 @@ func _pin_look() -> Vector2i:
 			out.x += int(inventory.piece(part) != null and inventory.piece(part).id == pinned.output)
 	for i: Crafting.Ingredient in pinned.inputs:
 		out.y += Crafting.have_input(inventory, i, pin_chests)
-		var by: Crafting.Recipe = Crafting.made_here(pinned, i)
+		var by: Crafting.Recipe = Crafting.made_here(pinned, i, pin_chests)
 		if by != null:  # and of what it is made of in the same go: the ore alone goes then
 			out.y += Crafting.have_input(inventory, by.inputs[0], pin_chests)
 	return out
@@ -1686,11 +1686,13 @@ func made_first(r: Crafting.Recipe, steps: Array[Crafting.Recipe]) -> void:
 	var row: int = crafting.recipes.find(r)
 	if steps.is_empty() or not crafting.is_open() or not crafting.in_view(row):
 		return
-	var blow: StringName = Sfx.CRAFT_EVENTS.get(r.station, &"")
+	var of: int = maxi(steps.find_custom(func(by: Crafting.Recipe) -> bool: return by.station != r.station), 0)  # the saw at the workbench beside the anvil, which rings itself a moment later
+	var blow: StringName = Sfx.CRAFT_EVENTS.get(steps[of].station, &"")
 	Sfx.ui(blow)
 	for j: int in r.inputs.size():
-		if steps.any(func(by: Crafting.Recipe) -> bool: return by.output == r.inputs[j].item):
-			made.show_first(r.station, r.inputs[j].item, crafting.slot_of(row, j))
+		var by: int = steps.find_custom(func(s: Crafting.Recipe) -> bool: return s.output == r.inputs[j].item)
+		if by >= 0:
+			made.show_first(steps[by].station, r.inputs[j].item, crafting.slot_of(row, j))
 
 
 ## What the bag has more of since the last look, now `items` (item -> count) in `slots` (what each holds, as a number) and `on` him, was made at the open
