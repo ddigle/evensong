@@ -330,7 +330,7 @@ func saintly() -> bool:
 	return id != BossSim.LEADER
 
 
-## Which of WorldProgress.BOSSES it is, and its call (&"": nobody can call it back).
+## Which of WorldProgress.BOSSES it is, and its call.
 func number() -> int:
 	return WorldProgress.boss_on(BossSim.map_of(id))
 

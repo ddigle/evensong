@@ -77,7 +77,7 @@ func _check_shows(shows: PackedStringArray = GearShow.SHOWS) -> void:
 				check(main.boss_fight().sim.awake() and main.hud.vow_line.is_empty() == (what == "vow_broken"), "%s: the line under his bar (%s)" % [what, main.hud.vow_line])
 			"vow_again", "vow_again_sure":
 				var sure: bool = what == "vow_again_sure"
-				check(main.boss_fight().defeated() and main.prompt_for(main.player)[1] == NamesKo.PROMPT_AGAIN[int(sure)].format({"row": NamesKo.VOW_ROWS[&"few_wounds"], "price": 40})
+				check(main.boss_fight().defeated() and main.prompt_for(main.player)[1] == NamesKo.PROMPT_AGAIN[int(sure)].format({"row": NamesKo.VOW_ROWS[&"few_wounds"], "price": "40닢"})
 					and Array(main.hud._note_texts).any(func(t: String) -> bool: return t.contains("한 번 더")) == sure, "%s: %s, %s" % [what, main.prompt_for(main.player), main.hud._note_texts])
 			"vow_kept":
 				check(main.vow.shown() == &"few_wounds" and main.hud._held_name.begins_with(NamesKo.VOWS[&"few_wounds"]), "vow_kept: the weapon in hand by its name (%s)" % main.hud._held_name)
