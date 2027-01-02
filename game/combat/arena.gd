@@ -1955,7 +1955,8 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0, reels: bool = true, pi
 	casts.note(by, h)
 	if by != 0:
 		_noticed(h, by)
-	if amount > 0 and not pierces and h.guards(_comes_from(h, by)):
+	h.hurt_guarded = amount > 0 and not pierces and h.guards(_comes_from(h, by))
+	if h.hurt_guarded:
 		amount = maxi(amount * Config.GUARD_PCT / 100, 1)
 		add_burst(BurstKind.GUARDED, h.pos, float(Config.TILE), 0, by).aim = Combat.aim_code(Vector2(PlayerSim.facing_vector(h.facing)))
 		count("guarded")
@@ -2081,6 +2082,7 @@ func _poison_damage(h: HereticSim, amount: int) -> void:
 	h.hp = maxi(h.hp - amount, 0)
 	h.flash_ticks = Config.HIT_FLASH_TICKS
 	h.hurt_by = 0
+	h.hurt_guarded = false
 	count("poison_hits")
 	if logging:
 		var r: Hit = Hit.new()

@@ -438,6 +438,9 @@ const OWN_PASS_PX: float = 12.0
 const OWN_HAND_PX: float = 14.0
 const OWN_BLOW_TICKS: int = 1
 const OWN_KEEP_TICKS: int = 12
+## IMPL: a batch comes every third tick; a foe moves no farther in that time.
+const GUARDED_SEEN_TICKS: int = 6
+const GUARDED_SEEN_PX: float = 8.0
 const OWN_STOPS: PackedStringArray = ["heretic", "creature", "boss"]
 const OWN_BURSTS: Dictionary[int, HereticSim.Struck] = {Arena.BurstKind.HOLY: HereticSim.Struck.AFAR_SKILL, Arena.BurstKind.RAIN: HereticSim.Struck.SIGNATURE,
 	Arena.BurstKind.ROCKS: HereticSim.Struck.SIGNATURE, Arena.BurstKind.SLAM: HereticSim.Struck.HAND_SKILL, Arena.BurstKind.CRUSH: HereticSim.Struck.HAND_SKILL,
@@ -1572,6 +1575,14 @@ func drawn_at() -> float:
 	return _t_draw
 
 
+## Whether a shield was told to have taken half of a blow (Arena.BurstKind.GUARDED) there just before `t_draw`: a foe's lost HP is seen at most a batch after it.
+func _guarded_at(at: Vector2, t_draw: float) -> bool:
+	for b: BurstTrack in bursts.values():
+		if b.kind == Arena.BurstKind.GUARDED and b.tick <= t_draw and t_draw - b.tick <= GUARDED_SEEN_TICKS and b.pos.distance_to(at) <= GUARDED_SEEN_PX:
+			return true
+	return false
+
+
 ## Fills the mirror arena for drawing at host time `t_fresh` (the newest this client knows) with positions
 ## `delay` ticks behind it (see the class comment). M9c: `positions` = the players on this map as drawn here, by slot (a burst
 ## or a zone that follows one is drawn around it). `mine`: this machine's own ticks (Interpolation.RemoteClock.now_ticks; INF: t_fresh goes by them).
@@ -1608,6 +1619,7 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 				h.hurt_by = bodies.get(local_slot, -1) if o != null else -1
 				h.hurt_how = o.how if o != null else HereticSim.Struck.AFAR
 				h.hurt_from = o.from if o != null else Vector2.INF
+				h.hurt_guarded = h.kind == HereticSim.HORNED and _guarded_at(h.pos, t_draw)
 			foes[id].hp_drawn = h.hp
 			foes[id].flash_drawn = h.flash_ticks
 			_spoil(foes[id], h)

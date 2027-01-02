@@ -214,10 +214,11 @@ static func shown(host: CanvasItem) -> bool:
 
 ## A foe (heretic, creature, the boss) with feet at `feet` lost `amount` HP (`killed`: to 0; `poison`: a poison tick, which
 ## shows only its number). `up` = how far up its body's middle is (the spark), `head` how far up its number starts (above
-## its HP bar). `warded` (2-3): the saint's pool halved it (a grey number). Returns the hit pause's length (syncs) for the view's shake.
+## its HP bar). `warded` (2-3): the saint's pool halved it (a grey number). `shield` (length 1): a shield on that side of its body took half of it: a grey number
+## and a small star where the shield is, his pose holds for half as long, and its body does not shake. Returns the hit pause's length (syncs) for the view's shake.
 static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, poison: bool, up: int = BODY_UP,
 		head: int = FOE_HEAD_UP, boss: bool = false, warded: bool = false, kind: Element.Foe = Element.Foe.HERETIC, by: int = -1,
-		how: HereticSim.Struck = HereticSim.Struck.AFAR) -> int:
+		how: HereticSim.Struck = HereticSim.Struck.AFAR, shield: Vector2 = Vector2.ZERO) -> int:
 	if not shown(host) or amount <= 0:
 		return 0
 	if poison and not killed:
@@ -229,6 +230,13 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 	var mine: bool = own >= 0
 	var foe: Element.Foe = Element.Foe.BOSS if boss else kind
 	var tint: Color = spark_of(me.action_item, me.inventory.selected_stack(), foe) if mine else SPARK_FOE
+	if shield != Vector2.ZERO:
+		_live._spark(feet - Vector2(0, up) + MapCam.now.in_picture(shield) * HELD_RIM_PX, SPARK_FOE, HURT_SCALE, feet)
+		_live._number(host, feet, head, amount, Tone.WARDED)
+		if mine:
+			var half: int = Config.BLOW_WEIGHTS[own][3]
+			_hold(me, half / 2)
+		return 0
 	_live._spark(feet - Vector2(0, up), tint, 1.0, feet)
 	_live._number(host, feet, head, amount, Tone.WARDED if warded else Tone.FOE)
 	if me == null:
