@@ -4,7 +4,7 @@ extends "res://tests/base_test.gd"
 ## One process: main.tscn alone, then made a guest and a host with nothing on the wire (as tests/test_session_notes.gd).
 
 const ASIDE: Vector2 = Vector2(6.0, -9.0)
-const HOWS: PackedStringArray = ["alone", "a guest", "the host"]
+const HOWS: PackedStringArray = ["alone", "a guest", "the host", "a guest whose host is gone"]
 
 
 func run() -> Array[String]:
@@ -57,6 +57,14 @@ func _check_shot(main: Main, view: View3D, map: int) -> void:
 			main.net.host = SessionHost.new(main.net)
 			main.net.host.arenas[map] = main.arenas[map]
 			main.net.host.views[map] = his
+		elif how == 3:  # he plays on alone, and what was his half of the session is still there (NetSession.continue_offline)
+			main.net.client = SessionClient.new(main.net)
+			main.net.client._combat_on(map, main.worlds[map])
+			main.net.client.drop_combat()
+			main.net.host = null
+			main.net.options = null
+			main.net.role = NetSession.Role.OFFLINE
+			main.combat_views[map] = his
 		var what: String = "map %d, %s" % [map, HOWS[how]]
 		var a: Arena = main.arena_here()
 		var fight: CombatView = main.combat_view_here()
@@ -92,6 +100,7 @@ func _check_shot(main: Main, view: View3D, map: int) -> void:
 		fight.sync([p] as Array[Player])
 	main.worlds[map].data.boss_site = null
 	main.combat_views[map] = his
+	main.net.client = null
 	main.net.host = null
 	main.net.options = null
 	main.net.role = role
