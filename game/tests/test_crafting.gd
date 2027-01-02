@@ -700,15 +700,15 @@ func _check_main_tab() -> void:
 		main.step_combat(TICK)
 	check_eq(p.sim_position, before, "no walking, dashing or using while the panel is open")
 	check_eq(p.action_anim, -1, "no action")
-	# Keys: S moves down a row, F crafts the selected one (the paladin: COMMON healing only).
+	# Keys: S moves down a row, Space crafts the selected one (the paladin: COMMON healing only).
 	main._crafting_input(_action_event(&"move_down"))
 	check_eq(main.hud.crafting.selected, 1, "S: the next row")
 	main._crafting_input(_action_event(&"move_up"))
-	main._crafting_input(_action_event(&"interact"))
-	check_eq(p.inventory.count_of(&"potion_healing", ItemDB.Grade.COMMON), 1, "F crafts the selected row")
+	_key(main, KEY_SPACE)
+	check_eq(p.inventory.count_of(&"potion_healing", ItemDB.Grade.COMMON), 1, "Space crafts the selected row")
 	check_eq(p.inventory.count_of(&"wild_healing"), 3, "two herbs used")
 	main.hud.crafting.selected = 2  # poison, the herbalist's
-	main._crafting_input(_action_event(&"interact"))
+	_key(main, KEY_ENTER)
 	check_eq(p.inventory.count_of(&"potion_poison"), 0, "the paladin may not brew poison")
 	check_eq(p.inventory.count_of(&"wild_poison"), 2, "nothing used")
 	# A click on the first row crafts it.
@@ -717,6 +717,7 @@ func _check_main_tab() -> void:
 	check_eq(p.inventory.count_of(&"potion_healing", ItemDB.Grade.COMMON), 2, "the click crafted it")
 	check_eq(main.hud.crafting.click_at(Vector2(main.hud.crafting.panel_rect().position) - Vector2(10, 10)), -1,
 		"a click outside the panel crafts nothing")
+	_check_f(main)
 	# Tab closes it; the player walks again.
 	main._crafting_input(_action_event(&"toggle_inventory"))
 	check(not main.crafting_open() and not main.hud.open and not p.ui_locked, "Tab closes the panel")
@@ -854,3 +855,41 @@ func _check_session_table() -> void:
 	m.player.begin_tick()
 	host.run_frame(m, drink)
 	check_eq(m.player.action_anim, Config.DRINK_ANIM, "M6b: below full HP the host starts the drink")
+
+
+## F opens the window of the station he looks at, and closes it: one press one thing, however long it is held or how fast it comes again, and nothing is ever made
+## by it. Space makes, but with a foe after him it closes the window: he means to dash.
+func _check_f(main: Main) -> void:
+	var p: Player = main.player
+	var had: String = p.inventory.describe()
+	main.close_crafting()
+	main.hud.crafting.selected = 0
+	for press: int in 6:
+		_key(main, KEY_F)
+		for held: int in 4:
+			_key(main, KEY_F, true)
+		check_eq(main.crafting_open(), press % 2 == 0, "press %d of F, and held: %s" % [press + 1, "open" if press % 2 == 0 else "closed"])
+		check_eq(p.inventory.describe(), had, "nothing made by it")
+	main.toggle_tab()
+	main.hud.crafting.selected = 0
+	var a: Arena = main.arenas[main.current_map]
+	var was: Array[HereticSim] = a.heretics.duplicate()
+	var foe: HereticSim = HereticSim.new()
+	foe.pos = p.sim_position + Vector2(40, 0)
+	foe.state = HereticSim.State.CHASE
+	foe.has_target = true
+	a.heretics.append(foe)
+	_key(main, KEY_SPACE)
+	check(not main.crafting_open() and p.inventory.describe() == had, "a foe after him: Space closes the window and makes nothing")
+	main.toggle_tab()
+	a.heretics.assign(was)
+	check(main.crafting_open() and NamesKo.hint("craft") == "클릭 · Space · Enter: 만들기", "open again; the card names the keys: %s" % NamesKo.hint("craft"))
+
+
+static func _key(main: Main, code: Key, echo: bool = false) -> void:
+	var e: InputEventKey = InputEventKey.new()
+	e.keycode = code
+	e.physical_keycode = code
+	e.pressed = true
+	e.echo = echo
+	main.get_viewport().push_input(e, true)

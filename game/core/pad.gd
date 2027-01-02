@@ -272,7 +272,7 @@ static func known(code: String) -> String:
 ## The texts that name the mouse or the keyboard, as they read with a controller in hand, tried in this order ({use} = the button of
 ## use_item, {drop} = drop's; {use_by} "X로", "십자왼으로", {use_it} "X를", "십자왼을"). PROVISIONAL words (NamesKo style).
 const WORDS: Array[Array] = [
-	["Shift+클릭", "X"], ["클릭 · {f} · Enter", "A"], ["클릭 · Enter", "A"], [" · Shift+{drop}: 반", ""],
+	["Shift+클릭", "X"], ["클릭 · Space · Enter", "A"], ["클릭 · Enter", "A"], [" · Shift+{drop}: 반", ""],
 	["클릭하면 벗습니다", "A로 벗습니다"], ["클릭하면", "{use_it} 누르면"], ["땅을 클릭해", "땅에 {use_by}"], ["클릭해", "{use_by}"], ["클릭으로", "{use_by}"], ["클릭:", "A:"],
 	["마우스를 나나 동료에게 대세요", "나나 동료 쪽을 겨누세요"], ["마우스에 가장 가까운", "겨눈 곳에 가장 가까운"],
 	["마우스로 가리킨 동료를", "겨눈 쪽의 동료를"], ["가리킨 동료가 없으면", "겨눈 쪽에 동료가 없으면"],

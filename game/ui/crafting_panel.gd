@@ -19,7 +19,7 @@ extends Node2D
 ## the panel (card()). The wheel moves the selection too (the rows past the view's end).
 ##
 ## Mouse: hovering a row selects it, a left click crafts it (craft_requested). Keys (Main, PROVISIONAL README
-## "M6a 키"): W / S or the arrows move the selection, F or Enter crafts, Tab or Esc closes. Main does the
+## "M6a 키"): W / S or the arrows move the selection, Space or Enter crafts, F, Tab or Esc closes. Main does the
 ## craft (Crafting.craft) and calls refresh().
 
 signal craft_requested(index: int)

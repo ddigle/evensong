@@ -1910,7 +1910,7 @@ func _who() -> Player:
 
 
 ## Card `c` of the selected recipe or offer while the controller's frame stands on the empty bag slot `slot`: without the line of what A does
-## (`hints`), for there A is that slot's. A mouse there leaves Enter and F to the recipe.
+## (`hints`), for there A is that slot's. A mouse there leaves Enter and Space to the recipe.
 static func _by_the_pad(c: InfoCard.Content, slot: int, hints: PackedStringArray) -> InfoCard.Content:
 	if c != null and Pad.on and slot >= 0:
 		var lines: PackedStringArray = []

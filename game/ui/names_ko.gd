@@ -598,7 +598,7 @@ const PROMPT_NOTES: Dictionary[String, String] = {
 const PROMPT_NOTES_WAIT: Array[String] = [SHRINE_STOPS, ASH_SHRINE_STOPS, PURIFY_IN_VAIN]
 ## 2-3: what a click or a key does in a panel (ui/info_card.gd).
 const HINTS: Dictionary[String, String] = {
-	"craft": "클릭 · {f} · Enter: 만들기", "craft_many": "Shift+클릭: 한꺼번에 5회까지", "craft_or_many": "클릭: 1회 · Shift+클릭: 5회", "craft_n": "Shift+클릭: {n}회", "craft_n_spares": "Shift+클릭: {n}회 · 상급은 남김", "craft_or_n": "클릭: 1회 · Shift+클릭: {n}회", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "talent": "클릭 · {f} · Enter: 새기기", "gleam": "클릭 · {f} · Enter: 벼리기", "move": "클릭 · {f} · Enter: 옮기기", "raise": "클릭 · {f} · Enter: 올리기", "call": "클릭 · {f} · Enter: 부르기", "day": "클릭 · {f} · Enter: 걸기",
+	"craft": "클릭 · Space · Enter: 만들기", "craft_many": "Shift+클릭: 한꺼번에 5회까지", "craft_or_many": "클릭: 1회 · Shift+클릭: 5회", "craft_n": "Shift+클릭: {n}회", "craft_n_spares": "Shift+클릭: {n}회 · 상급은 남김", "craft_or_n": "클릭: 1회 · Shift+클릭: {n}회", "repair": "클릭 · Space · Enter: 고치기", "enchant": "클릭 · Space · Enter: 입히기", "talent": "클릭 · Space · Enter: 새기기", "gleam": "클릭 · Space · Enter: 벼리기", "move": "클릭 · Space · Enter: 옮기기", "raise": "클릭 · Space · Enter: 올리기", "call": "클릭 · Space · Enter: 부르기", "day": "클릭 · Space · Enter: 걸기",
 	"pin": "{drop}: 재료 메모", "unpin": "{drop}: 메모 끄기", "pad_pin": "{pad_pin}: 재료 메모", "pad_unpin": "{pad_pin}: 메모 끄기",
 	"buy": "클릭 · Enter: 하나 사기", "sell": "클릭: 하나 · Shift+클릭: 모두", "sell_one": "클릭: 팔기",
 	"store": "클릭: 창고에 넣기 · Shift+클릭: 반", "take": "클릭: 가방으로 꺼내기 · Shift+클릭: 반", "swap": "클릭: 손에 든 칸과 바꾸기", "wear": "Shift+클릭: 입기",
@@ -1084,11 +1084,11 @@ static func field_done(table: bool) -> String:
 static func hint(what: String) -> String:
 	var text: String = HINTS.get(what, "")
 	if not Pad.on:
-		if GameSettings.action_label(&"interact") == "Enter" or InputMap.action_get_events(&"interact").any(func(e: InputEvent) -> bool: return e is InputEventMouseButton):
-			text = text.replace(" · {f}", "")  # the Enter it names beside it; a mouse button makes nothing by itself (Main._crafting_input)
+		if not GameSettings.space_free():
+			text = text.replace(" · Space", "")
 		var closes: Array[StringName] = [&"toggle_inventory"]
 		if what != "buy":
-			closes.append(&"craft_hand")
+			closes.append_array([&"craft_hand", &"interact"])
 		if closes.any(func(a: StringName) -> bool: return GameSettings.action_label(a) == "Enter"):
 			text = text.replace(" · Enter", "")  # it closes the window (Main._crafting_input, _shop_input)
 	return text.format(facts())
