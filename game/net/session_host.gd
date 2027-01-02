@@ -379,6 +379,8 @@ const RELICS_LOOK_TICKS: int = 30
 var spread: CorruptionSpread = null
 ## The night's falling star: this machine puts down what it leaves.
 var star: FallingStar = FallingStar.new()
+## How the night goes for the lamps of the pilgrims' road: who was on the surface or not, every machine is told as the day breaks (_break_day).
+var lamp_night: LampNight = LampNight.new()
 ## And on the night many fall, all of them (Main shows its own player the same).
 var shower: StarShower = StarShower.new()
 var kinds_seen: Dictionary[String, int] = {}
@@ -2787,6 +2789,8 @@ func _step_day() -> void:
 		for e: EditLog.WorldEdit in NoonFlock.grows(w.data, before, day.ticks, bodies_on(Config.MAP_SURFACE), spread != null and not spread.entrance_open()):
 			apply_world_edit(e, Config.MAP_SURFACE)
 		s.lamps.step(w.data, s.sky_day(), day.ticks)
+		if sa != null and sa.snuffer != null and day.ticks >= Config.DAY_TICKS and s.tick % Main.ROAD_LOOK_TICKS == 0:
+			lamp_night.look(sa.snuffer.him, PilgrimRoad.relit(w.data).size())
 		s.pilgrim.follow(w.data, s.sky_day(), day.ticks)
 		for e: EditLog.WorldEdit in s.pilgrim.gift(w.data, day.ticks):
 			apply_world_edit(e, Config.MAP_SURFACE)
@@ -2830,6 +2834,9 @@ func _break_day(stood: Array[StringName]) -> void:
 	for p: Player in players_on(Config.MAP_SURFACE):
 		bodies.append(p.sim_position)
 	var farm: Farm = farm_of(Config.MAP_SURFACE)
+	var night: LampNight.End = lamp_night.ends(w.data)
+	if night != LampNight.End.NONE:
+		tell(NetProtocol.Note.LAMPS_NIGHT, Walls.NO_CELL, night, Config.MAP_SURFACE, true)
 	var before: int = s.log_for(Config.MAP_SURFACE).size()
 	var m: Morning = Morning.break_on(w.data, stood, bodies, func(e: EditLog.WorldEdit) -> void:
 		apply_world_edit(e, Config.MAP_SURFACE, true)

@@ -1486,6 +1486,7 @@ func pick_up() -> bool:
 		return true
 	if does == FKey.Does.PICK_UP:
 		cell = FKey.take_cell(player, cell)  # R82 (night-1): nothing on the aimed tile, the loot under the feet (a session's: attach_local_op)
+	lamp_night.his = lamp_night.his or does == FKey.Does.LANTERN
 	if _in_session():
 		net.queue_op(request(NetProtocol.Op.PICKUP))
 		if does == FKey.Does.PICK_UP and hud != null:
@@ -5517,6 +5518,13 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 			return
 	if note == NetProtocol.Note.DEER_PASS:
 		_deer_at = WayMap.middle_of(cell)  # said when the rest has been read: _look_for_deer
+		return
+	if note == NetProtocol.Note.LAMPS_NIGHT:
+		if visit != null and NamesKo.NIGHT_ENDED.has(n):
+			visit.night_end = n as LampNight.End
+			visit.night_told_on = sky_day() + int(day_clock.ticks >= Config.DAY_TICKS)  # a guest's own clock may have a moment of that night left
+			visit.night_his = lamp_night.his
+		lamp_night.his = false
 		return
 	if hud == null or player == null:
 		return

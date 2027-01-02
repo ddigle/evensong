@@ -1367,8 +1367,9 @@ const LAMPS_TOGETHER: String = "오늘은 등을 켜는 날이에요. 저녁에 
 const LAMPS_PROMISE: String = "늘 혼자 도셨지요. 다음부터는 저희도 하나씩 켤게요."
 const LAMPS_PROMISE_ALL: String = "늘 여러분끼리 도셨지요. 다음부터는 저희도 하나씩 켤게요."
 ## The day after somebody put out lamps of the pilgrims' road (LampNight): what the first villager met says of it. PROVISIONAL words.
+const NIGHT_BY_HIM: String = "간밤에 순례길이 어두워졌다가 다시 환해지던데요. 켜고 오신 거죠?"  # a session: only to who lit one
 const NIGHT_ENDED: Dictionary[LampNight.End, Array] = {
-	LampNight.End.RELIT: ["간밤에 순례길이 어두워졌다가 다시 환해지던데요. 켜고 오신 거죠?", "밤에 꺼진 등불을 다 다시 켜셨다면서요. 덕분에 길이 환했어요."],
+	LampNight.End.RELIT: [NIGHT_BY_HIM, "밤에 꺼진 등불을 다 다시 켜셨다면서요. 덕분에 길이 환했어요."],
 	LampNight.End.DARK: ["간밤에 순례길 쪽이 캄캄했어요. 이단이 등불을 끄고 다녔나 봐요.", "순례길 등불이 밤새 꺼져 있었어요. 아침에 다시 켜진 걸 보니 마음이 놓이네요."],
 	LampNight.End.FELLED: ["등불을 끄고 다니던 이단을 쓰러뜨리셨다면서요. 고맙습니다.", "순례길 등불을 끄던 이단이 쓰러졌다고 들었어요. 애쓰셨어요."],
 }
@@ -2128,6 +2129,7 @@ const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetP
 	NetProtocol.Note.PACK_DEN: PACK_DEN, NetProtocol.Note.DEN_QUIET: DEN_QUIET,
 	NetProtocol.Note.DEER_PASS: DEER_PASS, NetProtocol.Note.SHRINE_CRIES: SHRINE_CRIES,
 	NetProtocol.Note.AMBUSH_MORE: "",  # by what has become of the ring: AMBUSH_MORE
+	NetProtocol.Note.LAMPS_NIGHT: ROAD_RELIT,  # never shown: a villager says how it was (NIGHT_ENDED)
 	NetProtocol.Note.FELLED: "전투불능이 되었습니다"}  # never shown: down() says it
 ## Those of them that come at him or his place, with something still to be done about it (Hud.warn).
 const TOLD_WARNS: Array[int] = [NetProtocol.Note.AMBUSHED, NetProtocol.Note.TOMB_WARNED, NetProtocol.Note.TOMB_OPENED, NetProtocol.Note.RUNNER_RUNS,

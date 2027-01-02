@@ -2,11 +2,14 @@ class_name LampNight
 extends RefCounted
 ## How a night ended in which lamps of the pilgrims' road were put out (Snuffer): what one of the villagers has a word for on the day after, whoever is met
 ## first (VillagerTalk.Visit.tells_of_night; docs/design/life.md, ○). Looked at while the surface is shown (Main.step_road) and settled as the day breaks, before
-## the dawn lights them again (Morning). Not saved, as he is not: a night loaded in the middle of has none. Alone so far, as he is.
+## the dawn lights them again (Morning). Not saved, as he is not: a night loaded in the middle of has none. In a session the host looks, whatever map anyone is
+## on, and tells every machine how it ended (NetProtocol.Note.LAMPS_NIGHT): each player hears of it from whom he meets.
 
 ## All were lit again before the dawn; some were not; he was struck down, whatever still was dark.
 enum End {NONE, RELIT, DARK, FELLED}
 
+## This machine's player pressed F at one that was out.
+var his: bool = false
 var _went_out: bool = false
 var _who: HereticSim = null
 

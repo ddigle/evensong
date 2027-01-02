@@ -119,6 +119,8 @@ class Visit:
 	## How last night ended for the lamps of the pilgrims' road, and the day after it: whoever he meets first has a word for it (LampNight).
 	var night_end: LampNight.End = LampNight.End.NONE
 	var night_told_on: int = -1
+	## Whether he may be asked if he lit them (LampNight.his): in a session another may have.
+	var night_his: bool = true
 	## The side deer cross the fields from tomorrow (DeerHerd.side_of; -1: none do): the innkeeper has a word for it, or the farmer until she lives here.
 	var deer_tomorrow: int = -1
 	var _deer_told: int = -1
@@ -562,7 +564,7 @@ class Visit:
 	func tells_of_night(p: WorldProgress) -> String:
 		if night_end == LampNight.End.NONE or _day(p) != night_told_on:
 			return ""
-		var line: String = _freshest(PackedStringArray(NamesKo.NIGHT_ENDED[night_end]))
+		var line: String = _freshest(PackedStringArray(NamesKo.NIGHT_ENDED[night_end].filter(func(l: String) -> bool: return night_his or l != NamesKo.NIGHT_BY_HIM)))
 		night_end = LampNight.End.NONE
 		hears(line)
 		return line
