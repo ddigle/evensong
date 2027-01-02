@@ -419,6 +419,60 @@ func _check_channel_sim() -> void:
 	data.pools.clear()
 
 
+## F in the middle of a blow is kept till that is over; a dash, a blow he takes and another click drop it, and with the attack held down it is refused at once.
+func _check_kept_press(main: Main, p: Player, mouse: Vector2) -> void:
+	var was: ItemStack = p.inventory.slots[0]
+	p.inventory.slots[0] = ItemStack.new(&"sword", 1, 0)
+	p.inventory.select(0)
+	for row: Array in [["", 5, true], ["", 40, true], ["dash", 5, false], ["hit", 5, false], ["click", 40, false], ["held", 5, false]] as Array[Array]:
+		var what: String = row[0]
+		var at: int = row[1]
+		p.vitals.stamina = Config.STAMINA_MAX
+		p.vitals.dash_cooldown = 0
+		_tick(main, p, mouse, 40, false)
+		main.hud.clear_refusal()
+		if what == "held":
+			Input.action_press(&"use_item")
+		var channel: int = -1
+		for t: int in 100:
+			if t == at:
+				main.pick_up()
+			if what == "hit" and t == at + 5:
+				p.take_hit(1)
+			p.begin_tick()
+			p.tick_controls(Vector2i.ZERO, mouse, true, t == 0 or what == "click" and t == at + 4, t == 0 or what == "held", TICK, what == "dash" and t == at + 5)
+			main._track_f_tap()
+			if t == at:
+				check_eq(main.hud.refused_now(), NamesKo.refusal(Skills.WHY_BUSY) if what == "held" else "", "%s: what is said at once" % [row])
+			if p.channel_tick > 0:
+				channel = t
+				break
+		Input.action_release(&"use_item")
+		check_eq(channel >= 0, row[2], "%s: whether he purifies (tick %d)" % [row, channel])
+		if channel >= 0:
+			check(channel in range(47, 50), "%s: as soon as the blow is over (%d)" % [row, channel])
+	_tick(main, p, mouse, 1, false, Vector2i(1, 0))
+	_tick(main, p, mouse, 60, false, Vector2i.ZERO)
+	# In a session it is the request that waits, and goes once.
+	var role: int = main.net.role
+	main.net.role = NetSession.Role.CLIENT
+	main.net.local_ops.clear()
+	var asked: PackedInt32Array = []
+	for t: int in 60:
+		if t == 5:
+			main.pick_up()
+		p.begin_tick()
+		p.tick_controls(Vector2i.ZERO, mouse, true, t == 0, t == 0, TICK)
+		main._track_f_tap()
+		for f: NetProtocol.InputFrame in main.net.local_ops:
+			check_eq(f.op, NetProtocol.Op.PICKUP, "in a session: F's request")
+			asked.append(t)
+		main.net.local_ops.clear()
+	check(asked.size() == 1 and asked[0] in range(46, 49), "in a session: asked once, as soon as the blow is over (%s)" % [asked])
+	main.net.role = role
+	p.inventory.slots[0] = was
+
+
 # --- the heretics' spawn tiles -------------------------------------------------------------------------------
 
 ## Audit 1211 #59: a purification (a channel, holy water) no longer builds the surface's spawn tiles again from every corrupted tile (17 ms at
@@ -835,6 +889,7 @@ func _check_main() -> void:
 	check_eq(p.channel_tick, 10, "a second channel runs")
 	_tick(main, p, centre_of(a2), 1, false, Vector2i(1, 0))
 	check_eq(p.channel_tick, 0, "a step breaks it")
+	_check_kept_press(main, p, centre_of(a2))
 	# F while walking says to stand still, alone and as a session's request; not beside a downed friend, whom that F raises.
 	var ask: NetProtocol.InputFrame = NetProtocol.InputFrame.new()
 	ask.op = NetProtocol.Op.CHANNEL
