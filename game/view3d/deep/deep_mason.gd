@@ -20,6 +20,7 @@ const RIM: Vector2i = Vector2i(12, 40)
 const ARCH_FREE: float = 2.2  ## stones lower than this (units) end beside the arch
 const RAW_BACK: float = 0.72
 const SLOPES: float = 0.05  ## a wall whose two ends differ by more (units) climbs
+const LEAST: int = 9  ## dots: a stone is not narrower (as _joints has it), where one is cut off by a step of the wall
 ## PROVISIONAL (by eye): so far (dots) the stones reach over broken rock beside them, row about row: cut off straight the ore was a board set into the wall. Some of its
 ## lumps sit on them.
 const TEETH: Array[Vector2i] = [Vector2i(0, 2), Vector2i(6, 11)]
@@ -118,21 +119,23 @@ func _large(s0: int, row: int, v0: int, v1: int, key: int, both: bool) -> void:
 	var js: PackedInt32Array = _joints_of(s0, run, row, key, LARGE, not DeepCut.across(_side))
 	var ends: Array[Vector2i] = [_toothed(run, v1 * DOT, row, key), _toothed(run, (v1 + ROW) * DOT, row + 1, key)]
 	var block: Vector2i = _toothed(run, (v1 + ROW) * DOT, (row + 1) >> 1, key)  # two rows high: block about block. By its upper row all of them were the short ones.
+	var upper: Vector2i = _run((v1 + ROW) * DOT) if plan.turned and both else run
 	for i: int in js.size() - 1:
 		var a: int = js[i]
 		var b: int = js[i + 1]
 		var which: int = a * 3 + row
-		if plan.turned and a < s0 * TILE and b > s0 * TILE and both and _run((v1 + ROW) * DOT).x == s0 * TILE:  # it began where the wall is lower, with one row: here is the other's
-			_stone(s0 * TILE, b if i < js.size() - 2 else ends[1].y, v0 + ROW, v1 + ROW, &"stone", which + 130, key)
+		var its: Vector2i = _held(a, b, upper)
+		if its.x < its.y and its != Vector2i(a, b) and its.x >= s0 * TILE and its.x < s0 * TILE + TILE and both:
+			_stone(ends[1].x if its.x == run.x else its.x, ends[1].y if its.y == run.y else its.y, v0 + ROW, v1 + ROW, &"stone", which + 130, key, _stands_out(its.y))
 		if a < s0 * TILE or a >= s0 * TILE + TILE:
 			continue
 		var chance: float = DeepPlan.hash01(a + 5, key + row)
 		var parted: int = a + int((b - a) * (0.36 + 0.28 * DeepPlan.hash01(a, key + 3)))
 		var corner: bool = i == js.size() - 2 and _stands_out(run.y)
-		if both and chance < 0.45:
+		if both and its == Vector2i(a, b) and chance < 0.45:
 			_stone(a if i > 0 else block.x, b if i < js.size() - 2 else block.y, v0, v0 + 2 * ROW, &"block", which, key, corner)
 			continue
-		for k: int in 2 if both else 1:
+		for k: int in 2 if both and its == Vector2i(a, b) else 1:
 			var from: int = a if i > 0 else ends[k].x
 			var to: int = b if i < js.size() - 2 else ends[k].y
 			if (k == 0) == (chance < 0.72) and b - a > 29:
@@ -140,6 +143,14 @@ func _large(s0: int, row: int, v0: int, v1: int, key: int, both: bool) -> void:
 				_stone(parted, to, v0 + k * ROW, v1 + k * ROW, &"stone", which + k + 50, key, corner)
 			else:
 				_stone(from, to, v0 + k * ROW, v1 + k * ROW, &"stone", which + k + 90, key, corner)
+
+
+## What a stone from `a` to `b` has of `upper`, as far as the wall is high enough for its upper row: a step of the wall cuts it off there, and the stone beside it
+## takes what would be too narrow (then `x` is not under `y`).
+static func _held(a: int, b: int, upper: Vector2i) -> Vector2i:
+	if b - upper.x < LEAST or upper.y - a < LEAST:
+		return Vector2i.ZERO
+	return Vector2i(a if a - upper.x >= LEAST else upper.x, b if upper.y - b >= LEAST else upper.y)
 
 
 ## Where the wall climbs, what is left between its last whole row and the slope: that row's stones and those over it, cut off by the slope (its coping covers the
@@ -162,8 +173,8 @@ func _cut_stones(l: Vector2, s0: int) -> void:
 ## The part under the slope `at` (dots up at the tile's two ends) of a stone from `a` to `b` along tile `s0`, `rows.x` to `rows.y` up.
 func _cut_stone(s0: int, a: int, b: int, rows: Vector2, at: Vector2, which: int, key: int, half_row: bool) -> void:
 	var r: Rect2 = DeepCut.pick(&"half" if half_row else &"stone", which, key + 7)
-	var tone: float = (0.70 + 0.24 * DeepPlan.hash01(which, key + 19)) * (0.80 if _side == DeepCut.Facing.EAST else 1.06)
-	var c: Color = Color(tone, tone, tone)
+	var corner: bool = b == TILE and _stands_out((s0 + 1) * TILE)
+	var c: Color = _tint(Vector2i(which, key) if not corner else _at_corner((s0 + 1) * TILE, int(rows.x)))
 	var mid: float = float(a + (b - a) / 2)
 	var ends: PackedFloat32Array = [float(a), mid, float(b)]
 	for v: float in [rows.x, rows.y] as Array[float]:  # where the slope leaves the row
@@ -178,7 +189,7 @@ func _cut_stone(s0: int, a: int, b: int, rows: Vector2, at: Vector2, which: int,
 		var tq: float = clampf(lerpf(at.x, at.y, q / TILE), rows.x, rows.y)
 		if q - p < 0.01 or maxf(tp, tq) < rows.x + 0.01:
 			continue
-		var u: float = r.position.x - a if q <= mid + 0.001 else r.end.x - b
+		var u: float = r.position.x - a if q <= mid + 0.001 else r.end.x - b - (JOINT if corner else 0)
 		var foot: float = r.position.y + rows.y
 		cut.solid.quad(_on(s0 + p * DOT, rows.x * DOT, DOT), _on(s0 + q * DOT, rows.x * DOT, DOT), _on(s0 + q * DOT, tq * DOT, DOT), _on(s0 + p * DOT, tp * DOT, DOT), DeepCut.OUT[_side],
 			DeepCut.uv(u + p, foot - rows.x), DeepCut.uv(u + q, foot - rows.x), DeepCut.uv(u + q, foot - tq), DeepCut.uv(u + p, foot - tp),
@@ -329,15 +340,23 @@ func _stone(a: int, b: int, v0: int, v1: int, sort: StringName, h1: int, h2: int
 	var flat: bool = DeepCut.across(_side)
 	var r: Rect2 = DeepCut.pick(sort, h1, h2 + 7)
 	var out: float = (1 + int(DeepPlan.hash01(h1 + 3, h2) * 2.3) if flat else 1) * DOT
-	var of: Vector2i = Vector2i(h1, h2)
-	if corner:
-		of = Vector2i(b if flat else int(_plane) * TILE, (int(_plane) * TILE if flat else b) * 7 + v0)
+	var lean: Vector3 = Vector3(DeepPlan.hash01(h1, h2 + 2) - 0.5, DeepPlan.hash01(h1, h2 + 4) - 0.5, DeepPlan.hash01(h1, h2 + 6) - 0.5) * (0.22 if flat else 0.08)
+	_box(a, b, v0, v1, 0.0, out, r, 0, v1 - v0, _tint(_at_corner(b, v0) if corner else Vector2i(h1, h2)), (DeepCut.OUT[_side] + lean).normalized(), r.position.y, corner)
+
+
+## The chance of a stone that ends at the rock's own corner, dot `s` along this wall and `v0` up: the same in both its walls.
+func _at_corner(s: int, v0: int) -> Vector2i:
+	var flat: bool = DeepCut.across(_side)
+	return Vector2i(s if flat else int(_plane) * TILE, (int(_plane) * TILE if flat else s) * 7 + v0)
+
+
+## The colour of a stone of chance `of`.
+func _tint(of: Vector2i) -> Color:
 	var t: float = DeepPlan.hash01(of.x, of.y + 19)
 	var tone: float = 0.70 + 0.24 * t + (0.06 if t > 0.8 else 0.0)
 	var warm: float = (DeepPlan.hash01(of.x + 1, of.y + 23) - 0.5) * 0.11
 	var by_side: float = 0.80 if _side == DeepCut.Facing.EAST else (1.06 if _side == DeepCut.Facing.WEST else 1.0)  # the room turns: one side dark, one light
-	var lean: Vector3 = Vector3(DeepPlan.hash01(h1, h2 + 2) - 0.5, DeepPlan.hash01(h1, h2 + 4) - 0.5, DeepPlan.hash01(h1, h2 + 6) - 0.5) * (0.22 if flat else 0.08)
-	_box(a, b, v0, v1, 0.0, out, r, 0, v1 - v0, Color(tone + warm, tone, tone - warm) * by_side, (DeepCut.OUT[_side] + lean).normalized(), r.position.y, corner)
+	return Color(tone + warm, tone, tone - warm) * by_side
 
 
 ## A block: `a` to `b` along the wall, `v0` to `v1` up, from `deep` to `out` out of it. Picture `r`'s left and right halves are used whatever its width, so no
@@ -398,9 +417,10 @@ func _slant(s0: int, l: Vector2, a: int, b: int, h1: int, h2: int) -> void:
 	var q: float = s0 + b * DOT
 	var mid: float = (p + q) / 2.0
 	var y0: float = r.position.y
+	var joint: float = JOINT if b == TILE and _stands_out((s0 + 1) * TILE) else 0
 	for half: int in 2:  # the picture's left and right halves, as _box has them: its ends are the stone's
 		var f: Vector2 = Vector2(0.0, 0.5) if half == 0 else Vector2(0.5, 1.0)
-		var u: float = r.position.x if half == 0 else r.end.x - (b - a) / 2.0 if plan.turned else r.position.x + TILE / 2.0
+		var u: float = r.position.x if half == 0 else r.end.x - (b - a) / 2.0 - joint if plan.turned else r.position.x + TILE / 2.0
 		var v: float = u + (b - a) / 2.0
 		var s: float = p if half == 0 else mid
 		var e: float = mid if half == 0 else q
