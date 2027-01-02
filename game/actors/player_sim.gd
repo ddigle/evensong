@@ -162,7 +162,7 @@ const SHED: int = 32768
 ## Purify.channel_refusal; M5c: the host decides it for every member, SessionHost._channel). It starts only standing free (no move, dash, use, action, stagger) and
 ## then runs on its own; a frame that moves, dashes or uses breaks it.
 func step(data: WorldData, dir: Vector2i, look: int, anim: int, cell: Vector2i, delta: float, dash: bool = false,
-		interact: bool = false, aim: int = -1, channel: bool = false, dash_cost: int = Config.DASH_STAMINA, cuts: bool = false) -> int:
+		interact: bool = false, aim: int = -1, channel: bool = false, dash_cost: int = Config.DASH_STAMINA, cuts: bool = false, strolls: bool = false) -> int:
 	var events: int = 0
 	if vit.flash_ticks > 0:
 		vit.flash_ticks -= 1
@@ -271,7 +271,7 @@ func step(data: WorldData, dir: Vector2i, look: int, anim: int, cell: Vector2i, 
 		events |= STARTED
 	var acting: bool = action >= 0
 	if not acting or not Config.ACTION_LOCKS_MOVEMENT:
-		pos = Movement.step(data, pos, dir, delta, walk_speed())
+		pos = Movement.step(data, pos, dir, delta, Config.STROLL_SPEED if strolls else walk_speed())
 	if acting:
 		walking = dir != Vector2i.ZERO and not Config.ACTION_LOCKS_MOVEMENT
 	else:

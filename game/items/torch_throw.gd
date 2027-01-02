@@ -21,9 +21,10 @@ const TURNS: int = 8
 const WAIT_TICKS: int = 40
 
 
-## Shift is down, and nothing else is on it (GameSettings.keys: who dashes with Shift means to dash).
-static func wanted() -> bool:
-	return Input.is_key_pressed(KEY_SHIFT) and offered()
+## Shift is down, and nothing else is on it (GameSettings.keys: who dashes with Shift means to dash). Who goes the way `way` with the walk's key down walks, as most
+## do who have a torch in hand: that click puts it down. He throws standing.
+static func wanted(way: Vector2i = Vector2i.ZERO) -> bool:
+	return Input.is_key_pressed(KEY_SHIFT) and offered() and not (way != Vector2i.ZERO and Input.is_action_pressed(&"walk"))
 
 
 ## Whether this machine's keys have a throw.
@@ -32,6 +33,8 @@ static func offered() -> bool:
 		return false
 	for row: Array in GameSettings.ACTIONS:
 		var action: StringName = row[0]
+		if action == &"walk":
+			continue
 		for e: InputEvent in InputMap.action_get_events(action):
 			var key: InputEventKey = e as InputEventKey
 			if key != null and (key.keycode == KEY_SHIFT or key.physical_keycode == KEY_SHIFT):

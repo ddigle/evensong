@@ -6026,6 +6026,11 @@ func _update_next_step() -> void:
 	var ash: String = _ash_row() if map == Config.MAP_SURFACE else ""
 	var empty: int = 0
 	_tower_row = &""
+	if ash.is_empty():
+		var stores: Dictionary[StringName, Array] = {}
+		if not _in_session():
+			stores = _station_chests
+		ash = mend_way(inv, player.class_id(), stores, _standing.has(Crafting.ANVIL), vow.taken if vow.world == _vow_world() else &"")
 	if _next_done or beyond or step.size() != 2:
 		var village: PackedStringArray = _village_says() if ash.is_empty() and map == Config.MAP_SURFACE else PackedStringArray(["", ""])
 		var alone: String = ash if not ash.is_empty() else village[0]
@@ -6712,6 +6717,22 @@ static func silver_with(inv: Inventory, item: StringName) -> Array[StringName]:
 ## Whether the vow he holds here is broken by silver (Config.VOWS' "iron", a day's too): then he is told of none.
 func _held_to_iron() -> bool:
 	return not vow.taken.is_empty() and vow.world == _vow_world() and Vow.number(vow.taken, "iron", player.class_id()) > 0
+
+
+## His class's weapon lies broken and he carries no other to go on with (Gear.broken_weapon): where it is mended, or what that takes while he is short of it.
+## Before all else the row has to say but the ash at his feet: what it sends him to (a dungeon, potions, a request) he does with it ("": whole, or the vow
+## he holds here, `held`, is broken by carrying it). `stores`: as silver_way's. `anvil`: one stands somewhere.
+static func mend_way(inv: Inventory, class_id: String, stores: Dictionary[StringName, Array], anvil: bool, held: StringName = &"") -> String:
+	var piece: ItemStack = Gear.broken_weapon(inv, class_id)
+	if piece == null or not Gear.repair_on or Vow.breaks_carried(held, class_id, piece):
+		return ""
+	var plain: StringName = Element.plain(piece.id)
+	var at: int = Crafting.recipes().find_custom(func(r: Crafting.Recipe) -> bool: return r.repair == plain)
+	if at < 0:
+		return ""
+	var of: Crafting.Ingredient = Crafting.recipes()[at].inputs[0]
+	var have: int = count_with(stores, plain, inv, of)
+	return NamesKo.hint_mend(plain, anvil, NamesKo.HOW_MORE.format({"of": NamesKo.ingredient(of), "have": have, "need": of.count}) if have < of.count else "")
 
 
 ## What is told of silver to who never had the piece `item` of it ("": he had, or up here not ore enough yet): down in its dungeon what its walls are good

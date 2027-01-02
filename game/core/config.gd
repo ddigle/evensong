@@ -50,6 +50,9 @@ const ASH_CLEARANCE_TILES: int = 4
 ## PROVISIONAL (not in docs; M1 spec asks for ~64-80 px/s): walk speed in px/s, the same in all
 ## 8 directions (diagonals are normalised). 72 px/s = 4.5 tiles/s.
 const WALK_SPEED: float = 72.0
+## PROVISIONAL (which keys: ● R139; docs/design/combat.md "걷기"): with Shift held, or the stick pushed half way, he walks and does not run. No potion makes that quicker:
+## over about 40 his picture runs (TallGait.RUN_PX).
+const STROLL_SPEED: float = 36.0
 ## PROVISIONAL (? surface light: day/night vs eternal dusk, gameplay-design §3.1, game-concept §7).
 ## M1 shows one constant evening (no cycle), switchable off with F4. Warm grey so shadows stay
 ## brown, never blue (game-concept §10). Spike light module value.

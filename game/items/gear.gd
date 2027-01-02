@@ -410,6 +410,21 @@ static func due(inv: Inventory) -> Array[ItemStack]:
 	return out
 
 
+## The weapon of `class_id`'s own that lies broken in `inv` while no whole one that wears is there to go on with (spare: the first ones do no more than a
+## broken one): the best of several. Null: none.
+static func broken_weapon(inv: Inventory, class_id: String) -> ItemStack:
+	var own: StringName = Combat.class_weapon(class_id)
+	var best: ItemStack = null
+	for s: ItemStack in inv.slots:
+		if s == null or s.max_durability() <= 0 or base(s.id) != own:
+			continue
+		if not s.broken():
+			return null
+		if best == null or tier(s.id) > tier(best.id):
+			best = s
+	return best
+
+
 ## What `stack` would take the place of for the holder of `inv`, a player of `class_id` ("": not known): for an armour the piece worn on its part; for a weapon
 ## the one of its kind they fight with (_fights_with), with none the best of the others carried (damage, then what is left of it). Null: nothing
 ## does, or `stack` is that piece itself. The cards (InfoCard.compare) and the arrows (betters) both go by it.
