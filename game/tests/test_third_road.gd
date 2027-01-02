@@ -4,7 +4,7 @@ extends "res://tests/base_test.gd"
 
 const KINDS: Array[int] = [Village.Kind.OAK, Village.Kind.NEAR, Village.Kind.RIVER]
 ## as_ever's answer before there was a third way down (main at 8c5972d64).
-const AS_EVER: String = "TODO"
+const AS_EVER: String = "f81835e94e5d1094567ef9fd31eb82e6"
 
 
 func run() -> Array[String]:
