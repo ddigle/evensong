@@ -5,7 +5,7 @@ extends "res://tools/fight_bot.gd"
 ## Its lines end with what is left of it, when (seconds) it was at half its health, the blows it took and how often it was left alone and healed (such a
 ## fight's time says nothing), what the vows on it ask (Config.VOWS): the blows he took and those he dashed through, as the vow counts them (since it woke last, and the one that felled him is not in), then what each of its attacks cost him (by=attack:blows/HP lost; others: the called ones, and what the arena counts, a
 ## pool's pulses too) and the last that hurt him, and what the screen says felled him (Player.felled_by) and cost him the most, where it says so (Player.worst). --water: holy water. --heeds: those of its attacks that an ordinary hand minds every time, whatever --minds says
-## (the saint's slam, cross, scatter, debris; the leader's cleave, bolt, burn, debris; own: the slam or the cleave; with --minds=0 he knows these and no other); he still starts a swing before them as often as --cares lets him, and may be in one as they come.
+## (the saint's slam, cross, scatter, debris; the leader's cleave, bolt, burn, debris; own: the slam or the cleave; called: whatever is not its own, the called ones' blows; with --minds=0 he knows these and no other); he still starts a swing before them as often as --cares lets him, and may be in one as they come.
 ##
 ## Besides what every bot's player does he sees the warnings of the leader's own (circles, beams, fire bolts, the blow round itself, the pillars), keeps
 ## out of its pools, steps back while the saint stands on one so that it walks off it (or pours holy water there), and holds his blow while it is about to
@@ -14,9 +14,9 @@ extends "res://tools/fight_bot.gd"
 const NEAR_MELEE: float = 100.0  # a called one within this goes before the leader
 const NEAR_RANGED: float = 140.0
 const KEYS: int = 1000000000000  # the keys of its threats: so many to each kind of attack
-## Which those are, by the names the fight counts them by (BossFight._hurt_player).
-const SAINTS: Dictionary[String, int] = {"own": 8, "slam": 8, "scatter": 4, "cross": 5, "debris": 6}
-const LEADERS: Dictionary[String, int] = {"own": 8, "cleave": 8, "burn": 4, "bolt": 7, "debris": 6}
+## Which those are, by the names the fight counts them by (BossFight._hurt_player); called: all that is not its own (the called ones', all below the first of its own).
+const SAINTS: Dictionary[String, int] = {"called": 0, "own": 8, "slam": 8, "scatter": 4, "cross": 5, "debris": 6}
+const LEADERS: Dictionary[String, int] = {"called": 0, "own": 8, "cleave": 8, "burn": 4, "bolt": 7, "debris": 6}
 const CLOSE_PX: float = 60.0  # who shoots minds the leader's own blow from here on
 
 var leader: bool = false
@@ -207,13 +207,13 @@ class BossPlayer:
 		return 38.0 if _backs_off() else super()
 
 	## A fighter out of reach of what it is about to start. One who is out of it already and did not mind this blow waits for it too: he does not walk
-	## back into it (the ordinary hand minds them all, and is kept out by the blow itself).
+	## back into it (the ordinary hand minds them all, and is kept out by the blow itself; one who does not know it at all walks in).
 	func _backs_off() -> bool:
 		return _at_leader() and _melee() and _careful() and (_soon() or minds < 1.0 and _out_of_it())
 
 	func _out_of_it() -> bool:
 		var blow: BossSim.Attack = _own_blow()
-		return _f.sim.state == BossSim.State.ATTACK and _f.sim.attack == blow and _f.sim.state_ticks <= BossSim.strike_tick(blow) \
+		return (minds > 0.0 or heeds.has(SAINTS["own"])) and _f.sim.state == BossSim.State.ATTACK and _f.sim.attack == blow and _f.sim.state_ticks <= BossSim.strike_tick(blow) \
 			and _f.sim.pos.distance_to(_p.sim_position) > BossSim.attack_num(blow, "radius_px" if _f.saint() else "reach_px")
 
 	func _keeps_off() -> bool:
@@ -315,7 +315,7 @@ class BossPlayer:
 		return out
 
 	func _sure(t: Threat) -> bool:
-		return Array(heeds).any(func(kind: int) -> bool: return t.key >= kind * KEYS and t.key < (kind + 1) * KEYS)
+		return Array(heeds).any(func(kind: int) -> bool: return t.key < 4 * KEYS if kind == 0 else t.key >= kind * KEYS and t.key < (kind + 1) * KEYS)
 
 	# --- his skills and his water ------------------------------------------------------------------------------------
 
