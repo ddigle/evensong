@@ -661,7 +661,7 @@ const HINTS: Dictionary[String, String] = {
 	"pad_sweep_sure_short": "{pad_pin}: 모두 팔기 +{n}닢",
 	"stay": "우클릭: 가방에 남겨 두기", "unstay": "우클릭: 남겨 두지 않기", "pad_stay": "{pad_mark}: 가방에 남겨 두기", "pad_unstay": "{pad_mark}: 남겨 두지 않기",
 	"drop": "{drop}: 내려놓기 · Shift+{drop}: 반",  # R83 (together-8): the held stack's card
-	"pad_drop": "{pad_mark}: 내려놓기",
+	"pad_drop": "{pad_mark}: 내려놓기", "pad_drop_half": "{pad_mark}: 내려놓기 · {pad_pin}: 반",
 	"heal": "{heal_key}: 무기를 든 채 마시기",  # ● R124
 }
 ## Where a Shift+click on armour puts it on at once (Main.wear_slot), before its hint on the empty armour slot's card (InfoCard.of_armor):
@@ -1158,7 +1158,11 @@ static func only_made(r: Crafting.Recipe) -> bool:
 
 ## The name `named` of the torch in hand with how it is thrown (TorchThrow).
 static func torch_tip(named: String) -> String:
-	return "%s · 서서 Shift+%s: 던지기" % [named, GameSettings.action_label(&"use_item")]
+	var use: String = GameSettings.action_label(&"use_item")
+	if Pad.on:
+		return "%s · 오른쪽 스틱 끝까지+%s: 던지기" % [named, use]
+	var key: Key = TorchThrow.key()
+	return "%s · %s%s+%s: 던지기" % [named, "서서 " if TorchThrow.on_it(&"walk", key) else "", TorchThrow.KEYS.get(key, ""), use]
 
 
 static func field_done(table: bool) -> String:

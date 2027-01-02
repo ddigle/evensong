@@ -13,6 +13,7 @@ func run() -> Array[String]:
 	_check_room()
 	_check_lands()
 	_check_keys()
+	_check_as_far()
 	_check_member()
 	await _check_game()
 	return failures
@@ -110,17 +111,77 @@ func _check_lands() -> void:
 	check(o.edits.size() == 1 and o.edits[0].drop != null and o.edits[0].drop.item == TorchThrow.TORCH, "his bag full by now: it lies at his feet")
 
 
-## Shift is the throw's only while no action is on it.
+## Shift is the throw's only while no action is on it, and Ctrl then; a controller's is the stick that aims, pushed out.
 func _check_keys() -> void:
-	check(TorchThrow.offered(), "the keys as they come have a throw")
-	var e: InputEventKey = InputEventKey.new()
-	e.physical_keycode = KEY_SHIFT
-	InputMap.action_add_event(&"dash", e)
-	check(not TorchThrow.offered(), "who dashes with Shift has none")
-	InputMap.action_erase_event(&"dash", e)
+	var torch: String = NamesKo.item(TorchThrow.TORCH)
+	var use: String = GameSettings.action_label(&"use_item")
+	check(TorchThrow.offered() and TorchThrow.key() == KEY_SHIFT, "the keys as they come have a throw")
+	check_eq(NamesKo.torch_tip(torch), "%s · 서서 Shift+%s: 던지기" % [torch, use], "Shift, standing: it is the walk's too")
+	var on: Array[InputEventKey] = []
+	for k: Key in [KEY_SHIFT, KEY_CTRL] as Array[Key]:
+		var e: InputEventKey = InputEventKey.new()
+		e.physical_keycode = k
+		on.append(e)
+	InputMap.action_add_event(&"dash", on[0])
+	check(TorchThrow.offered() and TorchThrow.key() == KEY_CTRL, "who dashes with Shift throws with Ctrl")
+	check_eq(NamesKo.torch_tip(torch), "%s · Ctrl+%s: 던지기" % [torch, use], "and is told so")
+	_key(KEY_SHIFT, true)
+	check(not TorchThrow.wanted(), "his Shift throws nothing")
+	_key(KEY_SHIFT, false)
+	_key(KEY_CTRL, true)
+	check(TorchThrow.wanted() and TorchThrow.wanted(Vector2i.LEFT), "his Ctrl does, as he goes too")
+	InputMap.action_add_event(&"interact", on[1])
+	check(not TorchThrow.offered() and not TorchThrow.wanted(), "something on both: none")
+	InputMap.action_erase_event(&"interact", on[1])
+	InputMap.action_erase_event(&"dash", on[0])
+	check(not TorchThrow.wanted(), "Shift is free again: Ctrl is nothing")
+	_key(KEY_CTRL, false)
 	Pad.on = true
-	check(not TorchThrow.offered(), "nor has a controller")
+	check(TorchThrow.offered() and not TorchThrow.wanted(), "a controller has one; its stick is at rest")
+	for row: Array in [[0.5, false], [0.66, false], [0.7, true], [1.0, true]] as Array[Array]:
+		var out: float = row[0]
+		_stick(Vector2.ZERO)
+		_stick(Vector2.RIGHT * out)
+		check_eq(TorchThrow.wanted(), row[1], "the stick %.2f of its way out" % out)
+	_stick(Vector2.ZERO)
+	check(not TorchThrow.wanted(), "let go: he puts it down")
+	check(NamesKo.torch_tip(torch).contains(Pad.label_of(&"use_item")), "the tip names its button (%s)" % NamesKo.torch_tip(torch))
+	check(UiText.width(NamesKo.torch_tip(torch)) <= 200, "and is short (%d px)" % UiText.width(NamesKo.torch_tip(torch)))
 	Pad.on = false
+
+
+func _stick(v: Vector2) -> void:
+	Pad.right = v
+	Pad._turned = true
+	for i: int in Pad.SPRING_TICKS + 1:
+		Pad.step(false)
+
+
+func _key(k: Key, down: bool) -> void:
+	var e: InputEventKey = InputEventKey.new()
+	e.keycode = k
+	e.physical_keycode = k
+	e.pressed = down
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+
+
+## A controller's goes as far along the stick's way as it may: to the wall of a small room, over nothing that stands in its way.
+func _check_as_far() -> void:
+	var d: WorldData = C.open_world(OPEN)
+	var feet: Vector2 = _feet(HERE)
+	var point: Vector2 = feet + Vector2(Pad.AIM_FAR_PX, 0)
+	var open: Vector2i = TorchThrow.as_far(d, feet, point)
+	check_eq(open, TorchThrow.aimed(feet, point), "nothing in the way: where the mouse would send it")
+	check(open.x - HERE.x >= 5 and open.y == HERE.y, "the whole way, in his row (%s)" % (open - HERE))
+	for far: int in range(5, 1, -1):
+		d.set_value(WorldData.Layer.WALL, HERE + Vector2i(far, 0), Walls.pack(Walls.KIND_STONE, 0))
+		var c: Vector2i = TorchThrow.as_far(d, feet, point)
+		if far > 2:
+			check(c == HERE + Vector2i(far - 1, 0) and TorchThrow.refusal(d, feet, c).is_empty(), "a wall %d tiles off: before it (%s)" % [far, c - HERE])
+			check(TorchThrow.reaches(feet, c), "the host takes it")
+		else:
+			check(c == open and not TorchThrow.refusal(d, feet, c).is_empty(), "a wall two tiles off: nowhere, and it says why")
 
 
 ## A session's player (no input of his own is read there): what throws is said to him (throws_far, SessionBots.Action.far), not read off the keys.
@@ -302,6 +363,31 @@ func _check_not_thrown(main: Main, off: Vector2i) -> void:
 	await _ticks(2)
 	check_eq(p.throw_cell, TorchThrow.NOWHERE, "a sword is not thrown")
 	_shift(false)
+	# a controller's stick: pushed out it throws, as far as a wall lets it; leaned it puts the torch down beside him
+	_hold_torches(p, 3)
+	Pad.on = true
+	var way: Vector2 = Vector2(c - Aim.feet_cell(p.sim_position)).normalized()
+	p.test_aim = null
+	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, c, Walls.pack(Walls.KIND_ROCK, 0)))
+	for out: float in [1.0, 0.55] as Array[float]:
+		_stick(MapCam.now.in_picture(way).normalized() * out)
+		await _ticks(3)
+		var at: Vector2i = p.throw_cell
+		check_eq(at != TorchThrow.NOWHERE, out == 1.0, "the stick %.2f out (%s)" % [out, at])
+		check(out < 1.0 or at != c and TorchThrow.refusal(w.data, p.sim_position, at).is_empty(), "before the wall (%s of %s)" % [at, c])
+		torches = w.data.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_TORCH)
+		await _click()
+		check_eq(p.action_anim == RigData.Anim.THROW, out == 1.0, "and what the button does")
+		await _ticks(60)
+		check_eq(w.data.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_TORCH), torches + 1, "it stands")
+		for y: int in range(-7, 8):
+			for x: int in range(-7, 8):
+				var cell: Vector2i = Aim.feet_cell(p.sim_position) + Vector2i(x, y)
+				if w.data.get_value(WorldData.Layer.PLACEABLE, cell) == WorldData.PLACEABLE_TORCH:
+					w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, cell, WorldData.PLACEABLE_NONE))
+	_stick(Vector2.ZERO)
+	Pad.on = false
+	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, c, was))
 	# the tip
 	check_eq(main.hud.torch_tip.call(), true, "a torch in hand tells of the throw")
 	main.torches_thrown = TorchThrow.TIPS

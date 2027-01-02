@@ -43,6 +43,8 @@ func run() -> Array[String]:
 	await _check_capture_refusals()
 	await _check_capture_budget()
 	await _check_capture_landing()
+	await _check_capture_late()
+	await _check_capture_refused_walking()
 	await _check_capture_cut_off()
 	await _check_two_archers()
 	await _check_full_inventory()
@@ -908,6 +910,119 @@ func _check_capture_landing() -> void:
 	check(p3.s.client.rows_msgs == 2 and p3.s.grew == PackedStringArray(["take_ash_owl 3"]) and p2.s.grew.size() == 3 and said.size() == 6,
 		"review: the next entry it says once, as the third, like the others (%s; %s)" % [p3.s.grew, said])
 	_free_rig(r)
+
+
+## One that runs off. A guest's snare reaches where his own screen had it, FoeTrail.TICKS ago and no longer, and the throw it began is not refused as it
+## lands; the host's own player is held to where it is.
+func _check_capture_late() -> void:
+	var r: Rig = _rig(ARCHER)
+	await await_frames(1)
+	var herd: Creatures = r.host.herd_on(Config.MAP_SURFACE)
+	var f: Vector2 = spot(r)
+	var c: Client = await _join_quiet(r, 101, ARCHER, f)
+	var m: NetMember = member_of_peer(r, 101)
+	m.player.inventory.add(Capture.SNARE, 3)
+	var own: Player = r.s.local.player
+	own.inventory.add(Capture.SNARE, 1)
+	own.sim_position = f
+	var fox: CreatureSim = herd.put_resting(FOX, f + Vector2(Config.CAPTURE_REACH_PX, 0.0), 30)
+	_tick(r, FoeTrail.TICKS + 1)
+	for i: int in FoeTrail.TICKS:
+		fox.pos.x += 2.0
+		_tick(r)
+	check_eq(Capture.refusal(own, fox), Capture.WHY_REACH, "past the reach of the host's own snare")
+	check_eq(Capture.refusal(m.player, fox), "", "%d ticks ago it was in the guest's: his screen has it there" % FoeTrail.TICKS)
+	fox.pos.x += 2.0
+	_tick(r)
+	_refused(r, m, cap_for(m, fox.id), Capture.WHY_REACH, "a tick later it is not any more")
+	fox.pos.x = f.x + Config.CAPTURE_REACH_PX
+	_tick(r, FoeTrail.TICKS + 1)
+	for i: int in 3:
+		fox.pos.x += 2.0
+		_tick(r)
+	r.host.run_frame(m, cap_for(m, fox.id))
+	check_eq(m.player.action_anim, Config.CAPTURE_ANIM, "the guest's throw at it begins")
+	_tick(r, FoeTrail.TICKS + 1)  # held, it has stood past his reach for longer than that as the snare lands
+	_land(r, m)
+	check_eq([r.host.captures, herd.by_id(fox.id) == null], [1, true], "and takes it")
+	_free_rig(r)
+	# His own clicks with no lag: a fox runs straight off, and every throw his screen lets him make takes it, wherever in his reach it is and in the three
+	# ticks between two states he clicks.
+	r = _rig(PALADIN)
+	await await_frames(1)
+	herd = r.host.herd_on(Config.MAP_SURFACE)
+	c = _join(r, 101, ARCHER, f)
+	_tick(r, 4)
+	m = member_of_peer(r, 101)
+	var thrown: int = 0
+	for at: float in [16.0, 20.0, 24.0, 28.0, 32.0, 36.0] as Array[float]:
+		for phase: int in 3:
+			thrown += int(_throws_at_runner(r, c, m, f, at, phase))
+			_tick(r, Capture.impact_tick() + 40)
+	check_eq([thrown, r.host.captures, r.host.capture_refusals], [18, 18, {} as Dictionary[String, int]], "every one his screen had in reach is taken")
+	_free_rig(r)
+
+
+## A hurt fox runs off east from before guest `c`, who stands at `f`, as fast as it can; he throws as his screen has it `at` px off. Whether he did.
+func _throws_at_runner(r: Rig, c: Client, m: NetMember, f: Vector2, at: float, phase: int) -> bool:
+	m.player.inventory.add(Capture.SNARE, 1)
+	m.inventory_dirty = true
+	var fox: CreatureSim = r.host.herd_on(Config.MAP_SURFACE).put_resting(FOX, f + Vector2(14, 0), 30)
+	_tick(r, 9)
+	c.action = _select(slot_of(c.s.local.player.inventory, Capture.SNARE))
+	_tick(r, 9 + phase)
+	c.action = null
+	for i: int in 40:
+		fox.pos.x += fox.num_f("flee_speed") * Config.NET_TICK
+		var seen: CreatureSim = _drawn(r, c).get(fox.id)
+		if seen != null and seen.pos.x - c.s.local.player.sim_position.x >= at:
+			c.action = _click(Creatures.aim_point(seen))
+			_tick(r)
+			c.action = null
+			return c.s.client.prediction.sim.action == Config.CAPTURE_ANIM
+		_tick(r)
+	return false
+
+
+## One the host refuses (it was gone there before his screen knew) while he walks: his own machine stands still for the throw and the host walks on, up to the
+## state that says so: 0, 1 or 2 steps by when in the three ticks between two he clicked. Then he walks on, and is where the host has him.
+func _check_capture_refused_walking() -> void:
+	for lag: int in [0, 2] as Array[int]:
+		for phase: int in 3:
+			var r: Rig = _rig(PALADIN)
+			await await_frames(1)
+			r.delay = lag
+			var f: Vector2 = spot(r)
+			var c: Client = _join(r, 101, ARCHER, f)
+			_tick(r, 4 + 2 * lag)
+			var m: NetMember = member_of_peer(r, 101)
+			m.player.inventory.add(Capture.SNARE, 1)
+			m.inventory_dirty = true
+			var fox: CreatureSim = r.host.herd_on(Config.MAP_SURFACE).put_resting(FOX, f + Vector2(30, 0), 30)
+			_tick(r, 8 + 2 * lag)
+			c.action = _select(slot_of(c.s.local.player.inventory, Capture.SNARE))
+			_tick(r, 8 + 2 * lag + phase)
+			fox.pos.x += 60.0
+			c.action = _click(Creatures.aim_point(_drawn(r, c)[fox.id]))
+			_tick(r)
+			c.action = NetBot.Action.new()
+			c.action.dir = Vector2i(1, 0)
+			var p: Prediction = c.s.client.prediction
+			var stood: int = 1
+			while p.sim.action == Config.CAPTURE_ANIM and stood < 60:
+				_tick(r)
+				stood += 1
+			var label: String = "lag %d, phase %d" % [lag, phase]
+			check_eq([r.host.capture_refusals, p.refused_snares], [{Capture.WHY_REACH: 1} as Dictionary[String, int], 1], "%s: the host refuses it" % label)
+			check(stood <= 2 * lag + 4, "%s: he stands %d ticks, until the host's word is here, and not the whole throw" % [label, stood])
+			check(p.max_refused_px <= 2.0 * Config.WALK_SPEED * Config.NET_TICK + 0.01, "%s: two steps off at most (%s px)" % [label, p.max_refused_px])
+			_tick(r, 12)
+			check_eq([p.corrections, p.max_error_px, p.last_error_px], [0, 0.0, 0.0], "%s: and no more after it" % label)
+			c.action = null
+			_tick(r, 6 + 2 * lag)
+			check_eq(p.pos, m.player.sim_position, "%s: where the host has him" % label)
+			note("%s: %d ticks still, %.2f px off" % [label, stood, p.max_refused_px])
+			_free_rig(r)
 
 
 ## The throw's cut short: the archer is hit (the action ends), the creature dies meanwhile, the hold runs out.
