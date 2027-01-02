@@ -1631,7 +1631,7 @@ func _check_work_told() -> void:
 	_tick(r, 3)
 	press(r, null, a, craft_click(&"sword_t1"))
 	_tick(r, 2)
-	check_eq(_told_work(host, foot), "MADE craft_anvil", "a sword made, told at the anvil's foot (%s)" % ma.ops_refused)
+	check_eq(_told_work(host, foot), "HEATED craft_anvil", "a sword made, told at the anvil's foot (%s)" % ma.ops_refused)
 	_tick(r, 3)
 	var there: Array = b.s.client.combat.bursts.values().filter(func(one: NetCombat.BurstTrack) -> bool: return one.kind == Arena.BurstKind.WORKED)
 	var one: NetCombat.BurstTrack = there[0] if there.size() == 1 else null
@@ -1639,7 +1639,7 @@ func _check_work_told() -> void:
 	_tick(r, Config.SKILL_BURST_TICKS)
 	press(r, null, a, craft_click(&"sword_t1"))
 	_tick(r, 2)
-	check(ma.player.inventory.count_of(&"sword_t1") == 2 and _told_work(host, foot).is_empty(), "the next, right after it: made, and not told (%s)" % ma.ops_refused)
+	check(ma.player.inventory.count_of(&"sword_t1") == 2 and _told_work(host, foot) == "HEATED ", "the next, right after it: told for its light alone (%s, %s)" % [_told_work(host, foot), ma.ops_refused])
 	_tick(r, BenchWork.GAP_TICKS)
 	press(r, null, a, craft_click(&"armor_t2"))
 	_tick(r, 2)

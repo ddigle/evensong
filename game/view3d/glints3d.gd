@@ -1,7 +1,8 @@
 class_name Glints3D
 extends Node3D
 ## View only: the light a hit spark (Feel.Spark) throws on the ground and on whoever stands round it. A few lamps that take turns. And one more for the lantern
-## of a guide who casts (cast): in the turned look he hardly moves for it. And one for what is hot at the station whose window is open (heat).
+## of a guide who casts (cast): in the turned look he hardly moves for it. And one for what is hot at the station whose window is open (heat), with a few for
+## what the others of a session have hot at theirs (heated).
 
 ## PROVISIONAL (by eye): how many at once, how long (s), how wide (units), how bright at night and by day.
 const MOST: int = 4
@@ -33,10 +34,14 @@ const CAST_HUE: Color = Color(1.0, 0.85, 0.66)
 const HEAT: Vector2 = Vector2(2.4, 1.2)
 const HEAT_REACH: float = 2.8
 const HEAT_PACE: float = 6.0
+## PROVISIONAL: of the others' so many at once; one more is not lit.
+const HEAT_OTHERS: int = 3
 
 var lantern: OmniLight3D
 var ember: OmniLight3D
 var _heat: float = 0.0
+var others: Array[Hot] = []
+var _embers: Array[OmniLight3D] = []  # those nobody has
 var _lamps: Array[OmniLight3D] = []
 var _left: PackedFloat32Array = []  # 1 .. 0
 var _most: PackedFloat32Array = []
@@ -44,6 +49,18 @@ var _sec: PackedFloat32Array = []
 var _weak: int = -1  # the glimmer's lamp, till a flash takes it
 var _ground: Ground3D
 var _hour: Callable
+
+
+## What another has hot at the station with its foot at `foot` (world px): `metal` goes as his own does in his window (Hammer: its recipe and piece are not known
+## here), in `tint` over the pot or over the anvil.
+class Hot:
+	extends RefCounted
+	var lamp: OmniLight3D
+	var foot: Vector2
+	var pot: bool
+	var tint: Color
+	var metal: Hammer = Hammer.new(null, null)
+	var left: float = 0.0  # of a tick
 
 
 func setup(ground: Ground3D, hour: Callable) -> void:
@@ -68,13 +85,20 @@ func setup(ground: Ground3D, hour: Callable) -> void:
 	lantern.visible = false
 	lantern.add_to_group(View3D.DEEDS)
 	add_child(lantern)
-	ember = OmniLight3D.new()
-	ember.omni_attenuation = 1.2
-	ember.omni_range = HEAT_REACH
-	ember.shadow_enabled = false
-	ember.visible = false
-	ember.add_to_group(View3D.DEEDS)
-	add_child(ember)
+	ember = _ember()
+	for i: int in HEAT_OTHERS:
+		_embers.append(_ember())
+
+
+func _ember() -> OmniLight3D:
+	var l: OmniLight3D = OmniLight3D.new()
+	l.omni_attenuation = 1.2
+	l.omni_range = HEAT_REACH
+	l.shadow_enabled = false
+	l.visible = false
+	l.add_to_group(View3D.DEEDS)
+	add_child(l)
+	return l
 
 
 ## A skill's burst of `kind`, `radius` px wide, that begins at `feet` on the map `host` draws. `blow`: a basic blow's.
@@ -101,9 +125,13 @@ static func _seen(host: CanvasItem) -> bool:
 
 
 func flash(feet: Vector2, up: float, tint: Color, size: float, sec: float = SEC, most: float = INF) -> void:
-	if View3D.live != null and View3D.live.main.player != null and Ground3D.on_screen(MapCam.now.in_picture(View3D.live.main.player.position - feet)).length() > SEEN:
+	if _far(feet):
 		return
 	_light(_place(), feet, up, tint, size, sec, most)
+
+
+static func _far(feet: Vector2) -> bool:
+	return View3D.live != null and View3D.live.main.player != null and Ground3D.on_screen(MapCam.now.in_picture(View3D.live.main.player.position - feet)).length() > SEEN
 
 
 ## The same for what is worth less than any of those (a light that broke on a wall): one at a time, only by a lamp nobody has, and a flash takes it first.
@@ -168,9 +196,65 @@ func heat(panel: CraftingPanel, delta: float) -> void:
 	ember.light_energy = lerpf(HEAT.x, HEAT.y, h) * _heat
 	if much > 0.0:
 		var pot: bool = panel.hammer is Brew
-		var top: Vector2i = FixtureView.ALCHEMY_TOP if pot else FixtureView.anvil_top()
-		ember.light_color = CraftingPanel.pot_ink(panel.hammer) if pot else Feel.SPARK_BURN
-		ember.position = _ground.at(Crafting.foot_of(panel.station) - Vector2(0, top.x), maxf(top.y, 6.0)) + MapCam.now.turned(Vector3(0.0, 0.0, 0.4))
+		_over(ember, Crafting.foot_of(panel.station), pot, CraftingPanel.pot_ink(panel.hammer) if pot else Feel.SPARK_BURN)
+
+
+## Puts `lamp` over the anvil or the pot of the station with its foot at `foot`.
+func _over(lamp: OmniLight3D, foot: Vector2, pot: bool, tint: Color) -> void:
+	var top: Vector2i = FixtureView.ALCHEMY_TOP if pot else FixtureView.anvil_top()
+	lamp.light_color = tint
+	lamp.position = _ground.at(foot - Vector2(0, top.x), maxf(top.y, 6.0)) + MapCam.now.turned(Vector3(0.0, 0.0, 0.4))
+
+
+## Another has something hot at the station with its foot at `foot` (BenchWork): the metal, or a pot with a potion of `effect` (Potions.Effect; -1: metal).
+## `host`: of the map that is on the screen.
+static func heated(host: CanvasItem, foot: Vector2, effect: int) -> void:
+	if _seen(host):
+		View3D.live.glints.light_up(foot, effect)
+
+
+## It was struck or stirred in time: it fades, as in his window.
+static func cooled(host: CanvasItem, foot: Vector2) -> void:
+	if _seen(host):
+		for o: Hot in View3D.live.glints.others:
+			if o.foot == foot and o.metal.blow == Hammer.Blow.NONE:
+				o.metal.blow = Hammer.Blow.HIT
+
+
+func light_up(foot: Vector2, effect: int) -> void:
+	if _far(foot):
+		return
+	var at: int = others.find_custom(func(o: Hot) -> bool: return o.foot == foot)
+	if at < 0 and others.size() >= HEAT_OTHERS:
+		return
+	var hot: Hot = Hot.new()
+	hot.foot = foot
+	hot.pot = effect >= 0
+	hot.tint = SPLASHES[clampi(effect, 0, SPLASHES.size() - 1)] if hot.pot else Feel.SPARK_BURN
+	if at >= 0:
+		hot.lamp = others[at].lamp  # one more into the same pot
+		others[at] = hot
+	else:
+		hot.lamp = _embers.pop_back()
+		others.append(hot)
+	_over(hot.lamp, foot, hot.pot, hot.tint)
+
+
+## `own`: the foot of the station whose window is open with something hot of his own: that has its light (heat), and two would be too much.
+func cool(delta: float, own: Vector2 = Vector2.INF) -> void:
+	var h: float = _hour.call()
+	for o: Hot in others.duplicate():
+		o.left += delta * Config.NET_TICK_RATE
+		var on: bool = true
+		while o.left >= 1.0 and on:
+			o.left -= 1.0
+			on = o.metal.step()
+		o.lamp.light_energy = lerpf(HEAT.x, HEAT.y, h) * warmth(o.metal)
+		o.lamp.visible = o.lamp.light_energy > 0.0 and o.foot != own
+		if not on or o.metal.blow == Hammer.Blow.LATE:
+			o.lamp.visible = false
+			_embers.append(o.lamp)
+			others.erase(o)
 
 
 ## How much of its light `h` gives now: 0 with nothing hot, or after a blow that missed.
