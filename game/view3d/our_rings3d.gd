@@ -62,6 +62,10 @@ func setup(data: WorldData, ground: Ground3D) -> void:
 	_look = ShaderMaterial.new()
 	_look.shader = View3D.shader("res://view3d/our_ring.gdshader")
 	_look.set_shader_parameter(&"open_air", data.map_id == Config.MAP_SURFACE)
+	if data.map_id != Config.MAP_SURFACE:
+		var hidden: ShaderMaterial = ShaderMaterial.new()
+		hidden.shader = View3D.shader("res://view3d/our_ring_behind.gdshader")
+		_look.next_pass = hidden
 	_blow_look = ShaderMaterial.new()
 	_blow_look.shader = View3D.shader("res://view3d/our_blow.gdshader")
 
@@ -124,7 +128,10 @@ func follow(a: Arena, flat: Flat3D, cards: Cards3D = null, prayer: PrayerView = 
 			_at.erase(k)
 			_level.erase(k)
 	if not seen.is_empty():
-		flat.tell_signs([_look, _blow_look] as Array[ShaderMaterial])
+		var told: Array[ShaderMaterial] = [_look, _blow_look]
+		if _look.next_pass != null:
+			told.append(_look.next_pass)
+		flat.tell_signs(told)
 
 
 ## Whether what he leaves on the ground is drawn here (SaintView).

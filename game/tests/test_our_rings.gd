@@ -56,6 +56,7 @@ func run() -> Array[String]:
 	_check_saint(rings, a, flat, ground)
 	_check_leader(rings, a, flat)
 	_check_snare(rings, a, flat, ground)
+	_check_hidden(d, a, flat, ground)
 	MapCam.use(MapCam.OLD)
 	flat.free()
 	return failures
@@ -241,6 +242,27 @@ func _check_snare(rings: OurRings3D, a: Arena, flat: Flat3D, ground: Ground3D) -
 	a.herd = null
 	rings.follow(a, flat)
 	check(rings._rings.is_empty(), "no animals, no ring")
+
+
+## What the rock of a wide dungeon hides of a ring is seen through it, fainter and told of the warnings as the rest is; on the surface, through houses and trees, it is not.
+func _check_hidden(d: WorldData, a: Arena, flat: Flat3D, ground: Ground3D) -> void:
+	var map: int = d.map_id
+	for under: bool in [true, false] as Array[bool]:
+		d.map_id = Config.MAP_DUNGEON if under else Config.MAP_SURFACE
+		var rings: OurRings3D = OurRings3D.new()
+		add_node(rings)
+		rings.setup(d, ground)
+		var z: Arena.Zone = a.add_zone(Arena.ZoneKind.BLESSING, Vector2(200, 200), 64.0, 600, 60, 1, 0)
+		rings.follow(a, flat)
+		var look: ShaderMaterial = rings._rings[z.id * 2].material_override
+		check_eq(look.next_pass != null, under, "map %d: what is hidden of it" % d.map_id)
+		if look.next_pass != null:
+			var hidden: ShaderMaterial = look.next_pass
+			check(hidden.shader.code.contains("depth_test_inverted") and hidden.shader.code.contains("stencil_mode read, compare_not_equal, 2;"), "only what is hidden, and not over the folk")
+			check_eq(hidden.get_shader_parameter(&"flat_size"), look.get_shader_parameter(&"flat_size"), "it knows where the warnings are")
+			check_eq(Ready3D.ON[hidden.shader.resource_path], Ready3D.ON[look.shader.resource_path], "and is made ready on the same")
+		a.zones.clear()
+	d.map_id = map
 
 
 ## A prayer's circle: the rules' own, its dashes creep on while one may join and stop where they are when the turns begin.

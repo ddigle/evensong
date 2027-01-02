@@ -216,10 +216,10 @@ func _check_roof(cards: Cards3D, his: Cards3D.Card, foes: Array[Cards3D.Card]) -
 	check_eq((cards._roofed_mats[1].next_pass as ShaderMaterial).get_shader_parameter(&"edge_tint"), Cards3D.FOE_EDGE, "a foe's edge is red, as it is by night")
 	var code: String = Cards3D.through().code
 	check(code.contains("stencil_mode read, compare_not_equal, 2;") and code.contains("depth_test_inverted") and code.contains("#define THROUGH 0.80\n"), "only where he is not seen anyway, and something stands well before him")
-	for path: String in ["burning_ground.gdshader", "pool.gdshader", "our_blow.gdshader", "our_ring.gdshader", "deep/warn.gdshaderinc"]:
+	for path: String in ["burning_ground.gdshader", "pool.gdshader", "our_blow.gdshader", "our_ring.gdshaderinc", "deep/warn.gdshaderinc"]:
 		check(FileAccess.get_file_as_string("res://view3d/" + path).contains(" + past_roof"), "%s is drawn over the roof too" % path)
 		if path != "deep/warn.gdshaderinc":
-			check(FileAccess.get_file_as_string("res://view3d/" + path).contains("stencil_mode read, compare_not_equal, 2;"), "%s: but not over the folk" % path)
+			check(FileAccess.get_file_as_string("res://view3d/" + path.replace("our_ring.gdshaderinc", "our_ring.gdshader")).contains("stencil_mode read, compare_not_equal, 2;"), "%s: but not over the folk" % path)
 
 
 ## With the trunk of a tree of the field right before him, or a little to a side, what it hides of him is drawn over it; two tiles behind it and before it not.
