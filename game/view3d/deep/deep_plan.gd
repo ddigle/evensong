@@ -27,7 +27,8 @@ const WATCHED: Array[int] = [WorldData.Layer.WALL, WorldData.Layer.ORE, WorldDat
 var data: WorldData
 ## Its map is looked at with the ground turned. Asked once, of the map: this is read on other threads, where MapCam.now may be another map's.
 var turned: bool = false
-var second: bool = false
+var second: bool = false  # laid out as the second dungeon is: the third too
+var third: bool = false  # and with the third's own look
 var size: Vector2i
 var rooms: Array[Rect2i] = []
 var arrival_room: int = -1
@@ -37,7 +38,8 @@ var boss_room: int = -1
 var stairs: Rect2i = Rect2i()
 var shrine: Rect2i = Rect2i()
 var pillars: Array[Vector2i] = []
-var lava: Dictionary[Vector2i, bool] = {}  # where pools of it lie (Lava3D)
+var lava: Dictionary[Vector2i, bool] = {}  # where pools of it lie (Lava3D; the third's own look: DeepGround)
+var pools: Dictionary[Vector2i, float] = {}  # by the tile in its middle: how far each reaches (tiles)
 ## The shrine stands, and burns.
 var shrine_burns: bool = false
 ## The rock tiles whose lamps the generator hung up.
@@ -82,6 +84,7 @@ func _init(p_data: WorldData, lair: BossRoom.Layout, p_buried: Buried) -> void:
 	buried = p_buried
 	size = data.size
 	second = Config.look_of(data.map_id) == Config.MAP_DUNGEON2
+	third = DeepLook.which_of(data.map_id) == DeepLook.Which.THIRD
 	var built: Array = DungeonGen.build(data.world_seed, size, data.map_id)
 	var made: WorldData = built[0]
 	var plan: DungeonGen.Layout = built[1]
@@ -109,8 +112,14 @@ func _init(p_data: WorldData, lair: BossRoom.Layout, p_buried: Buried) -> void:
 			if not second:
 				_decor_of(made, c)
 			take(c)
+	for p: Vector3 in DungeonGen.lava_pools(made):
+		pools[Vector2i((Vector2(p.x, p.y) / Config.TILE).floor())] = p.z / Config.TILE
 	changed()
 	opened()
+
+
+func look() -> DeepLook.Which:
+	return DeepLook.Which.THIRD if third else DeepLook.Which.SECOND if second else DeepLook.Which.FIRST
 
 
 func _decor_of(made: WorldData, c: Vector2i) -> void:
@@ -246,6 +255,15 @@ func sick(x: int, y: int) -> bool:
 func held(x: int, y: int) -> bool:
 	var c: Vector2i = Vector2i(x, y)
 	return stairs.has_point(c) or shrine.has_point(c) or pillars.has(c) or lava.has(c)
+
+
+## Lava lies on it or on a tile beside it.
+func by_lava(x: int, y: int) -> bool:
+	for j: int in range(-1, 2):
+		for i: int in range(-1, 2):
+			if lava.has(Vector2i(x + i, y + j)):
+				return true
+	return false
 
 
 ## The lamp on rock (x, y) hangs over a floor.

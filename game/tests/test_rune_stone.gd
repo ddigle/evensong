@@ -200,7 +200,7 @@ func _check_sold() -> void:
 	check(Shop.sells_now(ID, day), "then he has it")
 	var shop: Shop = Shop.new()
 	check_eq([shop.left_of(ID), Shop.price_of(ID)], [1, 90], "one at a time")
-	for r: Array in Config.CALL_RECIPES:
+	for r: Array in Config.CALL_RECIPES.slice(0, 2):  # of the silver days
 		var price: int = r[3][0][1]
 		check(Shop.price_of(ID) > price, "dearer than a boss called back (%d)" % price)
 

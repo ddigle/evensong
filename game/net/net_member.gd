@@ -127,9 +127,11 @@ func state() -> NetProtocol.PlayerState:
 	s.pos = player.sim_position
 	s.facing = player.facing
 	s.walking = player.walking
+	s.strolls = player.strolls and player.walking and player.action_anim < 0 and player.channel_tick == 0
 	s.ack = gate.last_seq if gate != null else 0
 	s.action = player.action_anim
 	s.action_tick = player.action_tick
+	s.drinks = player.sips()
 	s.turn = player.shown.turn(player.facing) if player.action_anim >= 0 else 0
 	s.held = player.seen_id()
 	s.map = map_id

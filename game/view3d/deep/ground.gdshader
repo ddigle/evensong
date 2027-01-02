@@ -23,6 +23,19 @@ uniform float pools = 0.0;    // 1: standing water (dungeon 2), 0: only damp sto
 uniform float relief = 1.5;
 uniform float flash = 2.1;
 uniform float edge_ = 1.1;
+#ifdef MELT    // DeepLook.melting: lava where the others have water
+#include "res://view3d/by_look.gdshaderinc"
+uniform sampler2D melt : filter_nearest, repeat_enable;    // R how far from the next crack, G the plate's number, B streaks, A small cracks
+uniform vec3 heat0 : source_color;    // its crust
+uniform vec3 heat1 : source_color;
+uniform vec3 heat2 : source_color;
+uniform vec3 heat3 : source_color;
+uniform vec3 heat4 : source_color;
+uniform vec3 glow : source_color;
+uniform float crust = 0.5;
+uniform float sea = 0.2;
+uniform float frays = 0.16;
+#endif
 global uniform vec3 hero;    // where she stands: mud and moss are darker than stone, near her they are lifted so that her feet are never on black
 varying vec3 wp;
 varying vec3 wn;
@@ -93,8 +106,12 @@ void fragment() {
 	}
 	float h = mix(s.b, 0.35, bare);
 	// damp, moss, ash
+#ifdef MELT
+	float damp = 0.0;
+#else
 	float damp = smoothstep(0.42, 0.50, A.a + (n.g - 0.5) * 0.22 - h * 0.05);
 	c *= mix(vec3(1.0), vec3(0.70, 0.72, 0.76), damp * (1.0 - pools * 0.0));
+#endif
 	float mo = M.b + (n.r - 0.5) * 0.55 + (n.b - 0.5) * 0.25 - h * 0.30 + damp * 0.08;
 	if (mo > 0.40) { c = n.b > 0.62 ? moss1 : moss0; lean = lean * 0.4 + (n2.rb - 0.5) * 0.5; }
 	float as = M.g + (n.g - 0.5) * 0.50 + (n.b - 0.5) * 0.14 - h * 0.12;
@@ -145,6 +162,55 @@ void fragment() {
 		float dim = 1.0 - smoothstep(0.03, 0.20, dot(c, vec3(0.2126, 0.7152, 0.0722)));
 		c *= 1.0 + 0.75 * dim * (1.0 - smoothstep(1.2, 4.2, distance(wp.xz, hero.xz)));
 	}
+#ifdef MELT
+	{
+		vec2 away = vec2(look_turn.y, -look_turn.x);    // on the ground, from who looks
+		float into = (A.a - 0.5) * 2.0 + (n.g - 0.5) * frays;    // tiles within the lava
+		vec2 q = floor((at + away * sea * 1.732) * 32.0);    // the dot of it the look meets down there
+		float deep = (textureLod(ask, (q + 0.5) / 32.0 / size, 0.0).a - 0.5) * 2.0 + (texelFetch(dice, wrap(q, 512.0), 0).g - 0.5) * frays;
+		if (into <= 0.0) {
+			float near = smoothstep(-0.95, -0.02, into + (n.g - 0.5) * 0.10);
+			near = floor(near * near * 7.0 + 0.5) / 7.0;
+			c *= mix(1.0, 0.42, smoothstep(-0.42, -0.05, into));    // scorched
+			EMISSION += (max(c, vec3(0.012)) * 1.9 + bare * 0.035) * glow * near;
+			if (bare > 0.5 && into > -0.42 - 0.3 * n2.g && gone > 0.5) { EMISSION += heat2 * smoothstep(-0.6, -0.05, into) * 0.65; }    // it glows in the joints
+			// the bank: a raised lip of what has set. On this side its top is seen, with the light of the lava along its inner edge; beyond, its foot is in the dark
+			float behind = (textureLod(ask, (at + away * 0.07) / size, 0.0).a - textureLod(ask, (at - away * 0.07) / size, 0.0).a) * 14.0;    // 1: the lava is
+			float lip = 0.10 + 0.07 * (n2.g - 0.3);
+			if (into > -lip) {
+				bool nearer = behind > -0.15;
+				float dots_ = -into * 32.0;    // from the lava
+				c = (heat0 * 2.2 + 0.012) * (nearer ? 1.5 : 0.8) * (n2.g > 0.62 ? 1.35 : n2.g < 0.34 ? 0.7 : 1.0);
+				EMISSION = dots_ < 1.1 ? (nearer ? heat3 * 0.9 : heat1 * 0.5) : dots_ < 2.1 ? (nearer ? heat2 * 0.35 : heat1 * 0.2) : heat1 * 0.06;
+				if (-into > lip - 0.034) { c = vec3(0.004); EMISSION = vec3(0.0); }
+				lean = vec2(0.0);
+			}
+		} else {
+			lean = vec2(0.0);
+			slick = 0.0;
+			if (deep <= 0.0) {    // the far bank's side
+				float down = clamp(into / max(into - deep, 1e-3), 0.0, 1.0);
+				c = mix(c * 0.55, heat0, 0.5);
+				EMISSION = heat2 * 0.55 * floor(down * down * 4.0 + 0.5) / 4.0 + heat1 * 0.15;
+			} else {
+				vec4 m = texelFetch(melt, wrap(q + floor(vec2(sin(TIME * 0.23 + q.y * 0.045), cos(TIME * 0.19 + q.x * 0.05)) * 2.6 + vec2(TIME * 0.9, TIME * 0.55)), 512.0), 0);
+				float rift = m.r * 16.0;    // dots from the next plate
+				float beat = 0.5 + 0.5 * sin(TIME * 0.7 + m.g * 40.0);
+				vec3 hot;
+				if (m.g < crust && deep > 0.05) {
+					hot = rift < 1.6 ? (beat > 0.35 ? heat3 : heat2) : rift < 3.2 ? heat1 : heat0 * (m.b > 0.72 ? 1.9 : m.b < 0.2 ? 0.7 : 1.0);
+					if (m.a < 0.10 && rift > 3.0 && fract(m.g * 7.0) < 0.5) { hot = heat1; }
+				} else {
+					float t = m.b + 0.16 * (beat - 0.5) - 0.35 * smoothstep(0.22, 0.0, deep);
+					hot = t > 0.82 ? heat4 : t > 0.45 ? heat3 : t > 0.12 ? heat2 : heat1;
+					if (rift < 1.2 && t < 0.82) { hot = heat1; }
+				}
+				c = hot * 0.15;
+				EMISSION = hot;
+			}
+		}
+	}
+#endif
 	ALBEDO = c;
 	wn = normalize(vec3(lean.x * relief, 1.0, lean.y * relief));
 	NORMAL = normalize(mat3(VIEW_MATRIX) * vec3(0.0, 1.0, 0.0));

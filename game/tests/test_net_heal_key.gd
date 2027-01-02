@@ -13,6 +13,7 @@ func run() -> Array[String]:
 	await _check_moved()
 	await _check_wrong_slots()
 	await _check_host_drinks()
+	await _check_seen()
 	return failures
 
 
@@ -204,4 +205,46 @@ func _check_host_drinks() -> void:
 	check_eq(c.s.members[m.slot].interp.latest().held, HEAL, "his guest sees the bottle")
 	_tick(r, 60)
 	check_eq([m.player.vitals.hp, m.player.inventory.count_of(HEAL)], [40 + Config.POTION_HEAL_HP[ItemDB.Grade.COMMON], 0], "healed, one gone")
+	_free_rig(r)
+
+
+## A cleric drinks and casts with the same movement, and each is what the others see: with the key or a click on the bottle in his hand he drinks, and with that bottle in his
+## hand all along his prayer is one (PlayerState.drinks). By what was in his hand alone, his click was a prayer.
+func _check_seen() -> void:
+	var rod: StringName = Combat.class_weapon("cleric")
+	var r: Rig = _rig(HERB, false, {"cleric": 40})
+	await await_frames(1)
+	var c: Client = _join(r, 101, "cleric", Arena.spawn_feet(south_of_altar(r, 3)), false)
+	var w: Client = _join(r, 102, "archer", Arena.spawn_feet(south_of_altar(r, 5)), false)
+	var m: NetMember = hm(r, c)
+	m.player.inventory.clear()
+	m.player.inventory.slots[0] = ItemStack.new(rod, 1, ItemDB.Grade.NONE)
+	m.player.inventory.slots[1] = ItemStack.new(HEAL, 9, ItemDB.Grade.COMMON)
+	m.inventory_dirty = true
+	r.delay = 3
+	_tick(r, 60)
+	var mine: Player = c.s.local.player
+	mine.heal_key_on = true
+	var his: Player = w.s.members[m.slot].player
+	for how: String in ["the key", "a click", "a prayer"]:
+		press(r, null, c, _select(0 if how == "the key" else 1))
+		m.player.vitals.hp = 40
+		_tick(r, 80)
+		check_eq(w.s.members[m.slot].interp.latest().held, rod if how == "the key" else HEAL, how + ": setup: what he holds")
+		var act: NetBot.Action = _drink_key() if how == "the key" else click_at(mine.sim_position + Vector2(0, 30)) if how == "a click" else throw_at(mine.sim_position)
+		press(r, null, c, act)
+		check_eq(mine.action_anim, Config.DRINK_ANIM, how + ": setup: the same movement")
+		c.action = null
+		var drank: int = 0
+		var prayed: int = 0
+		var bottle: int = 0
+		for t: int in 70:
+			_tick(r)
+			draw_at_rig_time(r, w)
+			if his.action_anim == Config.DRINK_ANIM and his.action_tick > Player.SHOWN_LATE_TICKS:
+				drank += int(his.sips())
+				prayed += int(not his.sips())
+				bottle += int(his.heard_item() == HEAL)
+		check(bottle > 25 and (drank if how != "a prayer" else prayed) == bottle, "%s: another sees him drink for %d ticks and pray for %d" % [how, drank, prayed])
+		check_eq(m.player.bottles_used, 1 if how == "the key" else 2, how + ": and that is what he did")
 	_free_rig(r)
