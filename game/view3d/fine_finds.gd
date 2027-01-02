@@ -55,3 +55,11 @@ static func top(cell: Rect2) -> Vector2:
 		var wick: Rect2i = one.get_region(Rect2i(0, high, CELL, 1)).get_used_rect()
 		_tops[cell] = Vector2(wick.get_center().x - CELL / 2, CELL - high) * DOT
 	return _tops[cell]
+
+
+## The middle of the candle's flame on `cell` (px of it), and how much it lights of its stone (card.gdshader's brand); zero: it has none.
+static func flame(cell: Rect2) -> Vector3:
+	if not is_equal_approx(cell.position.x, WAYSTONE * CELL) or not cell.has_area():
+		return Vector3.ZERO
+	var wick: Vector2 = top(cell) / DOT
+	return Vector3(wick.x + CELL / 2.0, CELL - wick.y - 6.0, 1.0)
