@@ -1,11 +1,11 @@
 extends "res://tools/fight_bot.gd"
-## One player alone against the corrupted saint (Config.BOSS2) or, with --boss=leader, the heretics' leader in the first dungeon (Config.BOSS), to tune
-## their HP: he starts beside it, it wakes, and the time counts from there.
-##   godot --headless --path game --script res://tools/boss2_bot.gd -- [--boss=saint|leader] [--hp=2100] [--water=3] [--heeds=slam,cross] [--max-seconds=600] (and fight_bot.gd's flags)
+## One player alone against the corrupted saint (Config.BOSS2) or, with --boss=leader, the heretics' leader in the first dungeon (Config.BOSS), or, with
+## --boss=demon, the third dungeon's (Config.BOSS3), to tune their HP: he starts beside it, it wakes, and the time counts from there.
+##   godot --headless --path game --script res://tools/boss2_bot.gd -- [--boss=saint|leader|demon] [--hp=2100] [--water=3] [--heeds=slam,cross] [--max-seconds=600] (and fight_bot.gd's flags)
 ## Its lines end with what is left of it, when (seconds) it was at half its health, the blows it took and how often it was left alone and healed (such a
 ## fight's time says nothing), what the vows on it ask (Config.VOWS): the blows he took and those he dashed through, as the vow counts them (since it woke last, and the one that felled him is not in), then what each of its attacks cost him (by=attack:blows/HP lost; others: the called ones, and what the arena counts, a
 ## pool's pulses too) and the last that hurt him, and what the screen says felled him (Player.felled_by) and cost him the most, where it says so (Player.worst). --water: holy water. --heeds: those of its attacks that an ordinary hand minds every time, whatever --minds says
-## (the saint's slam, cross, scatter, debris; the leader's cleave, bolt, burn, debris; own: the slam or the cleave; called: whatever is not its own, the called ones' blows; with --minds=0 he knows these and no other); he still starts a swing before them as often as --cares lets him, and may be in one as they come.
+## (the saint's slam, cross, scatter, debris; the leader's cleave, bolt, burn, debris; the demon's crush, fan, embers, debris; own: the slam, the cleave or the crush; called: whatever is not its own, the called ones' blows; with --minds=0 he knows these and no other); he still starts a swing before them as often as --cares lets him, and may be in one as they come.
 ##
 ## Besides what every bot's player does he sees the warnings of the leader's own (circles, beams, fire bolts, the blow round itself, the pillars), keeps
 ## out of its pools, steps back while the saint stands on one so that it walks off it (or pours holy water there), and holds his blow while it is about to
@@ -17,9 +17,12 @@ const KEYS: int = 1000000000000  # the keys of its threats: so many to each kind
 ## Which those are, by the names the fight counts them by (BossFight._hurt_player); called: all that is not its own (the called ones', all below the first of its own).
 const SAINTS: Dictionary[String, int] = {"called": 0, "own": 8, "slam": 8, "scatter": 4, "cross": 5, "debris": 6}
 const LEADERS: Dictionary[String, int] = {"called": 0, "own": 8, "cleave": 8, "burn": 4, "bolt": 7, "debris": 6}
+const DEMONS: Dictionary[String, int] = {"called": 0, "own": 8, "crush": 8, "embers": 4, "fan": 5, "debris": 6}
+const HEEDS: Dictionary[String, Dictionary] = {"leader": LEADERS, "saint": SAINTS, "demon": DEMONS}
+const MAPS: Dictionary[String, int] = {"leader": Config.MAP_DUNGEON, "saint": Config.MAP_DUNGEON2, "demon": Config.MAP_DUNGEON3}
 const CLOSE_PX: float = 60.0  # who shoots minds the leader's own blow from here on
 
-var leader: bool = false
+var boss: String = "saint"
 var boss_hp: int = 0
 var water: int = Config.BOSS2_TEST_KIT[&"holy_water"]
 var heeds: PackedStringArray = []
@@ -33,8 +36,8 @@ func _init() -> void:
 func own_flag(flag: String, value: String) -> bool:
 	match flag:
 		"--boss":
-			leader = value == "leader"
-			return value in ["leader", "saint"]
+			boss = value
+			return HEEDS.has(value)
 		"--hp":
 			boss_hp = value.to_int()
 			return boss_hp > 0
@@ -51,19 +54,18 @@ func own_flag(flag: String, value: String) -> bool:
 
 
 func own_wrong() -> String:
-	var its: Dictionary[String, int] = LEADERS if leader else SAINTS
 	for one: String in heeds:
-		if not its.has(one):
-			return "--heeds=%s: the %s has %s" % [one, title(), ", ".join(its.keys())]
+		if not HEEDS[boss].has(one):
+			return "--heeds=%s: the %s has %s" % [one, title(), ", ".join(HEEDS[boss].keys())]
 	return ""
 
 
 func title() -> String:
-	return "leader" if leader else "saint"
+	return boss
 
 
 func map() -> int:
-	return Config.MAP_DUNGEON if leader else Config.MAP_DUNGEON2
+	return MAPS[boss]
 
 
 func set_up(a: Arena, p: Player, _world_seed: int) -> String:
@@ -86,7 +88,8 @@ func set_up(a: Arena, p: Player, _world_seed: int) -> String:
 func player(main: Main, a: Arena, p: Player, hand: String, gear: String, world_seed: int) -> PlayerBot:
 	var b: BossPlayer = BossPlayer.new(main, a, p, hand, gear, world_seed)
 	for one: String in heeds:
-		b.heeds.append(LEADERS[one] if leader else SAINTS[one])
+		var kind: int = HEEDS[boss][one]
+		b.heeds.append(kind)
 	return b
 
 
@@ -105,7 +108,8 @@ func each_tick(a: Arena, bot: PlayerBot) -> void:
 	b.fight.damage = f.stat("boss_damage")
 	b.name_blows()
 	var id: int = b.player().get_instance_id()
-	b.fight.note = "boss_hp=%d half_at=%.0f hits=%d resets=%d blows=%d near=%d by=%s last=%s felled=%s worst=%s" % [f.sim.hp, b.half_at, f.stat("boss_hits"), f.stat("resets"),
+	b.fight.note = ("" if boss != "demon" else "fires=%d doused=%d smothered=%d kept=%d capped=%d " % [f.stat("fires"), a.stat("fires_doused"), f.stat("fires_smothered"),
+		f.stat("fires_kept_off"), f.stat("fires_capped")]) + "boss_hp=%d half_at=%.0f hits=%d resets=%d blows=%d near=%d by=%s last=%s felled=%s worst=%s" % [f.sim.hp, b.half_at, f.stat("boss_hits"), f.stat("resets"),
 		f.record.of(id, FightRecord.Did.BLOWS) if f.record != null else 0, f.record.of(id, FightRecord.Did.NEAR) if f.record != null else 0,
 		",".join(b.blows.keys().map(func(k: String) -> String: return "%s:%d/%d" % [k, b.blows[k].x, b.blows[k].y])), b.last_blow, b.player().felled_by, b.player().worst]
 
@@ -127,7 +131,7 @@ class BossPlayer:
 	var _f: BossFight
 	## The pillar the miner works on now (-1: none).
 	var _pillar: int = -1
-	## The kinds of its attacks (SAINTS, LEADERS) he minds every time.
+	## The kinds of its attacks (HEEDS) he minds every time.
 	var heeds: PackedInt64Array = []
 	## The volley under way, or its bolts in the air: one decision to dash for all of them.
 	var _volley: int = 0
@@ -202,8 +206,8 @@ class BossPlayer:
 			return 16.0
 		if _foe == null and _f.warded() and _f.sim.state != BossSim.State.ATTACK:
 			return 46.0 if _melee() else 110.0  # it comes after him, off its pool
-		if minds < 1.0 and _f.saint() and _backs_off() and _out_of_it():
-			return BossSim.attack_num(_own_blow(), "radius_px") + 6.0  # 38 is inside the slam
+		if minds < 1.0 and _f.saintly() and _backs_off() and _out_of_it():
+			return BossSim.attack_num(_own_blow(), "radius_px") + 6.0  # 38 is inside the slam and the crush
 		return 38.0 if _backs_off() else super()
 
 	## A fighter out of reach of what it is about to start. One who is out of it already and did not mind this blow waits for it too: he does not walk
@@ -214,7 +218,7 @@ class BossPlayer:
 	func _out_of_it() -> bool:
 		var blow: BossSim.Attack = _own_blow()
 		return (minds > 0.0 or heeds.has(SAINTS["own"])) and _f.sim.state == BossSim.State.ATTACK and _f.sim.attack == blow and _f.sim.state_ticks <= BossSim.strike_tick(blow) \
-			and _f.sim.pos.distance_to(_p.sim_position) > BossSim.attack_num(blow, "radius_px" if _f.saint() else "reach_px")
+			and _f.sim.pos.distance_to(_p.sim_position) > BossSim.attack_num(blow, "radius_px" if _f.saintly() else "reach_px")
 
 	func _keeps_off() -> bool:
 		return super() or _backs_off() or _careful() and _at_leader() and _f.warded() and _f.sim.state != BossSim.State.ATTACK
@@ -257,7 +261,7 @@ class BossPlayer:
 
 	## Its blow round itself, warned by its body alone.
 	func _own_blow() -> BossSim.Attack:
-		return BossSim.Attack.SLAM if _f.saint() else BossSim.Attack.CLEAVE
+		return BossSim.Attack.CRUSH if _f.id == BossSim.DEMON else BossSim.Attack.SLAM if _f.saint() else BossSim.Attack.CLEAVE
 
 	## It is about to start something, or just did and he has not seen what: who is close to it keeps ready (with the breath for a dash he still swings when
 	## the swing ends a dash before a blow started now would land).
@@ -311,7 +315,7 @@ class BossPlayer:
 		var left: int = BossSim.strike_tick(blow) - _f.sim.state_ticks
 		var key: int = 8 * KEYS + _tick - _f.sim.state_ticks
 		if _f.sim.state == BossSim.State.ATTACK and _f.sim.attack == blow and left >= 0 and _seen(key, _f.sim.pos):
-			out.append(_circle(key, left, 24.0, _f.sim.pos, BossSim.attack_num(blow, "radius_px") if _f.saint() else BossSim.attack_num(blow, "reach_px")))
+			out.append(_circle(key, left, 24.0, _f.sim.pos, BossSim.attack_num(blow, "radius_px") if _f.saintly() else BossSim.attack_num(blow, "reach_px")))
 		return out
 
 	func _sure(t: Threat) -> bool:

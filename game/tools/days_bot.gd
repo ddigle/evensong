@@ -366,10 +366,14 @@ class Newcomer:
 		for potion: StringName in Crafting.HERB_OF:  # another that is named there: one
 			if potion != &"potion_healing" and inv.count_of(potion) == 0 and inv.count_of(Crafting.HERB_OF[potion]) >= Config.POTION_HERBS \
 					and _said().has(Main.brew_row(potion, true, false)) and _once("brews %s" % potion, 4):
-				return _at_station(WorldData.PLACEABLE_ALCHEMY, _times(StringName("%s_%s" % [potion, ItemDB.GRADE_NAMES[ItemDB.Grade.COMMON]]), 1))
+				return _at_station(WorldData.PLACEABLE_ALCHEMY, _times(_brewed(potion), 1))
 		@warning_ignore("integer_division")
 		var n: int = mini(Main.LEADER_POTIONS - inv.count_of(&"potion_healing"), inv.count_of(BREWS[&"potion_healing"]) / Config.POTION_HERBS)
-		return _at_station(WorldData.PLACEABLE_ALCHEMY, _times(&"potion_healing_common", n)) if n > 0 and _once("brews", 8) else ""
+		return _at_station(WorldData.PLACEABLE_ALCHEMY, _times(_brewed(&"potion_healing"), n)) if n > 0 and _once("brews", 8) else ""
+
+	## A herbalist's herbs are all fine, and so is what he brews of them (PlayerBot.grade_of).
+	func _brewed(potion: StringName) -> StringName:
+		return StringName("%s_%s" % [potion, ItemDB.GRADE_NAMES[ItemDB.Grade.FINE if main.player.class_id() == Potions.HERB_CLASS else ItemDB.Grade.COMMON]])
 
 	# --- his things (--days-mends)
 
