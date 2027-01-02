@@ -301,6 +301,10 @@ static func dress(p: Player, gear: String, carried: Dictionary[StringName, int])
 			Main.ready_kit(p, "iron")
 		var whole: String = HALF_GEAR.get(gear, gear)
 		Main.ready_kit(p, whole)
+		var blade: String = Combat.class_weapon(p.class_id())
+		if whole == "third" and not ItemDB.has(StringName(blade + "_t3")):  # a thief's blades end with the silver ones: he wears the third tier and cuts with those
+			inv.add(StringName(blade + "_t2"), 1)
+			inv.select(maxi(slot_of(inv, StringName(blade + "_t2")), 0))
 	if gear in ["iron-weapon", "silver-weapon", "iron-hat"]:
 		inv.armor = null
 	if gear in ["iron-weapon", "silver-weapon", "iron-top"]:
