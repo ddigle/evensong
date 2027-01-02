@@ -731,6 +731,8 @@ func _check_fire_put_out() -> void:
 	for c: Client in [cleric, archer]:
 		lit += seen_now(r, c).fires.size()
 	check_eq(lit, 2, "it burns on both clients")
+	for c: Client in [cleric, archer]:
+		check_eq(c.surface.data.fires.size(), 1, "and their maps know where (the ice dust asks them)")
 	var at: Vector2 = a.fires[0].pos
 	var doused: int = -1
 	var gone: Dictionary[int, int] = {}
@@ -753,6 +755,8 @@ func _check_fire_put_out() -> void:
 	check(doused >= 0 and gone == {101: doused + r.delay, 102: doused + r.delay}, "she put it out (tick %d): gone on every client as the word comes (%s)" % [
 		doused, gone])
 	check_eq(rings.size(), 2, "with its ring the same moment")
+	for c: Client in [cleric, archer]:
+		check(c.surface.data.fires.is_empty(), "nor do their maps hold it")
 	_free_rig(r)
 
 

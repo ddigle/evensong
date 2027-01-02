@@ -732,6 +732,7 @@ func _show_map(to: int) -> void:
 		shown.catch_up(players_on(to))  # perf [2]: what its view skipped while hidden, drawn before it shows (its sounds only remember)
 	worlds[to].visible = true
 	current_map = to
+	NamesKo.lava_here = to == Config.MAP_DUNGEON3
 	_look_through()
 	_hearth_at = Vector2.INF  # the room he rested in is on the other map: looked for anew
 	var w: GameWorld = worlds[to]
@@ -10431,7 +10432,8 @@ func dust_impact(p: Player, item: StringName, target: Vector2i) -> void:
 		return
 	for e: EditLog.WorldEdit in r.edits:
 		w.apply_edit(e)
-	print("EVENSONG_DUST %s at=%d,%d tiles=%d" % [item, target.x, target.y, r.cells.size()])
+	var out: int = arenas[w.map_id].douse_on(r.douses, p.get_instance_id()) if ensure_combat(w.map_id) else 0
+	print("EVENSONG_DUST %s at=%d,%d tiles=%d%s" % [item, target.x, target.y, r.cells.size(), " fires=%d" % out if out > 0 else ""])
 
 
 ## R89 (offline): the changed ground by map.

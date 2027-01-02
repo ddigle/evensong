@@ -111,12 +111,14 @@ const PLACEABLE_LOAD: int = 31
 ## walking but not a shot or sight, as the stream does.
 const PLACEABLE_ENTRANCE3: int = 32
 const PLACEABLE_LAVA: int = 33
+## Lava the ice dust froze over (items/dust.gd): walked on, and lava again after a while.
+const PLACEABLE_LAVA_COLD: int = 34
 ## What holds the drops on its tile (WorldItems.open_bag): they are not seen, and go to nobody but who takes them.
 const BAGS: Array[int] = [PLACEABLE_BAG, PLACEABLE_LOAD]
 const PLACEABLE_NAMES: PackedStringArray = ["none", "altar", "entrance", "torch", "exit", "shrine", "wall_torch", "bag",
 	"shrine_broken", "alchemy", "workbench", "anvil", "relic_bench", "chest", "tree", "stump", "lantern", "merchant", "village",
 	"village_floor", "village_water", "ash_shrine", "ash_shrine_broken", "entrance2",
-	"magic_circle", "ice", "burnt", "tomb_sealed", "tomb_open", "tomb_empty", "lantern_out", "load", "entrance3", "lava"]
+	"magic_circle", "ice", "burnt", "tomb_sealed", "tomb_open", "tomb_empty", "lantern_out", "load", "entrance3", "lava", "lava_cold"]
 
 var size: Vector2i = Vector2i.ZERO
 var world_seed: int = 0
@@ -182,6 +184,8 @@ var ash_first: Dictionary[Vector2i, bool] = {}
 ## 2-3 (offline; Arena keeps it): the corruption pools on this map now (x, y = the middle in px at feet level, z = the radius), so the purify
 ## rules see one under or beside the feet (Purify.pool_near). Gone after a few seconds: not in a layer, the content hash, a snapshot or a file.
 var pools: Array[Vector3] = []
+## The ground that burns on this map now, the same way (the ice dust puts it out: Dust.douses).
+var fires: Array[Vector3] = []
 ## Perf [7] (2026-12-11): what blocks each cell, one byte per cell (BLOCK_* bits), so Movement.is_blocked and Combat.blocks_line read
 ## one byte instead of five or six calls. It is the rules' own answer (blocked_bits_at: placeable_blocks and Walls.blocks), worked out
 ## for every cell the first time it is read (blocked_grid) and kept by set_value: a WALL write redoes its cell and the one below (the
@@ -216,6 +220,11 @@ func open_to(map: int) -> bool:
 ## What stops a walk, but no shot and no look: the village's stream, the lava.
 static func lies_low(p: int) -> bool:
 	return p == PLACEABLE_VILLAGE_WATER or p == PLACEABLE_LAVA
+
+
+## Part of a pool of lava, frozen over or not.
+static func is_lava(p: int) -> bool:
+	return p == PLACEABLE_LAVA or p == PLACEABLE_LAVA_COLD
 
 
 ## M7a: one storage chest's slots (Config.CHEST_SLOTS; null = empty). Stacks keep their durability (format-29: and what a piece's cell
@@ -462,7 +471,7 @@ func soil_ash_contacts() -> int:
 ## lantern post block; the stump while Config.TREE_STUMP_BLOCKS (PROVISIONAL). M8a: the merchant while Config.MERCHANT_BLOCKS
 ## (PROVISIONAL). 2-2c: the village floor does not block; its buildings and water do.
 static func placeable_blocks(p: int) -> bool:
-	if p == PLACEABLE_VILLAGE_FLOOR or p == PLACEABLE_ICE or p == PLACEABLE_BURNT:
+	if p == PLACEABLE_VILLAGE_FLOOR or p == PLACEABLE_ICE or p == PLACEABLE_BURNT or p == PLACEABLE_LAVA_COLD:
 		return false
 	if p == PLACEABLE_STUMP:
 		return Config.TREE_STUMP_BLOCKS
