@@ -13,7 +13,7 @@ are the plants that stand in the world (04-env/fine-plants); the hide has the ou
 hide_fine's, with a bite out of one side and no hole (with one it is a stump); the holy water has square shoulders and blue water, as no potion has, and the four-pointed
 star of the holy light (no cross: an upside down one is the saint's); the potions keep their herbs' colours, and each has a bottle and a stopper
 of its own: round, tall, three-cornered with a froth; the money is two coins with a rim and a bar of light, in plain grey, for the silver ingot is blue; the relic bench
-has the ivory cloth, the cup, the casket and the candle of the bench that stands in the world; the altar is seen from the side, a slab on a foot with a red cloth and
+is bare wood with a hammer at one end and has the ivory cloth under a halo at the other, as the goldsmith's bench that stands in the world (04-env/hd2d-props goldsmith.py); the altar is seen from the side, a slab on a foot with a red cloth and
 three candles, with one arrow up or two; the torch is one to carry, aslant with a burning head (on its foot of stone, as it
 stands in the world, it was a candle or a chess pawn); the flat stone is a slab with one end up and a crack in it, as it lies
 in the world (04-env/hd2d-props). The two stones lie on the ground with the same picture (GROUND), as every stone does but stone_a: there it is the one it was. In a slot it is two stones,
@@ -269,22 +269,22 @@ REDRAWN = {
 ..kkshhsskk.....
 ....kkkkk.......
 ................"""),
-    "relic_bench": ({"k": "2c1404", "o": "7f3907", "O": "a05f22", "g": "d09902", "G": "f6bd13", "Y": "ffdd9f", "c": "9b663a", "d": "c7a482", "D": "e2c594", "I": "f1ddb3", "w": "ffffff", "f": "f8a102"}, """
+    "relic_bench": ({"k": "2c1404", "o": "7f3907", "O": "a05f22", "p": "c07a35", "G": "f6bd13", "Y": "ffe9a8", "d": "c7a482", "D": "e2c594", "I": "f1ddb3", "w": "ffffff", "N": "8a8a90", "M": "c9ccd0"}, """
 ................
-.............f..
-.............w..
-.kGGGkkkkkkk.I..
-.kYGgkkOgOOkkIk.
-..kGkkOGGGOkkIk.
-..kGkkoOgOokGGG.
+..........G.....
+.......G.kkk.G..
+..kkk...kGYGk...
+.kMMMk.kGkkkGk..
+.kkMNkGkYkkkYkG.
+..kpkk.kGkkkGk..
+..kOk...kGYGk...
 .kkkkkkkkkkkkkk.
-.kIIIIIIIIIIIDk.
-.kDIDDIDDIDDIDk.
-.kDDdDDdDDdDDck.
-.kYdYdYdYdYdYdk.
-.kkkkkkkkkkkkkk.
-..kok......kok..
-..kkk......kkk..
+.kpOOOOkIwwIIIk.
+.kkkkkkkIIIIIDk.
+.kok..kkDIDIDIk.
+.kok...kGdGdGdk.
+.kok...kkkokkkk.
+.kkk.....kkk....
 ................"""),
     "altar_upgrade": ({"k": "1a1319", "q": "7d6a59", "Q": "a08973", "P": "d9bd9a", "Y": "f6bd13", "W": "fff0b0", "R": "f8a102", "I": "f1ddb3", "c": "8f2a22"}, """
 ................
