@@ -2,7 +2,7 @@ extends SceneTree
 ## The most money an hour the elites give (Config.HERETIC_ELITE_REST_TICKS): each foe falls the tick it comes, so this is a ceiling nobody reaches. The
 ## party stands where it arrives, above ground in the ash; the shrine of the first dungeon is whole; of the surface it is
 ## the night's share of an hour (by day no elite comes). The real game offline, nothing written.
-##   godot --headless --path game --script res://tools/elite_income.gd -- [--places=surface,dungeon,dungeon2] [--players=1,2,3,4,5]
+##   godot --headless --path game --script res://tools/elite_income.gd -- [--places=surface,dungeon,dungeon2,dungeon3] [--players=1,2,3,4,5]
 ##         [--seeds=1,2,3,4,5,6,7,8] [--maps=old|new] [--rest=30] [--rest-pct=0] [--tier=0]
 ## --maps: without it the map a new world of this build gets: the old one where the pictures of the new village are missing. --rest: tries another rest (seconds), --rest-pct: one that is this many percent longer for each player after the first
 ## (up to HERETIC_PLAYERS_MAX, five: more are as five, like their foes). --tier: the altar's (from Config.ENTRANCE2_TIER on the night has
@@ -10,7 +10,7 @@ extends SceneTree
 ## with the lowest and the highest, and over that of the first number of players: what one has who takes it all.
 
 const HOUR: int = 60 * 60 * 60
-const PLACES: Dictionary[String, int] = {"surface": Config.MAP_SURFACE, "dungeon": Config.MAP_DUNGEON, "dungeon2": Config.MAP_DUNGEON2}
+const PLACES: Dictionary[String, int] = {"surface": Config.MAP_SURFACE, "dungeon": Config.MAP_DUNGEON, "dungeon2": Config.MAP_DUNGEON2, "dungeon3": Config.MAP_DUNGEON3}
 
 var places: PackedStringArray = PackedStringArray(PLACES.keys())
 var players: PackedStringArray = ["1", "2", "3", "4", "5"]
@@ -94,7 +94,7 @@ func _hour(map: int, many: int, world_seed: int) -> int:
 	Village.new_kind = Village.Kind.RIVER if maps == "new" else Village.Kind.OAK  # a new map brings the wide dungeons
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	main.save_flags = CliOptions.parse(PackedStringArray(["--world=Income", "--no-save", "--seed=%d" % world_seed,
-		"--save-dir=" + OS.get_temp_dir().path_join("evensong_income_%d" % OS.get_process_id())]))
+		"--save-dir=" + OS.get_temp_dir().path_join("evensong_income_%d" % OS.get_process_id())] + (["--third-dungeon"] if map == Config.MAP_DUNGEON3 else [])))
 	main.process_mode = Node.PROCESS_MODE_DISABLED
 	root.add_child(main)
 	await process_frame
@@ -122,7 +122,7 @@ func _hour(map: int, many: int, world_seed: int) -> int:
 		for h: HereticSim in a.heretics:
 			if h.elite:
 				a.elite_rest = rest
-				for row: Array in Config.CORRUPTED_ELITE_DROPS if h.corrupted() else Config.HERETIC_ELITE_DROPS:
+				for row: Array in Config.THIRD_ELITE_DROPS if h.deep() else Config.CORRUPTED_ELITE_DROPS if h.corrupted() else Config.HERETIC_ELITE_DROPS:
 					if row[0] == ItemDB.MONEY:
 						var count: int = row[1]
 						money += count
