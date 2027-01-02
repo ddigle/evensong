@@ -165,7 +165,7 @@ static func _tree_file() -> String:
 
 
 static func _path(file: String) -> String:
-	return CROWNS if file == "crowns" else DIR + file
+	return CROWNS if file == "crowns" else FixtureView.WAY3 if file == "way3" else DIR + file
 
 
 ## The mesh of solid `key` (null: it has none; the tower is part of the chapel's), in the look of whole dots the one made for it (OF_DOTS).

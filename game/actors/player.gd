@@ -164,7 +164,7 @@ var state_held: StringName = &""
 ## before the drink ends).
 var _shown_item: StringName = &""
 var _his_weapon: StringName = &""  # a friend's of his class, as it was last in his hand: which of its kinds it is
-var _held_before: StringName = &""  # and before that, at rest: the key that drinks brings the bottle there for as long as he drinks (seen_id)
+var told_drinks: bool = false  # and that he drinks or eats with it (PlayerState.drinks): a cast plays the same action
 ## Whether its action is a skill's (NetCombat.casts; view only: what it holds is not what is heard), and whether the swing met something when it began.
 var shown_casts: bool = false
 var shown_land: int = -1  # and then on about which of its ticks that lands
@@ -558,11 +558,9 @@ func landing_tick() -> int:
 	return _lands_at(item) if not item.is_empty() else Config.ACTION_FRAME_TICKS * 2
 
 
-## Whether he drinks or eats, as far as this machine knows: of a friend only what is in his hand, so one who may cast (Takes3D) is said to if the bottle came
-## there with it, and not if he had it in his hand before.
+## Whether he drinks or eats; of a friend that is told.
 func sips() -> bool:
-	return action_anim == Config.DRINK_ANIM and Potions.is_drink(heard_item()) \
-		and not (held_from_state and _shown_item == _held_before and Takes3D.may_cast(class_id()))
+	return action_anim == Config.DRINK_ANIM and Potions.is_drink(heard_item()) and (told_drinks or not held_from_state)
 
 
 ## Whether his weapon is out of his hands for as long as what he does lasts: he throws, drinks or eats.
@@ -1210,6 +1208,7 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 	own_clock += 1
 	last_input = frame.dir
 	interact_held = frame.interact
+	strolls = frame.strolls
 	var before: int = action_anim
 	var poison_amount: int = vitals.poison_damage
 	var was_channel: bool = channel_tick > 0
@@ -1395,7 +1394,7 @@ func load_sim(st: PlayerSim) -> void:
 ## armour takes its defence off (Gear.after_armor) and wears when the hit lands (Gear.wear_armor). M11b: the world's collection adds its
 ## defence, with or without armour on. 2-3 (● R79): `pool` = a corruption pool's pulse: who wears the silver armour takes it without flinching
 ## (Gear.steady before this hit's wear, PlayerSim.hurt's `steady`). R89: `how` it comes, for the armour's element (Element.guard). A hat holds against
-## some of them the same way (Gear.firm_against).
+## some of them the same way (Gear.firm_against), and the third dungeon's coat and hat against burning ground (Gear.stands_fire).
 ## `from`: struck_from.
 func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Element.Hit = Element.Hit.NONE, from: Vector2 = Vector2.INF) -> int:
 	if armored and skills_on and Thief.sheds(self, pool):  # armoured: a foe's, all of them
@@ -1403,7 +1402,8 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Eleme
 		return PlayerSim.SHED
 	var st: PlayerSim = to_sim()
 	var was_channel: bool = channel_tick > 0
-	var steady: bool = gear_on and (pool and Gear.steady(inventory) or Gear.firm_against(inventory, how, hands_busy())) \
+	var steady: bool = gear_on and (pool and Gear.steady(inventory) or Gear.firm_against(inventory, how, hands_busy())
+			or how == Element.Hit.FIRE and Gear.stands_fire(inventory, busy())) \
 			or was_channel and Collection.boon(self)
 	var saved: int = 0
 	var guard: StringName = &""
@@ -1456,6 +1456,11 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Eleme
 func hands_busy() -> bool:
 	return channel_tick > 0 or reviving or action_anim >= 0 \
 		and (action_anim == Config.DRINK_ANIM and Potions.is_drink(action_item) or Purify.is_holy_water(action_item))
+
+
+## Whether it does anything a hit can break off (it stands still for all of it: Config.ACTION_LOCKS_MOVEMENT).
+func busy() -> bool:
+	return action_anim >= 0 or channel_tick > 0 or reviving
 
 
 ## A blow passed them by (Arena.near_miss): in a dash, once a dash, some stamina comes back and it shows. Returns whether it counted.
@@ -1797,7 +1802,7 @@ static func _buffer_fires(left: int, ready: bool) -> bool:
 func _process(delta: float) -> void:
 	update_draw(Engine.get_physics_interpolation_fraction())
 	if character.tall != null:  # its steps go by the way it is drawn
-		character.tall.went(Cards3D.between(self), delta, Vector2(looks()), vitals.dashing())
+		character.tall.went(Cards3D.between(self), delta, Vector2(looks()), vitals.dashing(), strolls)
 
 
 ## R84: this (another) player's name over its head, shown when `near` (HeadName). Over the one at this machine: a word to him, in its own `ink`, whole.
@@ -1933,7 +1938,6 @@ func show_state(pos: Vector2, p_facing: int, p_walking: bool, tick: bool = false
 	action_anim = p_action if RigData.is_action(p_action) else -1
 	action_tick = p_action_tick if action_anim >= 0 else 0
 	if action_anim < 0:
-		_held_before = state_held
 		plays_nothing()
 	if not state_held.is_empty() and Gear.base(state_held) == Combat.class_weapon(class_id()):
 		_his_weapon = state_held
@@ -2044,7 +2048,7 @@ func _sync_view() -> void:
 			_let_go()
 		var shows: int = _shown_tick()
 		var f: int = shows / Config.ACTION_FRAME_TICKS
-		character.hands_lit = not Potions.is_drink(_shown_item if held_from_state else action_item)
+		character.hands_lit = not sips()
 		if _plays.is_empty() or character.tall != null:
 			character.drinks = character.tall != null and sips()
 			character.eats = character.drinks and Potions.is_food(heard_item())
@@ -2140,7 +2144,8 @@ func _sounds() -> void:
 				_shown_bites = _front_bites()  # as it begins: the wall this swing breaks is gone here before the swing lands
 			if from < 0 and action_anim == RigData.Anim.BOW and action_tick <= SHOWN_LATE_TICKS:
 				Sfx.play(&"bow_draw_third" if third_drawn() else &"bow_draw", sim_position)
-			var ev: StringName = Sfx.action_event(action_anim, heard_item(), _tool_bites(), strokes.seen_on(character)) if not shown_casts else &""
+			var prays: bool = shown_casts or action_anim == Config.DRINK_ANIM and Potions.is_drink(heard_item()) and not sips()  # with a bottle in his hand
+			var ev: StringName = Sfx.action_event(action_anim, heard_item(), _tool_bites(), strokes.seen_on(character)) if not prays else &""
 			var land: int = landing_tick()
 			if not ev.is_empty() and from < land and land <= action_tick:
 				Sfx.play(ev, sim_position)

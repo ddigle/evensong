@@ -89,7 +89,7 @@ static func made(d: WorldData, lair: BossRoom.Layout, buried: DeepPlan.Buried, r
 
 
 static func relief_of(d: WorldData) -> Image:
-	return DeepLook.new(Config.look_of(d.map_id) == Config.MAP_DUNGEON2).own("relief").get_image()
+	return DeepLook.new(DeepLook.which_of(d.map_id)).own("relief").get_image()
 
 
 ## Where the boss of `d` is. A session's guest who is not down there has no fight but still knows the place.
@@ -104,7 +104,7 @@ func begin(p_work: DeepWork) -> void:
 	work = p_work
 	plan = work.plan
 	data = plan.data
-	look = DeepLook.new(plan.second)
+	look = DeepLook.new(plan.look())
 	_to_do = [_people, _pictures]
 	for k: StringName in MATERIALS:
 		_to_do.append(func() -> void: _mats[k] = _material(k))
@@ -163,6 +163,11 @@ func take(p_cave: CaveView) -> bool:
 	return true
 
 
+## Where the floor shows the lava (ground.gdshader's `ask`), for what lies on it.
+func shores() -> Texture2D:
+	return _ask
+
+
 func _pictures() -> void:
 	_ask = ImageTexture.create_from_image(work.ask)
 	_more = ImageTexture.create_from_image(work.more)
@@ -183,7 +188,7 @@ func _material(k: StringName) -> ShaderMaterial:
 		&"small":
 			return look.small(_more, Vector2(data.size))
 		&"things":
-			return DeepLook.material("things", {&"atlas": DeepLook.picture("things"), &"carved": DeepLook.picture("things_n")})
+			return DeepLook.material("things", {&"atlas": look.things(), &"carved": look.things("_n")})
 		&"teeth":
 			return DeepLook.material("far", {&"sheet": look.own("far")})
 	return DeepLook.material(k.trim_suffix("s"))  # flame, halo, paint, dust
@@ -314,7 +319,7 @@ func _sparkle() -> void:
 		for c: Vector2i in plan.lamps:
 			near = minf(near, Vector2(at.x - c.x - 0.5, at.z - c.y - 1.5).length())
 		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, cam.yaw) * Basis(Vector3.RIGHT, -deg_to_rad(cam.tilt)), at))
-		mm.set_instance_color(i, GLINTS[ore])
+		mm.set_instance_color(i, DeepThird.GLINT if plan.third and ore == Walls.ORE_THIRD else GLINTS[ore])
 		mm.set_instance_custom_data(i, Color(DeepPlan.hash01(a, b), clampf(1.0 - near / GLINT_LIT, 0.0, 1.0), DeepPlan.hash01(a + 1, b)))
 
 

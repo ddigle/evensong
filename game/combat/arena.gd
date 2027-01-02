@@ -177,8 +177,9 @@ class Hit:
 ## a corruption pool cleared (POOL_CLEAN, `radius` the pool's), a bloated one bursting (BODY_BURST, `radius` its burst's), a root dug out by
 ## the miner's pickaxe (ROOT_DUG, on the root). GULP: a root swallows its spit (Gulp; at its mouth).
 ## BREATH: the saint's breath lands in its one great circle (Breath.great_on, `radius` its reach).
+## WORKED is no fight's: what one of a session does at a station, told to the others (BenchWork).
 enum BurstKind { TAUNT, SLAM, HEAL, OATH, HOLY, RAIN, ROCKS, CRUSH, HEAVY, SWEEP, CAPTURE, SHIELD_BREAK, FIRE_OUT, DAZE, POOL_CLEAN,
-	BODY_BURST, ROOT_DUG, GULP, BREATH, GUARDED }
+	BODY_BURST, ROOT_DUG, GULP, BREATH, GUARDED, WORKED }
 
 
 class Burst:
@@ -462,6 +463,7 @@ var striking_rune: int = Talents.NONE
 ## The heretics and leaders the last arc or circle met (no creature): what a class's meter fills by.
 var foes_met: int = 0
 var bursts: Array[Burst] = []
+var worked: Dictionary[int, int] = {}  # a station, or who works by hand (BenchWork.place) -> the tick it was last told of
 ## M9b: the strikes waiting to land and the healing zones.
 var strikes: Array[Strike] = []
 ## The choice skills (slot 3) at work.
@@ -5105,7 +5107,7 @@ func _burn(fire: Fire, players: Array[Player], key: String = "fire_hits", pool: 
 		var steady: bool = pool and p.gear_on and Gear.steady(p.inventory)
 		if pool and _pool_next.get(pid, 0) > _pool_clock:
 			continue
-		var ev: int = p.take_hit(fire.damage, true, pool, Element.Hit.NONE, fire.pos if key == "burst_hits" else Vector2.INF)
+		var ev: int = p.take_hit(fire.damage, true, pool, Element.Hit.FIRE if key == "fire_hits" else Element.Hit.NONE, fire.pos if key == "burst_hits" else Vector2.INF)
 		if pool and ev & PlayerSim.HURT:
 			_pool_next[pid] = _pool_clock + Config.HURT_INVULN_TICKS
 			if steady:
@@ -5125,9 +5127,10 @@ func _burns_at(fire: Fire, feet: Vector2) -> bool:
 	return feet.distance_to(fire.pos) <= fire.radius and (Config.HERETIC_ENTERS_LIGHT or not in_light(feet)) and Combat.ground_clear(data, fire.pos, feet)
 
 
-## Whether `p` stands in a fire or a pool that will hurt him and have him reel (a pool has not who is steady, Gear.steady).
+## Whether `p` stands in a fire or a pool that will hurt him and break off his blow (a pool not of who is steady, Gear.steady; a fire not under the hat of
+## Gear.stands_fire).
 func burns(p: Player) -> bool:
-	return fires.any(func(f: Fire) -> bool: return _burns_at(f, p.sim_position)) or not (p.gear_on and Gear.steady(p.inventory)) \
+	return not (p.gear_on and Gear.stands_fire(p.inventory, true)) and fires.any(func(f: Fire) -> bool: return _burns_at(f, p.sim_position)) or not (p.gear_on and Gear.steady(p.inventory)) \
 			and pools.any(func(f: Fire) -> bool: return not f.rising() and _burns_at(f, p.sim_position))
 
 

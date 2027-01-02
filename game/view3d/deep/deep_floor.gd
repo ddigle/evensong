@@ -105,7 +105,11 @@ func _lay(what: StringName, at: Vector3, turn: int, times: float = 1.0) -> void:
 	var b: Basis = Basis(Vector3.UP, turn * PI / 2.0)
 	bag.at.append_array(Transform3D(b.scaled(Vector3.ONE * times), Vector3(snappedf(at.x, DOT), at.y, snappedf(at.z, DOT))) * piece.at)
 	bag.normal.append_array(Transform3D(b, Vector3.ZERO) * piece.normal)
-	bag.tint.append_array(piece.tint)
+	if _plan.third and not what.begins_with("pods"):  # splinters of its own dark rock
+		for c: Color in piece.tint:
+			bag.tint.append(Color(DeepThird.LITTER * minf(c.get_luminance(), 1.0), c.a))
+	else:
+		bag.tint.append_array(piece.tint)
 	bag.uv.append_array(piece.uv)
 	bag.uv2.append_array(piece.uv2)
 
@@ -113,7 +117,7 @@ func _lay(what: StringName, at: Vector3, turn: int, times: float = 1.0) -> void:
 ## By rule: chips where the paving breaks, bones swept to the foot of the walls, pods on sick ground. Dug floor stays bare: there it would look like something
 ## to pick up.
 func _lies_about(x: int, y: int, k: DeepPlan.Kind) -> void:
-	if _plan.held(x, y) or _plan.dug(x, y):
+	if _plan.held(x, y) or _plan.dug(x, y) or _plan.third and _plan.by_lava(x, y):
 		return
 	var spot: DeepSpots.Spot = _plan.spots.by_tile.get(Vector2i(x, y))
 	if spot != null and spot.what == DeepSpots.What.FALL:
@@ -160,7 +164,7 @@ func _heap(s: DeepSpots.Spot, x: int, y: int) -> void:
 	for i: int in SPLINTERS:
 		var way: Vector2 = Vector2.from_angle(TAU * (i + 0.7 * DeepPlan.hash01(x + i * 17, y + 5)) / SPLINTERS) * Vector2(1.0, 0.75)
 		var p: Vector2 = s.at + way * s.reach * (0.95 + 0.5 * DeepPlan.hash01(x + 9, y + i * 23))
-		if _plan.made_open(floori(p.x), floori(p.y)):
+		if _plan.made_open(floori(p.x), floori(p.y)) and not _plan.lava.has(Vector2i(p.floor())):
 			var pick: float = DeepPlan.hash01(x + i * 31, y + 77)
 			_put(&"stone_a" if pick < 0.25 else &"stone_b" if pick < 0.5 else &"chips" if pick < 0.75 else &"pebbles_a", p, x + i, y)
 
@@ -201,6 +205,9 @@ func _has_footing(x: int, y: int) -> bool:
 
 func _footing(x: int, y: int) -> void:
 	if not _has_footing(x, y):
+		return
+	if _plan.third:
+		DeepThird.stubs(self, x, y)
 		return
 	for i: int in range(floori(x / STONE) - 1, floori((x + 1) / STONE) + 2):
 		var a: float = _joint(i, y)

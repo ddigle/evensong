@@ -201,15 +201,6 @@ func drinks(folk: Array[Player]) -> void:
 			_drinks.erase(me)
 
 
-## Whether that class has a skill that looks as a drink does (Player.sips).
-static func may_cast(cls: String) -> bool:
-	for slot: int in SkillState.SLOT_COUNT:
-		var id: StringName = Skills.kit_skill(cls, slot)
-		if not id.is_empty() and Skills.anim(id) == Config.DRINK_ANIM:
-			return true
-	return false
-
-
 func _picture(tex: Texture2D, size: float) -> Sprite3D:
 	var pic: Sprite3D = Sprite3D.new()
 	pic.texture = tex

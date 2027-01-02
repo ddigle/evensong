@@ -630,12 +630,12 @@ func _check_again(host: bool) -> void:
 			_main.hud._note_texts.clear()
 			_p.inventory.add(ItemDB.MONEY, price - 1)
 			_main.pick_up()
-			check(_main.net.local_ops.is_empty() and _main._again_sure == 0 and _said_now(NamesKo.AGAIN_SHORT.format({"price": price, "have": price - 1})), "%s: a coin short: said, nothing asked" % what)
+			check(_main.net.local_ops.is_empty() and _main._again_sure == 0 and _said_now(NamesKo.AGAIN_SHORT.format({"price": price, "crystals": price / 20, "have": price - 1})), "%s: a coin short: said, nothing asked" % what)
 			_p.inventory.add(ItemDB.MONEY, 1)
 			_main.pick_up()
-			check(_main.net.local_ops.is_empty() and _said((NamesKo.AGAIN_OFFER if first else NamesKo.AGAIN_JOIN).format({"asks": NamesKo.vow_asks(id, _p.class_id()), "price": price})),
+			check(_main.net.local_ops.is_empty() and _said((NamesKo.AGAIN_OFFER if first else NamesKo.AGAIN_JOIN).format({"asks": NamesKo.vow_asks(id, _p.class_id()), "price": "%d닢" % price})),
 				"%s: the first says what is asked, and no host hears of it" % what)
-			check_eq(_main.prompt_for(_p)[1], NamesKo.PROMPT_AGAIN[1 if first else 2].format({"price": price}), "%s: and that the next one pays" % what)
+			check_eq(_main.prompt_for(_p)[1], NamesKo.PROMPT_AGAIN[1 if first else 2].format({"price": "%d닢" % price}), "%s: and that the next one pays" % what)
 			for i: int in Tomb.SURE_FROM_TICKS + 1:
 				_main._rest_vow(_main.boss_fight())
 			_main.pick_up()

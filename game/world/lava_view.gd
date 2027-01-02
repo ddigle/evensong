@@ -1,7 +1,7 @@
 class_name LavaView
 extends Node2D
 ## View only: the third dungeon's pools of lava (DungeonGen.lava_pools) on the flat picture of the ground, and what of them the ice dust froze over (`cold`).
-## Through a camera of whole dots (MapCam.dotted) the 3D view lays them (Lava3D). All in borrowed looks until the third dungeon has pictures of its own.
+## Through a camera of whole dots (MapCam.dotted) the 3D view lays them (Lava3D). All in borrowed looks until the third dungeon has pictures of its own (DeepLook.melts: then its floor shows the lava).
 
 const RIM: Color = Color8(0xff, 0x9a, 0x3c)
 const HOT: Color = Color8(0xd8, 0x4a, 0x14)
@@ -68,10 +68,11 @@ func _process(_delta: float) -> void:
 
 
 func _draw() -> void:
-	for p: Vector3 in pools:
-		draw_circle(Vector2(p.x, p.y), p.z, RIM)
-		draw_circle(Vector2(p.x, p.y), p.z - RIM_PX, HOT)
-		draw_circle(Vector2(p.x, p.y), p.z * 0.55, DARK)
+	if not DeepLook.melts(data):
+		for p: Vector3 in pools:
+			draw_circle(Vector2(p.x, p.y), p.z, RIM)
+			draw_circle(Vector2(p.x, p.y), p.z - RIM_PX, HOT)
+			draw_circle(Vector2(p.x, p.y), p.z * 0.55, DARK)
 	for c: Vector2i in cold:
 		draw_colored_polygon(cold[c], CRUST if (c.x + c.y) % 2 == 0 else CRUST_PALE)
 	for c: Vector2i in cold:
