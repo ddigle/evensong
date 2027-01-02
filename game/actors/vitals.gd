@@ -13,6 +13,7 @@ extends RefCounted
 
 enum Life { ALIVE, DOWN, DEAD }
 
+const DASH_TURNS: int = 2
 const LIFE_NAMES: PackedStringArray = ["alive", "down", "dead"]
 
 var hp: int = Config.PLAYER_HP_MAX
@@ -24,6 +25,8 @@ var regen_tick: int = 0
 var dash_ticks: int = 0
 var dash_dir: Vector2i = Vector2i.ZERO
 var dash_cooldown: int = 0
+## How often this dash has turned (PlayerSim.turns_dash), 0..DASH_TURNS.
+var dash_turns: int = 0
 ## Stagger ticks left after a hit, and ticks no damage lands.
 var hurt_ticks: int = 0
 var invuln_ticks: int = 0
@@ -54,6 +57,7 @@ func copy() -> Vitals:
 	c.regen_tick = regen_tick
 	c.dash_ticks = dash_ticks
 	c.dash_dir = dash_dir
+	c.dash_turns = dash_turns
 	c.dash_cooldown = dash_cooldown
 	c.hurt_ticks = hurt_ticks
 	c.invuln_ticks = invuln_ticks
@@ -72,7 +76,7 @@ func copy() -> Vitals:
 
 func same_as(o: Vitals) -> bool:
 	return o != null and hp == o.hp and stamina == o.stamina and stamina_wait == o.stamina_wait \
-		and regen_tick == o.regen_tick and dash_ticks == o.dash_ticks and dash_dir == o.dash_dir \
+		and regen_tick == o.regen_tick and dash_ticks == o.dash_ticks and dash_dir == o.dash_dir and dash_turns == o.dash_turns \
 		and dash_cooldown == o.dash_cooldown and hurt_ticks == o.hurt_ticks and invuln_ticks == o.invuln_ticks \
 		and life == o.life and life_ticks == o.life_ticks and revive_ticks == o.revive_ticks \
 		and give_up_ticks == o.give_up_ticks and same_effects(o)
@@ -88,7 +92,7 @@ func same_wire(o: Vitals) -> bool:
 ## M6b: nor a buff or a poison (they count down on the player's frames like the other timers).
 func idle() -> bool:
 	return life == Life.ALIVE and stamina == Config.STAMINA_MAX and stamina_wait == 0 and regen_tick == 0 \
-		and dash_ticks == 0 and dash_dir == Vector2i.ZERO and dash_cooldown == 0 and hurt_ticks == 0 \
+		and dash_ticks == 0 and dash_dir == Vector2i.ZERO and dash_turns == 0 and dash_cooldown == 0 and hurt_ticks == 0 \
 		and invuln_ticks == 0 and flash_ticks == 0 and life_ticks == 0 and revive_ticks == 0 and give_up_ticks == 0 \
 		and not has_effects()
 
@@ -161,8 +165,7 @@ func reset(p_hp: int = Config.RESPAWN_HP) -> void:
 	stamina = Config.STAMINA_MAX
 	stamina_wait = 0
 	regen_tick = 0
-	dash_ticks = 0
-	dash_dir = Vector2i.ZERO
+	end_dash()
 	dash_cooldown = 0
 	hurt_ticks = 0
 	invuln_ticks = 0
@@ -172,6 +175,12 @@ func reset(p_hp: int = Config.RESPAWN_HP) -> void:
 	give_up_ticks = 0
 	flash_ticks = 0
 	clear_effects()
+
+
+func end_dash() -> void:
+	dash_ticks = 0
+	dash_dir = Vector2i.ZERO
+	dash_turns = 0
 
 
 func describe() -> String:

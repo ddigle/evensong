@@ -487,7 +487,7 @@ func _check_last_blow() -> void:
 	main._physics_process(TICK)
 	check(main.hud.fighting, "setup: he is after him")
 	a.hit_heretic(elite, 100000, main.player.get_instance_id())
-	var says: String = NamesKo.entries_new([&"elite_down"], 1)
+	var says: String = NamesKo.entries_new([&"elite_down"], 1, main.world_collection().there_are())
 	var early: int = 0
 	for i: int in Config.NOTE_CALM_TICKS - 10:
 		main._physics_process(TICK)

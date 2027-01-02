@@ -312,7 +312,62 @@ func _check_main() -> void:
 	p.vitals.hp = 30
 	p.tick_controls(Vector2i.ZERO, p.sim_position + Vector2(40, 0), true, false, false, TICK, false, false, false, -1, true)
 	check_eq(main.hud.refused_now(), "회복 물약이 없습니다", "none: said")
+	await _check_windows(main)
 	await _check_dry(main)
+
+
+static func _pressed(action: StringName) -> InputEventAction:
+	var e: InputEventAction = InputEventAction.new()
+	e.action = action
+	e.pressed = true
+	return e
+
+
+## In an open window the key drinks too, and the window stays; X takes the weapon in hand and back. Under the pause menu neither does anything.
+func _check_windows(main: Main) -> void:
+	var p: Player = main.player
+	_put(p.inventory, 20, HEAL, 4, COMMON)
+	_put(p.inventory, 2, &"torch", 3)
+	p.inventory.add(&"log", 4)  # else there is nothing to make by hand, and no window
+	p.inventory.select(2)
+	main._mark_tool()
+	p.inventory.select(0)
+	p.local_input = true
+	var left: int = 4
+	for open: Callable in [main.toggle_hand, main.toggle_collection] as Array[Callable]:
+		p.vitals.hp = 30
+		open.call()
+		check(p.ui_locked, "setup: a window is open")
+		main._unhandled_input(_pressed(&"drink_heal"))
+		await _physics(3)
+		check_eq([p.action_anim, p.action_item], [Config.DRINK_ANIM, HEAL], "the key in a window: he drinks")
+		main._unhandled_input(_pressed(&"drink_heal"))
+		await _physics(PlayerSim.action_ticks(Config.DRINK_ANIM) * 2 + 4)
+		left -= 1
+		check(p.ui_locked and p.inventory.count_of(HEAL) == left and p.vitals.hp == 30 + Config.POTION_HEAL_HP[COMMON], "one, and the window is still open (%d left, %d HP)" % [p.inventory.count_of(HEAL), p.vitals.hp])
+		p.vitals.hp = Config.PLAYER_HP_MAX
+		main.hud.clear_refusal()
+		main._unhandled_input(_pressed(&"drink_heal"))
+		await _physics(2)
+		check_eq(main.hud.refused_now(), NamesKo.refusal(Potions.WHY_FULL_HP), "full: said there too")
+		open.call()
+		check(not p.ui_locked, "setup: closed")
+	main.toggle_hand()
+	var held: int = p.inventory.selected
+	main._unhandled_input(_pressed(&"hotbar_swap"))
+	check(p.inventory.selected != held, "X in a window changes what is in hand (slot %d)" % p.inventory.selected)
+	main._unhandled_input(_pressed(&"hotbar_swap"))
+	check_eq(p.inventory.selected, held, "and back")
+	p.vitals.hp = 30
+	main.pause_menu.open()
+	main._unhandled_input(_pressed(&"drink_heal"))
+	main.pause_menu.close()
+	await _physics(4)
+	check_eq(p.inventory.count_of(HEAL), left, "under the pause menu: nothing")
+	if main.crafting_open():
+		main.close_crafting()
+	p.inventory.slots[20] = null
+	p.local_input = false
 
 
 ## `ticks` of the HUD's own with foes after him or not, `out` in the night or not. Whether the slot blinks after them.

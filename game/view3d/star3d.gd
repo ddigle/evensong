@@ -44,21 +44,25 @@ func setup(ground: Ground3D, rite: Rite3D) -> void:
 	add_child(_lamp)
 
 
-static func strip(beam: float) -> MeshInstance3D:
-	var uv: PackedVector2Array = [Vector2(0, -0.5), Vector2(1, -0.5), Vector2(1, 0.5), Vector2(0, -0.5), Vector2(1, 0.5), Vector2(0, 0.5)]
+static func strip(beam: float, pieces: int = 1) -> MeshInstance3D:
+	var uv: PackedVector2Array = []
+	for i: int in pieces:
+		var a: float = float(i) / pieces
+		var b: float = float(i + 1) / pieces
+		uv.append_array([Vector2(a, -0.5), Vector2(b, -0.5), Vector2(b, 0.5), Vector2(a, -0.5), Vector2(b, 0.5), Vector2(a, 0.5)] as Array[Vector2])
 	var pos: PackedVector3Array = []
 	pos.resize(uv.size())
 	var arr: Array = []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = pos
 	arr[Mesh.ARRAY_TEX_UV] = uv
-	var a: ArrayMesh = ArrayMesh.new()
-	a.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var made: ArrayMesh = ArrayMesh.new()
+	made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	var m: ShaderMaterial = ShaderMaterial.new()
 	m.shader = View3D.shader("res://view3d/star.gdshader")
 	m.set_shader_parameter(&"beam", beam)
 	var n: MeshInstance3D = MeshInstance3D.new()
-	n.mesh = a
+	n.mesh = made
 	n.material_override = m
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.custom_aabb = AABB(Vector3(-1e5, -1e3, -1e5), Vector3(2e5, 2e3, 2e5))  # the shader puts it

@@ -18,6 +18,7 @@ func run() -> Array[String]:
 	await _check_asked()
 	await _check_row()
 	await _check_name_row()
+	await _check_name_row(true)
 	for kind: int in KINDS:
 		await _check_played(kind)
 	return failures
@@ -396,9 +397,12 @@ func _check_row() -> void:
 
 ## The tower done, nothing else to say, and one name by a vow: the row's last word is the next name, for NAME_ROW_TICKS of a day as he sees it, and again the
 ## next day (test_vow has the rest of its rules).
-func _check_name_row() -> void:
+## `third`: under the line of the third way down, which stands all the time (Main._update_next_step).
+func _check_name_row(third: bool = false) -> void:
 	Village.new_kind = Village.Kind.OAK
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	if third:
+		main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--third-dungeon"]))
 	add_node(main)
 	await await_frames(3)
 	main.set_physics_process(false)
@@ -414,7 +418,7 @@ func _check_name_row() -> void:
 	main.day_clock.set_ticks(NOON)
 	_look(main)
 	_look(main)
-	main._next_done = true
+	main._next_done = not third
 	main._village_calls = &""
 	main._field_row = ""
 	main._relic_stands = true
@@ -429,9 +433,12 @@ func _check_name_row() -> void:
 			main._aside_said = ""
 			main._aside_looked = main._ticks_run
 			main._update_next_step()
+		if third:
+			return main.hud.next_hint
 		return main.hud.next_step[1] if main.hud.next_step.size() == 2 else ""
 	var name_row: String = NamesKo.hint_name(NamesKo.item(&"sword_t2"), Main.call_price(main._next_silver()), 50, true)
-	check_eq(row.call(Main.TOWER_ROW_AFTER), "", "nothing to say: not at once")
+	check_eq([row.call(Main.TOWER_ROW_AFTER), main._name_told], ["", 0], "nothing to say: not at once, and that is no time it was told")
+	check(not third or main.hud.next_step == PackedStringArray(["", NamesKo.next_enter(Config.MAP_DUNGEON3, main._way_down_to(Config.MAP_DUNGEON3))]), "third %s: under its line" % third)
 	check_eq([row.call(1), main._name_told], [name_row, 1], "then the next name, where the tower's shares were counted")
 	main.hud.set_open(true)
 	check_eq([row.call(600), main._name_told], [name_row, 1], "under the open bag he does not see it: not told")

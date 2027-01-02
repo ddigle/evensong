@@ -537,6 +537,8 @@ class Visit:
 			return out
 		out.text = tells_of_arms(id, p, inv)
 		if out.text.is_empty():
+			out.text = tells_of_ground(id, p)
+		if out.text.is_empty():
 			out.text = tells_of_tower(id, p)
 		if not out.text.is_empty():
 			return out
@@ -711,6 +713,15 @@ class Visit:
 		return line
 
 
+	## What `id` says of the third way down: the innkeeper, from the morning after it opened on, before her share of anything, once in a run of the game while what
+	## waits there stands ("": nothing; docs/design/life-third.md 1).
+	func tells_of_ground(id: StringName, p: WorldProgress) -> String:
+		if id != IDS[1] or feast or p == null or p.day_tier < Config.ENTRANCE3_TIER or _heard.has(NamesKo.GROUND_OPEN) or not WorldRules.third_waits(data):
+			return ""
+		hears(NamesKo.GROUND_OPEN)
+		return NamesKo.GROUND_OPEN
+
+
 	## What `id` says of the rare kinds that came with the altar's tier (Creatures.tier_of): the farmer, from the morning after it went up on, once, as long
 	## as none of them was taken yet ("": nothing). Which morning that is needs no saving: the day's tier (WorldProgress.day_tier) is the dawn's.
 	func tells_of_new_rare(id: StringName, p: WorldProgress) -> String:
@@ -821,7 +832,7 @@ static func lines_for(id: StringName, phase: int, p: WorldProgress, data: WorldD
 
 
 ## Whether a line's conditions hold: `phase` one of `at` (DayClock.Phase), the weather one of `sky` (Weather.Kind), the altar's tier `tier` or more / under `below`, the leader and the saint
-## fallen or not (`leader`, `saint`); in `data`'s village plot `plot` stands (it may wait past its tier) and the altar is `home` on the plaza.
+## fallen or not (`leader`, `saint`), the third way down open with what waits there alive or not (`ground`); in `data`'s village plot `plot` stands (it may wait past its tier) and the altar is `home` on the plaza.
 static func _holds(when: Dictionary, phase: int, p: WorldProgress, data: WorldData, sky: int) -> bool:
 	var skies: Array = when.get("sky", [sky])
 	if not skies.has(sky):
@@ -830,6 +841,8 @@ static func _holds(when: Dictionary, phase: int, p: WorldProgress, data: WorldDa
 		return false  # they stand at their doors then
 	var plot: StringName = when.get("plot", &"")
 	if data != null and (not Village.raised(data, plot) or when.has("home") and data.altar_rect != Village.altar_home(data)):
+		return false
+	if when.has("ground") and WorldRules.third_waits(data) != (when["ground"] == true):
 		return false
 	var tier: int = p.altar_tier if p != null else 0
 	var at: Array = when.get("at", [phase])
