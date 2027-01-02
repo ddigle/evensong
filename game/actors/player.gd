@@ -495,6 +495,26 @@ func aims() -> int:
 	return _aim_at(aim_point, held == null or Combat.attack_of(self, held.id) == null)
 
 
+## The aim code of the melee blow begun now, by the skill of slot `slot` or with what he holds, where the mouse is on a foe it reaches (CloseAim); else _aim_at's.
+func _blow_at(at: Vector2, slot: int = -1, skill: bool = false) -> int:
+	return CloseAim.of(self, at, slot, _aim_at(at, skill))
+
+
+## The same as he stands, for what shows it: make_frame's.
+func blows() -> int:
+	return _blow_at(aim_point)
+
+
+## Where the mouse was (_aim_at's code) as the blow with the aim code `_pointed_for` began (AimMark3D.tip_way).
+var _pointed: int = 0
+var _pointed_for: int = -1
+
+
+## The aim code of the mouse: as it was when what he does now began, as it is while he does nothing.
+func points() -> int:
+	return aims() if action_anim < 0 else _pointed if action_aim == _pointed_for else action_aim
+
+
 ## M4-fix: the drawn shot flies through the mouse.
 func _aim_at(at: Vector2, skill: bool) -> int:
 	return Combat.aim_code(at + (_aim_past if _aim_shoots(skill or action_skill == Skills.PIERCING_ARROW) else Vector2.ZERO) - Combat.aim_origin(sim_position))
@@ -922,9 +942,9 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		_buffer_drink = 0 if drink else 1 if heal_waits else maxi(_buffer_drink - 1, 0)
 		_click_walk = maxi(_click_walk - 1, 0) if input != Vector2i.ZERO else 0
 		var clicked: bool = _buffer_use > 0 and act_ready and not dash \
-			and held_blow.click_waits(fight, self, inventory.selected_stack(), _aim_at(mouse, false), aim_cell, input, _click_walk)
+			and held_blow.click_waits(fight, self, inventory.selected_stack(), _blow_at(mouse), aim_cell, input, _click_walk)
 		click_waits = clicked or _press_down > 0 and act_ready and not dash \
-			and held_blow.click_waits(fight, self, inventory.selected_stack(), _aim_at(mouse, false), aim_cell, input, _click_walk, true)
+			and held_blow.click_waits(fight, self, inventory.selected_stack(), _blow_at(mouse), aim_cell, input, _click_walk, true)
 		use_held = use_held and not click_waits
 		use_pressed = not drink_waits and not click_waits and _buffer_fires(_buffer_use, (act_ready or over and _drinks_by_hand()) and not dash and not skill_fires and not makes_way and not owes)
 		_buffer_use = 0 if use_pressed or click_waits and not clicked and _press_down >= HeldBlow.HELD_TICKS else 1 if drink_waits or click_waits else maxi(_buffer_use - 1, 0)
@@ -944,7 +964,6 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		mouse = skill_mouse(slot, mouse)
 		to_mouse = Pad.way(self, true)
 		by_stick = true
-	f.aim = _aim_at(mouse, skill)
 	# M9c: a SKILL's and a THROW's point on the wire, in whole px (the host's near-cursor pick, a point skill's point, a throw's
 	# landing): the skill kit below works from it too, so offline and the host resolve a press alike.
 	f.cursor = Vector2(NetProtocol.wire_point(mouse))
@@ -953,6 +972,10 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	aim_point = mouse
 	aim_sector = Aim.sector(to_mouse, aim_sector) if by_stick else Aim.mouse_sector(sim_position, mouse, aim_sector)
 	aim_cell = Aim.target_cell(sim_position, aim_sector)
+	f.aim = _blow_at(mouse, slot, skill)
+	if action_anim < 0 or slot >= 0:
+		_pointed = _aim_at(mouse, skill)
+		_pointed_for = f.aim
 	var free: bool = vitals.alive() and not mid_action()
 	var may_drink: bool = free or vitals.alive() and swing_over()
 	var selected: ItemStack = inventory.selected_stack()
@@ -1679,7 +1702,7 @@ func _skill_walks_on(fight: Arena, mouse: Vector2) -> bool:
 	var id: StringName = Skills.slot_skill(self, slot)
 	if not id in HeldBlow.SKILLS or not Skills.refusal(self, slot) in ["", Skills.WHY_BUSY]:
 		return false
-	return held_blow.skill_waits(fight, self, id, _aim_at(skill_mouse(slot, mouse), false), _skill_walks)
+	return held_blow.skill_waits(fight, self, id, _blow_at(skill_mouse(slot, mouse), slot), _skill_walks)
 
 
 ## Whether the swing playing has landed, so that a skill or a drink may begin in the place of the rest of it (Config.SKILL_CUTS_SWING). Their own rest stays.

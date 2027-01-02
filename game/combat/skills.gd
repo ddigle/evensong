@@ -739,21 +739,35 @@ static func on_ground(p: Player, id: StringName, cursor: Vector2) -> Vector2:
 	var a: Arena = p.arena_provider.call() if p.arena_provider.is_valid() else null
 	if a == null or id == POTION_THROW and s != null and throw_picks_ally(s.id):
 		return cursor
+	var feet: Vector2 = foe_at(a, cursor)
+	return (feet if feet != Vector2.INF else cursor).round()
+
+
+## The feet of the foe on whose body point `cursor` is, of two there the one in front (INF: nobody's); `reach`: only of those a melee blow of so many px from
+## the feet at `from` meets, turned to them.
+static func foe_at(a: Arena, cursor: Vector2, from: Vector2 = Vector2.INF, reach: float = 0.0) -> Vector2:
 	var under: PackedVector2Array = []
+	if a == null:
+		return Vector2.INF
 	for h: HereticSim in a.heretics:
-		if h.open() and _on_body(cursor, h.pos, Config.BODY_HIT_RADIUS_PX, Config.BODY_HIT_HEIGHT_PX):
+		if h.open() and _on_body(cursor, h.pos, Config.BODY_HIT_RADIUS_PX, Config.BODY_HIT_HEIGHT_PX) and _meets(a, from, h.pos, reach):
 			under.append(h.pos)
 	for c: CreatureSim in a.hunted():
-		if c.alive() and _on_body(cursor, c.pos, c.num_f("hit_radius_px"), c.num_f("hit_height_px")):
+		if c.alive() and _on_body(cursor, c.pos, c.num_f("hit_radius_px"), c.num_f("hit_height_px")) and _meets(a, from, c.pos, reach):
 			under.append(c.pos)
 	var leader: BossSim = a.boss.sim if a.boss != null else null
-	if leader != null and leader.open_to_hits() and _on_body(cursor, leader.pos, leader.own("hit_radius_px"), leader.own("hit_height_px")):
+	if leader != null and leader.open_to_hits() and _on_body(cursor, leader.pos, leader.own("hit_radius_px"), leader.own("hit_height_px")) \
+			and _meets(a, from, leader.pos, reach + leader.own("melee_bonus_px")):
 		under.append(leader.pos)
-	var feet: Vector2 = cursor
+	var feet: Vector2 = Vector2.INF
 	for i: int in under.size():
 		if i == 0 or (under[i] - feet).dot(Combat.lifted(1.0)) < 0.0:
 			feet = under[i]
-	return feet.round()
+	return feet
+
+
+static func _meets(a: Arena, from: Vector2, feet: Vector2, reach: float) -> bool:
+	return from == Vector2.INF or Combat.melee_hits(a.data, from, feet - from, feet, reach, 360.0)
 
 
 ## Light and mist to stand in: put down where friends are, who may stand behind a foe.
