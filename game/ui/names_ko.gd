@@ -2356,6 +2356,7 @@ const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetP
 	NetProtocol.Note.DEER_PASS: DEER_PASS, NetProtocol.Note.SHRINE_CRIES: SHRINE_CRIES,
 	NetProtocol.Note.AMBUSH_MORE: "",  # by what has become of the ring: AMBUSH_MORE
 	NetProtocol.Note.LAMPS_NIGHT: ROAD_RELIT,  # never shown: a villager says how it was (NIGHT_ENDED)
+	NetProtocol.Note.FIRST_FIELD: FIELD_RIPE,  # never shown by it: each machine says it when he may be called (Main._step_first_field)
 	NetProtocol.Note.FELLED: "전투불능이 되었습니다"}  # never shown: down() says it
 ## Those of them that come at him or his place, with something still to be done about it (Hud.warn).
 const TOLD_WARNS: Array[int] = [NetProtocol.Note.AMBUSHED, NetProtocol.Note.TOMB_WARNED, NetProtocol.Note.TOMB_OPENED, NetProtocol.Note.RUNNER_RUNS,
@@ -2735,6 +2736,11 @@ static func no_tool(tool: StringName, lack: RightTool.Lack) -> String:
 static func field_row(at: FirstField.At, way: String, n: int) -> String:
 	var line: String = (FIELD_SOW_HERE if way.is_empty() else FIELD_SOW) if at == FirstField.At.GIVEN else FIELD_REAP_HERE if way.is_empty() else FIELD_REAP
 	return line.format({"way": way, "n": n, "all": FirstField.SEEDS})
+
+
+## His words with what he gives (FirstField.gifts).
+static func field_given(its: Array) -> String:
+	return FIELD_SICKLE if its.size() > 1 else FIELD_GIVEN
 
 
 static func with_swap(line: String) -> String:

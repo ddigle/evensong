@@ -26,8 +26,19 @@ func _check_steps() -> void:
 	check_eq(to.call(At.GIVEN, Vector3i(9, 1, 0), 2), At.GIVEN, "two to sow yet")
 	check_eq(to.call(At.GIVEN, Vector3i(7, 3, 0), 5), At.GROWS, "three sown, whatever else he carries")
 	check_eq(to.call(At.GIVEN, Vector3i(9, 1, 0), 0), At.GROWS, "the rest sold: what is sown counts")
-	check_eq(to.call(At.GIVEN, Vector3i(10, 0, 0), 0), At.OVER, "all sold or thrown away: over")
-	check_eq(to.call(At.GIVEN, Vector3i(10, 0, 0), 3, true, FirstField.SOWS_NIGHTS), At.OVER, "never sown: over after some nights")
+	check_eq(to.call(At.GIVEN, Vector3i(10, 0, 0), 0), At.GIVEN, "none in a bag and none sown: the night tells")
+	check_eq(to.call(At.GIVEN, Vector3i(10, 0, 0), 3, true, FirstField.SOWS_NIGHTS), At.GIVEN, "never sown: his still")
+	check(not FirstField.asks_to_sow(p), "but he is no longer asked to")
+	check_eq(to.call(At.GIVEN, Vector3i(9, 1, 0), 2, true, FirstField.SOWS_NIGHTS), At.GROWS, "one sown by then: it is looked after")
+	var night: Callable = func(was: At, sown: bool, seeds: int, stays: bool, nights: int = 0) -> Array:
+		p.tales[FirstField.KEY] = was + nights * FirstField.NIGHT
+		FirstField.night_over(p, sown, seeds, stays)
+		return [FirstField.at(p), p.tale(FirstField.KEY) / FirstField.NIGHT]
+	check_eq(night.call(At.GIVEN, false, 0, true), [At.OVER, 0], "sold or thrown away: over")
+	check_eq(night.call(At.GIVEN, false, 0, false, 2), [At.NONE, 0], "gone with him: another is given three")
+	check_eq(night.call(At.GIVEN, false, 3, false), [At.GIVEN, 1], "a friend has some")
+	check_eq(night.call(At.GIVEN, true, 0, false), [At.GIVEN, 1], "one is sown")
+	check_eq(night.call(At.GIVEN, false, 3, true, FirstField.MOST_NIGHTS), [At.GIVEN, FirstField.MOST_NIGHTS], "the number does not grow for ever")
 	check_eq(to.call(At.GIVEN, Vector3i(0, 2, 0), 1), At.GROWS, "no room in the garden for the last")
 	check_eq(to.call(At.GROWS, Vector3i(7, 1, 2), 0), At.GROWS, "one grows yet")
 	check_eq(to.call(At.GROWS, Vector3i(7, 0, 3), 0, false), At.GROWS, "ripe by night, or in the middle of something: not told yet")
@@ -149,13 +160,44 @@ func _check_played(who: String) -> void:
 	PM.step_main(main, Main.ERRAND_LOOK_TICKS)
 	main._update_next_step()
 	check_eq(main.hud.next_hint, NamesKo.field_row(At.RIPE, "", 3), "%s: --test-seeds=ripe: by them, and the screen says so" % who)
-	main.net.role = NetSession.Role.HOST
-	PM.step_main(main, 0)
-	main._step_first_field()
-	check(main._field_row.is_empty() and FirstField.at(p) == At.RIPE, "%s: nothing of it in a session" % who)
-	main.net.role = NetSession.Role.OFFLINE
+	_check_told(main, who)
 	main.queue_free()
 	await await_frames(2)
+
+
+## A guest's machine: it goes by the host's word (Main._field_heard), and what it shows is for who has seeds, or a sickle.
+func _check_told(main: Main, who: String) -> void:
+	var p: WorldProgress = main.world_progress()
+	var inv: Inventory = main.player.inventory
+	var look: Callable = func() -> String:
+		main._ticks_run = 0
+		main._step_first_field()
+		return main._field_row
+	var told: Callable = func(text: String) -> int: return Array(main.hud._note_texts).count(text) + main.hud._kept_back.map(main.hud._words_of).count(text)
+	main.net.role = NetSession.Role.CLIENT
+	main._field_knows = 0
+	inv.clear()
+	inv.add(Farming.SICKLE, 1)
+	var before: int = told.call(NamesKo.FIELD_RIPE)
+	main._field_heard(At.RIPE, false)
+	check_eq([look.call(), told.call(NamesKo.FIELD_RIPE)], [NamesKo.field_row(At.RIPE, "", 3), before + 1], "%s, a guest: told that it is ripe" % who)
+	main._field_heard(At.RIPE, false)
+	look.call()
+	check_eq(told.call(NamesKo.FIELD_RIPE), before + 1, "%s, a guest: once, though he is told again as he comes up" % who)
+	main._field_heard(At.GIVEN, false)
+	check_eq(look.call(), "", "%s, a guest: a friend has the seeds" % who)
+	inv.add(FirstField.SEED, 1)
+	look.call()
+	check(not main._field_row.is_empty(), "%s, a guest: so has he" % who)
+	inv.clear()
+	main._field_heard(At.RIPE, false)
+	check_eq(look.call(), "", "%s, a guest: no sickle, no row" % who)
+	for his: bool in [false, true]:
+		main._field_heard(At.RIPE, false)
+		main._field_praise = 0
+		main._field_heard(At.OVER, his)
+		check_eq([main._field_praise > 0, FirstField.at(p), look.call()], [his, At.OVER, ""], "%s, a guest: cut, by him %s" % [who, his])
+	main.net.role = NetSession.Role.OFFLINE
 
 
 ## What he gives to whom (FirstField.gifts), on a day he gives.

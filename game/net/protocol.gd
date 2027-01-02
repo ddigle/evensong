@@ -768,13 +768,15 @@ const SHOT_EVENTS_MAX: int = 255
 ## the one over his down bars says it.
 ## LAMPS_NIGHT: told on every map as the day breaks after a night in which a lamp of the pilgrims' road was out: how it ended (LampNight.End), and for its cell
 ## (x, 0): who stood by as the one who did it fell, a bit for each slot (LampNight.by). No line of its own: a villager speaks of it.
+## FIRST_FIELD: how far the farmer's three seeds have come (the number, FirstField.KEY's), told on every map as it changes, and to who comes to the surface
+## while there is something to do; for its cell (x, 0) as it is over: who sowed or cut there, a bit for each slot (FirstField.by; 0: it came to nothing).
 ## AMBUSH_MORE: the ring an ambush won leaves (Ambush.Ring), its room's middle; which of them and how many waves it has called (Ambush.told_of).
 enum Note { AMBUSHED, AMBUSH_BEATEN, TOMB_WARNED, TOMB_OPENED, TOMB_WON, RUNNER_RUNS, RUNNER_CAUGHT, RUNNER_CAME,
 	MEAL_REFUSED, CALL_STANDS, CALL_PAID, CALL_REFUSED, CALL_WON, CALL_SHARE_LEFT,
 	CHAPEL_SEEN, CHAPEL_BROKEN, CHAPEL_DONE,
 	PROCESSION_COMES, PROCESSION_PRAYS, PROCESSION_STOPPED, PROCESSION_DONE, PROCESSION_NONE, DAY_MARK_FELL,
 	CAME_TO_NOTHING, PACK_HOWLS, HAULER_RUNS, HAULER_CAUGHT, HAULER_GONE, PACK_DEN, DEN_QUIET, DEER_PASS, SHRINE_CRIES, FELLED, AMBUSH_MORE,
-	LAMPS_NIGHT }
+	LAMPS_NIGHT, FIRST_FIELD }
 const NOTE_SIZE: int = 8
 const NOTE_NOWHERE: int = 0xFFFF
 ## 2-4a (v18): the heretics' events (ShotEvent.Kind FOE_BOLT to ASH_SHRINE, in order): their names (counts, logs), their bytes with the kind byte,

@@ -75,6 +75,9 @@ class Asked:
 	var day: int = 0
 	var money: int = 0
 	var dry: int = 0
+	## How many of the farmer's seeds and of his sickle the bag had (FirstField).
+	var seeds: int = 0
+	var sickles: int = 0
 	var until: int = 0
 	var late: int = 0
 	## A share of the bell tower (Belfry): of which stage, and how much of it the bag had then (stage 0: a request of the day).

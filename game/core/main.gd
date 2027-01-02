@@ -3354,7 +3354,7 @@ func talk_to(id: StringName) -> void:
 		if not seeds.is_empty():
 			FirstField.give(world_progress(), player.inventory, seeds)
 			r.gifts = r.gifts + seeds
-		_thanked(id, r, _favour(id) if seeds.is_empty() else NamesKo.FIELD_SICKLE if seeds.size() > 1 else NamesKo.FIELD_GIVEN)
+		_thanked(id, r, _favour(id) if seeds.is_empty() else NamesKo.field_given(seeds))
 	else:
 		folk.say(id, r.text)
 
@@ -3408,6 +3408,8 @@ func _ask_hand(id: StringName, r: VillagerTalk.Request) -> void:
 	_asked.day = world_progress().day
 	_asked.money = Shop.money_in(player.inventory)
 	_asked.dry = VillageFavour.dry_plots(world.data).size()
+	_asked.seeds = player.inventory.count_of(FirstField.SEED)
+	_asked.sickles = player.inventory.count_of(Farming.SICKLE)
 	_asked.until = _ticks_run + BLOW_WAIT_TICKS
 	net.queue_op(request(NetProtocol.Op.HAND, VillagerTalk.IDS.find(id), world_progress().day & 0xFF))
 
@@ -3426,7 +3428,10 @@ func _await_hand() -> void:
 		_asked = null
 		if not over:
 			_served_seen.append(a.id)
-		_thanked(a.id, VillagerTalk.given(a.id, a.r, p), _favour_words(a.id, a.dry) if current_map == Config.MAP_SURFACE else "")
+		var r: VillagerTalk.Reply = VillagerTalk.given(a.id, a.r, p)
+		var seeds: Array = FirstField.came(a, r.gifts, player.inventory)
+		r.gifts = r.gifts + seeds
+		_thanked(a.id, r, "" if current_map != Config.MAP_SURFACE else _favour_words(a.id, a.dry) if seeds.is_empty() else NamesKo.field_given(seeds))
 	elif not over and p.served.has(a.id):
 		a.late += 1
 		_asked = null if a.late > SILVER_LATE_TICKS else a  # _note_served tells of it
@@ -5743,6 +5748,9 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 			visit.night_felled = net.local != null and (cell.x >> net.local.slot & 1) == 1
 		lamp_night.his = false
 		return
+	if note == NetProtocol.Note.FIRST_FIELD:
+		_field_heard(n, net.local != null and (maxi(cell.x, 0) >> net.local.slot & 1) == 1)
+		return
 	if hud == null or player == null:
 		return
 	if _in_session():
@@ -6454,49 +6462,68 @@ func _may_call_up() -> bool:
 			or f != null and f.room != null and f.room.has_room() and player.sim_position.distance_to(f.room.home_feet()) < WAITS_LEADER_TILES * Config.TILE)
 
 
-## The farmer's three seeds (FirstField), alone: the day this machine saw last, and what the row under the line says of them.
-var _field_day: int = -1
+## The farmer's three seeds (FirstField): this run's looks at it, alone (in a session the host's: SessionHost.first_field); what the row under the line says of
+## them; how far they are as this machine was told last; and whether what is ripe is still to be told here.
+var _field: FirstField = FirstField.new()
 var _field_row: String = ""
 var _field_side: int = -1
+var _field_knows: int = 0
+var _field_ripe: bool = false
 ## For so many looks more the farmer has his praise to say, once nobody speaks and he sees him; PROVISIONAL: about ten seconds.
 const PRAISE_LOOKS: int = 20
 var _field_praise: int = 0
 
 
 func _step_first_field() -> void:
+	if _ticks_run % ERRAND_LOOK_TICKS != 0:
+		return
 	var p: WorldProgress = world_progress()
-	if _field_praise > 0 and _ticks_run % ERRAND_LOOK_TICKS == 0:
+	if _field_praise > 0:
 		_field_praise -= 1
 		if folk != null and player.data == world.data and folk.can_say(FirstField.WHO, player.sim_position, StrawWord.SEES_PX):
 			_field_praise = 0
 			folk.hail(FirstField.WHO, NamesKo.FIELD_PRAISE)
-	if not FirstField.runs(p) or _in_session():
-		_field_row = ""
-		_field_day = -1
-		return
 	var land: GameWorld = _live_world(Config.MAP_SURFACE)
-	if _ticks_run % ERRAND_LOOK_TICKS != 0 or land == null or land.data == null or not ensure_farm(Config.MAP_SURFACE):
+	if p == null or land == null or land.data == null:
+		_field_row = ""
 		return
-	if _field_day >= 0 and p.day > _field_day:
-		FirstField.night_over(p)
-	_field_day = p.day
-	var was: FirstField.At = FirstField.at(p)
-	if was != FirstField.At.RIPE:
-		VillageFavour.water(land.data, farms[Config.MAP_SURFACE], land.apply_edit)
-	var garden: Vector3i = FirstField.plots(land.data)
-	# what is ripe by night is told of in the morning, and not in the middle of what keeps him below
-	var may_tell: bool = day_clock.phase() == DayClock.Phase.DAY and (current_map == Config.MAP_SURFACE or _may_call_up())
-	var now: FirstField.At = FirstField.step(p, garden, player.inventory.count_of(FirstField.SEED), may_tell)
-	_field_row = _field_says(land.data, now, garden) if player.data == land.data else ""
-	if now == was:
-		return
-	print("EVENSONG_FIELD %s day=%d at=%d garden=%s" % [FirstField.At.keys()[now], p.day, day_clock.ticks, garden])
-	if now == FirstField.At.RIPE:
+	var called: bool = current_map == Config.MAP_SURFACE or _may_call_up()  # not in the middle of what keeps him below
+	if not _in_session():
+		if not ensure_farm(Config.MAP_SURFACE):
+			return
+		var bags: Dictionary[String, Inventory] = {player.class_id(): player.inventory}
+		var was: FirstField.At = FirstField.at(p)
+		# what is ripe by night is told of in the morning
+		var now: FirstField.At = _field.look(land.data, farms[Config.MAP_SURFACE], land.apply_edit, bags, called and day_clock.phase() == DayClock.Phase.DAY)
+		if now != was:
+			print("EVENSONG_FIELD %s day=%d at=%d garden=%s" % [FirstField.At.keys()[now], p.day, day_clock.ticks, FirstField.plots(land.data)])
+			_field_turns(now, FirstField.plots(land.data).z == 0 and world_collection().progress_of(&"crops_reaped") > 0)
+		_field_knows = p.tale(FirstField.KEY)
+	if _field_ripe and called:
+		_field_ripe = false
 		hud.note_while(func() -> String: return NamesKo.FIELD_RIPE if FirstField.at(world_progress()) == FirstField.At.RIPE else "")
-	elif now == FirstField.At.OVER and garden.z == 0 and world_collection().progress_of(&"crops_reaped") > 0:
+	_field_row = _field_says(land.data, FirstField.at(p), FirstField.plots(land.data)) if FirstField.runs(p) and player.data == land.data else ""
+
+
+## It has come to `now`; `his`: and it is over because it was cut, and he had a hand in it.
+func _field_turns(now: FirstField.At, his: bool) -> void:
+	_field_ripe = now == FirstField.At.RIPE
+	if now == FirstField.At.OVER and his and hud != null:
 		var table: bool = _made(Crafting.ALCHEMY, player.inventory, _next_met, [])
 		hud.note_while(func() -> String: return NamesKo.field_done(table))
 		_field_praise = PRAISE_LOOKS
+
+
+## The host's word of it, in a session (NetProtocol.Note.FIRST_FIELD): said again to who comes up, whose surface is a new one then.
+func _field_heard(n: int, his: bool) -> void:
+	var p: WorldProgress = world_progress()
+	if p == null:
+		return
+	if _guest():
+		p.tales[FirstField.KEY] = n
+	if n != _field_knows:
+		_field_knows = n
+		_field_turns(FirstField.at(p), his)
 
 
 func _field_says(d: WorldData, at: FirstField.At, garden: Vector3i) -> String:
@@ -6504,6 +6531,10 @@ func _field_says(d: WorldData, at: FirstField.At, garden: Vector3i) -> String:
 		return ""
 	var tool: StringName = FirstField.SEED if at == FirstField.At.GIVEN else Farming.SICKLE
 	var inv: Inventory = player.inventory
+	if at == FirstField.At.GIVEN and (inv.count_of(tool) == 0 or not FirstField.asks_to_sow(world_progress())):
+		return ""  # a friend has them, or he has been asked long enough
+	if at == FirstField.At.RIPE and (garden.z == 0 or _in_session() and RightTool.lack(inv, tool) == RightTool.Lack.NONE):
+		return ""  # a friend with a sickle cuts them
 	if not range(inv.hotbar_size).any(func(i: int) -> bool: return inv.stack_at(i) != null and Gear.base(inv.stack_at(i).id) == tool):
 		return NamesKo.no_tool(tool, RightTool.lack(inv, tool))
 	var c: Vector2i = FirstField.middle(d)

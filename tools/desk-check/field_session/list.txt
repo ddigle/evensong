@@ -1,0 +1,2 @@
+script|film.gd|--host=24715 --net-start=1 --class=paladin --village=oak --seed=8 --test-no-spawns --test-no-creatures --weather=clear --bot=wait:99999
+script|film2.gd|--join=127.0.0.1:24715 --class=archer --bot=wait:99999

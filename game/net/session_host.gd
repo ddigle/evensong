@@ -381,6 +381,8 @@ var spread: CorruptionSpread = null
 var star: FallingStar = FallingStar.new()
 ## How the night goes for the lamps of the pilgrims' road: who was on the surface or not, every machine is told as the day breaks (_break_day).
 var lamp_night: LampNight = LampNight.new()
+var first_field: FirstField = FirstField.new()
+var _field_told: int = -1  # its number as the guests know it
 ## And on the night many fall, all of them (Main shows its own player the same).
 var shower: StarShower = StarShower.new()
 var kinds_seen: Dictionary[String, int] = {}
@@ -1668,6 +1670,11 @@ func _hand(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	var watered: int = 0
 	if id == &"farmer" and not share:
 		watered = VillageFavour.water(p.data, farm_of(Config.MAP_SURFACE), func(e: EditLog.WorldEdit) -> void: apply_world_edit(e, Config.MAP_SURFACE))
+		var seeds: Array = FirstField.gifts(p.data, p.inventory)
+		if not seeds.is_empty():
+			FirstField.give(progress, p.inventory, seeds)
+			first_field.by = 0
+			s.log_event("first_field", "slot=%d day=%d sickle=%s" % [m.slot, progress.day, seeds.size() > 1])
 	p.inventory.changed.emit()
 	m.count_done("hand")
 	m.inventory_dirty = true
@@ -2146,6 +2153,7 @@ func tick(action: NetBot.Action, now: int) -> void:
 	_step_prayer()  # M10b: after the combat and the carriers (a hit this tick is the prayer's), like offline Main
 	_step_spread()  # 2-4a: then the spread (the farms read the corruption this tick left), like offline Main
 	_step_farms()  # M5c: after the players and the arenas, like offline (Main: players, combat, farms)
+	_step_first_field()
 	_step_forests()  # M7c: then the stumps grow back (offline Main: farms, forests)
 	_step_dusts()  # R89
 	for slot: int in s.slots():
@@ -2643,6 +2651,8 @@ func send_combat_snapshot(peer: int, map: int) -> void:
 		var below: Arena = arenas.get(under, null)
 		if below != null and below.mark != null and below.mark.gone():
 			flying.append(_note_event(NetProtocol.Note.DAY_MARK_FELL, Walls.NO_CELL, DayMark.day_byte(below.mark.spot.day), under))
+	if map == Config.MAP_SURFACE and FirstField.runs(world_progress()):
+		flying.append(_note_event(NetProtocol.Note.FIRST_FIELD, Vector2i.ZERO, world_progress().tale(FirstField.KEY), map))
 	if a.herd != null and a.herd.deer.crosses():
 		var at: Vector2 = a.herd.deer.at
 		flying.append(_note_event(NetProtocol.Note.DEER_PASS, Aim.feet_cell(at), Procession.compass(at - a.herd.data.altar_center_px()), map))
@@ -2996,6 +3006,27 @@ func _step_farms() -> void:
 				s.log_event("field", "map=%d at=%d,%d %s" % [map, e.cell.x, e.cell.y, now.describe()])
 
 
+## The farmer's three seeds (FirstField), as Main._step_first_field alone; everyone is told as it goes on.
+func _step_first_field() -> void:
+	var p: WorldProgress = world_progress()
+	var farm: Farm = farm_of(Config.MAP_SURFACE) if p != null and s.tick % Main.ERRAND_LOOK_TICKS == 0 else null
+	if farm == null:
+		return
+	if _field_told < 0:
+		_field_told = p.tale(FirstField.KEY)  # as the world was opened: who comes hears of it as he comes
+	var bags: Dictionary[String, Inventory] = {}
+	for m: NetMember in s.members.values():
+		if m.player != null:
+			bags[m.class_id] = m.player.inventory
+	first_field.look(farm.data, farm, func(e: EditLog.WorldEdit) -> void: apply_world_edit(e, Config.MAP_SURFACE), bags, day.phase() == DayClock.Phase.DAY)
+	var n: int = p.tale(FirstField.KEY)
+	if n == _field_told:
+		return
+	_field_told = n
+	var over: bool = FirstField.at(p) == FirstField.At.OVER and FirstField.plots(farm.data).z == 0
+	tell(NetProtocol.Note.FIRST_FIELD, Vector2i(first_field.by if over else 0, 0), n, Config.MAP_SURFACE, true)
+
+
 ## A seed's USE: request rate (like a torch), then Farm.plant on the member's map (● R37: the poison herb's seeds the
 ## herbalist only; tilled soil in reach, nothing planted there, where it would grow). The owner gets its inventory.
 func _plant(m: NetMember, frame: NetProtocol.InputFrame) -> void:
@@ -3014,6 +3045,7 @@ func _plant(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	for e: EditLog.WorldEdit in r.edits:
 		apply_world_edit(e, m.map_id)
 	m.count_done("plant")
+	first_field.worked(p.data, m.slot, frame.cell)
 	m.inventory_dirty = true
 	_changed = true
 	s.log_event("farm", "slot=%d map=%d what=plant at=%d,%d class=%s item=%s field=%s" % [m.slot, m.map_id, frame.cell.x,
@@ -3055,6 +3087,8 @@ func _farmed(m: NetMember, r: Farm.Result, what: String, c: Vector2i) -> void:
 	for e: EditLog.WorldEdit in r.edits:
 		apply_world_edit(e, m.map_id)
 	m.count_done(what)
+	if what == "harvest":
+		first_field.worked(m.player.data, m.slot, c)
 	_changed = true
 	var extra: String = ""
 	if what == "harvest":
