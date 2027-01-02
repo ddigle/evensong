@@ -206,6 +206,7 @@ func _check_throw(main: Main, off: Vector2i) -> void:
 	_hold_torches(p, 3)
 	_aim_at(p, c)
 	await _ticks(2)
+	main.marker.refresh()  # it is set as a frame is drawn: under load none is in two ticks
 	check_eq([main.marker.look, Vector2i(main.marker.position) / Config.TILE], [TargetMarker.Look.AIM, p.aim_cell], "no Shift: the tile beside him")
 	_shift(true)
 	await _ticks(2)
