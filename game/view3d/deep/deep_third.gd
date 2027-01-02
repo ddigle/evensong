@@ -14,8 +14,9 @@ const CRYSTALS: int = 8
 const IN_FACE: Rect2 = Rect2(120, 1264, 28, 28)
 const STANDING: Rect2 = Rect2(120, 1232, 28, 30)
 const APART: float = 30.0
-## Iron and silver lie so together in it: which of DeepCut.LUMPS, and where (units).
-const LUMPS: PackedInt32Array = [2, 7, 5, 1, 0, 3]
+const METAL_LIGHT: float = 0.22  ## of iron and silver: by red lava alone silver was pink, as the third ore
+## Iron and silver lie so together in it: the small ones of DeepCut.LUMPS, and where a few of them and a few of any lie (units).
+const LUMPS: PackedInt32Array = [2, 4, 6, 7]
 const LUMPS_AT: Array[Vector2] = [Vector2(-0.26, 0.20), Vector2(0.30, -0.24), Vector2(0.24, 0.16), Vector2(-0.20, -0.16), Vector2(0.10, -0.12), Vector2(-0.02, 0.06)]
 const OWN_LIGHT: float = 0.30  ## of the ore
 const CRACK_LIGHT: float = 0.25  ## of their broken edges: on stone this dark one saw nothing of a wall being mined
@@ -33,19 +34,21 @@ const STANDS_OUT: float = 0.32
 const FRONT: float = 0.2  ## so far (units) before the wall's own plane the widest column's front stands (DeepCut.before)
 const SIDES: Array[float] = [0.55, 0.42]  ## how dark a column's sides are over the rock behind it
 const BACK: float = 0.75
-const STEP_DARK: float = 0.85
+const STEP_DARK: float = 0.8
+const CORNER: float = 0.75  ## of a wall's height: what stands in front of its end and is lower throws no dark on it
 const STEPS_FROM: float = 0.15  ## units: where the rock steps down by more to other rock, columns stand there too
 const STEEP_FROM: float = 0.2  ## units a tile: where its top falls by more, it breaks into the heads of columns (heads)
+const FAR_FROM: float = 3.0  ## tiles from a floor: nearer than that every top does. With large even stones on it, as on the floor, it looked like one could walk up there
 ## Their lattice: four to a tile, by their middles; a head is so wide and so deep (half, units). Their heights go by steps of so many dots, several to a step,
 ## give or take a few; the slope itself lies so far under them, in the dark.
 const HEADS: Array[Vector2] = [Vector2(0.25, 0.125), Vector2(0.25, 0.625), Vector2(0.75, 0.375), Vector2(0.75, 0.875)]
 const HEAD_TOP: Rect2 = Rect2(400, 1262, 22, 16)  ## in the stones' picture
-const HEAD_LIGHT: Vector2 = Vector2(0.55, 1.25)  ## of one on the floor's level, and of one so high (units) as a wall is: how high they stand was not to be told
+const HEAD_LIGHT: Vector2 = Vector2(0.45, 1.2)  ## of one on the floor's level, and of one so high (units) as a wall is: how high they stand was not to be told
 const HEAD_HIGH: float = 1.9
 const HEAD_SIDES: Array[float] = [0.62, 0.42]
 const HEAD: Vector2 = Vector2(1.0 / 3.0, 0.25)
 const HEAD_STEP: float = 8.0
-const HEAD_UP: float = 3.0
+const HEAD_UP: float = 5.0
 const SUNK: float = 0.3
 const SUNK_DARK: float = 0.06
 const STEP_LIGHT: float = 0.15  ## of its own a step of the rock down to other rock has, as the tops have: it was a black hole between them
@@ -107,10 +110,29 @@ static func _face(m: DeepMason, s0: int, p: Vector2i, out: Vector2, high: Vector
 	for i: int in 4:
 		var left: bool = i == 0 or i == 3
 		t.append(DeepCut.uv(picture * DeepMason.TILE + (p.x if left else p.y), DeepCut.RAW_ROW + FOOT - at[i].y / DeepCut.DOT))
-		c.append(tint * (STEP_DARK if m.plan.rock(m._tile.x + DeepShape.STEPS[m._side].x, m._tile.y + DeepShape.STEPS[m._side].y) else m._dark(s.x if left else s.y, at[i].y)))
+		c.append(tint * _dark(m, s.x if left else s.y, at[i].y))
 	m.cut.solid.brim = -Vector4.ONE  # rock.gdshader: the upper half of that picture
 	m.cut.solid.quad(at[0], at[1], at[2], at[3], normal, t[0], t[1], t[2], t[3], c[0], c[1], c[2], c[3], m._turned)
 	m.cut.solid.brim = Vector4.ZERO
+
+
+## How light a place on the wall is, `s` along it and `up`: darker at its foot and in a corner (DeepMason._dark, but only where what stands in the corner is a wall
+## too: beside low rock there was a black column in the light of a torch).
+static func _dark(m: DeepMason, s: float, up: float) -> float:
+	var f: Vector2i = m._tile + DeepShape.STEPS[m._side]
+	if m.plan.rock(f.x, f.y):
+		return STEP_DARK
+	var k: float = 0.66 + 0.34 * smoothstep(0.0, 0.9, up)
+	var way: Vector2i = DeepCut.along(m._side)
+	var s0: float = m._tile.x if DeepCut.across(m._side) else m._tile.y
+	var own: Vector2 = m.cut.shape.high(m._tile.x, m._tile.y)
+	for end: int in 2:
+		var n: Vector2i = f + way * (end * 2 - 1)
+		if m.plan.rock(n.x, n.y):
+			var its: Vector2 = m.cut.shape.high(n.x, n.y)
+			if its.x + its.y > (own.x + own.y) * CORNER:
+				k *= 0.62 + 0.38 * smoothstep(0.0, 0.75, s0 + 1.0 - s if end == 1 else s - s0)
+	return k
 
 
 ## A column's top, and its two sides where it stands over the rock behind it.
@@ -141,8 +163,9 @@ static func _cap(m: DeepMason, s0: int, p: PackedInt32Array, front: float, high:
 			DeepCut.uv(from.x + 12, from.y + 18), DeepCut.uv(from.x + 12, from.y + 4), DeepCut.uv(from.x + 2, from.y + 4), t, t, t, t, m._turned == (end == 1))
 
 
-static func is_steep(tall: Vector4) -> bool:
-	return maxf(maxf(tall.x, tall.y), maxf(tall.z, tall.w)) - minf(minf(tall.x, tall.y), minf(tall.z, tall.w)) > STEEP_FROM
+## `far`: how far its corners lie from a floor (DeepShape.far).
+static func breaks(tall: Vector4, far: Vector4) -> bool:
+	return minf(minf(far.x, far.y), minf(far.z, far.w)) < FAR_FROM or maxf(maxf(tall.x, tall.y), maxf(tall.z, tall.w)) - minf(minf(tall.x, tall.y), minf(tall.z, tall.w)) > STEEP_FROM
 
 
 ## The top of rock (x, y) as the flat heads of columns that step down with it: a picture laid on a slope was squeezed there.
@@ -168,7 +191,7 @@ static func heads(cut: DeepCut, x: int, y: int, tall: Vector4, lit: PackedColorA
 		var c: Vector2 = HEADS[k]
 		var n: Vector2i = Vector2i((c * DeepShape.NET).floor())
 		var own: float = DeepPlan.hash01(x * 2 + k, y * 3 + 17)
-		var high: float = (roundf((cut.shape.top(tall, x, y, n.x, n.y).y + cut.shape.top(tall, x, y, n.x, n.y + 1).y) * 0.5 / DeepCut.DOT / HEAD_STEP + (own - 0.5) * 0.4) * HEAD_STEP + floorf(fposmod(own * 7.0, 1.0) * (HEAD_UP + 1.0)) - 1.0) * DeepCut.DOT
+		var high: float = (roundf((cut.shape.top(tall, x, y, n.x, n.y).y + cut.shape.top(tall, x, y, n.x, n.y + 1).y) * 0.5 / DeepCut.DOT / HEAD_STEP + (own - 0.5) * 0.4) * HEAD_STEP + floorf(fposmod(own * 7.0, 1.0) * (HEAD_UP + 1.0)) - 2.0) * DeepCut.DOT
 		var tint: Color = Color(lit[n.y * (DeepShape.NET + 1) + n.x] * lerpf(HEAD_LIGHT.x, HEAD_LIGHT.y, clampf(high / HEAD_HIGH, 0.0, 1.0)), 1.0)
 		var cap: Vector2 = HEAD_TOP.position + Vector2(int(DeepPlan.hash01(x * 2 + k, y * 3 + 19) * CAP_LOOKS) * 24.0, 0.0)
 		var at: PackedVector3Array = []
@@ -225,10 +248,14 @@ static func ore_in_face(cut: DeepCut, x: int, y: int, side: DeepCut.Facing, plan
 			cut.stamp(side, plane, _crystal(IN_FACE, a, b), at.x, at.y, 0.10, 2, Color(1.2, 1.2, 1.2))
 			cut.cards.brim = Vector4.ZERO
 		else:
-			for k: int in LUMPS.size():
-				var r: Rect2 = DeepCut.LUMPS[LUMPS[k]]
-				r.position.x += (ore - Walls.ORE_COPPER) * DeepCut.LUMPS_APART
-				cut.stamp(side, plane, r, at.x + LUMPS_AT[k].x * way, at.y + LUMPS_AT[k].y, 0.05 + 0.012 * k, 3, Color.WHITE)
+			cut.cards.brim = Vector4.ONE * METAL_LIGHT
+			for k: int in LUMPS_AT.size():
+				if k == int(DeepPlan.hash01(a + 2, b + 5) * 5.0):
+					continue  # no two alike
+				var r: Rect2 = DeepCut.lump(ore, a * 3 + k, b + 6) if k > 2 else DeepCut.LUMPS[LUMPS[int(DeepPlan.hash01(a + k, b + 7) * LUMPS.size())]]
+				r.position.x += (ore - Walls.ORE_COPPER) * DeepCut.LUMPS_APART if k <= 2 else 0
+				cut.stamp(side, plane, r, at.x + (LUMPS_AT[k].x + 0.14 * (DeepPlan.hash01(a + k, b + 8) - 0.5)) * way, at.y + LUMPS_AT[k].y + 0.14 * (DeepPlan.hash01(a + k, b + 9) - 0.5), 0.05 + 0.012 * k, 3, Color.WHITE)
+			cut.cards.brim = Vector4.ZERO
 		if DeepPlan.hash01(a, b + 4) < 0.7:
 			cut.glints.append([DeepCut.on(side, plane, at.x, at.y + 0.1, FRONT + 0.24), ore, DeepPlan.hash01(x * 11 + i * 3, y + side), DeepPlan.hash01(x * 11 + i * 3 + 1, y + side)])
 

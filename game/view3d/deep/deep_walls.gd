@@ -62,7 +62,7 @@ func _top(x: int, y: int, tall: Vector4) -> void:
 			var fr: float = lerpf(lerpf(far.x, far.y, i / float(n)), lerpf(far.z, far.w, i / float(n)), j / float(n))
 			at.append(Vector3(x + i, tall[j * 2 + i], y + j) if out else shape.top(tall, x, y, i * q, j * q))
 			lit.append(tint * (1.0 - 0.10 * clampf(fr, 0.0, 4.0)) * (1.0 if out else shape.hue(x, y, i * q, j * q)) * (1.35 if fr < 0.01 else 1.0))
-	if plan.third and not out and plan.kind(x, y) != DeepPlan.Kind.BED and DeepThird.is_steep(tall):
+	if plan.third and not out and DeepThird.breaks(tall, far):
 		cut.solid.lift = 0.115 - 0.013 * clampf((far.x + far.y + far.z + far.w) * 0.25, 0.0, 4.0)
 		DeepThird.heads(cut, x, y, tall, lit)
 		for k: int in at.size():  # what is left of the slope closes the rock under them

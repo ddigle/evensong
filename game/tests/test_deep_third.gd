@@ -159,7 +159,7 @@ static func _shape(p: DeepPlan) -> DeepShape:
 	return shape
 
 
-## Where the rock falls away its top is the heads of columns: they hide no more than the rock did, lie over no floor and leave no hole; and where it steps down to
+## Near a floor, and where the rock falls away, its top is the heads of columns: they hide no more than the rock did, lie over no floor and leave no hole; and where it steps down to
 ## other rock columns close the step.
 func _check_heads() -> void:
 	var asked: bool = MapCam.asked
@@ -170,7 +170,7 @@ func _check_heads() -> void:
 	var white: PackedColorArray = []
 	white.resize((DeepShape.NET + 1) * (DeepShape.NET + 1))
 	white.fill(Color.WHITE)
-	var steep: int = 0
+	var broken: int = 0
 	var heads: int = 0
 	var tall: int = 0
 	var out: int = 0
@@ -183,8 +183,8 @@ func _check_heads() -> void:
 			if not p.rock(x, y):
 				continue
 			var t: Vector4 = shape.tops(x, y)
-			if DeepThird.is_steep(t):
-				steep += 1
+			if DeepThird.breaks(t, Vector4(shape.far(x, y), shape.far(x + 1, y), shape.far(x, y + 1), shape.far(x + 1, y + 1))):
+				broken += 1
 				var cut: DeepCut = DeepCut.new(p, shape)
 				DeepThird.heads(cut, x, y, t, white)
 				var wide: float = 0.0
@@ -231,7 +231,7 @@ func _check_heads() -> void:
 						if minf(a, b) <= (q + 0.5) / 16.0 and maxf(a, b) >= (q + 0.5) / 16.0:
 							closed[q] = true
 				open += int(closed.size() < 16)
-	check(steep > 50 and heads >= steep * 8, "where the rock falls away columns end (%d tiles, %d halves of heads)" % [steep, heads])
+	check(broken > 500 and heads >= broken * 8, "near a floor and where it falls away columns end (%d tiles, %d halves of heads)" % [broken, heads])
 	check_eq(tall, 0, "none stands far over the rock that was there")
 	check_eq(out, 0, "none lies over a floor")
 	check_eq(thin, 0, "and they cover their tiles")
