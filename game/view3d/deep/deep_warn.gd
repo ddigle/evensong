@@ -34,6 +34,7 @@ const TURN: int = 23
 static var tells: bool = false
 
 var under: ShaderMaterial  ## the dark under all the signs, laid before their light
+var star: ShaderMaterial  ## the flashes, over both and over the folk
 var warns: bool = false  ## something threatens now: there is more than quiet rings
 var mask: WarnMask  ## over a land (over()): what gives way to them there
 var _high: Image  # how high the land is (Ground3D.heights), null: it is flat
@@ -60,6 +61,9 @@ func _init() -> void:
 	under = DeepLook.material("warn_under")
 	under.render_priority = 2
 	look.next_pass = under
+	star = DeepLook.material("warn_star")
+	star.render_priority = look.render_priority
+	under.next_pass = star
 
 
 ## The map's size (units): the signs are anywhere on it.
@@ -77,6 +81,7 @@ func over(ground: Ground3D) -> void:
 	var look: ShaderMaterial = material_override
 	look.render_priority = TURN + 1
 	under.render_priority = TURN
+	star.render_priority = look.render_priority
 	look.set_shader_parameter(&"grain", 0.0)
 	setup(Vector2.ONE * 4096.0)
 	_high = ground.heights()
@@ -88,7 +93,7 @@ func over(ground: Ground3D) -> void:
 	_land = ImageTexture.create_from_image(_high)
 	var from: Vector3 = ground.rest(_lies.position)
 	var wide: Vector3 = ground.rest(_lies.end) - from
-	for part: ShaderMaterial in [look, under] as Array[ShaderMaterial]:
+	for part: ShaderMaterial in [look, under, star] as Array[ShaderMaterial]:
 		part.set_shader_parameter(&"land", _land)
 		part.set_shader_parameter(&"land_at", Vector4(from.x, from.z, wide.x, wide.z))
 
