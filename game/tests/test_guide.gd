@@ -15,6 +15,7 @@ func run() -> Array[String]:
 	_check_bag_words()
 	_check_words_fit()
 	_check_hints()
+	_check_mend_row()
 	_check_sold_out()
 	_check_miner_buys()
 	await _check_main()
@@ -1327,6 +1328,67 @@ static func _word_over(p: Player) -> bool:
 
 # --- main.tscn ---------------------------------------------------------------------------------------------------------------------
 
+## His weapon is broken and he has no other: the row says so before what it else would, with what the repair takes.
+func _check_mend_row() -> void:
+	var none: Dictionary[StringName, Array] = {}
+	for c: String in Config.CLASSES:
+		for t: int in [1, 2, 3]:
+			var id: StringName = StringName("%s_t%d" % [Combat.class_weapon(c), t])
+			var r: Crafting.Recipe = Crafting.recipes()[Crafting.recipes().find_custom(func(o: Crafting.Recipe) -> bool: return o.repair == id)]
+			var inv: Inventory = Inventory.new()
+			inv.add(Combat.class_weapon(c), 1)
+			check_eq(Main.mend_way(inv, c, none, true), "", "%s: the first one never breaks" % c)
+			var piece: ItemStack = ItemStack.new(Element.variant(id, "earth") if t < 3 else id, 1, 0)
+			inv.slots[5] = piece
+			piece.durability = 1
+			check_eq(Main.mend_way(inv, c, none, true), "", "%s: nor worn to the last" % id)
+			piece.durability = 0
+			var short: String = Main.mend_way(inv, c, none, true)
+			check(short.begins_with("부서진 %s 고치기 · " % NamesKo.item(id)) and short.ends_with(" 0/%d" % r.inputs[0].count), "%s: broken, and no bar (%s)" % [id, short])
+			var built: String = Main.mend_way(inv, c, none, false)
+			check(built.ends_with("모루를 만들어 고치기"), "no anvil: %s" % built)
+			var chest: Array[WorldData.Chest] = [box([ItemStack.new(r.inputs[0].item, r.inputs[0].count, 0)])]
+			inv.note_seen(r.inputs[0].item)
+			check(Main.mend_way(inv, c, {Crafting.ANVIL: [chest]}, true).ends_with("부서졌습니다 · 모루에서 고치기"), "what lies by the anvil counts")
+			inv.add(r.inputs[0].item, r.inputs[0].count)
+			var says: String = Main.mend_way(inv, c, none, true)
+			check(says.ends_with("부서졌습니다 · 모루에서 고치기"), "enough for it: %s" % says)
+			for text: String in [short, built, says]:
+				check(not text.contains("{") and UiText.width(text) <= 240, "'%s' fits (%d px)" % [text, UiText.width(text)])
+			inv.slots[6] = ItemStack.new(StringName("%s_t1" % Combat.class_weapon(c)), 1, 0)
+			check_eq(Main.mend_way(inv, c, none, true), "", "%s: a whole one in the bag to go on with" % id)
+			inv.slots[6] = null
+			check_eq(Main.mend_way(inv, c, none, true, &"remembers_iron").is_empty(), t >= 2, "%s: not one his vow forbids" % id)
+	var other: Inventory = Inventory.new()
+	other.add(&"bow_t1", 1)
+	other.slots[0].durability = 0
+	check_eq(Main.mend_way(other, "paladin", none, true), "", "another class's: not his to fight with")
+
+
+## In the game: under the line in the place of what stood there, and alone once the line is over; mended, all as it was.
+func _check_mend_told(main: Main) -> void:
+	var bag: Inventory = main.player.inventory
+	var had: Array[ItemStack] = _copied(bag)
+	main._next_done = false
+	main._update_next_step()
+	check(main.hud.next_step.size() == 2, "setup: a line stands")
+	var was: PackedStringArray = [main.hud.next_step[1] if main.hud.next_step.size() == 2 else "", main.hud.next_hint]
+	var id: StringName = StringName("%s_t1" % Combat.class_weapon(main.player.class_id()))
+	bag.slots[6] = ItemStack.new(id, 1, 0)
+	bag.slots[6].durability = 0
+	var standing: Array[StringName] = main._standing.duplicate()
+	for done: bool in [false, true]:
+		main._next_done = done
+		main._update_next_step()
+		var row: String = main.hud.next_hint if not main._next_done else main.hud.next_step[1]
+		check(row.contains("부서"), "%s: %s / %s" % ["alone" if done else "under the line", main.hud.next_step, main.hud.next_hint])
+	main._next_done = false
+	main._standing.assign(standing)
+	bag.slots = had
+	main._update_next_step()
+	check_eq(PackedStringArray([main.hud.next_step[1] if main.hud.next_step.size() == 2 else "", main.hud.next_hint]), was, "mended: as it was")
+
+
 func _check_main() -> void:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	add_node(main)
@@ -1336,6 +1398,7 @@ func _check_main() -> void:
 	var p: Player = main.player
 	check_eq(p.inventory.selected, Config.START_WEAPON_SLOT, "offline: the new player holds its weapon")
 	await _check_next_step_line(main)
+	_check_mend_told(main)
 	_check_recipe_note(main)
 	_check_turn_hint(main)
 	_check_down_words(main)
