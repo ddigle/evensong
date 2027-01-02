@@ -391,6 +391,11 @@ static func is_third(item: StringName) -> bool:
 	return Config.GEAR_REPAIR_THIRD.has(like(item))
 
 
+## Whether a plain blow with `stack` puts out fire (Config.QUELL_PX): the third dungeon's weapon, not broken.
+static func quells(stack: ItemStack) -> bool:
+	return stack != null and not stack.broken() and is_third(stack.id) and part_of(stack.id) < 0
+
+
 ## Whether silver gear `item`, about to be made, is the first silver the holder of `inv` has (in the bag or on; what lies in a chest is not
 ## looked at, and nothing is kept of it: Main.craft_row's moment).
 static func first_silver(inv: Inventory, item: StringName) -> bool:

@@ -219,6 +219,32 @@ func _check_struck_from() -> void:
 	burnt.host._lay_fire(b.sim_position, 4)
 	check(_until_struck(burnt, b) and burnt.nc.struck_from(b.sim_position) == Vector2.INF, "fire under him, a dazed knife beside: no side")
 	check_eq(burnt.nc.struck_how(b.sim_position), Element.Hit.NONE, "nor anyhow")
+	_check_quelled()
+
+
+## A third dungeon's weapon takes its part of two fires (Arena._quell), a heretic's and the demon's: a guest sees the one go and the other burn low for as long as it does.
+func _check_quelled() -> void:
+	var w: Wire = wire()
+	var p: Player = _player(w.host.data, CombatTest.feet(Vector2i(14, 12)))
+	w.players = [p]
+	w.step()  # the host's clock
+	w.host._lay_fire(p.sim_position + Vector2(40, 0), 0)
+	w.host._lay_fire(p.sim_position + Vector2(50, 0), 0, 480, 22.0, 30, true)
+	for i: int in 30:
+		w.step()
+	check_eq(w.nc.arena.fires.size(), 2, "setup: both burn on his screen")
+	w.host._quell(p)
+	w.host._quell(p)
+	for i: int in 3:
+		w.step()
+	var left: Array[Arena.Fire] = w.nc.arena.fires
+	check(left.size() == 1 and left[0].quelled and w.host.fires.size() == 1 and left[0].ticks == w.host.fires[0].ticks, "one is out, the other low and for as long as at the host's")
+	check(w.nc.arena.bursts.filter(func(one: Arena.Burst) -> bool: return one.kind == Arena.BurstKind.FIRE_OUT).size() == 2, "and both are seen struck")
+	while not w.host.fires.is_empty():
+		w.step()
+	for i: int in w.behind + 3:
+		w.step()
+	check(w.nc.arena.fires.is_empty(), "gone with the host's")
 
 
 ## A bolt that stops in the middle of `p` just now.
