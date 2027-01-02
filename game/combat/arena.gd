@@ -374,6 +374,9 @@ const TRICK_MARK_PX: float = 12.0
 ## The shrine (dungeon): its footprint while it stands, hit points, display flash.
 var shrine_hp: int = 0
 var shrine_flash: int = 0
+## View only: whose its last blow was (node instance id) and how he struck, as HereticSim's hurt_by and hurt_how. A guest's machine works it out.
+var shrine_by: int = 0
+var shrine_how: HereticSim.Struck = HereticSim.Struck.AFAR
 ## Tiles the spawner may put a heretic on (Config "M4a" spawning rows). In a dungeon whose terrain changed (_sync_dungeon_terrain) they are worked
 ## out when they are read next: a walk of the whole map, and digging changed it with every rock that broke. Always sorted: a tile is looked up by
 ## halves (spawn_pack, add_spawn_cells_near, drop_spawn_cells_near).
@@ -2444,10 +2447,10 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 					o.take_hit(dmg)
 		var rect: Rect2i = shrine_rect()
 		if rect.has_area() and Combat.melee_hits_rect(data, p.sim_position, dir, rect, a.reach, a.arc_deg, p.action_cell):
-			edits.append_array(damage_shrine(Element.blow(dmg, element, Element.Foe.SHRINE)))
-		striking = HereticSim.Struck.AFAR
+			edits.append_array(damage_shrine(Element.blow(dmg, element, Element.Foe.SHRINE), p.get_instance_id()))
 		edits.append_array(_melee_ash_shrines(p.sim_position, dir, a.reach, a.arc_deg, Element.blow(dmg, element, Element.Foe.SHRINE),
-			p.action_cell))  # 2-3
+			p.action_cell, p.get_instance_id()))  # 2-3
+		striking = HereticSim.Struck.AFAR
 		return edits
 	# loop 12-24: the rare kinds' HP is fitted to the bows' own damage (Config.CAPTURE_HP_PCT): a point of zeal more and no arrow would land
 	# in the part the snare takes.
@@ -2863,8 +2866,8 @@ func melee_skill(p: Player, aim: int, damage: int, reach: float, arc_deg: float,
 		edits.append_array(boss.take_edits())
 	var rect: Rect2i = shrine_rect()
 	if rect.has_area() and Combat.melee_hits_rect(data, p.sim_position, dir, rect, reach, arc_deg, p.action_cell):
-		edits.append_array(damage_shrine(damage))
-	edits.append_array(_melee_ash_shrines(p.sim_position, dir, reach, arc_deg, damage, p.action_cell))  # 2-3
+		edits.append_array(damage_shrine(damage, p.get_instance_id()))
+	edits.append_array(_melee_ash_shrines(p.sim_position, dir, reach, arc_deg, damage, p.action_cell, p.get_instance_id()))  # 2-3
 	striking = HereticSim.Struck.AFAR
 	if kind >= 0:
 		show_arc(kind, p, aim, reach, arc_deg)
@@ -3263,7 +3266,7 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 				break
 		if why == "shrine":
 			var on_shrine: int = Element.blow(s.damage, s.element, Element.Foe.SHRINE)
-			edits.append_array(damage_ash_shrine(ash, on_shrine) if ash >= 0 else damage_shrine(on_shrine))
+			edits.append_array(damage_ash_shrine(ash, on_shrine, s.owner_id) if ash >= 0 else damage_shrine(on_shrine, s.owner_id))
 			_stop(s, "shrine")
 			return edits
 		if why == "pillar":
@@ -3401,7 +3404,7 @@ func foe_snapshot_events(tick: int) -> Array[NetProtocol.ShotEvent]:
 
 ## Damage on the standing shrine (● §3.0: anyone destroys a corruption source by combat). At 0 it
 ## breaks: its footprint becomes WorldData.PLACEABLE_SHRINE_BROKEN (edits).
-func damage_shrine(amount: int) -> Array[EditLog.WorldEdit]:
+func damage_shrine(amount: int, by: int = 0) -> Array[EditLog.WorldEdit]:
 	var edits: Array[EditLog.WorldEdit] = []
 	var rect: Rect2i = shrine_rect()
 	if not rect.has_area() or shrine_hp <= 0:
@@ -3410,6 +3413,8 @@ func damage_shrine(amount: int) -> Array[EditLog.WorldEdit]:
 	if watch != null:
 		watch.struck(self, rect)
 	shrine_flash = Config.HIT_FLASH_TICKS
+	shrine_by = by
+	shrine_how = striking
 	count("shrine_hits")
 	if shrine_hp > 0:
 		return edits
@@ -3426,12 +3431,14 @@ func spreading() -> bool:
 
 
 ## 2-3: damage on the spread's standing shrine `i` (CorruptionSpread.damage: at 0 its tile becomes PLACEABLE_ASH_SHRINE_BROKEN, the edits).
-func damage_ash_shrine(i: int, amount: int) -> Array[EditLog.WorldEdit]:
+func damage_ash_shrine(i: int, amount: int, by: int = 0) -> Array[EditLog.WorldEdit]:
 	if not spreading():
 		return [] as Array[EditLog.WorldEdit]
 	var before: int = spread.stat("shrine_hits")
 	var edits: Array[EditLog.WorldEdit] = spread.damage(i, watch.through(spread.sources[i].rect, amount) if watch != null else amount)
 	if spread.stat("shrine_hits") > before:
+		spread.sources[i].struck_by = by
+		spread.sources[i].struck_how = striking
 		if watch != null:
 			watch.struck(self, spread.sources[i].rect)
 		count("ash_shrine_hits")
@@ -3445,13 +3452,13 @@ func damage_ash_shrine(i: int, amount: int) -> Array[EditLog.WorldEdit]:
 ## 2-3: a melee arc from feet `from` along `dir` (`reach` px, `arc_deg`) on every standing small shrine it reaches with nothing between
 ## (Combat.melee_hits_rect, the dungeon shrine's rule): `amount` each. Returns the edits (a shrine breaking).
 func _melee_ash_shrines(from: Vector2, dir: Vector2, reach: float, arc_deg: float, amount: int,
-		marked: Vector2i = Walls.NO_CELL) -> Array[EditLog.WorldEdit]:
+		marked: Vector2i = Walls.NO_CELL, by: int = 0) -> Array[EditLog.WorldEdit]:
 	var edits: Array[EditLog.WorldEdit] = []
 	if not spreading():
 		return edits
 	for i: int in spread.standing_shrines():
 		if Combat.melee_hits_rect(data, from, dir, spread.sources[i].rect, reach, arc_deg, marked):
-			edits.append_array(damage_ash_shrine(i, amount))
+			edits.append_array(damage_ash_shrine(i, amount, by))
 	return edits
 
 

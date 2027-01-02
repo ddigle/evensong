@@ -90,6 +90,9 @@ var _shrine_ratio: float = 1.0
 ## M4-fix: the shrine's fixture node found once for its footprint (not a walk over every entity per sync).
 var _shrine_node_ref: Node2D = null
 var _shrine_node_rect: Rect2i = Rect2i()
+## What is left of each shrine by its first tile, as last shown (_feel_shrine), and where the heretics' altar stands or stood.
+var _shrines_left: Dictionary[Vector2i, int] = {}
+var _altar: Rect2i = Rect2i()
 ## 2-3: the small heretic shrines' HP bars by tile (a hurt standing one only; Arena.spread).
 var ash_bars: Dictionary[Vector2i, Node2D] = {}
 
@@ -202,6 +205,8 @@ func clear() -> void:
 	for c: Vector2i in ash_bars:
 		_free(ash_bars[c])
 	ash_bars.clear()
+	_shrines_left.clear()
+	_altar = Rect2i()
 	if ground != null:
 		_free(ground)
 		ground = null
@@ -797,8 +802,27 @@ static func shrine_bar_y(kind: int) -> int:
 	return SHRINE_BAR_Y if kind == WorldData.PLACEABLE_SHRINE else ASH_BAR_Y
 
 
+## A blow took something of the shrine of `kind` (WorldData.PLACEABLE_*) on `rect`, `hp` left of it: it answers the hand as a foe does, at the side of its front that he
+## who is here struck. One that is kept lets half through: a grey number. What was gone before it was first seen here, or came without a `flash`, is no blow.
+func _feel_shrine(rect: Rect2i, kind: int, hp: int, flash: int, by: int, how: HereticSim.Struck) -> void:
+	var c: Vector2i = rect.position
+	var was: int = _shrines_left.get(c, hp)
+	_shrines_left[c] = hp
+	if hp >= was or flash <= 0 and hp > 0:
+		return
+	var foot: Vector2 = FixtureView.foot_of(rect)
+	var me: Player = Feel.local_player()
+	if me != null and by == me.get_instance_id():
+		foot.x = clampf(me.sim_position.x, (rect.position.x + 0.5) * Config.TILE, (rect.end.x - 0.5) * Config.TILE)
+	var high: int = -shrine_bar_y(kind)
+	Feel.foe_hit(entities, foot, was - hp, hp <= 0, false, high / 2, high + BossView.FEEL_OVER, false, ShrineWard.keepers(arena, c) > 0, Element.Foe.SHRINE, by, how)
+
+
 func _sync_shrine() -> void:
 	var rect: Rect2i = arena.shrine_rect()
+	_altar = _altar if _altar.has_area() else rect
+	if _altar.has_area():
+		_feel_shrine(_altar, WorldData.PLACEABLE_SHRINE, arena.shrine_hp, arena.shrine_flash, arena.shrine_by, arena.shrine_how)
 	var hurt: bool = rect.has_area() and arena.shrine_hp < Config.SHRINE_HP
 	if not hurt:
 		if shrine_bar != null:
@@ -843,6 +867,9 @@ func _sync_ash_shrines() -> void:
 	var seen: Dictionary[Vector2i, bool] = {}
 	var sp: CorruptionSpread = arena.spread if arena.spread != null and arena.spread.data == arena.data else null
 	if sp != null:
+		for src: CorruptionSpread.Source in sp.sources:
+			if src.kind == CorruptionSpread.Kind.SHRINE:
+				_feel_shrine(src.rect, WorldData.PLACEABLE_ASH_SHRINE, src.hp, src.flash, src.struck_by, src.struck_how)
 		for i: int in sp.standing_shrines():
 			var s: CorruptionSpread.Source = sp.sources[i]
 			var c: Vector2i = s.rect.position

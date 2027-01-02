@@ -54,6 +54,9 @@ class Source:
 	var hp: int = 0
 	## Display: ticks the shrine shows a hit (Config.HIT_FLASH_TICKS).
 	var flash: int = 0
+	## View only: whose its last blow was and how he struck (Arena.shrine_by, shrine_how).
+	var struck_by: int = 0
+	var struck_how: HereticSim.Struck = HereticSim.Struck.AFAR
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	## Tiles it took since this world was opened (logs, tests).
 	var taken: int = 0
