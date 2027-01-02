@@ -1076,7 +1076,7 @@ func _note_trails() -> void:
 	for h: HereticSim in heretics:
 		if h.trail == null:
 			h.trail = FoeTrail.new()
-		h.trail.note(h.pos)
+		h.trail.note(h.pos, h.facing)
 	for c: CreatureSim in hunted():
 		if c.trail == null:
 			c.trail = FoeTrail.new()
@@ -1957,7 +1957,7 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0, reels: bool = true, pi
 	casts.note(by, h)
 	if by != 0:
 		_noticed(h, by)
-	h.hurt_guarded = amount > 0 and not pierces and h.guards(_comes_from(h, by))
+	h.hurt_guarded = amount > 0 and not pierces and _guarded(h, by)
 	if h.hurt_guarded:
 		amount = maxi(amount * Config.GUARD_PCT / 100, 1)
 		add_burst(BurstKind.GUARDED, h.pos, float(Config.TILE), 0, by).aim = Combat.aim_code(Vector2(PlayerSim.facing_vector(h.facing)))
@@ -2010,6 +2010,16 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0, reels: bool = true, pi
 		h.state = HereticSim.State.HURT
 		h.state_ticks = 0
 	_sink(h)
+
+
+## Whether the horned one's shield takes the blow that lands on `h` now. A guest's blow by hand, to his side alone, as his screen has it too (FoeTrail): it turned
+## round after its attack in the time he had not seen yet, and a fifth of what he struck its back with was halved.
+func _guarded(h: HereticSim, by: int) -> bool:
+	var from: Vector2 = _comes_from(h, by)
+	if not h.guards(from):
+		return false
+	var p: Player = Creatures.player_of(by) if h.trail != null and striking in [HereticSim.Struck.BY_HAND, HereticSim.Struck.HAND_SKILL] else null
+	return p == null or not p.sees_late or h.guards(from, h.trail.looked())
 
 
 ## Where the blow that lands on `h` now comes from (INF: from nowhere, as a splash): the player `by` who strikes, the middle of a circle, the way a shot flies.

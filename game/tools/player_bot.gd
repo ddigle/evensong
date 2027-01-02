@@ -31,6 +31,9 @@ const AFTER_TICKS: int = 12  # so long after a swing that landed the hand of --c
 const WALK_OFF_TICKS: int = 12  # a hound's leap or a bolt is walked out of in about so long
 const FAR_PX: float = 84.0  # where who shoots wants to stand
 const CROWD_PX: float = 60.0  # and nobody nearer than this
+const GONE_FAR_PX: float = 60.0  # a shadow that is nowhere counts as this much farther off: he goes for whom he can hit meanwhile
+const ROUND_TICKS: int = 30  # with less than this left of its stand after the heavy blow he strikes the horned one where he is
+const NOT_YET: int = 10000
 const SWITCH_PX: float = 12.0  # he turns to another foe when it is this much nearer
 const FINISH_FROM: int = 80  # a thief spends his run on whoever stays up from here on
 const FIRST_PX: float = 120.0
@@ -156,6 +159,8 @@ var waited: int = 0  # ticks he was on his way to `stay` or stood there
 var taunts: String = "never"
 ## He cuts what is left of every blow of his that has landed with a dash (as long as his stamina lasts).
 var cancels: bool = false
+## While the horned one is at an attack, and stands after it, he goes round behind its shield and holds his blows till he is there (who fights hand to hand).
+var flanks: bool = false
 ## So does he, but only once the swing is over (AFTER_TICKS after it at most; none for one that was cut off before it landed).
 var after: bool = false
 var _landed_at: int = -AFTER_TICKS
@@ -376,6 +381,8 @@ func _act() -> void:
 	var threats: Array[Threat] = _heeded()
 	var sees: bool = _has_foe() and _sees()
 	var dir: Vector2i = _best_dir(threats, sees)
+	if _p.vitals.dashing():
+		dir = _p.vitals.dash_dir  # the keys he dashed with are down yet: a new way in its first ticks turns it (#1460)
 	var mouse: Vector2 = _aim() if _has_foe() else _p.sim_position
 	var click: bool = false
 	var skill: int = -1
@@ -417,12 +424,12 @@ func _act() -> void:
 		if drinks and drink >= 0 and _p.vitals.hp <= drink_below and _lands(Config.DRINK_EFFECT_FRAME * Config.ACTION_FRAME_TICKS, Config.DRINK_ANIM, due):
 			_p.inventory.select(drink)
 			click = true
-		elif casts and not burning and bottle >= 0 and _throws(sees) and _lands(Config.THROW_RELEASE_FRAME * Config.ACTION_FRAME_TICKS, RigData.Anim.THROW, due):
+		elif casts and not burning and bottle >= 0 and _throws(sees and _back_in() <= 0) and _lands(Config.THROW_RELEASE_FRAME * Config.ACTION_FRAME_TICKS, RigData.Anim.THROW, due):
 			_p.inventory.select(bottle)
 			skill = Skills.Slot.IDENTITY
 			mouse = _feet()
-		elif not _may_begin() or _down_one != null or burning or _tick < _nearer_till:
-			pass  # to the one who is down first, or out of the fire, or nearer: a swing holds him where he stands
+		elif not _may_begin() or _down_one != null or burning or _tick < _nearer_till or _rounds() and _foe.guards(_p.sim_position):
+			pass  # to the one who is down first, or out of the fire, or nearer, or round the shield: a swing holds him where he stands
 		else:
 			var use: Vector2 = _uses(due) if casts and not over else Vector2.INF
 			skill = _skill(sees, due) if casts and use == Vector2.INF else -1
@@ -431,7 +438,7 @@ func _act() -> void:
 				mouse = use
 			elif skill >= 0:
 				mouse = _skill_mouse(Skills.slot_skill(_p, skill))
-			elif not over and _p.owed <= 0 and sees and _in_reach() and _lands(Combat.impact_tick(_weapon), ItemDB.get_def(_weapon).action, due, Config.THIEF_PACE if Thief.blades(_p, _weapon) else 1):
+			elif not over and _p.owed <= 0 and sees and _blow_ticks() > _back_in() and _in_reach() and _lands(Combat.impact_tick(_weapon), ItemDB.get_def(_weapon).action, due, Config.THIEF_PACE if Thief.blades(_p, _weapon) else 1):
 				click = true
 				mouse = _at()
 	_p.tick_controls(dir, _by_hand(mouse), true, click, click, TICK, dash, false, false, skill)
@@ -489,7 +496,9 @@ func _watch_walk() -> void:
 		_trail.clear()
 		_trail_of = _foe
 	_trail_at = _tick
-	if _foe != null:
+	if _foe != null and _foe.gone():
+		_trail.clear()  # it does not walk there
+	elif _foe != null:
 		_trail.append(_foe.pos)
 		if _trail.size() > 31:
 			_trail.remove_at(0)
@@ -528,11 +537,39 @@ func _has_foe() -> bool:
 
 
 func _feet() -> Vector2:
-	return _foe.pos
+	return _where(_foe)
+
+
+## Where `h` is, or the shadow that is nowhere comes up.
+static func _where(h: HereticSim) -> Vector2:
+	return h.attack_at if h.gone() else h.pos
+
+
+## Ticks until a blow can meet his foe (0: now): what lands sooner goes through the shadow that is not back yet. Who minds the circle times his blow by it; who does
+## not strikes when he has seen it come up, `react` after that (NOT_YET till then).
+func _back_in() -> int:
+	if _foe == null or _foe.kind != HereticSim.SHADOW or _foe.state != HereticSim.State.ATTACK:
+		return 0
+	var left: int = _foe.num_i("gone") - _foe.state_ticks
+	if dodges and _seen_foe(_foe) and (minds >= 1.0 or _drawn(_key(_foe), minds)):
+		return maxi(left, 0)
+	return NOT_YET if left + react > 0 else 0
+
+
+## What goes for one attack of `h` from its first tick to its last.
+func _key(h: HereticSim) -> int:
+	return h.id * 1000003 + _tick - h.state_ticks
+
+
+## Whether he is on his way round the horned one's shield: it does not turn from the first tick of an attack to the last of the stand after it. He sees that `react` late,
+## and gives it up where there is no time left for a blow from there.
+func _rounds() -> bool:
+	return flanks and _melee() and _foe != null and _foe.kind == HereticSim.HORNED and _foe.state == HereticSim.State.ATTACK and _seen_foe(_foe) \
+		and _foe.attack_len() - _foe.state_ticks > (ROUND_TICKS if _foe.slams() else _blow_ticks())
 
 
 func _aim() -> Vector2:
-	return Combat.body_centre(_foe.pos)
+	return Combat.body_centre(_feet())
 
 
 ## Whether it stays where it is for a while: what comes down later goes there, else where it is coming to.
@@ -548,7 +585,7 @@ func _takes_poison() -> bool:
 func _falls_to(damage: int, reach: float) -> bool:
 	var near: HereticSim = null
 	for h: HereticSim in _a.heretics:
-		if h.alive() and (near == null or h.pos.distance_to(_p.sim_position) < near.pos.distance_to(_p.sim_position)):
+		if h.open() and (near == null or h.pos.distance_to(_p.sim_position) < near.pos.distance_to(_p.sim_position)):
 			near = h
 	return near != null and near.pos.distance_to(_p.sim_position) <= reach and near.hp + near.shield <= damage
 
@@ -640,7 +677,8 @@ func _pick() -> HereticSim:
 	var least: float = INF
 	for h: HereticSim in _a.heretics:
 		if h.alive() and (h.has_target or not hides):
-			var far: float = h.pos.distance_to(_p.sim_position) + (0.0 if _clear(h.pos) else 1000.0) + (0.0 if _shows(h.pos) else 2000.0) - (SWITCH_PX if h == _foe else 0.0)
+			var at: Vector2 = _where(h)
+			var far: float = at.distance_to(_p.sim_position) + (0.0 if _clear(at) else 1000.0) + (0.0 if _shows(at) else 2000.0) + (GONE_FAR_PX if h.gone() else 0.0) - (SWITCH_PX if h == _foe else 0.0)
 			if _no_way.get(h.id, 0) > _tick:
 				far += 10000.0
 			if far < least:
@@ -699,6 +737,7 @@ func _best_dir(threats: Array[Threat], sees: bool) -> Vector2i:
 			goal = _way[0]
 	var best: Vector2i = Vector2i.ZERO
 	var best_cost: float = INF
+	var rounds: bool = _rounds()
 	for d: Vector2i in DIRS:
 		var v: Vector2 = Vector2(d).normalized() * Config.WALK_SPEED * TICK
 		for stop: int in (LOOK if d != Vector2i.ZERO else PackedInt32Array([0])):
@@ -721,10 +760,12 @@ func _best_dir(threats: Array[Threat], sees: bool) -> Vector2i:
 				done = look
 			var gap: float = at.distance_to(goal) - want
 			cost += (absf(gap) if want == 0.0 or _keeps_off() else maxf(gap, 0.0)) * 0.12 + stop * 0.01 + _place_cost(at)
+			if rounds and _foe.guards(at):
+				cost += 2.0 + 4.0 * (1.0 - absf(Vector2(PlayerSim.facing_vector(_foe.facing)).angle_to(at - _foe.pos)) / (PI / 2.0))  # the nearer to its side the better
 			if not _melee() and sees:
 				cost += 6.0 if not Combat.line_clear(_p.data, Combat.body_point(at), Combat.body_point(goal)) else 0.0
 				for h: HereticSim in _a.heretics:
-					cost += maxf(CROWD_PX - h.pos.distance_to(at), 0.0) * 0.12 if _careful() and h.alive() else 0.0
+					cost += maxf(CROWD_PX - _where(h).distance_to(at), 0.0) * 0.12 if _careful() and h.alive() else 0.0
 			if cost < best_cost:
 				best_cost = cost
 				best = d
@@ -802,7 +843,7 @@ func _dash_dir(threats: Array[Threat]) -> Vector2i:
 		for fire: Arena.Fire in _a.fires + _a.pools:
 			cost += 4.0 if fire.pos.distance_to(to) <= fire.radius else 0.0
 		for h: HereticSim in _a.heretics:
-			cost += maxf(CROWD_PX - h.pos.distance_to(to), 0.0) * 0.05 if h.alive() else 0.0
+			cost += maxf(CROWD_PX - _where(h).distance_to(to), 0.0) * 0.05 if h.alive() else 0.0
 		if cost < best_cost:
 			best_cost = cost
 			best = d
@@ -944,8 +985,8 @@ func _seen(key: int, at: Vector2 = Vector2.INF) -> bool:
 
 
 func _seen_foe(h: HereticSim) -> bool:
-	var key: int = h.id * 1000003 + _tick - h.state_ticks
-	var out: bool = _seen(key, h.pos)
+	var key: int = _key(h)
+	var out: bool = _seen(key, _where(h))
 	if _since.has(key):
 		_shown[h.id] = Vector2i(_since[key], _tick)
 	return out
@@ -967,13 +1008,23 @@ func _flying(id: int, by: int, at: Vector2) -> int:
 
 ## What foe `h`, which has begun its attack, is about to do.
 func _of_foe(h: HereticSim, out: Array[Threat]) -> void:
-	var key: int = h.id * 1000003 + _tick - h.state_ticks  # the same through one attack
+	var key: int = _key(h)
 	var left: int = h.telegraph() - h.state_ticks
 	var gap: int = h.num_i("elite_gap")
 	_aimed[h.id] = key
 	match h.kind:
-		HereticSim.KNIFE:
-			if left < 0 and h.again():
+		HereticSim.HORNED when h.slams():
+			if left >= 0:
+				out.append(_circle(key, left, h.num("slam_damage"), h.attack_at, h.num("slam_radius_px")))
+		HereticSim.SHADOW:
+			if left >= 0:
+				out.append(_circle(key, left, h.num("damage"), h.attack_at, h.num("strike_radius_px")))
+		HereticSim.SCORCHER:
+			if left >= 0:
+				for at: Vector2 in _a.line_of(h):
+					out.append(_circle(key, left, h.num("damage") + h.num("fire_damage") * 3.0, at, HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px")))
+		HereticSim.KNIFE, HereticSim.HORNED:
+			if left < 0 and h.again() and h.kind == HereticSim.KNIFE:
 				left += gap
 			if left >= 0:
 				var t: Threat = _circle(key, left, h.num("damage"), h.pos, Config.HERETIC_HIT_REACH_PX)
@@ -1064,7 +1115,7 @@ func _throws(sees: bool) -> bool:
 func _skill(sees: bool, due: int) -> int:
 	for slot: int in [Skills.Slot.SIGNATURE, Skills.Slot.CHOICE, Skills.Slot.WEAPON, Skills.Slot.IDENTITY]:
 		var id: StringName = Skills.slot_skill(_p, slot)
-		if (only.is_empty() or id == only) and not never.has(id) and Skills.refusal(_p, slot).is_empty() and _worth(id, sees) and _lands(_skill_ticks(id), Skills.anim(id), due, maxi(Skills.num_i(id, "pace"), 1)):
+		if (only.is_empty() or id == only) and not never.has(id) and Skills.refusal(_p, slot).is_empty() and _worth(id, sees and _skill_ticks(id) > _back_in()) and _lands(_skill_ticks(id), Skills.anim(id), due, maxi(Skills.num_i(id, "pace"), 1)):
 			return slot
 	return -1
 
