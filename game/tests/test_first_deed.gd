@@ -642,14 +642,13 @@ func _check_session() -> void:
 		check_eq(got.size(), row[4], "the procession, %s: %s" % [row[0], got])
 		main._firsts._priest_until = 0
 	combat.arena.heretics.clear()
-	# The last of the shrines, wherever on the surface he is; nothing below, nor while one stands.
+	# The last of the shrines, for who stood near one of them as it broke, whichever; nothing below, nor while one stands.
 	var stands: Array[Vector2i] = []
 	for y: int in land.size.y:
 		for x: int in land.size.x:
 			if land.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y)) == WorldData.PLACEABLE_ASH_SHRINE:
 				stands.append(Vector2i(x, y))
 	check(stands.size() > 1 and FirstDeed.shrines_on(land) == stands.size() and FirstDeed.shrines(main.arenas[Config.MAP_SURFACE]) == stands.size(), "%d stand, the host's count and the map's" % stands.size())
-	var broke: Callable = main._note_broken.bind(WorldData.PLACEABLE_ASH_SHRINE_BROKEN)
 	# What the card tells of next: a procession that is called, a shrine once one was stopped.
 	main.day_clock.pinned = false
 	main.day_clock.set_ticks(Config.DAY_TICKS + 10)
@@ -660,15 +659,22 @@ func _check_session() -> void:
 	main._on_told(NetProtocol.Note.PROCESSION_DONE, far, 0, Config.MAP_SURFACE)
 	main._look_for_next()
 	check_eq(main.hud.next_deed, A, "it is over for tonight")
-	for i: int in stands.size():
-		var last: bool = i == stands.size() - 1
-		if last:
-			p.data = below
+	var stood: Vector2 = p.sim_position
+	for by: int in range(-1, stands.size()):  # the one he was near, -1: none
+		main._firsts.by_shrine = false
+		for cell: Vector2i in stands:
+			land.set_value(WorldData.Layer.PLACEABLE, cell, WorldData.PLACEABLE_ASH_SHRINE)
+		for i: int in stands.size():
+			var last: bool = i == stands.size() - 1
+			var broke: Callable = main._note_broken.bind(WorldData.PLACEABLE_ASH_SHRINE_BROKEN, stands[i])
 			land.set_value(WorldData.Layer.PLACEABLE, stands[i], WorldData.PLACEABLE_ASH_SHRINE_BROKEN)
-			check_eq(had.call(broke), [] as Array[StringName], "the last one, and he is below")
-			p.data = land
-		land.set_value(WorldData.Layer.PLACEABLE, stands[i], WorldData.PLACEABLE_ASH_SHRINE_BROKEN)
-		check_eq(had.call(broke), ([S] if last else []) as Array[StringName], "shrine %d of %d" % [i + 1, stands.size()])
+			p.sim_position = WayMap.middle_of(stands[i]) + Vector2(FirstDeed.NEAR_PX + (-1.0 if i == by else 1.0), 0)
+			if last:
+				p.data = below
+				check_eq(had.call(broke), [] as Array[StringName], "the last one, and he is below")
+				p.data = land
+			check_eq(had.call(broke), ([S] if last and by >= 0 else []) as Array[StringName], "shrine %d of %d, near number %d" % [i + 1, stands.size(), by + 1])
+	p.sim_position = stood
 	main.vow.names.assign([A, C, L])
 	main._look_for_next()
 	check(main.hud.next_deed.is_empty(), "no shrine, no procession: nothing left to tell of")

@@ -10,15 +10,27 @@ enum End {NONE, RELIT, DARK, FELLED}
 
 ## This machine's player pressed F at one that was out.
 var his: bool = false
+## A session's host: who stood near him as he fell, a bit for each slot.
+var by: int = 0
 var _went_out: bool = false
 var _who: HereticSim = null
+var _fell: bool = false
 
 
 ## A look by night: who puts them out, if he is on his way (Snuffer.him), and how many lamps are dark now.
 func look(him: HereticSim, dark: int) -> void:
 	_went_out = _went_out or dark > 0
-	if him != null:
+	if him != null and him != _who:
 		_who = him
+		_fell = false
+
+
+## Where he fell: once, as he is first found dead (INF: he is not).
+func fell() -> Vector2:
+	if _fell or _who == null or _who.alive():
+		return Vector2.INF
+	_fell = true
+	return _who.pos
 
 
 ## The day breaks on surface `data`: how it ended (NONE: no lamp went out), and the next night begins anew.
@@ -29,4 +41,5 @@ func ends(data: WorldData) -> End:
 		end = End.FELLED if _who != null and not _who.alive() else End.DARK if dark else End.RELIT
 	_went_out = false
 	_who = null
+	_fell = false
 	return end

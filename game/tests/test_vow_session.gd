@@ -642,6 +642,7 @@ func _check_again(host: bool) -> void:
 			var f: NetProtocol.InputFrame = _main.net.local_ops.back() if _main.net.local_ops.size() == 1 else null
 			check(f != null and f.op == NetProtocol.Op.CRAFT and Crafting.recipe_at(f.recipe).id == Vow.boss_of(id) and _main.vow.taken.is_empty() and _p.inventory.count_of(ItemDB.MONEY) == price,
 				"%s: the second asks for the plain call, and nothing is taken before the host's word" % what)
+			check(not _said("한 번 더 누르세요"), "%s: and it says so no more (%s)" % [what, _main.hud._note_texts])
 			_main._again_sure = 1
 			_main.pick_up()
 			check_eq(_main.net.local_ops.size(), 1, "%s: one call at a time" % what)

@@ -713,6 +713,7 @@ func _check_again() -> void:
 	main._again_sure = Config.TOMB_SURE_TICKS - Tomb.SURE_FROM_TICKS - 1
 	main.pick_up()
 	check(f.called and f.sim.alive() and inv.count_of(ItemDB.MONEY) == 0 and main.vow.taken == FEW and main.vow.again.is_empty(), "the second pays: he stands there again, and the vow is on him")
+	check(not _said(main, "한 번 더 누르세요"), "and it asks for no more presses (%s)" % [main.hud._note_texts])
 	check_ne(does.call(), FKey.Does.AGAIN, "and no more of it")
 	# Kept this time: nothing to take again. Another world's is not this one's, and no file carries it.
 	_wake(main, f)
