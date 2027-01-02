@@ -127,6 +127,8 @@ var _snd_flash: int = 0
 ## docs/design/gear-late.md "가": whether a talent held it.
 var _snd_held: bool = false
 var _held: bool = false
+## Its shield took half of the last blow (HereticSim.hurt_guarded): it stands behind it as if nothing were, for as long as it reels.
+var _braced: bool = false
 ## View only: how far the corpse has fallen to ash (Cards3D shows it), over its last ASH_TICKS. PROVISIONAL (by eye).
 const ASH_TICKS: int = 36
 var ash: float = 0.0
@@ -296,11 +298,12 @@ func show_sim(h: HereticSim) -> void:
 		var lost: int = _snd_hp - h.hp
 		if _snd_alive and not h.alive():
 			Sfx.play(&"death", h.pos)
-		elif lost > 0:
+		elif lost > 0 and not (h.hurt_guarded and not Feel.poison_tick(_snd_poisoned or h.poisoned(), lost)):  # a shield sounds by itself (SfxEars)
 			Sfx.play(Feel.struck_sound(h.hurt_by, h.hurt_how, Feel.poison_tick(_snd_poisoned or h.poisoned(), lost)), h.pos)
 		if lost > 0:
 			var poison: bool = Feel.poison_tick(_snd_poisoned or h.poisoned(), lost)
-			if not poison and h.kind != HereticSim.ROOT and (h.alive() or h.kind not in Fall.STAYS):
+			var guarded: bool = h.hurt_guarded and not poison and h.alive()
+			if not poison and not guarded and h.kind != HereticSim.ROOT and (h.alive() or h.kind not in Fall.STAYS):
 				var way: Vector2 = Fall.struck(h.pos, h.hurt_by, h.hurt_from, h.facing, h.hurt_how)
 				if h.alive():
 					_rocks = Fall.reach(data, h.pos, way, h.hurt_how)
@@ -309,8 +312,9 @@ func show_sim(h: HereticSim) -> void:
 					_falls = Fall.reach(data, h.pos, way, h.hurt_how)
 					Fall.shed(self, h.pos, way, true)
 			_hitstop = Feel.foe_hit(self, h.pos, lost, not h.alive(), poison, Feel.BODY_UP, _number_up(), false, false,
-				Element.Foe.HERETIC, h.hurt_by, h.hurt_how)
-			_held = false
+				Element.Foe.HERETIC, h.hurt_by, h.hurt_how, Vector2(PlayerSim.facing_vector(h.facing)) if guarded else Vector2.ZERO)
+			_held = guarded
+			_braced = guarded or _braced and poison
 		elif lost == 0 and h.alive() and h.flash_ticks > _snd_flash:
 			_held = true
 			Feel.foe_held(self, h.pos, -Fall.way(h.pos, h.hurt_by, h.hurt_from, h.facing), h.hurt_by, h.hurt_how)
@@ -320,6 +324,7 @@ func show_sim(h: HereticSim) -> void:
 		_left_x = _across(h)
 		_hitstop = 0
 		_held = false
+		_braced = false
 		_falls = Vector2.ZERO
 		_rocks_left = 0
 		_lift = -1.0
@@ -334,6 +339,7 @@ func show_sim(h: HereticSim) -> void:
 	_snd_poisoned = h.poisoned()
 	_snd_flash = h.flash_ticks
 	_held = _held and h.flash_ticks > 0
+	_braced = _braced and h.state == HereticSim.State.HURT and not h.stunned()
 	var down: Vector2 = root_down() if h.kind == HereticSim.ROOT else Vector2.ZERO  # playtest p2-dungeon2-3
 	rig.position = Feel.jitter(_hitstop) + down + recoil(h)  # R85: the crossbow's kick
 	kind_sign.position = down
@@ -351,7 +357,7 @@ func show_sim(h: HereticSim) -> void:
 	var strikes: bool = h.state == HereticSim.State.ATTACK
 	facing = _shown.of(h.pos, h.facing, h.attack_dir if strikes else Vector2.ZERO, _thrown(h) or strikes)
 	_sim = h
-	var pose: Array = HereticArt.pose(h)
+	var pose: Array = HereticArt.pose(h) if not _braced else HereticArt.stands(h)
 	if tall != null:
 		_show_tall(h, pose)
 	var row: int = RigData.sheet_row(facing)

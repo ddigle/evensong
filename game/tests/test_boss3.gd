@@ -155,8 +155,11 @@ func _check_fires_kept_off() -> void:
 		whole(p)
 	check(f.stat("fires_capped") > 0 and a.boss_fires() == most, "no more than %d burn (%d)" % [most, a.boss_fires()])
 	check(a.douse_fires(p.sim_position, 40.0, p.get_instance_id()) > 0 and a.boss_fires() < most, "a holy burst puts them out")
+	var on: Vector2i = Vector2i(a.fires[0].pos / Config.TILE)
+	var burn: int = a.boss_fires()
+	check(a.douse_on([on] as Array[Vector2i], p.get_instance_id()) > 0 and a.boss_fires() < burn, "ice dust too")
 	a.clear_boss_fires()
-	check(a.fires.is_empty(), "all of them out")
+	check(a.fires.is_empty() and a.data.fires.is_empty(), "all of them out")
 	# beside the pillar while it stands, a fire; then its rubble comes down
 	var keeps: float = Config.BOSS3["keeps_px"]
 	var foot: Vector2 = f.pillars[0].centre()
@@ -166,6 +169,7 @@ func _check_fires_kept_off() -> void:
 	while not f.pillars[0].fallen and f.pillars[0].hits < 99:
 		f.blow(0, p.get_instance_id(), true)
 		B.run_world(a, party, Config.BOSS_PILLARS["telegraph_ticks"] as int if f.pillars[0].falling >= 0 else 1)
+	check(a.data.fires == [Vector3(far.x, far.y, 22.0)], "the map knows of that one (%s)" % [a.data.fires])
 	check(f.pillars[0].fallen and a.boss_fires() == 1 and a.fires[0].pos == far and f.stat("fires_smothered") == 1, "the rubble puts out the near one alone")
 	p.sim_position = foot + Vector2(-30, 0)
 	var fires: int = f.stat("fires")

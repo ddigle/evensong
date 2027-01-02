@@ -1,0 +1,2 @@
+script|film.gd|--look=ma --map=new --seed=3 --third-dungeon --class=paladin --test-no-spawns --test-no-creatures --shot-name=ma
+script|film.gd|--look=old --map=new --seed=3 --third-dungeon --class=paladin --test-no-spawns --test-no-creatures --shot-name=old

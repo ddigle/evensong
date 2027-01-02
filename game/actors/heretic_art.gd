@@ -246,6 +246,11 @@ static func pose(h: HereticSim) -> Array:
 	return ["walk" if h.anim() == HereticSim.Anim.WALK else "idle", h.frame()]
 
 
+## As one that stands there, whatever befell it.
+static func stands(h: HereticSim) -> Array:
+	return ["idle", h.still_frame()]
+
+
 static func _attack_pose(h: HereticSim) -> Array:
 	var tel: int = h.telegraph()
 	var t: int = h.state_ticks

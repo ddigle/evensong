@@ -156,7 +156,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"crystal_earth": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 땅을 입힙니다. 있던 원소는 바뀝니다.", "{crystal_from}"],
 	&"rune_steady": ["모루에서 은 장비나 희귀 갑옷에 박습니다. 그 장비는 두 번에 한 번만 닳습니다.", "성자가 쓰러진 뒤 상인이 하나씩 팝니다. 재능과 원소는 그대로 남습니다."],
 	&"dust_fire": ["둘레의 나무를 태워 {burnt} 동안 길을 냅니다.", "나무를 겨누고 클릭해 씁니다. 통나무는 안 나옵니다."],
-	&"dust_ice": ["물을 {ice_time} 동안 얼려 건널 수 있게 합니다.", "곁의 연못이나 냇물을 겨누고 클릭해 씁니다."],
+	&"dust_ice": ["{wet}을 {ice_time} 동안 얼려 건너고, 바닥의 불을 끕니다.", "곁의 {wet}이나 불을 겨누고 클릭해 씁니다."],
 	&"dust_earth": ["둘레 벽 속의 광석을 {sense} 동안 보여 줍니다.", "던전에서 클릭해 씁니다. 나에게만 보입니다."],
 	&"magic_circle": ["곁에서 {tab}: 결정으로 모루에서 만든 장비에 원소를 입힙니다.", "누구나 씁니다. {demolish}: 다시 줍기"],
 }
@@ -381,6 +381,8 @@ const THROWN: Array[StringName] = [&"potion_healing", &"potion_buff"]
 ## Where lanterns keep enemies from coming up (Arena.kept_quiet), as the lantern's card says it: the road's where that rule is in force (Main: its
 ## surface's Arena.road_on), else a closed room's, which holds everywhere.
 static var road_on: bool = false
+## Whether the map the local player is on has lava (Main._show_map): what the ice dust's card says it freezes. Nobody reads of it before he has been there.
+static var lava_here: bool = false
 const LANTERN_ROAD: String = "제단부터 이어 밝힌 순례길 구간에는 적이 생기지 않습니다."
 const LANTERN_ROOM: String = "닫힌 방을 밝히면 그 안에는 적이 생기지 않습니다."
 
@@ -438,7 +440,7 @@ static func facts(id: StringName = &"", grade: int = ItemDB.Grade.NONE) -> Dicti
 		"tier": Config.ENTRANCE2_TIER, "arrow": Config.COLLECTION_ARROW_PCT, "all_defence": Config.COLLECTION_DEFENCE,
 		"fire": Config.ELEMENT_FIRE_HERETIC_PCT, "ice": Config.ELEMENT_ICE_BEAST_PCT, "earth": Config.ELEMENT_EARTH_BOSS_PCT,
 		"ice_guard": Config.ELEMENT_ICE_SHOT_DEFENCE, "earth_guard": Config.ELEMENT_EARTH_BLOW_DEFENCE, "crystal_from": CRYSTAL_FROM,
-		"burnt": span(Config.BURNT_TICKS), "ice_time": span(Config.ICE_TICKS), "sense": span(Config.SENSE_TICKS),
+		"burnt": span(Config.BURNT_TICKS), "ice_time": span(Config.ICE_TICKS), "wet": "용암" if lava_here else "물", "sense": span(Config.SENSE_TICKS),
 		"restock_fast": span(Config.COLLECTION_RESTOCK_TICKS), "restock_slow": span(Config.SHOP_RESTOCK_TICKS), "f": GameSettings.action_label(&"interact"),
 		"tab": GameSettings.action_label(&"toggle_inventory"), "demolish": GameSettings.action_label(&"demolish"),
 		"drop": GameSettings.action_label(&"drop"),  # R83
@@ -2518,7 +2520,7 @@ const REFUSALS: Dictionary[String, String] = {
 	Mining.WHY_IRON: "철광석은 {miner}만 캡니다 · 상인도 조금 팝니다",  # playtest2 dungeon1-3
 	Mining.WHY_PICK: "던전 벽은 곡괭이로 캡니다", Mining.WHY_NO_PICK: "던전 벽은 곡괭이로 캡니다 · 철 곡괭이는 상인이 팝니다",
 	Forest.WHY_VILLAGE: F_VILLAGE, Forest.WHY_NO_TREE: "벨 나무가 없습니다", Forest.WHY_NOT_AXE: "나무는 도끼로 벱니다",
-	Dust.WHY_NO_WATER: "얼릴 물이 없습니다", Dust.WHY_NO_TREE: "태울 나무가 없습니다", Dust.WHY_NO_ORE_HERE: "던전에서 쓰는 가루입니다",
+	Dust.WHY_NO_WATER: "얼리거나 끌 것이 없습니다", Dust.WHY_NO_TREE: "태울 나무가 없습니다", Dust.WHY_NO_ORE_HERE: "던전에서 쓰는 가루입니다",
 	Dust.WHY_GONE: "가루가 없습니다",
 	Purify.WHY_NOTHING: "정화할 오염이 없습니다", Purify.WHY_NOT_HOLY: "성수가 아닙니다", Purify.WHY_GONE: "성수가 없습니다",
 	Purify.WHY_FLINCH: "움찔하는 중에는 정화할 수 없습니다 · 잠시 뒤에 누르세요",  # playtest2 dungeon2-1
