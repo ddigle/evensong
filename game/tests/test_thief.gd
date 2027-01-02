@@ -191,7 +191,7 @@ func _check_beasts() -> void:
 
 
 func _check_damage() -> void:
-	var by: Dictionary[StringName, Array] = {&"dagger": [5, 8], &"dagger_t1": [8, 12], &"dagger_t2": [10, 16]}
+	var by: Dictionary[StringName, Array] = {&"dagger": [5, 8], &"dagger_t1": [8, 12], &"dagger_t2": [10, 16], &"dagger_t3": [13, 20]}
 	for id: StringName in by:
 		var s: ItemStack = ItemStack.new(id, 1, 0)
 		check_eq([Thief.damage(s, 0), Thief.damage(s, Config.THIEF_RUN_MOST)], by[id], "%s: with no run, with all of it" % id)

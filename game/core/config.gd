@@ -333,7 +333,7 @@ const THIRD_HITS: Dictionary[StringName, Dictionary] = {
 ## stamina is good for two), and the first blade to meet somebody within THIEF_DASH_TICKS of the end of one adds THIEF_DASH_RUN.
 const THIEF_LOOK: String = "archer"
 const THIEF_WEAPON: StringName = &"dagger"
-const THIEF_GEAR: Dictionary[StringName, StringName] = {&"dagger": &"sword", &"dagger_t1": &"sword_t1", &"dagger_t2": &"sword_t2"}
+const THIEF_GEAR: Dictionary[StringName, StringName] = {&"dagger": &"sword", &"dagger_t1": &"sword_t1", &"dagger_t2": &"sword_t2", &"dagger_t3": &"sword_t3"}
 const THIEF_DAMAGE: int = 5
 const THIEF_REACH_PX: float = 22.0
 const THIEF_ARC_DEG: float = 110.0

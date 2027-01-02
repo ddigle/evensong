@@ -2167,11 +2167,12 @@ const THIEF_INFO: Dictionary[StringName, String] = {
 	&"shed_skin": "{husk_ticks} 동안 맞는 첫 공격을 허물이 대신 맞습니다. 연계가 끊기지 않고, 곁의 적이 멈칫합니다. 불과 독, 웅덩이는 막지 못합니다.",
 }
 ## His blades (● game-concept §3: 쌍검), ITEMS' and ITEM_INFO's way.
-const THIEF_ITEMS: Dictionary[StringName, String] = {&"dagger": "쌍검", &"dagger_t1": "철 쌍검", &"dagger_t2": "은 쌍검"}
+const THIEF_ITEMS: Dictionary[StringName, String] = {&"dagger": "쌍검", &"dagger_t1": "철 쌍검", &"dagger_t2": "은 쌍검", &"dagger_t3": "셋째 쌍검"}
 const THIEF_ITEM_INFO: Dictionary[StringName, Array] = {
 	&"dagger": ["앞을 짧고 빠르게 벱니다.", "시프가 처음 드는 무기"],
 	&"dagger_t1": ["피해가 {base}의 {t1}%입니다.", "시프의 무기 스킬에 쓰입니다. 모루에서 고칩니다."],
 	&"dagger_t2": ["피해가 {base}의 두 배입니다.", "시프의 무기 스킬에 쓰입니다. 모루에서 고칩니다."],
+	&"dagger_t3": ["피해가 {base}의 2.5배입니다.", "시프의 무기 스킬에 쓰입니다. 모루에서 고칩니다."],
 }
 const THIEF_SPENDS: String = "연계 %d부터 쓸 수 있고 모두 씁니다"
 const THIEF_RUN_NAME: String = "연계"
