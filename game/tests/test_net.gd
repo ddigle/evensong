@@ -833,6 +833,7 @@ func _check_vitals_codec(states: Array[NetProtocol.PlayerState]) -> void:
 	v.regen_tick = 1
 	v.dash_ticks = 4
 	v.dash_dir = Vector2i(-1, 1)
+	v.dash_turns = 2
 	v.dash_cooldown = 33
 	v.hurt_ticks = 7
 	v.invuln_ticks = 21
@@ -852,7 +853,7 @@ func _check_vitals_codec(states: Array[NetProtocol.PlayerState]) -> void:
 	check(b.ok and b.states[2].same_as(states[2]) and b.states[5].same_as(states[5]), "same_as counts the vitals (at rest = none)")
 	var at: int = NetProtocol.STATE_HEADER + 2 * NetProtocol.STATE_SIZE + NetProtocol.STATE_SIZE
 	var limits: Dictionary[int, int] = {0: Config.PLAYER_HP_MAX + 1, 1: Config.STAMINA_MAX + 1, 2: 3,
-		3: Config.STAMINA_REGEN_DELAY_TICKS + 1, 4: Config.STAMINA_REGEN_TICKS, 5: Config.DASH_TICKS + 1, 6: 9,
+		3: Config.STAMINA_REGEN_DELAY_TICKS + 1, 4: Config.STAMINA_REGEN_TICKS, 5: Config.DASH_TICKS + 1, 6: 27,
 		7: Config.DASH_COOLDOWN_TICKS + Config.DASH_TICKS + 1, 8: Config.HURT_TICKS + 1, 9: Config.HURT_INVULN_TICKS + 1,
 		10: Config.HIT_FLASH_TICKS + 1, 11: Config.GIVE_UP_HOLD_TICKS + 1}
 	var refused: int = 0

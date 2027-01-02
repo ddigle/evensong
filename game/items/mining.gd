@@ -235,7 +235,7 @@ static func _break(data: WorldData, cells: Array[Vector2i], class_id: String, in
 				r.lost += 1
 	BuriedRoom.cave_in(data, r, drops_left)
 	if data.collection != null:
-		data.collection.did(class_id, &"dig", r.broken.size())
+		data.collection.did(class_id, &"dig", r.broken.size(), 0, data.map_id)
 		data.collection.did(class_id, &"iron", iron)
 
 

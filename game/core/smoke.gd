@@ -966,7 +966,7 @@ static func _check_collection(r: Report) -> void:
 	r.expect(snares == 1 and material == Config.CAPTURE_MATERIAL_COUNT, "one snare out, the material in")
 	archer.free()
 	r.fields.append("rare_zone=%s rare=%d capture=%d/%d collection=%d/%d" % [data.rare_zone.describe(), rare, snares, material,
-		data.collection.count(), Collection.total()])
+		data.collection.count(), data.collection.there_are()])
 
 
 ## 2-3 (R77): the corrupted saint of seed 1 in the second dungeon: its room and pillars, asleep, a scatter that leaves pools, half damage on one
