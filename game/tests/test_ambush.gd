@@ -11,9 +11,10 @@ var _nodes: Array[Node] = []
 func run() -> Array[String]:
 	_check_rooms()
 	_check_wave()
-	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2, Config.MAP_DUNGEON3]:
 		_check_sprung(map, DungeonSet.OLD.sizes[map])
 		_check_sprung(map, DungeonSet.WIDE.sizes[map])
+	_check_lava_in_the_middle()
 	_check_shut_in()
 	_check_shut_out()
 	_check_gaps()
@@ -58,24 +59,30 @@ func _player(d: WorldData, at: Vector2) -> Player:
 func _arena(d: WorldData) -> Arena:
 	var a: Arena = K.game_arena(d, K.pinned("day"))
 	a.ambush = Ambush.new()
-	a.ambush.setup(QuietRooms.ambushes(d.world_seed, d.size, d.map_id))
+	a.ambush.setup(QuietRooms.ambushes(d.world_seed, d.size, d.map_id), QuietRooms.middles(d.world_seed, d.size, d.map_id))
 	return a
 
 
 func _check_rooms() -> void:
-	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2, Config.MAP_DUNGEON3]:
 		for by: DungeonSet in [DungeonSet.OLD, DungeonSet.WIDE] as Array[DungeonSet]:
 			for s: int in range(1, 13):
 				var size: Vector2i = by.sizes[map]
 				var built: Array = DungeonGen.build(s, size, map)
 				var d: WorldData = built[0]
 				var gen: DungeonGen.Layout = built[1]
-				var boss: BossRoom.Layout = BossRoom.for_saint(s, size) if map == Config.MAP_DUNGEON2 else BossRoom.for_seed(s, size)
+				var boss: BossRoom.Layout = BossRoom.for_saint(s, size) if map == Config.MAP_DUNGEON2 else BossRoom.for_demon(s, size) if map == Config.MAP_DUNGEON3 else BossRoom.for_seed(s, size)
 				var rooms: Array[Rect2i] = QuietRooms.ambushes(s, size, map)
-				var ok: bool = rooms.size() == QuietRooms.AMBUSHES[map] and rooms == QuietRooms._pick(s, size, map).ambushes
-				for r: Rect2i in rooms:
+				var ok: bool = (rooms.size() == QuietRooms.AMBUSHES[map] or map == Config.MAP_DUNGEON3) and rooms == QuietRooms._pick(s, size, map).ambushes
+				var middles: Array[Vector2i] = QuietRooms.middles(s, size, map)
+				for i: int in rooms.size():
+					var r: Rect2i = rooms[i]
+					check(r.has_point(middles[i]) and (map == Config.MAP_DUNGEON3 or middles[i] == r.get_center()), "map %d, %s seed %d: sprung in the room, on its middle where there is no lava" % [map, size, s])
+					check(map != Config.MAP_DUNGEON3 or QuietRooms._off(gen.rooms[gen.boss_room], r) >= QuietRooms.THIRD_OFF_BOSS, "map %d, %s seed %d: off the boss's" % [map, size, s])
+					for k: int in 9:
+						check(not WorldData.is_lava(d.get_value(WorldData.Layer.PLACEABLE, middles[i] + Vector2i(k % 3 - 1, k / 3 - 1))), "map %d, %s seed %d: no lava where it is sprung" % [map, size, s])
 					ok = ok and not r.intersects(boss.room) and not r.intersects(gen.rooms[gen.arrival_room]) \
-						and (gen.shrine_room < 0 or not r.intersects(gen.rooms[gen.shrine_room])) and not Arena.terrain_blocked(d, r.get_center())
+						and (gen.shrine_room < 0 or not r.intersects(gen.rooms[gen.shrine_room])) and not Arena.terrain_blocked(d, middles[i])
 				if map == Config.MAP_DUNGEON:
 					var chapel: Rect2i = QuietRooms.chapel(s, size, map)
 					var best: Rect2i = _chapel_room(d, gen, by, boss.room)
@@ -140,15 +147,15 @@ func _check_sprung(map: int, size: Vector2i) -> void:
 	var d: WorldData = DungeonGen.build(Config.DEFAULT_SEED, size, map)[0]
 	var a: Arena = _arena(d)
 	var room: Rect2i = a.ambush.places[0].floor
-	var deep: bool = a.deep_cells().has(room.get_center())
+	var deep: bool = a.deep_cells().has(a.ambush.places[0].middle)
 	var p: Player = _player(d, Arena.spawn_feet(room.position))
 	var ps: Array[Player] = [p]
 	K.ticks(a, ps, 5)
 	check_eq(a.ambush.sprung, 0, "%s: not at its edge" % where)
-	p.sim_position = Arena.spawn_feet(room.get_center() + Vector2i(Config.AMBUSH_MIDDLE_TILES + 1, 0))
+	p.sim_position = Arena.spawn_feet(a.ambush.places[0].middle + Vector2i(Config.AMBUSH_MIDDLE_TILES + 1, 0))
 	K.ticks(a, ps, 2)
 	check_eq(a.ambush.sprung, 0, "%s: not a step off its middle" % where)
-	p.sim_position = Arena.spawn_feet(room.get_center())
+	p.sim_position = Arena.spawn_feet(a.ambush.places[0].middle)
 	a.spawning = false
 	K.ticks(a, ps, 2)
 	check_eq(a.ambush.sprung, 0, "%s: not where nobody spawns" % where)
@@ -164,8 +171,9 @@ func _check_sprung(map: int, size: Vector2i) -> void:
 	var roots: int = 0
 	var last: HereticSim = null
 	var reached: Dictionary[int, bool] = {}
-	for t: int in 30 * 60:
+	for t: int in 40 * 60:
 		p.vitals.hp = Config.PLAYER_HP_MAX
+		a.spawn_timer = 0
 		K.ticks(a, ps, 1)
 		for h: HereticSim in a.heretics:
 			if not came.has(h.id):
@@ -196,6 +204,27 @@ func _check_sprung(map: int, size: Vector2i) -> void:
 	check(a.ambush.sprung == 1 and a.ambush.places[0].rest > 0, "%s: the room rests" % where)
 
 
+## A deep room of the third dungeon with lava on its middle is sprung beside it, and its last is an elite as in any other.
+func _check_lava_in_the_middle() -> void:
+	for s: int in range(1, 30):
+		var d: WorldData = DungeonGen.build(s, DungeonSet.WIDE.sizes[Config.MAP_DUNGEON3], Config.MAP_DUNGEON3)[0]
+		var a: Arena = _arena(d)
+		for place: Ambush.Place in a.ambush.places:
+			if not WorldData.is_lava(d.get_value(WorldData.Layer.PLACEABLE, place.floor.get_center())) or not a.deep_cells().has(place.middle):
+				continue
+			var p: Player = _player(d, Arena.spawn_feet(place.middle))
+			var ps: Array[Player] = [p]
+			for t: int in 30 * 60:
+				p.vitals.hp = Config.PLAYER_HP_MAX
+				a.spawn_timer = 0
+				K.ticks(a, ps, 1)
+				if t > 0 and not a.ambush.under_way():
+					break
+			check(a.ambush.sprung == 1 and a.ambush.came.size() == Ambush.wave(d.map_id, 100).size() and a.ambush.came[-1].elite, "seed %d: sprung beside the lava, its last an elite" % s)
+			return
+	check(false, "setup: no deep room with lava on its middle")
+
+
 ## What the last one leaves: a crystal, and an elite its money with it.
 func _check_drop(a: Arena, last: HereticSim, where: String) -> void:
 	var before: int = a.drops_due.size()
@@ -203,7 +232,7 @@ func _check_drop(a: Arena, last: HereticSim, where: String) -> void:
 	a._drop_elite_reward(last)
 	var rows: Array = Config.BEARER_DROPS
 	if last.elite:
-		rows = Config.CORRUPTED_ELITE_DROPS if last.corrupted() else Config.HERETIC_ELITE_DROPS
+		rows = Config.THIRD_ELITE_DROPS if last.deep() else Config.CORRUPTED_ELITE_DROPS if last.corrupted() else Config.HERETIC_ELITE_DROPS
 	check_eq(a.drops_due.size() - before, rows.size() + a.stat("elite_iron") - iron, "%s: the last leaves its reward" % where)
 	a.drops_due.resize(before)
 
@@ -255,11 +284,11 @@ func _check_shut_out() -> void:
 ## One comes AMBUSH_WARN_TICKS after it is sprung and the others AMBUSH_GAP_TICKS apart (in the second dungeon AMBUSH_TOGETHER at a time, AMBUSH_GAPS apart); with
 ## nobody left to chase they stand in the room, round its middle, each on a tile of its own.
 func _check_gaps() -> void:
-	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2, Config.MAP_DUNGEON3]:
 		var d: WorldData = DungeonGen.build(Config.DEFAULT_SEED, DungeonSet.OLD.sizes[map], map)[0]
 		var a: Arena = _arena(d)
 		var room: Rect2i = a.ambush.places[0].floor
-		var p: Player = _player(d, Arena.spawn_feet(room.get_center()))
+		var p: Player = _player(d, Arena.spawn_feet(a.ambush.places[0].middle))
 		var ps: Array[Player] = [p]
 		K.ticks(a, ps, 1)
 		p.sim_position = DungeonGen.arrival_point(d)
@@ -277,7 +306,7 @@ func _check_gaps() -> void:
 		var walkers: Array[HereticSim] = a.heretics.filter(func(h: HereticSim) -> bool: return not h.rooted())
 		for h: HereticSim in walkers:
 			var c: Vector2i = Aim.feet_cell(h.pos)
-			check(room.has_point(c) and BossRoom.cheb(c, room.get_center()) <= 2 and not h.walking, "map %d: %s stands by the middle (%s)" % [map, h.kind, c])
+			check(room.has_point(c) and BossRoom.cheb(c, a.ambush.places[0].middle) <= 2 and not h.walking, "map %d: %s stands by the middle (%s)" % [map, h.kind, c])
 			tiles[c] = true
 		check(tiles.size() == walkers.size() and walkers.size() > 2, "map %d: each on its own tile (%d of %d)" % [map, tiles.size(), walkers.size()])
 
@@ -545,13 +574,13 @@ func _check_left_or_awake() -> void:
 
 ## They come from where nobody sees, wherever there is such a place on the ways in.
 func _check_unseen() -> void:
-	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2, Config.MAP_DUNGEON3]:
 		var hidden: int = 0
 		for s: int in range(1, 9):
 			var d: WorldData = DungeonGen.build(s, DungeonSet.OLD.sizes[map], map)[0]
 			var a: Arena = _arena(d)
 			for place: Ambush.Place in a.ambush.places:
-				var middle: Vector2i = place.floor.get_center()
+				var middle: Vector2i = place.middle
 				var ps: Array[Player] = [_player(d, Arena.spawn_feet(middle))]
 				var ways: Array[Vector2i] = Ambush._ways_in(a, ps, place.floor, middle, Config.AMBUSH_ABREAST)
 				var seen: int = ways.filter(func(c: Vector2i) -> bool:

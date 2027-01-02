@@ -4,7 +4,7 @@ extends "res://tests/base_test.gd"
 
 const K := preload("res://tests/test_kinds.gd")
 const SaveWorldTest := preload("res://tests/test_save_world.gd")
-const MAPS: Array[int] = [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]
+const MAPS: Array[int] = [Config.MAP_DUNGEON, Config.MAP_DUNGEON2, Config.MAP_DUNGEON3]
 
 var _nodes: Array[Node] = []
 
@@ -39,7 +39,7 @@ func _arena(map: int, p: WorldProgress = null) -> Arena:
 	d.progress = p
 	var a: Arena = K.game_arena(d, K.pinned("day"))
 	a.ambush = Ambush.new()
-	a.ambush.setup(QuietRooms.ambushes(d.world_seed, d.size, map))
+	a.ambush.setup(QuietRooms.ambushes(d.world_seed, d.size, map), QuietRooms.middles(d.world_seed, d.size, map))
 	return a
 
 
@@ -61,7 +61,7 @@ func _together(map: int, turn: int) -> int:
 
 func _check_rows() -> void:
 	for map: int in MAPS:
-		var lives: Dictionary = Config.HERETIC_MIX["dungeon" if map == Config.MAP_DUNGEON else "dungeon2"]
+		var lives: Dictionary = Config.HERETIC_MIX[Config.MAP_NAMES[map]]
 		var firsts: Dictionary[StringName, bool] = {}
 		check_eq(Ambush.orders(map), 3, "map %d: three orders" % map)
 		check(Ambush.wave(map, 100) == Ambush.wave(map, 100, 0) and Array(Ambush.wave(map, 100)) == Config.AMBUSH[map], "map %d: the first is AMBUSH's" % map)
@@ -165,7 +165,7 @@ func _check_fought(map: int, turn: int) -> void:
 	var where: String = "map %d, order %d" % [map, turn]
 	var a: Arena = _arena(map)
 	var room: Rect2i = a.ambush.places[0].floor
-	var p: Player = _player(a.data, Arena.spawn_feet(room.get_center()))
+	var p: Player = _player(a.data, Arena.spawn_feet(a.ambush.places[0].middle))
 	var ps: Array[Player] = [p]
 	var words: Array[Array] = []
 	var heard: DayFights = DayFights.new()
@@ -209,7 +209,7 @@ func _check_fought(map: int, turn: int) -> void:
 	check_eq(at, due, "%s: when they come" % where)
 	check(came.map(func(h: HereticSim) -> StringName: return h.kind) == Array(kinds) and found.size() == kinds.size(), "%s: all of them come and find him (%s of %s, %d did)" % [where,
 		came.map(func(h: HereticSim) -> StringName: return h.kind), kinds, found.size()])
-	check(came.all(func(h: HereticSim) -> bool: return h.elite == (h == came[-1] and a.deep_cells().has(room.get_center()))), "%s: the last alone an elite" % where)
+	check(came.all(func(h: HereticSim) -> bool: return h.elite == (h == came[-1] and a.deep_cells().has(a.ambush.places[0].middle))), "%s: the last alone an elite" % where)
 	check(agree and ends > 0 and came.all(func(h: HereticSim) -> bool: return not h.alive()), "%s: on till the last of them falls, told and seen alike" % where)
 	K.ticks(a, ps, 5)
 	check_eq(words, [[NetProtocol.Note.AMBUSHED, turn], [NetProtocol.Note.AMBUSH_BEATEN, 0]] + ([[NetProtocol.Note.AMBUSH_MORE, Ambush.told_of(Ambush.Ring.OPEN, 0)]] if Config.AMBUSH_MORE.has(map) else []),

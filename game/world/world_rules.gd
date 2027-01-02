@@ -132,7 +132,7 @@ static func setup_arena(a: Arena, day: DayClock, spread: CorruptionSpread, o: Cl
 		a.watch.floor = QuietRooms.altar(a.data.world_seed, a.data.size, a.map_id)
 	if QuietRooms.AMBUSHES.has(a.map_id):
 		a.ambush = Ambush.new()
-		a.ambush.setup(QuietRooms.ambushes(a.data.world_seed, a.data.size, a.map_id))
+		a.ambush.setup(QuietRooms.ambushes(a.data.world_seed, a.data.size, a.map_id), QuietRooms.middles(a.data.world_seed, a.data.size, a.map_id))
 		if QuietRooms.chapel(a.data.world_seed, a.data.size, a.map_id).has_area():
 			a.chapel = Chapel.new()
 			a.chapel.floor = QuietRooms.chapel(a.data.world_seed, a.data.size, a.map_id)

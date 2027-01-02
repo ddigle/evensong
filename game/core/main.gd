@@ -489,6 +489,7 @@ func _ready() -> void:
 		hud.friend_marks.eye = picture.on_screen
 		hud.friend_marks.hung = picture.hung
 		hud.shrine_name.eye = picture.on_screen
+		hud.shrine_name.numbers = picture.numbers
 		hud.shrine_name.him = func() -> Vector2: return player.sim_position if is_instance_valid(player) else Vector2.INF
 		hud.shot_marks.eye = picture.on_screen
 		Opening.at("View3D made")
@@ -5198,7 +5199,7 @@ func put_test_room(options: CliOptions) -> void:
 		player.teleport(a.runner.end_of_fight_for_test(a))
 	else:
 		a.ambush.always = options.test_room.get_slice(":", 1).to_int() if options.test_room.contains(":") else -1
-		player.teleport(Arena.spawn_feet(a.ambush.places[0].floor.get_center()))
+		player.teleport(Arena.spawn_feet(a.ambush.places[0].middle))
 	camera.follow()
 
 

@@ -79,7 +79,7 @@ func _silver(a: Arena) -> int:
 	var n: int = 0
 	for e: EditLog.WorldEdit in a.drops_due:
 		if e.drop.item == &"ore_silver":
-			check(Ambush._on_middle(a.ambush.places[0].floor, e.drop.pos / Config.TILE), "it lies on the ring (%s)" % e.drop.pos)
+			check(Ambush._on_middle(a.ambush.places[0].middle, e.drop.pos / Config.TILE), "it lies on the ring (%s)" % e.drop.pos)
 			n += e.drop.count
 	return n
 

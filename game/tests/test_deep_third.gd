@@ -18,6 +18,7 @@ func run() -> Array[String]:
 	_check_pool_lights()
 	_check_columns()
 	_check_heads()
+	_check_ore()
 	_check_drawn_once()
 	_check_hall()
 	DeepLook._there = was.x
@@ -202,6 +203,53 @@ static func _shape(p: DeepPlan) -> DeepShape:
 	shape.swell(Rect2i(0, 0, p.size.x + 1, p.size.y + 1))
 	shape.lay(Rect2i(-1, -1, p.size.x + 2, p.size.y + 2))
 	return shape
+
+
+## Ore that shows none of its faces, with the ground turned (test_deep3d.gd, _check_heaps): what is seen of each heap over the heads that stand before it, and by its own light.
+func _check_ore() -> void:
+	var eye: Vector3 = MapCam.MA.back() * 4.0
+	var heaps: int = 0
+	var dark: int = 0
+	var buried: Array[Vector2i] = []
+	for s: int in [8, 17] as Array[int]:
+		var p: DeepPlan = _plan(s)
+		p.turned = true
+		var shape: DeepShape = DeepShape.new(p, Image.create_empty(256, 256, false, Image.FORMAT_RGBA8))
+		shape.measure()
+		shape.swell(Rect2i(Vector2i.ZERO, p.size))
+		shape.lay(Rect2i(Vector2i.ZERO, p.size), false)
+		for y: int in p.size.y:
+			for x: int in p.size.x:
+				if p.ore(x, y) == 0 or not p.rock(x + 1, y) or not p.rock(x, y + 1) or p.rock(x - 1, y) and p.rock(x, y - 1):
+					continue
+				heaps += 1
+				var own: DeepCut = DeepCut.new(p, shape)
+				DeepVeins.new(own).on_top(x, y, shape.tops(x, y))
+				var rock: DeepCut = DeepCut.new(p, shape)
+				var walls: DeepWalls = DeepWalls.new(rock)
+				for c: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1), Vector2i(1, 2), Vector2i(2, 2)] as Array[Vector2i]:
+					if p.rock(x + c.x, y + c.y):
+						walls.tile(x + c.x, y + c.y)
+				var seen: int = 0
+				for i: int in range(0, own.cards.at.size() - 3, 4):
+					var q: PackedVector3Array = own.cards.at.slice(i, i + 4)
+					if q[2].y - q[1].y < 0.1 or Vector2(q[2].x - q[1].x, q[2].z - q[1].z).length() > 0.001:
+						continue    # the vein, which lies
+					dark += int(own.cards.uv2[i].y <= (0.25 if p.ore(x, y) == Walls.ORE_THIRD else 0.0))
+					seen += int(_open(rock.solid, q[0].lerp(q[2], 0.5).lerp((q[2] + q[3]) / 2.0, 0.5), eye))
+				if seen < 1:
+					buried.append(Vector2i(x, y))
+	check(heaps > 20, "setup: %d heaps" % heaps)
+	check_eq(dark, 0, "they shine by themselves there too, the red ore more")
+	check_eq(buried, [] as Array[Vector2i], "and something of every heap is seen")
+
+
+## Nothing of `of` lies between `from` and `from` + `way`.
+static func _open(of: DeepBag, from: Vector3, way: Vector3) -> bool:
+	for i: int in range(0, of.index.size(), 3):
+		if typeof(Geometry3D.segment_intersects_triangle(from, from + way, of.at[of.index[i]], of.at[of.index[i + 1]], of.at[of.index[i + 2]])) != TYPE_NIL:
+			return false
+	return true
 
 
 ## Near a floor, and where the rock falls away, its top is the heads of columns: they hide no more than the rock did, lie over no floor and leave no hole; and where it steps down to
