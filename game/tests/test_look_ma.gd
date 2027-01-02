@@ -11,6 +11,8 @@ func run() -> Array[String]:
 	_check_before()
 	_check_rock()
 	_check_windows()
+	for turned: bool in [true, false] as Array[bool]:
+		_check_corners(turned)
 	_check_places()
 	Village.new_kind = Village.Kind.RIVER
 	var was: Vector2i = tree.root.size
@@ -108,6 +110,42 @@ func _check_windows() -> void:
 		var times: int = mini(MapCam.window.x / MapCam.MA.screen().x, MapCam.window.y / MapCam.MA.screen().y)
 		check(times * MapCam.MA.screen().y >= MapCam.window.y * 0.9, "%s: no black bars worth a word" % MapCam.window)
 	MapCam.window = was
+
+
+## Seen over its corner a hewn wall goes round the rock's own corner without a joint there: no stone's picture ends with its dark columns. The older looks see one face alone.
+func _check_corners(turned: bool) -> void:
+	var plan: DeepPlan = DeepPlan.new(DungeonGen.generate(3, DungeonSet.WIDE.sizes[Config.MAP_DUNGEON]), null, DeepPlan.Buried.new())
+	plan.turned = turned
+	var shape: DeepShape = DeepShape.new(plan, Image.create(96, 96, false, Image.FORMAT_RF))
+	var all: Rect2i = Rect2i(-16, -16, plan.size.x + 32, plan.size.y + 32)
+	shape.measure()
+	shape.swell(all)
+	shape.lay(all)
+	var ends: Dictionary[int, int] = {}  # which column of its picture a stone ends with there, and how many do
+	var corners: int = 0
+	for y: int in plan.size.y:
+		for x: int in plan.size.x:
+			var cut: DeepCut = DeepCut.new(plan, shape)
+			if not cut.hewn(x, y, DeepCut.Facing.SOUTH) or not cut.hewn(x, y, DeepCut.Facing.EAST):
+				continue
+			corners += 1
+			for side: DeepCut.Facing in [DeepCut.Facing.SOUTH, DeepCut.Facing.EAST] as Array[DeepCut.Facing]:
+				cut = DeepCut.new(plan, shape)
+				var mason: DeepMason = DeepMason.new(cut)
+				var s0: int = x if DeepCut.across(side) else y
+				for back: int in 3:  # a stone is laid with the tile it begins in
+					var b: Vector2i = Vector2i(x, y) - DeepCut.along(side) * back
+					if not cut.hewn(b.x, b.y, side):
+						break
+					mason.wall(b.x, b.y, side, DeepCut.plane_of(b.x, b.y, side), s0 - back, 0.0)
+				for i: int in cut.solid.at.size():
+					var s: float = cut.solid.at[i].x if DeepCut.across(side) else cut.solid.at[i].z
+					var on: Vector2 = cut.solid.uv[i] * DeepCut.SIZE
+					if s > s0 + 0.999 and on.y > DeepCut.FIRST[&"stone"].position.y - 1.0 and cut.solid.normal[i].dot(DeepCut.OUT[side]) > 0.9:
+						var column: int = posmod(roundi(on.x) - 1, 50)
+						ends[column] = (ends[column] if ends.has(column) else 0) + 1
+	check(corners > 5, "the rock has corners: %d" % corners)
+	check(ends.size() == 1 and ends.has(48 - (DeepMason.JOINT if turned else 0)), "turned %s: the stones at them end with %s" % [turned, ends])
 
 
 ## Till the game has had `times` ticks and has then been drawn as often: a drawn frame may have no tick in it (three in a row had none), and one may have them all.
