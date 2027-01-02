@@ -1578,11 +1578,14 @@ func _offer_tomb() -> bool:
 	if _tomb_offer > Config.TOMB_SURE_TICKS - Tomb.SURE_FROM_TICKS:
 		return false
 	_tomb_offer = 0
+	hud.unsay(_tomb_said)
 	return true
 
 
 ## Ticks left in which one more F by the door of a dead boss's room pays for its call.
 var _again_sure: int = 0
+## What the first said: gone with the second.
+var _again_says: String = ""
 
 
 ## Whether F here takes the broken vow again (Vow.lies_open). In a session whoever's broke, and after a friend's press too: he pays for his own, as at the bench.
@@ -1602,11 +1605,13 @@ func _press_again() -> void:
 		return
 	if _again_sure == 0:
 		_again_sure = Config.TOMB_SURE_TICKS
-		hud.note((NamesKo.AGAIN_JOIN if boss_fight().called else NamesKo.AGAIN_OFFER).format({"asks": NamesKo.vow_asks(r.vow, player.class_id()), "price": price}), Config.NOTE_GOAL_MS)
+		_again_says = (NamesKo.AGAIN_JOIN if boss_fight().called else NamesKo.AGAIN_OFFER).format({"asks": NamesKo.vow_asks(r.vow, player.class_id()), "price": price})
+		hud.note(_again_says, Config.NOTE_GOAL_MS)
 		return
 	if _again_sure > Config.TOMB_SURE_TICKS - Tomb.SURE_FROM_TICKS:
 		return
 	_again_sure = 0
+	hud.unsay(_again_says)
 	_vows_open()  # the world is told he holds none now, as when the bench opens (WorldProgress.vow_held)
 	if _in_session():
 		var why: String = Crafting.refusal(r, player.class_id(), player.inventory, world_progress(), world.data if world != null else null)

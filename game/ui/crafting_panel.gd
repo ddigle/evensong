@@ -241,11 +241,21 @@ func first_pick(from: int = 0, to: int = -1) -> int:
 					continue  # it costs nothing, so it always could: it waits to be looked for; and a talent or a gleam is chosen, never pressed by the way
 				if Crafting.refusal(recipes[i], class_id, inventory, progress, surface, chests).is_empty() \
 						and (not exact or Crafting.exact_inputs(inventory, recipes[i], chests) or not Crafting.steps(recipes[i], class_id, inventory, progress, surface, chests).is_empty()):
-					return i
+					return _best_of(i, end) if turn < 2 else i
 	for i: int in range(from, end):
 		if not recipes[i].for_him() and _turn(recipes[i]) < TURNS:
 			return i
 	return from
+
+
+## Row `i`, or the one before `to` that makes the same of a higher tier and may be made now as well: iron would be for nothing.
+func _best_of(i: int, to: int) -> int:
+	var out: int = i
+	for k: int in range(i + 1, to):
+		if not recipes[i].is_repair() and not recipes[k].is_repair() and not recipes[k].enchants() and Gear.follows(recipes[k].output, recipes[out].output) \
+				and Crafting.refusal(recipes[k], class_id, inventory, progress, surface, chests).is_empty():
+			out = k
+	return out
 
 
 const TURNS: int = 3
@@ -289,7 +299,7 @@ func _show_new() -> void:
 	talents.fresh = talents.fresh.filter(func(k: StringName) -> bool: return not recipes.any(func(r: Crafting.Recipe) -> bool: return Talents.kind_of(r.rune) == k))
 	if in_view(at - 1) and in_view(at) and in_view(at + 1):
 		return
-	first = clampi(at - 1, 0, maxi(recipes.size() - fit(), 0))
+	first = clampi(first, maxi(at + 2 - fit(), 0), maxi(at - 1, 0))  # no farther than that takes: what the frame may be on is over them
 	if not in_view(selected):
 		selected = first_pick(first, first + fit())
 
