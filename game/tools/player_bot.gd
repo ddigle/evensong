@@ -293,6 +293,11 @@ static func flags(c: String, args: PackedStringArray) -> CliOptions:
 const HALF_GEAR: Dictionary[String, String] = {"iron-weapon": "iron", "iron-armour": "iron", "iron-top": "iron", "iron-hat": "iron", "silver-weapon": "silver", "silver-iron": "silver"}
 
 
+## The grade of what he brings along: a herbalist's potions are his own brew, of the fine herbs he always gathers (Crafting, R83); another's are common ones.
+static func grade_of(p: Player, id: StringName) -> int:
+	return ItemDB.Grade.FINE if p.class_id() == Potions.HERB_CLASS and id in [&"potion_healing", &"potion_poison"] else -1
+
+
 ## `p` in `gear` ("basic": his first weapon and nothing on; of Config.READY_GEAR, HALF_GEAR) with that weapon in his hand and so many of each in his hotbar ("" if it all fits, else what is wrong).
 static func dress(p: Player, gear: String, carried: Dictionary[StringName, int]) -> String:
 	var inv: Inventory = p.inventory
@@ -301,6 +306,10 @@ static func dress(p: Player, gear: String, carried: Dictionary[StringName, int])
 			Main.ready_kit(p, "iron")
 		var whole: String = HALF_GEAR.get(gear, gear)
 		Main.ready_kit(p, whole)
+		var blade: String = Combat.class_weapon(p.class_id())
+		if whole == "third" and not ItemDB.has(StringName(blade + "_t3")):  # a thief's blades end with the silver ones: he wears the third tier and cuts with those
+			inv.add(StringName(blade + "_t2"), 1)
+			inv.select(maxi(slot_of(inv, StringName(blade + "_t2")), 0))
 	if gear in ["iron-weapon", "silver-weapon", "iron-hat"]:
 		inv.armor = null
 	if gear in ["iron-weapon", "silver-weapon", "iron-top"]:
@@ -323,7 +332,7 @@ static func dress(p: Player, gear: String, carried: Dictionary[StringName, int])
 				if s == null or i != inv.selected and not carried.has(s.id):
 					if s != null:
 						inv.remove(i, s.count)
-					inv.add(id, carried[id], ItemDB.Grade.FINE if id == &"potion_poison" else -1)  # a herbalist brews it fine
+					inv.add(id, carried[id], grade_of(p, id))
 		if inv.count_of(id) != carried[id] or carried[id] > 0 and slot_of(inv, id) < 0:
 			return "%d %s do not fit" % [carried[id], id]
 	if Combat.attack_for(inv.selected_stack().id if inv.selected_stack() != null else &"") == null:
