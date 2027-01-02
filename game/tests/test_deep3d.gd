@@ -10,6 +10,7 @@ const MAPS: Array[int] = [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]
 func run() -> Array[String]:
 	_check_only_here()
 	_check_card_light()
+	_check_own_edge()
 	_check_sheet()
 	for number: int in BuriedRoom.RELICS.values():
 		check(DeepFloor.RELICS.has(number), "picture %d of the buried room is something here" % number)
@@ -418,6 +419,21 @@ func _check_shown(map: int) -> void:
 	main.queue_free()
 	await await_frames(2)
 	Village.new_kind = Village.Kind.NONE
+
+
+## The shadows of the light he carries have a soft edge where the picture is of whole dots, and the engine's elsewhere.
+func _check_own_edge() -> void:
+	var was: MapCam = MapCam.now
+	for cam: MapCam in [MapCam.MA, MapCam.LAND, MapCam.OLD] as Array[MapCam]:
+		MapCam.use(cam)
+		var l: DeepLamps = DeepLamps.new(false)
+		var plain: OmniLight3D = OmniLight3D.new()
+		check_eq(l.own.shadow_blur > plain.shadow_blur * 4.0 and l.own.shadow_opacity < 0.95, cam.dotted, "dotted %s: a soft edge" % cam.dotted)
+		check(cam.dotted or l.own.shadow_blur == plain.shadow_blur and l.own.shadow_opacity == plain.shadow_opacity, "dotted %s: as the engine has it" % cam.dotted)
+		check(l.own.shadow_opacity > 0.7, "and still a shadow")
+		plain.free()
+		l.free()
+	MapCam.use(was)
 
 
 ## What the lamps give on a card: his own light, the dungeon's lamps and a torch put down are lamps, a boss's fire and a heretic's are not.
