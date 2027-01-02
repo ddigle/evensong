@@ -100,6 +100,36 @@ static func tick(p: Player, f: NetProtocol.InputFrame) -> void:
 
 # --- dash ------------------------------------------------------------------------------------------
 
+## A way pressed within DASH_TURN_TICKS after Space turns what is left of the dash, whatever way it had begun; later it does not, nor does letting go. Of the keys that
+## come and go in that time the first change counts, and one eighth more after it.
+func _check_dash_turns(d: WorldData) -> void:
+	var e: Vector2i = Vector2i.RIGHT
+	var n: Vector2i = Vector2i.UP
+	var ne: Vector2i = Vector2i(1, -1)
+	var w: Vector2i = Vector2i.LEFT
+	var none: Vector2i = Vector2i.ZERO
+	var rows: Array[Array] = [  # the ways held from the tick of Space on, the last of them to the end, and those the dash takes (he looks east)
+		[[e, n], [e, n], "1 tick late"], [[none, n], [e, n], "no way held, then one"], [[e, e, e, n], [e, e, e, n], "3 ticks late"],
+		[[e, e, e, e, n], [e], "4 ticks late"], [[e, n, none], [e, n], "let go again"], [[e, none], [e], "only let go"],
+		[[none, n, ne], [e, n, ne], "the second key of a diagonal"], [[w, n, ne, e], [w, n, ne], "and no eighth after that"],
+		[[e, n, w], [e, n], "another corner"], [[e, n, e, n], [e, n], "there and back"]]
+	for row: Array in rows:
+		var held: Array = row[0]
+		var taken: Array = row[1]
+		var s: PlayerSim = PlayerSim.new()
+		s.pos = feet(Vector2i(20, 10))
+		s.facing = RigData.Dir.EAST
+		var want: Vector2 = s.pos
+		for t: int in Config.DASH_TICKS:
+			var now: Vector2i = held[mini(t, held.size() - 1)]
+			var way: Vector2i = taken[mini(t, taken.size() - 1)]
+			s.step(d, now, -1, -1, Vector2i.ZERO, TICK, t == 0)
+			want += Vector2(way).normalized() * Config.DASH_SPEED / Config.NET_TICK_RATE
+			check(s.pos.distance_to(want) < 0.01 and s.vit.invulnerable() == (t < Config.DASH_TICKS - 1), "%s: tick %d at %s, wanted %s" % [row[2], t, s.pos, want])
+		check(s.vit.dash_ticks == 0 and s.vit.dash_dir == none and s.vit.dash_turns == 0 and s.vit.stamina == Config.STAMINA_MAX - Config.DASH_STAMINA
+			and s.vit.dash_cooldown == Config.DASH_COOLDOWN_TICKS + 1, "%s: one dash as ever, and nothing of it is left" % row[2])
+
+
 func _check_dash() -> void:
 	var d: WorldData = open_world()
 	var s: PlayerSim = PlayerSim.new()
@@ -115,6 +145,7 @@ func _check_dash() -> void:
 	check_between(s.pos.x - start.x, dash_px - 0.01, dash_px + 0.01, "a dash goes DASH_SPEED x DASH_TICKS (%.2f px)" % dash_px)
 	check_eq(s.pos.y, start.y, "straight east")
 	check_eq(s.vit.dash_ticks, 0, "the dash is over")
+	_check_dash_turns(d)
 	# Cooldown: Space every tick, the next dash starts DASH_COOLDOWN_TICKS after the first one ended.
 	var next_at: int = -1
 	for t: int in 120:

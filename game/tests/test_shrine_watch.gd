@@ -535,7 +535,19 @@ func _check_ties() -> void:
 			MapCam.use(cam)
 			rings.follow(_a, flat)
 			check_eq(rings._rings.size(), left if cam.dotted else 0, "and a ring, in whole dots where the picture is of those")
+			ward.follow(_a)
+			for n: int in left:
+				var t: MeshInstance3D = ward.get_child(n)
+				var of: ShaderMaterial = t.material_override
+				var through: float = of.get_shader_parameter(&"sag")
+				var to: Vector3 = of.get_shader_parameter(&"back")
+				check(through > 0.0 and through < to.length() * 0.2 if cam.dotted else through == 0.0, "it hangs through where it is of whole dots, and is no line to be shot along (%.2f of %s)" % [through, to])
+				var end: Vector3 = of.get_shader_parameter(&"head")
+				check(absf(Ground3D.px_of(end).x - _s.centre_px().x) < 9.0 and end.y > 0.5, "from the top of it (%s)" % end)
+				var at: PackedVector3Array = t.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+				check(at.size() >= 6 * 8, "in pieces enough to bend (%d)" % at.size())
 		MapCam.use(MapCam.OLD)
+		ward.follow(_a)
 		for k: int in rings._rings:
 			check_eq(rings._rings[k].get_instance_shader_parameter(&"kind"), int(OurRings3D.Kind.KEPT), "which is theirs")
 			check(Vector2(rings._at[k].x, rings._at[k].y).distance_to(_s.centre_px()) < 4.0 and rings._at[k].z >= ShrineWard.RING_PX, "about the shrine (%s)" % rings._at[k])

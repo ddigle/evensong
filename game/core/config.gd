@@ -280,6 +280,9 @@ const DASH_TICKS: int = 10
 const DASH_SPEED: float = 240.0
 const DASH_COOLDOWN_TICKS: int = 30
 const DASH_INVULNERABLE: bool = true
+## PROVISIONAL (docs/design/combat.md "늦게 누른 방향"): Space and a way pressed together do not go down in one tick. A way that comes within so many ticks after Space
+## turns what is left of the dash (PlayerSim.turns_dash). With a fourth tick he who stood is hit more often than without it. No real hand was measured.
+const DASH_TURN_TICKS: int = 3
 ## PROVISIONAL (docs/design/combat.md "아슬아슬하게 비키기"): a blow that would have landed on somebody in the DASH_TICKS of a dash (Arena.near_miss,
 ## once a dash; not burning ground or a pool) gives back this much stamina, less than the dash cost; who struck at arm's length reels this long
 ## (a leader and one that charges or shoots do not).
