@@ -8,6 +8,7 @@ const NewWorldsTest := preload("res://tests/test_new_worlds.gd")
 
 func run() -> Array[String]:
 	Village.new_kind = Village.Kind.OAK  # the runner makes plain worlds
+	rig_dungeon2 = true
 	var r: Rig = _rig("paladin", true)
 	await await_frames(1)
 	var a: Arena = r.host.arenas[Config.MAP_DUNGEON]
@@ -18,18 +19,19 @@ func run() -> Array[String]:
 		_check_falls(r, a)
 		_check_dawn(r, a)
 		_check_opened(r, a)
+		_check_below(r, a)
 	_free_rig(r)
 	return failures
 
 
-## The next day somebody asks for a crystal, by the host's clock: its dawn.
-func _next_asked(r: Rig) -> WorldProgress:
+## The next day somebody asks for a crystal and it is dungeon `map`'s turn, by the host's clock: its dawn.
+func _next_asked(r: Rig, map: int = Config.MAP_DUNGEON) -> WorldProgress:
 	var p: WorldProgress = r.host.world_progress()
 	p.altar_tier = 1
 	var next: WorldProgress = WorldProgress.new()
 	next.day_tier = 1
 	next.day = p.day + 1
-	while not VillagerTalk.wants_crystal(r.surface.data, next):
+	while not VillagerTalk.wants_crystal(r.surface.data, next) or DayMark.map_of(r.surface.data.world_seed, next) != map:
 		next.day += 1
 	p.day = next.day - 1
 	r.host.day.set_ticks(DayClock.cycle() - 1)
@@ -146,3 +148,31 @@ func _check_opened(r: Rig, a: Arena) -> void:
 	a.elite_rest = 0
 	_tick(r, 2 * Config.NET_TICK_RATE)
 	check(a.mark.foe != null, "the next one stands")
+
+
+## The second dungeon's turn: it stands there alone, every guest's machine works out the same, and its fall is told with that dungeon's tile.
+func _check_below(r: Rig, first: Arena) -> void:
+	var second: Arena = r.host.arenas.get(Config.MAP_DUNGEON2, null)
+	if not check(second != null and second.mark != null, "setup: the host's second dungeon"):
+		return
+	var p: WorldProgress = _next_asked(r, Config.MAP_DUNGEON2)
+	first.spawn_timer = -60 * 60 * 60
+	second.spawn_timer = first.spawn_timer
+	first.elite_rest = 0
+	second.elite_rest = 0
+	_tick(r, 2 * Config.NET_TICK_RATE)
+	var spot: DayMark.Spot = second.mark.spot
+	if not check(spot != null and spot.day == p.day and second.mark.foe != null and first.mark.spot == null and first.mark.foe == null, "it stands in the second dungeon, and none in the first"):
+		return
+	for c: Client in r.clients:
+		var theirs: DayMark.Spot = DayMark.asked(c.surface.data, c.s.client.progress)
+		check(theirs != null and theirs.map == Config.MAP_DUNGEON2 and theirs.cell == spot.cell and theirs.kind == spot.kind and theirs.trick == spot.trick, "peer %d works out the same" % c.peer)
+	_told[453].clear()
+	var at: Vector2i = Aim.feet_cell(second.mark.foe.pos)
+	second.hit_heretic(second.mark.foe, 100000)
+	_tick(r, 8)
+	check_eq(_told[453], [[NetProtocol.Note.DAY_MARK_FELL, at, DayMark.day_byte(p.day), Config.MAP_DUNGEON2]], "it falls: told above")
+	_told[453].clear()
+	r.host.send_combat_snapshot(453, Config.MAP_SURFACE)
+	_tick(r, 8)
+	check_eq(_told[453], [[NetProtocol.Note.DAY_MARK_FELL, Walls.NO_CELL, DayMark.day_byte(p.day), Config.MAP_DUNGEON2]], "and who comes later, without a tile")

@@ -2598,9 +2598,10 @@ func send_combat_snapshot(peer: int, map: int) -> void:
 	# taunts, stuns and slows are marks in the keyframe above).
 	flying.append_array(a.skill_snapshot_events())
 	flying.append_array(a.ward_events(players_on(map), s.tick))
-	var below: Arena = arenas.get(Config.MAP_DUNGEON, null) if map == Config.MAP_SURFACE else null
-	if below != null and below.mark != null and below.mark.gone():
-		flying.append(_note_event(NetProtocol.Note.DAY_MARK_FELL, Walls.NO_CELL, DayMark.day_byte(below.mark.spot.day), Config.MAP_DUNGEON))
+	for under: int in DayMark.MAPS if map == Config.MAP_SURFACE else [] as Array[int]:
+		var below: Arena = arenas.get(under, null)
+		if below != null and below.mark != null and below.mark.gone():
+			flying.append(_note_event(NetProtocol.Note.DAY_MARK_FELL, Walls.NO_CELL, DayMark.day_byte(below.mark.spot.day), under))
 	if a.herd != null and a.herd.deer.crosses():
 		var at: Vector2 = a.herd.deer.at
 		flying.append(_note_event(NetProtocol.Note.DEER_PASS, Aim.feet_cell(at), Procession.compass(at - a.herd.data.altar_center_px()), map))
@@ -2809,21 +2810,26 @@ func _star_on(data: WorldData, map: int, c: Vector2i) -> FallingStar:
 	return star if star.lies(data, day.ticks) == c else shower.on(data, c, day.ticks)
 
 
-## The elite of the day for the first dungeon's arena (DayMark, as Main._mark_the_day alone), and everybody told as it falls; and the day of who carries
-## the load there (Hauler).
+## The elite of the day for the arena of the dungeon it stands in (DayMark, as Main._mark_the_day alone), and everybody told as it falls; and the day of who
+## carries the load in the first (Hauler).
 func _mark_the_day(progress: WorldProgress) -> void:
 	var a: Arena = arenas.get(Config.MAP_DUNGEON, null)
 	if a != null and a.hauler != null:
 		a.hauler.give(progress)
 		a.first_visit.give(progress)
 	var w: GameWorld = s.world_of(Config.MAP_SURFACE)
-	if a == null or a.mark == null or w == null or w.data == null:
+	if w == null or w.data == null:
 		return
-	var fell: Vector2i = a.mark.take_fallen()
-	if fell != Walls.NO_CELL:
-		tell(NetProtocol.Note.DAY_MARK_FELL, fell, DayMark.day_byte(a.mark.foe_day), Config.MAP_DUNGEON, true)
-	if a.mark.spot == null and s.tick % Main.DAY_MARK_LOOK_TICKS == 0 or a.mark.spot != null and a.mark.spot.day != progress.day:
-		a.mark.give(a, DayMark.asked(w.data, progress), progress)
+	for map: int in DayMark.MAPS:
+		var below: Arena = arenas.get(map, null)
+		if below == null or below.mark == null:
+			continue
+		var fell: Vector2i = below.mark.take_fallen()
+		if fell != Walls.NO_CELL:
+			tell(NetProtocol.Note.DAY_MARK_FELL, fell, DayMark.day_byte(below.mark.foe_day), map, true)
+		if below.mark.spot == null and s.tick % Main.DAY_MARK_LOOK_TICKS == 0 or below.mark.spot != null and below.mark.spot.day != progress.day:
+			var today: DayMark.Spot = DayMark.asked(w.data, progress)
+			below.mark.give(below, today if today != null and today.map == map else null, progress)
 
 
 ## The morning of the day that just began (`stood`: whose things stood before it), and Main hears of it. One log line for all its edits.

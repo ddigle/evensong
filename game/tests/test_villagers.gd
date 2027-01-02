@@ -1215,15 +1215,18 @@ func _check_requests() -> void:
 					same += 1 if tier < Config.ALTAR_TIER_MAX and now.item == VillagerTalk.request(id, seed, day + 1, tier + 1).item else 0
 			check_eq(same, 0, "%s: tier %d and the day after %d: never the same thing" % [id, tier, tier + 1])
 		for way: int in NamesKo.COMPASS.size():  # a crystal, with where the elite of the day stands
-			for kind: StringName in Config.HERETIC_MIX["dungeon"] as Dictionary:
+			for kind: StringName in (Config.HERETIC_MIX["dungeon"] as Dictionary).keys() + (Config.HERETIC_MIX["dungeon2"] as Dictionary).keys():
 				for trick: bool in [false, true] as Array[bool]:
 					var mark: DayMark.Spot = DayMark.Spot.new()
 					mark.way = way
 					mark.kind = kind
+					mark.map = Config.MAP_DUNGEON2 if (Config.HERETIC_MIX["dungeon2"] as Dictionary).has(kind) else Config.MAP_DUNGEON
 					mark.trick = trick
 					if VillagerTalk.rows_at(id, 1).any(func(row: Array) -> bool: return row[0] == &"crystal_fire"):
 						_finished(NamesKo.villager_ask(id, &"crystal_fire", 1, 18, mark), "%s asking for a crystal" % id)
-						check(NamesKo.villager_ask(id, &"crystal_fire", 1, 18, mark).contains("던전"), "%s says where" % id)
+						_finished(NamesKo.villager_ask(id, &"crystal_fire", 1, 18, mark, true), "%s asking for a crystal, the second" % id)
+						check(NamesKo.villager_ask(id, &"crystal_fire", 1, 18, mark).contains("타락한 던전") == (mark.map == Config.MAP_DUNGEON2)
+							and NamesKo.villager_ask(id, &"crystal_fire", 1, 18, mark).contains("던전"), "%s says where" % id)
 		var all: Array = NamesKo.VILLAGER_THANKS[id]
 		var glad: VillagerTalk.Visit = VillagerTalk.Visit.new(1)
 		var said: Array = []
