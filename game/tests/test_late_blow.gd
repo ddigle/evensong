@@ -22,6 +22,7 @@ func run() -> Array[String]:
 	_check_skill()
 	_check_creature()
 	_check_pick()
+	_check_turned()
 	return failures
 
 
@@ -172,3 +173,57 @@ func _check_pick() -> void:
 		check_eq(_a.pick_points_at(_p, &"pickaxe", Combat.aim_code(Vector2.RIGHT)), guest, "the pickaxe of %s points at one that has walked off" % (
 			"a guest" if guest else "the host"))
 		check_eq(_swing(h) > 0, guest, "and meets it so")
+
+
+## The horned one, its back to him for a while, turns round: for FoeTrail.TICKS more a guest's blow by hand strikes its back, as his screen has it. Not the host's own
+## player's, nor a shot; and who strikes its front there and its back here strikes its back.
+func _check_turned() -> void:
+	var last: int = FoeTrail.TICKS - 1
+	for row: Array in [["a guest, just turned", true, 0, true], ["a guest, the last tick of it", true, last, true], ["a guest, one later", true, last + 1, false],
+			["the host's own player", false, 0, false]] as Array[Array]:
+		for skill: bool in [false, true] as Array[bool]:
+			var guest: bool = row[1]
+			_setup("paladin", guest)
+			var h: HereticSim = _a.spawn_heretic(_p.sim_position + Vector2(18, 0), HereticSim.HORNED)
+			h.facing = RigData.Dir.EAST
+			for i: int in 20:
+				_a._note_trails()
+			var whole: int = 0
+			for turned: bool in [false, true] as Array[bool]:
+				if turned:
+					h.facing = RigData.Dir.WEST
+					for i: int in row[2] + 1:
+						_a._note_trails()
+				h.hp = 50
+				if skill:
+					_p.action_aim = Combat.aim_code(Vector2.RIGHT)
+					Skills.land(_p, Skills.CRUSHING_BLOW, _a, [_p])
+					h.stun_ticks = 0
+				else:
+					_swing(h)
+				if not turned:
+					whole = 50 - h.hp
+					h.pos = _p.sim_position + Vector2(18, 0)
+			@warning_ignore("integer_division")
+			var wanted: int = whole if row[3] else whole * Config.GUARD_PCT / 100
+			check(whole > 0 and 50 - h.hp == wanted, "%s, %s: %d, its back takes %d" % [row[0], "by skill" if skill else "by sword", 50 - h.hp, whole])
+			check_eq(h.hurt_guarded, not row[3], "and that is what is told of it")
+	_setup("archer")
+	var far: HereticSim = _a.spawn_heretic(_p.sim_position + Vector2(18, 0), HereticSim.HORNED)
+	far.facing = RigData.Dir.EAST
+	for i: int in 20:
+		_a._note_trails()
+	far.facing = RigData.Dir.WEST
+	_a.striking = HereticSim.Struck.AFAR
+	_a.striking_way = Vector2.RIGHT
+	_a.hit_heretic(far, 10, _p.get_instance_id())
+	check_eq(far.hp, 45, "a shot is the host's alone")
+	_a.striking_way = Vector2.ZERO
+	_setup()
+	var away: HereticSim = _a.spawn_heretic(_p.sim_position + Vector2(18, 0), HereticSim.HORNED)
+	away.facing = RigData.Dir.WEST
+	for i: int in 20:
+		_a._note_trails()
+	away.facing = RigData.Dir.EAST
+	_swing(away)
+	check(not away.hurt_guarded, "what is its back here is its back")
