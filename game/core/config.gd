@@ -2079,7 +2079,7 @@ const HERETIC_KINDS: Dictionary[StringName, Dictionary] = {
 	&"root": {"hp": 48, "damage": 10, "speed": 0.0, "sight_px": 152.0, "telegraph": 40, "cooldown": 100, "recover": 18,
 		"bolt_speed": 130.0, "bolt_range_px": 168.0, "elite_shots": 3, "elite_spread_deg": 16.0, "dig_damage": 40},
 	&"horned": {"hp": 50, "damage": 16, "speed": 38.0, "sight_px": 144.0, "telegraph": 36, "cooldown": 60, "recover": 14,
-		"attack_range_px": HERETIC_ATTACK_RANGE_PX, "slam_every": 3, "slam_damage": 26, "slam_telegraph": 50, "slam_recover": 90,
+		"attack_range_px": HERETIC_ATTACK_RANGE_PX, "slam_every": 2, "slam_damage": 26, "slam_telegraph": 50, "slam_recover": 90,
 		"slam_ahead_px": 16.0, "slam_radius_px": 26.0},
 	&"shadow": {"hp": 45, "damage": 16, "speed": 54.0, "sight_px": 160.0, "telegraph": 54, "gone": 36, "cooldown": 110, "recover": 30,
 		"vanish_range_px": 104.0, "behind_px": 12.0, "strike_radius_px": 24.0},
@@ -2091,8 +2091,9 @@ const HERETIC_KINDS: Dictionary[StringName, Dictionary] = {
 const CORRUPTED_ELITE_DROPS: Array = [[&"money", 20], [&"ore_silver", 1], [ANY_CRYSTAL, 1]]
 ## R89: a drop row's item that is one of the element crystals (Element.elite_crystal).
 const ANY_CRYSTAL: StringName = &"any_crystal"
-## PROVISIONAL (○ docs/design/foes.md 8): an elite's of the third dungeon.
-const THIRD_ELITE_DROPS: Array = [[&"money", 28], [&"ore_third", 1], [ANY_CRYSTAL, 1]]
+## PROVISIONAL (○ docs/design/foes.md 8): an elite's of the third dungeon. With its ore sold (4) all of an hour's elites are 2,325 money, under the 2,400 of
+## docs/design/spine.md (docs/design/balance.md, #1472; 28 was over it).
+const THIRD_ELITE_DROPS: Array = [[&"money", 26], [&"ore_third", 1], [ANY_CRYSTAL, 1]]
 ## PROVISIONAL (○ docs/design/foes.md 8, half): how much of a blow from in front the horned one's shield lets through.
 const GUARD_PCT: int = 50
 ## ● R124 (Talents, docs/design/gear-late.md "가"), the numbers PROVISIONAL: so many elites of a kind open its two; cutting one in takes so many silver ingots
