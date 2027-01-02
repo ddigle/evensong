@@ -20,6 +20,10 @@ const RIM: Vector2i = Vector2i(12, 40)
 const ARCH_FREE: float = 2.2  ## stones lower than this (units) end beside the arch
 const RAW_BACK: float = 0.72
 const SLOPES: float = 0.05  ## a wall whose two ends differ by more (units) climbs
+## PROVISIONAL (by eye): where in a tile (dots along) a wall that climbs is broken off, and how high (dots) what is left of it is at the floor. Broken off nearer to a tile's
+## end, the stones hide more of who stands behind, or more of the rock behind them shows.
+const BREAKS: Vector2i = Vector2i(10, 18)
+const LAST: int = 12
 const LEAST: int = 9  ## dots: a stone is not narrower (as _joints has it), where one is cut off by a step of the wall
 ## PROVISIONAL (by eye): so far (dots) the stones reach over broken rock beside them, row about row: cut off straight the ore was a board set into the wall. Some of its
 ## lumps sit on them.
@@ -47,8 +51,9 @@ func wall(x: int, y: int, side: DeepCut.Facing, plane: float, s0: int, low: floa
 	var l: Vector2 = cut.edge(x, y, side)
 	_behind(l, s0, low)
 	_rows(l, s0, low)
-	if plan.turned and absf(l.x - l.y) > SLOPES:
-		_cut_stones(l, s0)
+	if _in_steps(l):
+		_steps(l, s0)
+		return
 	_rim(l, s0)
 	if side == DeepCut.Facing.SOUTH:
 		_half_steps(l.x, s0)
@@ -71,7 +76,8 @@ func _stand_at(x: int, y: int, side: DeepCut.Facing, plane: float) -> void:
 func _behind(l: Vector2, s0: int, low: float) -> void:
 	var row: float = DeepCut.RAW_ROW + DeepWalls.FACE_ROWS
 	var u: float = posmod(s0 * TILE + int(DeepPlan.hash01(int(_plane), _side * 31) * 23) * TILE, int(DeepCut.SIZE.x))
-	var c: Color = Color(RAW_BACK, RAW_BACK, RAW_BACK)
+	var back: float = 1.0 if _in_steps(l) else RAW_BACK  # one sees more of it over them
+	var c: Color = Color(back, back, back)
 	cut.solid.quad(_on(s0, low, 0.0), _on(s0 + 1, low, 0.0), _on(s0 + 1, l.y, 0.0), _on(s0, l.x, 0.0), DeepCut.OUT[_side], DeepCut.uv(u, row - low / DOT),
 		DeepCut.uv(u + TILE, row - low / DOT), DeepCut.uv(u + TILE, row - l.y / DOT), DeepCut.uv(u, row - l.x / DOT), c, c, c, c, _turned)
 
@@ -153,59 +159,58 @@ static func _held(a: int, b: int, upper: Vector2i) -> Vector2i:
 	return Vector2i(a if a - upper.x >= LEAST else upper.x, b if upper.y - b >= LEAST else upper.y)
 
 
-## Where the wall climbs, what is left between its last whole row and the slope: that row's stones and those over it, cut off by the slope (its coping covers the
-## cut). Nothing was there, and the coping lay over a black hole like a board that leans on the wall.
-func _cut_stones(l: Vector2, s0: int) -> void:
+func _in_steps(l: Vector2) -> bool:
+	return plan.turned and not plan.third and _side == DeepCut.Facing.EAST and absf(l.x - l.y) > SLOPES
+
+
+## With the ground turned an east wall that climbs is broken off in steps, one to a tile: with its coping along the slope, down to the floor, it was taken for a way up, and with
+## two to a tile for stairs. A step goes from about the middle of one tile to about that of the next, as high as the slope between them: the stones over the last whole row,
+## cut off level, and a stone of the coping on them.
+func _steps(l: Vector2, s0: int) -> void:
 	var key: int = int(_plane) * 4 + _side
+	var mid: int = BREAKS.x + int(DeepPlan.hash01(s0 * 5, key + 507) * (BREAKS.y - BREAKS.x))
 	var at: Vector2 = l / DOT
-	for row: int in 1 + DeepPlan.MOST + DeepPlan.MORE:
-		var v0: float = 0.0 if row == 0 else float(HALF + (row - 1) * ROW)
-		var v1: float = float(HALF + row * ROW)
-		if v1 <= minf(at.x, at.y) + 0.3:
-			continue
-		if v0 >= maxf(at.x, at.y) - 0.3:
-			break
-		var joint: int = TILE if plan.second and DeepPlan.hash01(s0 + 3, key + row) < 0.6 else 11 + int(DeepPlan.hash01(s0, key + row) * 11)
-		for k: int in 1 if joint == TILE else 2:
-			_cut_stone(s0, 0 if k == 0 else joint, joint if k == 0 else TILE, Vector2(v0, v1), at, s0 * 7 + row * 3 + k, key, row == 0)
+	for k: int in 2:
+		var a: int = 0 if k == 0 else mid
+		var b: int = mid if k == 0 else TILE
+		var v: int = maxi(roundi(at.x if k == 0 else at.y), LAST)
+		for row: int in 1 + DeepPlan.MOST + DeepPlan.MORE:
+			var v0: int = 0 if row == 0 else HALF + (row - 1) * ROW
+			if HALF + row * ROW > minf(at.x, at.y) + 0.3 and v0 < v:
+				_cut_stone(s0, a, b, Vector2i(v0, HALF + row * ROW), v, s0 * 7 + row * 3 + k, key)
+		var from: int = (s0 * TILE + a) * 3
+		var tone: float = 0.86 + 0.14 * DeepPlan.hash01(from, key + 505)
+		var up: int = 1 + int(DeepPlan.hash01(from + 1, key) * 2)
+		var r: Rect2 = DeepCut.pick(&"rim", from, key + 503)
+		_box(s0 * TILE + a, s0 * TILE + b, v + up - 8, v + up, -(9 + int(DeepPlan.hash01(from, key + 509) * 4)) * DOT, 2.0 * DOT, r, 9, 8, Color(tone, tone, tone), DeepCut.OUT[_side],
+			r.position.y + 9, b == TILE and _stands_out(s0 * TILE + b))
 
 
-## The part under the slope `at` (dots up at the tile's two ends) of a stone from `a` to `b` along tile `s0`, `rows.x` to `rows.y` up.
-func _cut_stone(s0: int, a: int, b: int, rows: Vector2, at: Vector2, which: int, key: int, half_row: bool) -> void:
-	var r: Rect2 = DeepCut.pick(&"half" if half_row else &"stone", which, key + 7)
+## A stone from `a` to `b` along tile `s0`, `rows.x` to `rows.y` up, cut off level at `top` (dots).
+func _cut_stone(s0: int, a: int, b: int, rows: Vector2i, top: int, which: int, key: int) -> void:
+	var r: Rect2 = DeepCut.pick(&"half" if rows.x == 0 else &"stone", which, key + 7)
 	var corner: bool = b == TILE and _stands_out((s0 + 1) * TILE)
-	var c: Color = _tint(Vector2i(which, key) if not corner else _at_corner((s0 + 1) * TILE, int(rows.x)))
-	var mid: float = float(a + (b - a) / 2)
-	var ends: PackedFloat32Array = [float(a), mid, float(b)]
-	for v: float in [rows.x, rows.y] as Array[float]:  # where the slope leaves the row
-		var s: float = (v - at.x) / (at.y - at.x) * TILE
-		if s > a and s < b:
-			ends.append(s)
-	ends.sort()
-	for i: int in ends.size() - 1:
-		var p: float = ends[i]
-		var q: float = ends[i + 1]
-		var tp: float = clampf(lerpf(at.x, at.y, p / TILE), rows.x, rows.y)
-		var tq: float = clampf(lerpf(at.x, at.y, q / TILE), rows.x, rows.y)
-		if q - p < 0.01 or maxf(tp, tq) < rows.x + 0.01:
-			continue
-		var u: float = r.position.x - a if q <= mid + 0.001 else r.end.x - b - (JOINT if corner else 0)
-		var foot: float = r.position.y + rows.y
-		cut.solid.quad(_on(s0 + p * DOT, rows.x * DOT, DOT), _on(s0 + q * DOT, rows.x * DOT, DOT), _on(s0 + q * DOT, tq * DOT, DOT), _on(s0 + p * DOT, tp * DOT, DOT), DeepCut.OUT[_side],
-			DeepCut.uv(u + p, foot - rows.x), DeepCut.uv(u + q, foot - rows.x), DeepCut.uv(u + q, foot - tq), DeepCut.uv(u + p, foot - tp),
-			c * _dark(s0 + p * DOT, rows.x * DOT), c * _dark(s0 + q * DOT, rows.x * DOT), c * _dark(s0 + q * DOT, tq * DOT), c * _dark(s0 + p * DOT, tp * DOT), _turned)
+	var c: Color = _tint(Vector2i(which, key) if not corner else _at_corner((s0 + 1) * TILE, rows.x))
+	var mid: int = a + (b - a) / 2
+	var low: float = rows.x * DOT
+	var high: float = mini(top, rows.y) * DOT
+	var v0: float = r.position.y + rows.y - rows.x
+	var v1: float = r.position.y + rows.y - mini(top, rows.y)
+	for half: int in 2:
+		var p: int = a if half == 0 else mid
+		var q: int = mid if half == 0 else b
+		var u: float = r.position.x if half == 0 else r.end.x - (q - p) - (JOINT if corner else 0)
+		var s: float = s0 + p * DOT
+		var e: float = s0 + q * DOT
+		cut.solid.quad(_on(s, low, DOT), _on(e, low, DOT), _on(e, high, DOT), _on(s, high, DOT), DeepCut.OUT[_side], DeepCut.uv(u, v0), DeepCut.uv(u + q - p, v0),
+			DeepCut.uv(u + q - p, v1), DeepCut.uv(u, v1), c * _dark(s, low), c * _dark(e, low), c * _dark(e, high), c * _dark(s, high), _turned)
 
 
-## Worn lighter stones along the upper edge; where it climbs they lie along the slope (steps would show the viewer nothing but their ends, like cards).
+## Worn lighter stones along the upper edge; where it climbs they lie along the slope (but _in_steps).
 func _rim(l: Vector2, s0: int) -> void:
 	var key: int = int(_plane) * 4 + _side + 500
 	if absf(l.x - l.y) > SLOPES:
-		if not plan.turned:
-			_slant(s0, l, 0, TILE, s0 * TILE * 3, key + 3)
-			return
-		var mid: int = 13 + int(DeepPlan.hash01(s0 * 5, key + 7) * 7)
-		_slant(s0, l, 0, mid, s0 * TILE * 3, key + 3)
-		_slant(s0, l, mid, TILE, s0 * TILE * 3 + 1, key + 3)
+		_slant(s0, l, 0, TILE, s0 * TILE * 3, key + 3)
 		return
 	var js: PackedInt32Array = _joints_of(s0, _level(), 9, key, RIM, false)
 	for i: int in js.size() - 1:

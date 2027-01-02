@@ -526,6 +526,7 @@ func _check_climbs(map: int, dug: bool) -> void:
 	var bare: Dictionary[Vector3i, int] = {}
 	var past: Dictionary[Vector3i, int] = {}
 	var away: int = 0
+	var aslant: int = 0
 	var twice: Dictionary[Vector3i, int] = {}
 	var faces_: int = 0
 	for y: int in plan.size.y:
@@ -544,6 +545,7 @@ func _check_climbs(map: int, dug: bool) -> void:
 					continue  # as high as those beside it
 				faces_ += 1
 				climbs += int(absf(l.x - l.y) > 0.1)
+				var steps: bool = side == DeepCut.Facing.EAST and absf(l.x - l.y) > DeepMason.SLOPES
 				var mason: DeepMason = DeepMason.new(cut)
 				var s0: int = x if DeepCut.across(side) else y
 				for by: int in range(-4, 2):  # a stone is laid with the tile it begins in, and some are three tiles long
@@ -566,6 +568,9 @@ func _check_climbs(map: int, dug: bool) -> void:
 					var turn: Vector3 = (cut.solid.at[cut.solid.index[t + 1]] - p).cross(cut.solid.at[cut.solid.index[t + 2]] - p)
 					away += int(cut.solid.normal[cut.solid.index[t]].dot(DeepCut.OUT[side]) > 0.9 and turn.dot(DeepCut.OUT[side]) > 0.0)
 				if side == DeepCut.Facing.EAST:
+					for q: int in range(0, cut.solid.at.size(), 4):
+						if range(4).all(func(k: int) -> bool: return cut.solid.normal[q + k].y > 0.9) and absf(cut.solid.at[q].y - cut.solid.at[q + 2].y) > 0.001:
+							aslant += 1
 					var flush: Array[PackedVector2Array] = []
 					for q: int in range(0, cut.solid.at.size(), 4):
 						if range(4).all(func(k: int) -> bool: return absf(cut.solid.at[q + k].x - DeepCut.plane_of(x, y, side) - DeepMason.DOT) < 0.0001):
@@ -578,16 +583,25 @@ func _check_climbs(map: int, dug: bool) -> void:
 				for i: int in range(1, 32, 2):
 					var along: float = (i + 0.37) * DeepMason.DOT
 					var top: float = lerpf(l.x, l.y, along)
+					var highest: float = top + 6.0 * DeepMason.DOT
+					if steps:  # an east wall that climbs is as high as its one end up to where it is broken, and from there as its other
+						var least: float = DeepMason.LAST * DeepMason.DOT
+						var ends: Vector2 = Vector2(maxf(l.x, least), maxf(l.y, least))
+						top = ends.x if i < DeepMason.BREAKS.x else ends.y if i > DeepMason.BREAKS.y else minf(ends.x, ends.y)
+						highest = (maxf(ends.x, ends.y) if i >= DeepMason.BREAKS.x and i <= DeepMason.BREAKS.y else top) + 3.0 * DeepMason.DOT
+						if not _covered(faces, Vector2(along, top + 0.3 * DeepMason.DOT)):  # its coping
+							bare[Vector3i(x, y, side)] = bare.get(Vector3i(x, y, side), 0) + 1
 					for j: int in range(1, int(top / DeepMason.DOT), 2):
 						if not _covered(faces, Vector2(along, (j + 0.41) * DeepMason.DOT)):
 							bare[Vector3i(x, y, side)] = bare.get(Vector3i(x, y, side), 0) + 1
-					if side == DeepCut.Facing.EAST and _covered(faces, Vector2(along, top + 6.0 * DeepMason.DOT)):
+					if side == DeepCut.Facing.EAST and _covered(faces, Vector2(along, highest)):
 						past[Vector3i(x, y, side)] = past.get(Vector3i(x, y, side), 0) + 1
 	check(climbs > 8 and faces_ > climbs + 8, "%s: there are walls that climb (%d of %d)" % [where, climbs, faces_])
 	check(bare.is_empty(), "%s: walls with places that have no stone, and how many: %s" % [where, bare])
 	check(past.is_empty(), "%s: east walls with stones past their coping: %s" % [where, past])
 	check(twice.is_empty(), "%s: east walls with a stone on a stone: %s" % [where, twice])
 	check_eq(away, 0, "%s: faces of stones that are turned away" % where)
+	check_eq(aslant, 0, "%s: stones of an east wall whose top is a slope, a way up" % where)
 
 
 static func _area(of: PackedVector2Array) -> float:
