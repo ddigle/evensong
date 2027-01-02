@@ -62,6 +62,12 @@ func _top(x: int, y: int, tall: Vector4) -> void:
 			var fr: float = lerpf(lerpf(far.x, far.y, i / float(n)), lerpf(far.z, far.w, i / float(n)), j / float(n))
 			at.append(Vector3(x + i, tall[j * 2 + i], y + j) if out else shape.top(tall, x, y, i * q, j * q))
 			lit.append(tint * (1.0 - 0.10 * clampf(fr, 0.0, 4.0)) * (1.0 if out else shape.hue(x, y, i * q, j * q)) * (1.35 if fr < 0.01 else 1.0))
+	if plan.third and not out and plan.kind(x, y) != DeepPlan.Kind.BED and DeepThird.is_steep(tall):
+		cut.solid.lift = 0.115 - 0.013 * clampf((far.x + far.y + far.z + far.w) * 0.25, 0.0, 4.0)
+		DeepThird.heads(cut, x, y, tall, lit)
+		for k: int in at.size():  # what is left of the slope closes the rock under them
+			at[k].y -= DeepThird.SUNK
+			lit[k] = Color(lit[k] * DeepThird.SUNK_DARK, 1.0)
 	var up: Vector3 = Vector3(tall.x + tall.z - tall.y - tall.w, 2.0, tall.x + tall.y - tall.z - tall.w).normalized()  # the slope's own way, for the light
 	cut.solid.lift = 0.115 - 0.013 * clampf((far.x + far.y + far.z + far.w) * 0.25, 0.0, 4.0)
 	var w: float = 32.0 / n
@@ -102,12 +108,19 @@ func _side(x: int, y: int, side: DeepCut.Facing, tall: Vector4) -> void:
 		return
 	if side == DeepCut.Facing.NORTH:
 		_back(plane, s0, minf(tall.x, tall.y))
-		if cut.hewn(x, y, side):
+		if plan.third:
+			DeepThird.columns(mason, x, y, side, plane, s0, Vector2.ZERO)
+		elif cut.hewn(x, y, side):
 			mason.far_edge(x, y, plane)
-	elif cut.hewn(x, y, side):
-		mason.wall(x, y, side, plane, s0, ARCH_ROWS * DeepCut.DOT if side == DeepCut.Facing.SOUTH and cut.over_stairs(x, y) else 0.0)
+	elif cut.hewn(x, y, side) or plan.third:
+		var low: float = ARCH_ROWS * DeepCut.DOT if side == DeepCut.Facing.SOUTH and cut.over_stairs(x, y) else 0.0
+		if plan.third:
+			DeepThird.columns(mason, x, y, side, plane, s0, Vector2.ONE * low)
+		else:
+			mason.wall(x, y, side, plane, s0, low)
 	else:
 		_broken(x, y, side, tall, plane, s0, bed)
+	if side != DeepCut.Facing.NORTH and not cut.hewn(x, y, side):
 		if plan.ore(x, y) > 0:
 			veins.in_face(x, y, side, plane, s0, minf(tall.z, tall.w) if side == DeepCut.Facing.SOUTH else minf(tall.y, tall.w) if side == DeepCut.Facing.EAST else minf(tall.x, tall.z))
 	if side != DeepCut.Facing.NORTH:
@@ -128,6 +141,9 @@ func _over_the_next(x: int, y: int, next: Vector2i, side: DeepCut.Facing, tall: 
 	if mine.x <= its.x + 0.01 and mine.y <= its.y + 0.01:
 		return
 	var other: Vector4 = shape.tops(next.x, next.y)
+	var lift: float = cut.solid.lift
+	if plan.third:
+		cut.solid.lift = DeepThird.STEP_LIGHT
 	for k: int in DeepShape.NET:
 		var a0: Vector3 = _upper(x, y, side, tall, k)
 		var a1: Vector3 = _upper(x, y, side, tall, k + 1)
@@ -135,6 +151,9 @@ func _over_the_next(x: int, y: int, next: Vector2i, side: DeepCut.Facing, tall: 
 		var b1: Vector3 = _upper(next.x, next.y, back, other, k + 1)
 		if a0.y > b0.y + 0.01 or a1.y > b1.y + 0.01:
 			_raw(side, plane, x if DeepCut.across(side) else y, k, b0, b1, a0, a1, bed, 0.8)
+	if plan.third and maxf(mine.x - its.x, mine.y - its.y) > DeepThird.STEPS_FROM:
+		DeepThird.columns(mason, x, y, side, plane, x if DeepCut.across(side) else y, its)
+	cut.solid.lift = lift
 
 
 ## Never seen: it closes the rock for the lantern's shadow.
@@ -217,6 +236,8 @@ static func _fold(rows: float) -> float:
 
 
 func _bulge(side: DeepCut.Facing, s4: int, i: int, plane: float) -> Vector3:
+	if plan.third:
+		return Vector3.ZERO  # it breaks into columns
 	var x: int = s4 if DeepCut.across(side) else int(plane) * 4
 	var z: int = int(plane) * 4 if DeepCut.across(side) else s4
 	if shape.lies(x, z) != DeepShape.Lies.AT_RAW and posmod(s4, 4) == 0:

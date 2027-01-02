@@ -53,7 +53,7 @@ func _init(d: WorldData) -> void:
 	# texture_storage.h, 4.7.2), and the game makes some of its own meanwhile
 	# load() on the thread would wait for the main one, which may be waiting for the thread (finish)
 	DeepPieces.load_all()
-	_files = DeepLook.new(Config.look_of(data.map_id) == Config.MAP_DUNGEON2).paths()
+	_files = DeepLook.new(DeepLook.which_of(data.map_id)).paths()
 	if DisplayServer.get_name() != "headless":
 		for f: String in _files:
 			ResourceLoader.load_threaded_request(f)

@@ -30,6 +30,9 @@ func _init(p_cut: DeepCut) -> void:
 ## In the face of rock (x, y) to `side`, up to `top`.
 func in_face(x: int, y: int, side: DeepCut.Facing, plane: float, s0: int, top: float) -> void:
 	var ore: int = cut.plan.ore(x, y)
+	if cut.plan.third:
+		DeepThird.ore_in_face(cut, x, y, side, plane, s0, top)
+		return
 	var rows: int = maxi(1, floori((top - 0.1) / 0.7))
 	for i: int in rows:
 		var up: float = 0.55 + i * (top - 0.7) / maxf(1.0, rows - 0.4) if rows > 1 else top * 0.55
@@ -41,9 +44,9 @@ func in_face(x: int, y: int, side: DeepCut.Facing, plane: float, s0: int, top: f
 			if side == DeepCut.Facing.SOUTH:
 				cut.stamp(side, plane, r, s, v, LUMP_OUT, 4, Color.WHITE)
 			else:
-				cut.card(r, Vector3(plane + DeepCut.OUT[side].x * 0.05, v - r.size.y * DeepCut.DOT * 0.5, s), Color(0.8, 0.8, 0.8))
+				cut.card(r, Vector3(plane + DeepCut.OUT[side].x * (cut.before() + 0.05), v - r.size.y * DeepCut.DOT * 0.5, s), Color(0.8, 0.8, 0.8))
 			if DeepPlan.hash01(x + i, y + k + side) < SPARKLES:
-				cut.glints.append([DeepCut.on(side, plane, s, v + 0.05, 0.22), ore, DeepPlan.hash01(x * 11 + i * 3 + k, y + side), DeepPlan.hash01(x * 11 + i * 3 + k + 1, y + side)])
+				cut.glints.append([DeepCut.on(side, plane, s, v + 0.05, cut.before() + 0.22), ore, DeepPlan.hash01(x * 11 + i * 3 + k, y + side), DeepPlan.hash01(x * 11 + i * 3 + k + 1, y + side)])
 
 
 ## The vein that comes up from a face on to the top. Rock whose only floor lies to its north turns its top away from the camera: there the lumps stand on the
@@ -62,6 +65,9 @@ func on_top(x: int, y: int, tall: Vector4) -> void:
 	cut.cards.quad(p[0], p[1], p[2], p[3], Vector3.UP, DeepCut.uv(a.x, a.y), DeepCut.uv(a.x + VEIN, a.y), DeepCut.uv(a.x + VEIN, a.y + VEIN), DeepCut.uv(a.x, a.y + VEIN), c, c, c, c, true)
 	if on_crest(plan, x, y):
 		_on_crest(x, y, ore)
+		return
+	if ore == Walls.ORE_THIRD and plan.third:
+		DeepThird.ore_on_top(cut, x, y, tall)
 		return
 	for k: int in 2:
 		var i: int = 1 + int(DeepPlan.hash01(x + 5, y + 3) * 2) + k
@@ -106,6 +112,8 @@ func crack(x: int, y: int, stage: int) -> void:
 	var from: Vector2 = DeepCut.picture(&"crack_top", k).position
 	var up: Vector3 = Vector3(0, 0.02, 0)
 	var w: Color = Color.WHITE
+	if cut.plan.third:
+		cut.cards.brim = Vector4.ONE * DeepThird.CRACK_LIGHT
 	for j: int in DeepShape.NET:
 		for i: int in DeepShape.NET:
 			var u: Vector2 = from + Vector2(i, j) * 8.0
@@ -118,4 +126,5 @@ func crack(x: int, y: int, stage: int) -> void:
 		var face: Rect2 = DeepCut.picture(&"crack_face", k)
 		var rows: int = mini(CRACK_ROWS, int(minf(l.x, l.y) / DeepCut.DOT))
 		face = Rect2(face.position + Vector2(0, (CRACK_ROWS - rows) / 2), Vector2(face.size.x, rows))
-		cut.stamp(side, DeepCut.plane_of(x, y, side), face, (x if side == DeepCut.Facing.SOUTH else y) + 0.5, maxf(minf(l.x, l.y) * 0.5, rows * DeepCut.DOT * 0.5), CRACK_OUT, 1, w)
+		cut.stamp(side, DeepCut.plane_of(x, y, side), face, (x if side == DeepCut.Facing.SOUTH else y) + 0.5, maxf(minf(l.x, l.y) * 0.5, rows * DeepCut.DOT * 0.5), CRACK_OUT + (DeepThird.CRACK_PAST if cut.plan.third else 0.0), 1, w)
+	cut.cards.brim = Vector4.ZERO

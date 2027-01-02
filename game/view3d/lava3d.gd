@@ -1,15 +1,15 @@
 class_name Lava3D
 extends Node3D
 ## View only, through a camera whose picture is of whole dots (MapCam.dotted): the third dungeon's pools of lava (DungeonGen.lava_pools), laid as the ground a
-## firebomb left burning is (BurningGround3D.cloth, its shader, without the flames) until they have a look of their own. They do not move, so they are laid once.
+## firebomb left burning is (BurningGround3D.cloth, its shader, without the flames) until they have a look of their own (DeepLook.melts: then the floor shows them). They do not move, so they are laid once.
 ## What the ice dust froze of them (LavaView.cold) lies on them as stone with frost on it: one more cloth a pool, seen only while some of it is frozen.
 
 const NONE: int = 0  ## what the crust's picture of the map says of a tile (lava_crust.gdshader)
 const HOT: int = 128
 const COLD: int = 255
 
-var _look: ShaderMaterial
 var _crust: ShaderMaterial
+var _looks: Array[ShaderMaterial] = []  # the lava, if it is laid here, and its crust
 var _view: LavaView
 var _rev: int = -1
 var _tiles: Image
@@ -23,15 +23,18 @@ func setup(data: WorldData, ground: Ground3D, view: LavaView) -> void:
 	if pools.is_empty() or view == null:
 		return
 	_view = view
-	_look = ShaderMaterial.new()
-	_look.shader = View3D.shader("res://view3d/burning_ground.gdshader")
+	if not DeepLook.melts(data):
+		var hot: ShaderMaterial = ShaderMaterial.new()
+		hot.shader = View3D.shader("res://view3d/burning_ground.gdshader")
+		_looks.append(hot)
 	_crust = ShaderMaterial.new()
 	_crust.shader = View3D.shader("res://view3d/lava_crust.gdshader")
 	_crust.render_priority = 1  # on the lava
+	_looks.append(_crust)
 	_tiles = Image.create_empty(data.size.x, data.size.y, false, Image.FORMAT_R8)
 	for i: int in pools.size():
-		for m: MeshInstance3D in [BurningGround3D.cloth(ground, Vector2(pools[i].x, pools[i].y), pools[i].z + BurningGround3D.LIGHT_PX, _look),
-				BurningGround3D.cloth(ground, Vector2(pools[i].x, pools[i].y), pools[i].z + BurningGround3D.LIGHT_PX, _crust)] as Array[MeshInstance3D]:
+		for with: ShaderMaterial in _looks:
+			var m: MeshInstance3D = BurningGround3D.cloth(ground, Vector2(pools[i].x, pools[i].y), pools[i].z + BurningGround3D.LIGHT_PX, with)
 			m.sorting_offset = Pools3D.FIRST
 			add_child(m)
 			m.set_instance_shader_parameter(&"own", Vector4(BurningGround3D.phase(i), pools[i].z, 1.0, 0.0))
@@ -41,9 +44,9 @@ func setup(data: WorldData, ground: Ground3D, view: LavaView) -> void:
 
 
 func follow(flat: Flat3D) -> void:
-	if _look == null:
+	if _crust == null:
 		return
-	flat.tell_signs([_look, _crust] as Array[ShaderMaterial])
+	flat.tell_signs(_looks)
 	if is_instance_valid(_view) and _rev != _view.revision:
 		_rev = _view.revision
 		if _shown != null or not _view.cold.is_empty():
