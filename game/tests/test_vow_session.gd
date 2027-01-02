@@ -265,7 +265,7 @@ func _check_fought() -> void:
 		_main._vow_unsaved = false
 		_looks(BossSim.State.DEAD)
 		check_eq([_main.vow.taken, _main.hud.vow_line], [FEW, ""], "seen dead before the host's word: it waits for that")
-		_main._on_fight_won(_record(row.x, id, row.y), false)
+		_main._on_fight_won(_record(row.x, id, row.y), BossSim.LEADER)
 		_told(NetProtocol.Note.CALL_WON)
 		check_eq([_main.vow.names.has(FEW), _main.vow.taken, _main._vow_unsaved], [row.z == 1, &"", row.z == 1], "given %d of %d, %d blows" % [row.x, share, row.y])
 		check(not _said(NamesKo.VOW_WHY["absent"]), "and nothing more is said of it at his fall")
@@ -339,7 +339,7 @@ func _check_absent() -> void:
 			_told(NetProtocol.Note.CALL_WON)
 		elif how == "not seen":  # a win told to one whose machine saw nothing of the fight
 			_main._show_map(DOWN_THERE)
-			_main._on_fight_won(_record(9999, _p.get_instance_id()), false)
+			_main._on_fight_won(_record(9999, _p.get_instance_id()), BossSim.LEADER)
 		elif how == "just come":
 			_goes(BossSim.State.SLEEP, false)  # how a shadow stands before the host's first word
 			_main.net.client.combat.last_tick = 0
@@ -367,7 +367,7 @@ func _check_absent() -> void:
 			else:
 				_main.vow.world = "elsewhere"
 				_looks(BossSim.State.SLEEP)
-				_main._on_fight_won(_record(9999, _p.get_instance_id()), false)
+				_main._on_fight_won(_record(9999, _p.get_instance_id()), BossSim.LEADER)
 				_told(NetProtocol.Note.CALL_WON)
 				check_eq([_main.vow.taken, _main.vow.names.size()], [FEW, 0], "%s: nothing here touches it" % how)
 				continue
@@ -412,7 +412,7 @@ func _check_saint() -> void:
 		_looks(BossSim.State.CHASE)
 		var why: String = row[2]
 		check_eq(_main.vow.taken.is_empty(), why in ["drank", "held"], "%s: while they fight" % what)
-		_main._on_fight_won(_record(share, _p.get_instance_id(), 0, Vow.number(NIGHT, "ticks", _p.class_id()) + int(how == "late")), true)
+		_main._on_fight_won(_record(share, _p.get_instance_id(), 0, Vow.number(NIGHT, "ticks", _p.class_id()) + int(how == "late")), BossSim.SAINT)
 		_told(NetProtocol.Note.CALL_WON, 0, Config.MAP_DUNGEON2)
 		check_eq([_main.vow.names.has(id), _main.vow.taken], [why.is_empty(), &""], "%s: %s" % [what, str(_main.hud._note_texts)])
 		if not why.is_empty() and why != "held":

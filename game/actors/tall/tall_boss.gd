@@ -9,7 +9,8 @@ extends TallView
 ## "muzzle": where the bolts and the thrown clots leave him. "stun" is how he stands while he can do nothing, over and over.
 ## A layer "glow:awake" is there only while he is not asleep: a light within him that goes out and is not left to smoulder. "glow" burns on.
 
-const SHEETS: Dictionary[StringName, String] = {BossSim.LEADER: "boss_leader", BossSim.SAINT: "boss_saint"}
+const SHEETS: Dictionary[StringName, String] = {BossSim.LEADER: "boss_leader", BossSim.SAINT: "boss_saint",
+	BossSim.DEMON: "boss_saint"}  # borrowed, as his name for each blow is (BossSim.like), till he has his own
 const AWAKE: StringName = &"awake"
 
 ## How high over his feet he stands, and how high what is drawn of him goes now: up with his arms in a blow, and down again (px).
@@ -35,7 +36,7 @@ static func sheet_for(who: StringName) -> TallSheet:
 ## Whether sheet `s` has all of `who`'s attacks, and his arms are up in each before it lands, whichever way he looks.
 static func tells(s: TallSheet, who: StringName) -> bool:
 	return BossSim.attacks_of(who).all(func(a: int) -> bool:
-		var m: TallSheet.Move = s.moves.get(BossSim.ATTACK_IDS[a])
+		var m: TallSheet.Move = s.moves.get(_name_of(a))
 		return m != null and not m.lands.has(0) and (not m.lands.is_empty() or BossSim.picture_blow_tick(a) >= BossSim.attack_length(a)))
 
 
@@ -60,8 +61,12 @@ func _does(b: BossSim) -> StringName:
 	if b.stunned():
 		return TallFoe.STUN
 	if b.state == BossSim.State.ATTACK:
-		return BossSim.ATTACK_IDS[b.attack]
+		return _name_of(b.attack)
 	return gait.move if b.walking else TallSheet.IDLE
+
+
+static func _name_of(a: int) -> StringName:
+	return BossSim.ATTACK_IDS[BossSim.like(a)]
 
 
 func _frame(b: BossSim, m: TallSheet.Move, row: int) -> int:
@@ -74,4 +79,4 @@ func _frame(b: BossSim, m: TallSheet.Move, row: int) -> int:
 
 ## Where what he lets go in attack `a` leaves him as he looks now (TallView.leaves), whatever he is seen to do: a guest sees it before the blow.
 func muzzle(a: int) -> Vector2:
-	return leaves(sheet.moves[BossSim.ATTACK_IDS[a]])
+	return leaves(sheet.moves[_name_of(a)])

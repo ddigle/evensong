@@ -232,7 +232,7 @@ func show_sim(b: BossSim) -> void:
 	rig.scale = Vector2(mirror, 1.0)
 	_show_picture(b, row, mirror)
 	var alive: bool = b.alive()
-	body.modulate = Player.HIT_FLASH if b.flash_ticks > 0 and alive else Color.WHITE
+	body.modulate = Player.HIT_FLASH if b.flash_ticks > 0 and alive else tint()
 	_step_fire(b)
 	glow.modulate = Color(body.modulate * fire, body.modulate.a)
 	_sim = b
@@ -261,6 +261,11 @@ func show_sim(b: BossSim) -> void:
 ## Which boss it shows (BossSim.id).
 func who() -> StringName:
 	return BossSim.LEADER
+
+
+## What colours the figure it shows: one in another's clothes (DemonView).
+func tint() -> Color:
+	return Color.WHITE
 
 
 ## Shows his own figure (`on`: there is one, TallBoss.sheet_for), or the small body again.

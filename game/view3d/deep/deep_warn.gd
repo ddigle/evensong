@@ -241,7 +241,7 @@ static func _boss(out: Array[DeepSign], fight: BossFight) -> void:
 		var strike: int = BossSim.strike_tick(b.attack)
 		var fill: float = float(b.state_ticks) / maxi(strike, 1)
 		if b.state_ticks < strike:
-			match b.attack:
+			match BossSim.like(b.attack):
 				BossSim.Attack.CLEAVE:
 					out.append(DeepSign.arc(b.pos, b.attack_dir, BossSim.attack_num(b.attack, "reach_px"), BossSim.attack_num(b.attack, "arc_deg"), fill))
 				BossSim.Attack.VOLLEY:

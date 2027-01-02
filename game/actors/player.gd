@@ -1813,8 +1813,8 @@ const FELLED_TICKS: int = 3 * 60
 ## PROVISIONAL (docs/design/combat.md): who has not dashed in so many ticks before he fell is told that a dash goes through it (missed_the_dash).
 const DASH_KNOWN_TICKS: int = 10 * 60
 ## And what no dash through it helps against: the ground, which one walks out of; and what goes off all around its maker or along a line from it, where a dash
-## at it ends still inside (the saint's two and a body that bursts have words of their own: NamesKo.DOWN_HOW).
-const NO_DASH_HELPS: Array[StringName] = [&"", &"fire_hits", &"pool_hits", &"burst_hits", &"cross", &"slam"]
+## at it ends still inside (the saint's two, the demon's and a body that bursts have words of their own: NamesKo.DOWN_HOW).
+const NO_DASH_HELPS: Array[StringName] = [&"", &"fire_hits", &"pool_hits", &"burst_hits", &"cross", &"slam", &"fan", &"crush"]
 ## What took more than half of all he lost in the fight with a boss that he fell in, in WORST_BLOWS blows or more, where that is another thing than put him down (&"":
 ## nothing did, or he fell elsewhere), and in how many blows. Hud.worst_line. A guest does not know it.
 var worst: StringName = &""

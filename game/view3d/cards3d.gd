@@ -1770,7 +1770,7 @@ func pointed_at(from: Vector3, dir: Vector3, at: Vector2) -> Vector2:
 static func figure(n: Node2D) -> Vector2:
 	var row: Dictionary = {}
 	if n is BossView:
-		row = Config.BOSS2 if n is SaintView else Config.BOSS
+		row = BossSim.table_of((n as BossView).who())
 	elif n is CreatureView:
 		row = Config.CREATURES.get((n as CreatureView).kind, {})
 	if not row.is_empty():

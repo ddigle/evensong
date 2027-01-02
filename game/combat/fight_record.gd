@@ -109,8 +109,8 @@ func _count(p: Player) -> Vector2i:
 
 
 ## Remembers this fight's time for `class_id` if it is the best, and returns the best before it (0: none).
-func remember(saint: bool, class_id: String) -> int:
-	var key: String = "%s/%s/%d/%s" % [saint, called, people, class_id]
+func remember(who: StringName, class_id: String) -> int:
+	var key: String = "%s/%s/%d/%s" % [who, called, people, class_id]
 	var was: int = _best.get(key, 0)
 	_best[key] = ticks if was == 0 else mini(ticks, was)
 	return was
