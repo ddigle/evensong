@@ -36,6 +36,10 @@ varying vec3 own_at;    // where it is in the model (units)
 
 void vertex() {
 	own_at = VERTEX;
+	if (CUSTOM0.w > 0.5) {    // the leaves of a tree that goes over (Felled): told from their clump's middle, as the picture shows them
+		float leans = 1.0 - smoothstep(0.6, 1.0, normalize(MODEL_MATRIX[1].xyz).y);
+		VERTEX += inverse(mat3(MODEL_MATRIX)) * (mat3(MAIN_CAM_INV_VIEW_MATRIX) * CUSTOM0.xyz) * (CUSTOM0.w > 1.5 ? leans : 1.0);
+	}
 	VERTEX.x += sway(VERTEX, MODEL_MATRIX[3].xyz, UV2.x, TIME);
 }
 
