@@ -44,7 +44,8 @@ const DEAD_STILL: int = 2  # this row stands still in the wind: bone
 const LEAVES_FINE: String = "res://art/fable/decor_leaves_fine_f01.png"
 const LEAF_CELL: Vector2i = Vector2i(24, 24)
 const LEAVES_LIE: Vector2i = Vector2i(5, 8)  ## PROVISIONAL (by eye): so many at a place, at least and at most,
-const LEAVES_ROUND: float = 7.0  ## as far round its middle (px).
+const LEAVES_ROUND: float = 7.0  ## as far round its middle (px),
+const LEAVES_IN: float = 1.0  ## and so far inside their own tile (px).
 ## The flowers a drift may be of (DecorView.PATHS): not the ones that look like an herb to pick or stand out from afar.
 const DRIFT_FLOWERS: Array[int] = [3, 4, 7, 8, 9, 10]
 const FERN: int = 12
@@ -116,8 +117,12 @@ func setup(p_view: DecorView, p_ground: Ground3D, cards: Cards3D) -> void:
 	_data = view.data
 	ground = p_ground
 	_fine = FieldPlants.is_drawn(_data)
-	if _mat != null:
-		return
+	if _mat == null:
+		_make_sheet(cards)
+	_hide_flat()
+
+
+static func _make_sheet(cards: Cards3D) -> void:
 	var all: Array[Texture2D] = DecorView.textures()
 	var tall: Image = LightGen.to_rgba8((load(TALL) as Texture2D).get_image())
 	var sheet: Image = Image.create_empty((all.size() + TALL_KINDS + DEAD_KINDS) * CELL, CELL, false, Image.FORMAT_RGBA8)
@@ -166,11 +171,12 @@ static func dead_cell(e: Vector3i, c: Vector2i) -> Rect2i:
 ## The fallen leaves of tile `c`, round `middle` (px): of each where its foot is, and which of the sheet's it is.
 static func leaves_at(c: Vector2i, middle: Vector2) -> PackedVector3Array:
 	var out: PackedVector3Array = []
+	var tile: Rect2 = Rect2(Vector2(c * CELL), Vector2(CELL, CELL)).grow(-LEAVES_IN)
 	var many: int = LEAVES_LIE.x + int(WangTable.hash01(c.x * 7 + 5, c.y * 13 + 3) * (LEAVES_LIE.y - LEAVES_LIE.x + 1))
 	for i: int in many:
 		var round_: float = (i + 0.7 * WangTable.hash01(c.x * 31 + i, c.y * 17 + 1)) / many * TAU
 		var off: float = LEAVES_ROUND * sqrt(0.08 + 0.92 * WangTable.hash01(c.x * 19 + i, c.y * 23 + 2))
-		var at: Vector2 = middle + Vector2.from_angle(round_) * off
+		var at: Vector2 = (middle + Vector2.from_angle(round_) * off).clamp(tile.position, tile.end)  # in the next tile it would hang on the face of a wall built there
 		out.append(Vector3(at.x, at.y, int(WangTable.hash01(c.x * 11 + i * 3, c.y * 29 + 4) * _leaves.size())))
 	return out
 
@@ -198,13 +204,23 @@ func come(p_ground: Ground3D) -> void:
 		if not _due.has(_job.k):
 			_due.append(_job.k)
 		_job = null
+	_hide_flat()
+
+
+## What is up here is not in the floor's picture: from the start, for its square is built only some frames later.
+func _hide_flat() -> void:
+	view.shown = _shown
 	for s: Sprite2D in view.sprites.values():
-		if stands(s):
-			s.visibility_layer = Flat3D.NOWHERE
+		_shown(s)
+
+
+static func _shown(s: Sprite2D) -> void:
+	s.visibility_layer = Flat3D.NOWHERE if stands(s) else 1
 
 
 func leave() -> void:
 	if is_instance_valid(view):
+		view.shown = Callable()
 		for s: Sprite2D in view.sprites.values():
 			s.visibility_layer = 1
 
@@ -379,9 +395,7 @@ func _row(j: Job) -> bool:
 		var s: Sprite2D = view.sprites.get(c, null)
 		if s == null:
 			continue
-		var up: bool = stands(s)
-		s.visibility_layer = Flat3D.NOWHERE if up else 1
-		if up and not Walls.is_built(view.data, c + Vector2i.UP):  # under a wall's face (Walls3D.foot_of) nothing shows
+		if stands(s) and not Walls.is_built(view.data, c + Vector2i.UP):  # under a wall's face (Walls3D.foot_of) nothing shows
 			var size: Vector2 = s.texture.get_size()
 			if not _kinds.has(s.texture):
 				for one: Vector3 in leaves_at(c, s.position + size * 0.5):
