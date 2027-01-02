@@ -437,6 +437,12 @@ func _check_hints() -> void:
 			widest.append(NamesKo.HINT_SHORT.format({"price": price, "money": price - 1, "how": how}))
 			widest.append(NamesKo.HINT_BESIDES.format({"price": price, "how": how}))
 		widest.append(NamesKo.HINT_BUY.format({"price": price, "money": 999}))
+	var nine: WorldProgress = WorldProgress.new()
+	nine.people = Config.MAX_PLAYERS
+	nine.tales[Belfry.KEY] = Belfry.STAGES * Belfry.SIXTEEN
+	for id: StringName in Belfry.ASKS:
+		var share: VillagerTalk.Request = Belfry.share(nine, id)
+		widest.append(NamesKo.tower_count_row(VillagerTalk.Visit._errand_of(id, share, share.count - 1)))
 	for text: String in widest:
 		check(not text.contains("{") and UiText.width(text) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2, "'%s' stays in the middle half (%d px)" % [text, UiText.width(text)])
 	# What the bag brings: no stones, nor more of a lane than he buys today.

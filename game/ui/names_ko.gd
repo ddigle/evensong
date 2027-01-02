@@ -3049,6 +3049,10 @@ const TOWER_FULL: String = "종루에 들 몫이 모두 찼습니다 · 새벽�
 const TOWER_AXE: String = "종루에 보탤 나무를 더 빨리 모읍니다."
 const TOWER_LEFT: PackedStringArray = ["", "하나", "둘", "셋"]
 const HINT_TOWER: String = "종루에 보탤 것이 가방에 다 모였습니다 · {who}"
+## How far he is with a share (life.md, 52): the note as more of it comes into the bag, and the row when it has nothing else to say.
+const TOWER_COUNT: String = "종루에 보탤 {item} {have}/{n}"
+const TOWER_COUNT_MONEY: String = TOWER_COUNT + "닢"
+const HINT_TOWER_COUNT: String = "{count} · {who}"
 ## What the dawn brought of it, by the stage that begins then (Belfry.stage).
 const TOWER_DAWN: PackedStringArray = ["", "마을에 종루를 지을 터를 잡았습니다 · {way}", "종루의 터를 닦았습니다", "종루의 뼈대가 섰습니다", "종루에 지붕을 올렸습니다",
 	"종루를 다 지었습니다 · 해 질 녘마다 종이 울립니다"]
@@ -3394,6 +3398,15 @@ static func tower_by_other(id: StringName, left: int) -> String:
 
 static func tower_dawn(stage: int, way: Vector2) -> String:
 	return TOWER_DAWN[stage].format({"way": _compass(way)})
+
+
+static func tower_count(e: VillagerTalk.Errand) -> String:
+	var words: String = (TOWER_COUNT_MONEY if e.item == ItemDB.MONEY else TOWER_COUNT).format({"item": item(e.item), "have": mini(e.have, e.need), "n": e.need})
+	return words + (ERRAND_WHOLE if e.have >= e.need else "")
+
+
+static func tower_count_row(e: VillagerTalk.Errand) -> String:
+	return HINT_TOWER_COUNT.format({"count": tower_count(e), "who": villager(e.who[0])})
 
 
 static func tower_hint(who: StringName) -> String:

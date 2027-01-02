@@ -574,6 +574,8 @@ func _check_milestone_fits() -> void:
 		for left: int in 4:
 			lines.append_array([NamesKo.tower_gave(share, left), NamesKo.tower_by_other(id, left)])
 		lines.append(NamesKo.tower_hint(id))
+		for have: int in [share.count - 1, share.count] as Array[int]:
+			lines.append(NamesKo.tower_count(VillagerTalk.Visit._errand_of(id, share, have)))
 	for stage: int in range(1, Belfry.STAGES + 2):
 		lines.append(NamesKo.tower_dawn(stage, Vector2(1, 1)))
 	lines.append(NamesKo.TOWER_BELL)
