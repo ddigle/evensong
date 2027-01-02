@@ -1657,7 +1657,8 @@ func _check_work_told() -> void:
 	check_eq(_told_work(host, ma.player.sim_position), "BROKE gear_break", "his armour broke")
 	_tick(r, 3)
 	var broke: Array = b.s.client.combat.bursts.values().filter(func(t: NetCombat.BurstTrack) -> bool: return t.kind == Arena.BurstKind.WORKED and roundi(t.radius) == BenchWork.Did.BROKE)
-	check(broke.size() == 1 and broke[0].owner == ma.slot, "the other's machine has that too (%d)" % broke.size())
+	var gone: NetCombat.BurstTrack = broke[0] if broke.size() == 1 else null
+	check(gone != null and gone.owner == ma.slot, "the other's machine has that too (%d)" % broke.size())
 
 
 ## What is told of the work at the station with its foot at `foot` in arena `a` now.
