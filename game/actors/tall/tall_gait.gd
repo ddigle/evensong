@@ -21,6 +21,9 @@ var speed: float = 0.0
 ## How fast it has gone of late (px a second): it sets out so again, for its first step tells nothing: that may be part of a tick's, or a whole px which several pictures
 ## waited for. At first a player's; whoever shows another one says how fast that one goes.
 var used: float = Config.WALK_SPEED
+## It is known to walk and not to run (Player.strolls, on every machine; who is no player goes by its speed). By his speed alone a player was seen to run for 0.2 s more, and
+## on a friend's screen now and then again as his frames came unevenly.
+var strolls: bool = false
 var _rest: float = 0.0
 
 
@@ -43,7 +46,7 @@ func went(by: Vector2, sec: float, ahead: Vector2, leaps: bool = false) -> void:
 	if leaps:
 		next = TallSheet.RUN
 	elif speed >= STILL_PX:
-		next = TallSheet.RUN if speed >= RUN_PX - (EITHER_PX if move == TallSheet.RUN else -EITHER_PX) else TallSheet.WALK
+		next = TallSheet.RUN if not strolls and speed >= RUN_PX - (EITHER_PX if move == TallSheet.RUN else -EITHER_PX) else TallSheet.WALK
 	if next != move:
 		move = next
 		way = 0.0

@@ -79,8 +79,9 @@ func _process(delta: float) -> void:
 		show_now()
 
 
-## It is at `to` (px on the map) after `sec`, looking `ahead` there; `leaps`: in a dash.
-func went(to: Vector2, sec: float, ahead: Vector2, leaps: bool) -> void:
+## It is at `to` (px on the map) after `sec`, looking `ahead` there; `leaps`: in a dash; `strolls`: known to walk.
+func went(to: Vector2, sec: float, ahead: Vector2, leaps: bool, strolls: bool = false) -> void:
+	gait.strolls = strolls
 	if _was != Vector2.INF:
 		gait.went(to - _was, sec, ahead, leaps)
 	_was = to

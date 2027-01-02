@@ -269,6 +269,7 @@ func _check_states_codec() -> void:
 			s.action = RigData.ACTION_ANIMS[i % RigData.ACTION_ANIMS.size()]
 			s.action_tick = PlayerSim.action_ticks(s.action) - 1 - i
 			s.turn = i / 3 - 1
+		s.strolls = i == 2 or i == 4
 		s.held = ItemDB.id_at(i * 2) if i < 8 else &""
 		s.map = i % Config.MAP_COUNT
 		states.append(s)
@@ -302,6 +303,8 @@ func _check_states_codec() -> void:
 	check(not NetProtocol.decode_states(idle_tick).ok, "action frames without an action are rejected")
 	idle_tick[NetProtocol.STATE_HEADER + NetProtocol.STATE_SIZE + 14] = 1 << NetProtocol.STATE_TURN_AT
 	check(not NetProtocol.decode_states(idle_tick).ok, "nor a blow's way without a blow")
+	idle_tick[NetProtocol.STATE_HEADER + NetProtocol.STATE_SIZE + 14] = NetProtocol.STATE_STROLLS
+	check(not NetProtocol.decode_states(idle_tick).ok, "nor a walk of one who stands")
 	var no_way: PackedByteArray = bytes.duplicate()
 	no_way[NetProtocol.STATE_HEADER + 14] |= 3 << NetProtocol.STATE_TURN_AT
 	check(not NetProtocol.decode_states(no_way).ok, "nor one that is no side of the facing")
