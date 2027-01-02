@@ -957,6 +957,8 @@ func _check_cards(main: Main, view: View3D, where: String) -> void:
 		check(("_fine" in worn.resource_path) == MapCam.now.dotted, "%s: the solids and the walls wear %s" % [where, worn.resource_path])
 	check((view.cam.attributes == null and not view.lens.visible) or not MapCam.now.dotted, "%s: whole dots have no blur over them" % where)
 	if MapCam.now.dotted:
+		check(view.cards._sheet_mat.shader.code.contains("stencil_mode write, compare_always, 2;"), "%s: the folk leave their mark, or what is hidden of a ring is drawn over them" % where)
+	if MapCam.now.dotted:
 		var marks: ShaderMaterial = view.aim_mark._mats[0]
 		var names: ShaderMaterial = view._over.material_override
 		check(marks.render_priority > 22 and names.render_priority > marks.render_priority, "%s: the marks on the ground are drawn after the shade of trees, and the names after them" % where)

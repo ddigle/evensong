@@ -1,10 +1,12 @@
 #include "zone.gdshaderinc"
 #include "warned.gdshaderinc"
+#include "by_look.gdshaderinc"
 global uniform float past_roof;    // > 0: so much nearer (units) is drawn what warns while this machine's player is behind a roof (Roofs)
 // OurRings3D: the rings of our own skills on the ground, in the picture's own dots. No line of theirs is as thick as a foe's warning (three dots) nor as bright
 // (162 of 255 as it is seen). PROVISIONAL (by eye), all of it.
 #ifdef BEHIND
 const float SHOWS = 0.20;    // PROVISIONAL (by eye): so much of a line is seen where a rock hides it, and nothing of the dark beside it
+const vec2 NEAR = vec2(-0.45, -0.05);    // PROVISIONAL (by eye): and only on the camera's side of its middle (-1 .. 1), for beyond it a back wall's face is what hides it, and there it hung in the air
 #endif
 instance uniform vec4 own;    // phase, how far it reaches (px), how soon it lands (0 .. 1), how much of it is there
 instance uniform int kind = 0;    // OurRings3D.Kind: 0 blessing, 1 mist, 2 arrow rain, 3 rockfall, 4 a prayer's circle (of `own` the third is how far it has crept, dashes), 5 the
@@ -125,7 +127,7 @@ void fragment() {
 	float shown = own.w * (1.0 - step(0.4, warned(map)));
 	ALBEDO = lit > 0.0 ? mix(hue * line, (kind == 0 ? ivory * 1.25 : hue), on) * (open_air ? LIGHTER : 1.0) : vec3(0.0);
 #ifdef BEHIND
-	ALPHA = step(0.01, lit) * SHOWS * shown;
+	ALPHA = step(0.01, lit) * SHOWS * smoothstep(NEAR.x, NEAR.y, by_look(at).y / max(r, 1e-4)) * shown;
 #else
 	ALPHA = (lit > 0.0 ? 1.0 : (open_air ? EDGE.y : EDGE.x) * dark) * shown;
 #endif

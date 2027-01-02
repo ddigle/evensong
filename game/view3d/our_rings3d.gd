@@ -5,7 +5,7 @@ extends Node3D
 ## there and brighter than a foe's warning, which has three. Each is a line of a dot or two as far out as it reaches (Arena.Zone.radius, Strike.radius), with what
 ## tells it from the others on it, and nothing inside. And the circle of a prayer under way (PrayerView), of dashes that creep round while one may still join,
 ## and how far the light of the altar that is carried would reach from where it would stand (AltarGhost), of short ones. And one ring that is the heretics': round
-## a shrine for each who keeps it (ShrineWard.rings), whole and violet; it warns of nothing. It follows the ground; what stands before it hides it; a warning is over it.
+## a shrine for each who keeps it (ShrineWard.rings), whole and violet; it warns of nothing. It follows the ground; what stands before it hides it, below ground all but a faint line on the camera's side; a warning is over it.
 ## And what a blow of ours leaves on the ground while it is seen (BLOWS, our_blow.gdshader), in place of the flat game's strip of it (SkillVfx.GROUND); and the ring
 ## under an animal a snare can take. And what the foes' greatest blows leave there: the corrupted saint's slam, where what he threw landed, the beams of his cross
 ## (SaintView draws none of them then), and the front of what runs out of a bloated one; the fire the leader's staff leaves over its fan, and what burns under the

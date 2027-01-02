@@ -258,7 +258,7 @@ func _check_hidden(d: WorldData, a: Arena, flat: Flat3D, ground: Ground3D) -> vo
 		check_eq(look.next_pass != null, under, "map %d: what is hidden of it" % d.map_id)
 		if look.next_pass != null:
 			var hidden: ShaderMaterial = look.next_pass
-			check(hidden.shader.code.contains("depth_test_inverted") and hidden.shader.code.contains("stencil_mode read, compare_not_equal, 2;"), "only what is hidden, and not over the folk")
+			check(hidden.shader.code.contains("depth_test_inverted") and hidden.shader.code.contains("stencil_mode read, compare_not_equal, 2;"), "only what is hidden, and not over the folk (test_look_ma: they leave the mark)")
 			check_eq(hidden.get_shader_parameter(&"flat_size"), look.get_shader_parameter(&"flat_size"), "it knows where the warnings are")
 			check_eq(Ready3D.ON[hidden.shader.resource_path], Ready3D.ON[look.shader.resource_path], "and is made ready on the same")
 		a.zones.clear()

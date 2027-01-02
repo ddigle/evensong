@@ -349,11 +349,12 @@ func setup(entities: Node2D, p_ground: Ground3D, p_solids: Solids3D) -> void:
 	if cave == null and deep == null:
 		embers = Embers3D.new()
 		add_child(embers)
-		_sheet_mat.shader = marking()
 		_behind = ShaderMaterial.new()
 		_behind.shader = View3D.shader("res://view3d/card_behind.gdshader")
 		_behind.set_shader_parameter(&"sheet", sheet.get_texture())
 		_behind.render_priority = 1
+	if MapCam.now.dotted or (cave == null and deep == null):  # below ground for our_ring_behind.gdshader: it is drawn where something stands before it, which they do too
+		_sheet_mat.shader = marking()
 	_sheer_mat = _sheet_mat.duplicate() as ShaderMaterial
 	var inside: ShaderMaterial = _sheet_mat.duplicate() as ShaderMaterial
 	inside.shader = clear()
