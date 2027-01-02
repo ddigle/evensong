@@ -6973,7 +6973,7 @@ func _fell_with(ore: StringName, guest: bool) -> bool:
 
 
 ## loop 12-23: whether boss relic `relic`, which the bag does not hold, lies on the ground of a map this machine has (a session: the one it is
-## on), while the tier it raises is still to be raised. The first time it is seen there the HUD says so once.
+## on, and of the others what the host says: NetSession.relic_at), while the tier it raises is still to be raised. The first time it is seen there the HUD says so once.
 func _relic_lies(inv: Inventory, progress: WorldProgress, relic: StringName) -> bool:
 	var down: bool = progress != null and (progress.boss_defeated if relic == Config.BOSS_RELIC else progress.boss2_defeated)
 	if not down or progress.altar_tier >= NEXT_STEP_END_TIER or inv.count_of(relic) > 0:
@@ -6985,7 +6985,7 @@ func _relic_lies(inv: Inventory, progress: WorldProgress, relic: StringName) -> 
 					_relic_told[relic] = true
 					hud.note(NamesKo.RELIC_FELL, Config.NOTE_GOAL_MS)
 				return true
-	return false
+	return net.relic_at(relic) & WorldProgress.RELIC_LIES != 0
 
 
 ## The station kinds the first hour's steps ask for that stand nowhere in this world and are not in the bag: a character who made them in another
@@ -7099,7 +7099,7 @@ func _maps_known() -> Array[WorldData]:
 	return maps
 
 
-## Whether boss relic `relic`, which the bag does not hold, lies in a storage chest of a map this machine has, while the altar is below the tier
+## Whether boss relic `relic`, which the bag does not hold, lies in a storage chest of a map (as _relic_lies), while the altar is below the tier
 ## it raises. Without this the next step's line went blank for as long as the relic was put away.
 func _relic_stored(inv: Inventory, progress: WorldProgress, relic: StringName) -> bool:
 	var raises: int = NEXT_STEP_LAST_TIER if relic == Config.BOSS_RELIC else NEXT_STEP_END_TIER
@@ -7117,12 +7117,8 @@ func _relic_stored(inv: Inventory, progress: WorldProgress, relic: StringName) -
 
 
 func _in_a_chest(relic: StringName) -> bool:
-	for d: WorldData in _maps_known():
-		for chest: WorldData.Chest in d.chests.values():
-			for st: ItemStack in chest.slots:
-				if st != null and st.id == relic:
-					return true
-	return false
+	return net.relic_at(relic) & WorldProgress.RELIC_STORED != 0 \
+		or _maps_known().any(func(d: WorldData) -> bool: return WorldProgress.in_a_chest(d, relic))
 
 
 ## The way to the second entrance (tiles; as _note_entrance2 says it) from where the player stands, or for who is below from the altar. Looked up again as
