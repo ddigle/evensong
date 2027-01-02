@@ -1750,9 +1750,12 @@ const STATION_PROMPT: String = "제작 · %s"
 
 ## `repairs`: how many pieces the player has that are worth a repair there (Gear.to_repair; an anvil's alone). `fresh`: how many of its rows are new to him
 ## (FreshRows), said in place of them, till he has looked: both would be too long, and so would the first word with it.
-static func station_prompt(kind: StringName, repairs: int = 0, fresh: int = 0) -> String:
+## `day`: the relic bench has a vow of the day to be taken (Main._prompt_at).
+static func station_prompt(kind: StringName, repairs: int = 0, fresh: int = 0, day: bool = false) -> String:
 	if fresh > 0:
 		return item(Crafting.station_icon(kind)) + new_recipes(fresh)
+	if day:
+		return item(Crafting.station_icon(kind)) + " · " + DAY_ROW
 	return STATION_PROMPT % item(Crafting.station_icon(kind)) + (to_mend(repairs) if kind == Crafting.ANVIL else "")
 
 

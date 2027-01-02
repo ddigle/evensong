@@ -115,4 +115,7 @@ func _draw() -> void:
 	if _ink != UiText.INK:  # a word of the game's own lies on the notes' plate: whoever stands behind him is as bright as it
 		var w: int = UiText.width(text) + 2 * Hud.NOTE_PAD
 		draw_rect(Rect2(-w / 2, TOP_Y - Hud.PLATE_UP, w, UiText.LINE + 1), Color(Hud.FILL, Hud.REFUSED_PLATE))
+	elif MapCam.now.dotted:  # a plate over every head would be a board in the picture; without one a name was lost on the village's white flowers
+		UiText.draw_wide(self, Vector2i(0, TOP_Y), text, _ink)
+		return
 	UiText.draw(self, Vector2i(0, TOP_Y), text, _ink, 1)
