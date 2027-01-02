@@ -140,6 +140,7 @@ func _check_seen() -> void:
 	check_eq(foes[0].veil, 1.0, "with a wall between them that hides him, the foe is whole")
 	view.world.data.blockers.erase(tile)
 	_check_roof(cards, his, foes)
+	_check_trunk(cards, his, foes)
 	p.visible = false
 	_stand(cards, foes, [Vector2(0, 8), far, far])
 	check_eq(foes[0].veil, 1.0, "nobody to be hidden")
@@ -219,6 +220,36 @@ func _check_roof(cards: Cards3D, his: Cards3D.Card, foes: Array[Cards3D.Card]) -
 		check(FileAccess.get_file_as_string("res://view3d/" + path).contains(" + past_roof"), "%s is drawn over the roof too" % path)
 		if path != "deep/warn.gdshaderinc":
 			check(FileAccess.get_file_as_string("res://view3d/" + path).contains("stencil_mode read, compare_not_equal, 2;"), "%s: but not over the folk" % path)
+
+
+## With the trunk of a tree of the field right before him, or a little to a side, what it hides of him is drawn over it; two tiles behind it and before it not.
+func _check_trunk(cards: Cards3D, his: Cards3D.Card, foes: Array[Cards3D.Card]) -> void:
+	var far: Vector2 = Vector2(150, 60)
+	var d: WorldData = cards.data
+	var me: Vector2i = Aim.cell_of(cards.hero_at)
+	var was: Dictionary[Vector2i, int] = {}
+	for y: int in range(-4, 5):
+		for x: int in range(-4, 5):
+			var c: Vector2i = me + Vector2i(x, y)
+			was[c] = d.get_value(WorldData.Layer.PLACEABLE, c)
+			d.set_value(WorldData.Layer.PLACEABLE, c, 0)
+	var rows: Dictionary[Vector2i, bool] = {Vector2i(1, 1): true, Vector2i(1, 0): true, Vector2i(2, 2): false, Vector2i(2, 0): false, Vector2i(-1, -1): false, Vector2i(2, -2): false}
+	for off: Vector2i in rows:
+		var c: Vector2i = me + off
+		d.set_value(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_TREE)
+		_stand(cards, foes, [Vector2(4, -4), far, far])
+		check_eq([his.roofed, foes[0].roofed, cards._past], [rows[off], false, 0.0], "a tree %s tiles from him: whether he shows through it, he alone" % off)
+		d.set_value(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_STUMP)
+		_stand(cards, foes, [far, far, far])
+		check(not his.roofed, "a stump hides nobody")
+		d.set_value(WorldData.Layer.PLACEABLE, c, 0)
+	d.set_value(WorldData.Layer.PLACEABLE, me + Vector2i(1, 1), WorldData.PLACEABLE_TREE)
+	d.set_value(WorldData.Layer.PLACEABLE, me + Vector2i(1, 0), WorldData.PLACEABLE_WORKBENCH)
+	_stand(cards, foes, [far, far, far])
+	check(not his.roofed, "nor does he show through a tree with a workbench before him too: he would be drawn over the bench")
+	for c: Vector2i in was:
+		d.set_value(WorldData.Layer.PLACEABLE, c, was[c])
+	check_has(Cards3D.through().code, "float himself = past_roof > 0.0 ? 0.0 : 1.0;", "over a trunk he is himself, over a roof a dark shape")
 
 
 ## Each so far (px, in the picture) from the player, long enough.
