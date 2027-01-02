@@ -418,7 +418,7 @@ func _check_rows_codec() -> void:
 	var col: Collection = Collection.new()
 	var whole: PackedByteArray = NetProtocol.encode_rows(col, Collection.all_rows())
 	check_eq(whole.size(), NetProtocol.ROWS_HEADER_SIZE + NetProtocol.ROWS_ROW_SIZE * Collection.total(), "every row of the table")
-	check_eq(whole.size(), 126, "126 B with today's thirty-five rows")
+	check_eq(whole.size(), 156, "156 B with today's forty-five rows")
 	check_eq(NetProtocol.ROWS_HEADER_SIZE + NetProtocol.ROWS_ROW_SIZE * Collection.ROWS, 405, "405 B when the table is full")
 	check(Collection.ROWS - 1 < NetProtocol.ROW_REGISTERED and Collection.ROWS <= 255, "a row's number fits beside its registered bit, the rows a byte's count")
 	var blank: NetProtocol.RowsState = NetProtocol.decode_rows(whole)

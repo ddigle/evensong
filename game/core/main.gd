@@ -5195,6 +5195,7 @@ func _share_collection(w: GameWorld) -> void:
 		return
 	if world.data.collection == null:
 		world.data.collection = Collection.new()
+	world.data.collection.look_at(world.data)
 	w.data.collection = world.data.collection
 
 
@@ -5213,7 +5214,7 @@ func note_collection() -> void:
 	var fresh: Array[StringName] = col.take_fresh()
 	for i: int in fresh.size():
 		var unit: String = Collection.row_of(fresh[i])["unit"]
-		print("EVENSONG_COLLECTION entry=%s unit=%s count=%d/%d" % [fresh[i], unit, col.count_with(fresh, i), Collection.total()])
+		print("EVENSONG_COLLECTION entry=%s unit=%s count=%d/%d" % [fresh[i], unit, col.count_with(fresh, i), col.there_are()])
 		_note_entry(fresh[i], col.count_with(fresh, i))
 	for which: StringName in col.take_lit():
 		print("EVENSONG_COLLECTION benefit=%s at=%d" % [which, col.counted_for(which)])
@@ -5237,7 +5238,7 @@ var _entries_at: int = 0
 
 
 func _words_of_entries() -> String:
-	return NamesKo.entries_new(_entries_kept, _entries_at)
+	return NamesKo.entries_new(_entries_kept, _entries_at, world_collection().there_are())
 
 
 ## 2-1a: entry `id` is new in the world's collection, its `at`th. loop 12-24: a session's too, on every machine (NetSession.collection_grew).
@@ -5251,7 +5252,7 @@ func _note_entry(id: StringName, at: int) -> void:
 			_entries_kept.append(id)
 			_entries_at = at
 		else:
-			hud.note(NamesKo.entries_new([id], at))
+			hud.note(NamesKo.entries_new([id], at, world_collection().there_are()))
 		var page: String = Collection.row_of(id)["page"]
 		var col: Collection = world_collection()
 		var now: Dictionary[StringName, int] = {}  # what may have been lit by it: a class being tried lights nothing

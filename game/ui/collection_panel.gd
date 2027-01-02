@@ -102,11 +102,16 @@ func close() -> void:
 func pages() -> PackedStringArray:
 	var out: PackedStringArray = [""]
 	for id: String in Config.CLASSES:
-		if not Collection.page_rows(id).is_empty():
+		if not rows_of(id).is_empty():
 			out.append(id)
-	if not mine.is_empty() and not out.has(mine) and not Collection.page_rows(mine).is_empty():
+	if not mine.is_empty() and not out.has(mine) and not rows_of(mine).is_empty():
 		out.append(mine)
 	return out
+
+
+## The rows of page `id`, as its world has them.
+func rows_of(id: String) -> PackedInt32Array:
+	return collection.rows_on(id) if collection != null else Collection.page_rows(id)
 
 
 func turn_to(to: String, at: int = 0) -> void:
@@ -116,25 +121,28 @@ func turn_to(to: String, at: int = 0) -> void:
 
 
 func selected_row() -> Dictionary:
-	return Collection.row_at(Collection.page_rows(page)[selected])
+	return Collection.row_at(rows_of(page)[selected])
 
 
-## 2-3: the move keys (Main): left / right = 1, on to the page before or after past its ends; up / down = COLUMNS, staying on the entries.
+## 2-3: the move keys (Main): left / right = 1, on to the page before or after past its ends; up / down = COLUMNS, staying on the entries (down onto a shorter row: its last).
 func move_selection(step: int) -> void:
 	pointed = &""
 	var to: int = selected + step
-	if to >= 0 and to < Collection.page_rows(page).size():
+	var last: int = rows_of(page).size() - 1
+	if step == COLUMNS and to > last and last / COLUMNS > selected / COLUMNS:
+		to = last  # a row under his that does not reach as far
+	if to >= 0 and to < rows_of(page).size():
 		selected = to
 		queue_redraw()
 	elif absi(step) == 1:
 		var all: PackedStringArray = pages()
 		var next: String = all[posmod(all.find(page) + step, all.size())]
-		turn_to(next, 0 if step > 0 else Collection.page_rows(next).size() - 1)
+		turn_to(next, 0 if step > 0 else rows_of(next).size() - 1)
 
 
 ## 2-3: the entry at view point `point`, or -1.
 func entry_at(point: Vector2) -> int:
-	for i: int in Collection.page_rows(page).size():
+	for i: int in rows_of(page).size():
 		if Rect2(cell_rect(i, _view())).has_point(point):
 			return i
 	return -1
@@ -293,8 +301,8 @@ static func benefit_rect(j: int, view: Vector2i) -> Rect2i:
 
 
 ## Whether page `id` leaves the last row of cells empty, for the benefits' heading, and where that goes: over the first line, by its left end.
-static func has_heading(id: String) -> bool:
-	return Collection.page_rows(id).size() <= (rows() - 1) * COLUMNS
+static func has_heading(id: String, third: bool = false) -> bool:
+	return Collection.page_rows(id, third).size() <= (rows() - 1) * COLUMNS
 
 
 static func heading_at(view: Vector2i) -> Vector2i:
@@ -317,10 +325,10 @@ func _draw() -> void:
 	var all: PackedStringArray = pages()
 	for j: int in all.size():
 		_tab(tab_rect(j, view), all[j])
-	var shown: PackedInt32Array = Collection.page_rows(page)
+	var shown: PackedInt32Array = rows_of(page)
 	for i: int in shown.size():
 		_cell(i, Collection.row_at(shown[i]), view)
-	if has_heading(page):
+	if has_heading(page, collection.third):
 		UiText.draw(self, heading_at(view), NamesKo.BENEFITS_FOR, UiText.INK)
 	for j: int in BENEFIT_LINES:
 		_benefit(j, view)
@@ -329,7 +337,7 @@ func _draw() -> void:
 ## Its name and the page's, "2/5" at the right, the gold underline.
 func _header(p: Rect2i) -> void:
 	UiText.draw(self, p.position + Vector2i(PAD + 1, PAD - 1), "%s · %s" % [TITLE, NamesKo.page(page)], UiText.GOLD)
-	UiText.draw(self, Vector2i(p.end.x - PAD - 1, p.position.y + PAD - 1), "%d/%d" % [collection.page_count(page), Collection.page_rows(page).size()],
+	UiText.draw(self, Vector2i(p.end.x - PAD - 1, p.position.y + PAD - 1), "%d/%d" % [collection.page_count(page), rows_of(page).size()],
 		UiText.INK, 2)
 	draw_rect(Rect2(p.position.x + PAD, p.position.y + PAD + HEADER - 3, p.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
 
@@ -345,7 +353,7 @@ func _tab(r: Rect2i, id: String) -> void:
 		draw_texture(ItemIcons.texture_for(weapon), Vector2(r.position + Vector2i(1, 1)))
 	if not here:
 		draw_rect(Rect2(r.grow(-1)), TAB_VEIL)
-	_frame(r, Hud.SELECT if here else (Hud.SELECT_INNER if collection.page_count(id) == Collection.page_rows(id).size() else Hud.FRAME_DARK))
+	_frame(r, Hud.SELECT if here else (Hud.SELECT_INNER if collection.page_count(id) == rows_of(id).size() else Hud.FRAME_DARK))
 
 
 ## Cell `i` for `row`.

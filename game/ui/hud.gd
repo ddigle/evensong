@@ -3108,7 +3108,7 @@ func pad_targets() -> Array[Rect2i]:
 	var out: Array[Rect2i] = []
 	var view: Vector2i = view_size()
 	if collection.is_open():
-		for i: int in Collection.page_rows(collection.page).size():
+		for i: int in collection.rows_of(collection.page).size():
 			out.append(CollectionPanel.cell_rect(i, view))
 		for j: int in collection.pages().size():
 			out.append(CollectionPanel.tab_rect(j, view))

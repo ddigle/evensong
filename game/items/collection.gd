@@ -32,6 +32,8 @@ const CLASSES: int = 16
 const CHOICE_MAX: int = 3
 ## The number of the first of Config.COLLECTION_TEST_ENTRIES: the table stays below it.
 const TEST_ROWS_AT: int = 112
+## The tier whose rows only a world with the third way down has (docs/design/life-third.md 3): with no way there they would stand empty for ever.
+const THIRD_TIER: int = 3
 
 ## Those rows, in a game that tries the class only (ItemDB.set_trial; tests put others here): no other file or message holds one.
 static var test_entries: Array = []
@@ -41,6 +43,8 @@ var fresh: Array[StringName] = []
 var lit: Array[StringName] = []
 ## Creatures killed so far (the "kills" rows).
 var kills: int = 0
+## Whether this world has them (look_at).
+var third: bool = false
 ## Moves whenever something a panel shows changed.
 var revision: int = 0
 var _done: Dictionary[StringName, bool] = {}
@@ -86,16 +90,31 @@ static func number_of(id: StringName) -> int:
 	return -1
 
 
-## The numbers of the rows on page `page` ("": everybody's).
-static func page_rows(page: String) -> PackedInt32Array:
+## The numbers of the rows on page `page` ("": everybody's); `p_third`: with the third tier's.
+static func page_rows(page: String, p_third: bool = false) -> PackedInt32Array:
 	var out: PackedInt32Array = []
 	for i: int in all_rows():
-		if row_at(i)["page"] == page:
+		if row_at(i)["page"] == page and (p_third or row_at(i)["tier"] != THIRD_TIER):
 			out.append(i)
 	return out
 
 
-## How many entries there are (those of a class being tried aside).
+## Those of this world.
+func rows_on(page: String) -> PackedInt32Array:
+	return page_rows(page, third)
+
+
+## Takes from surface `surface` of this world whether it has the third way down.
+func look_at(surface: WorldData) -> void:
+	third = surface != null and SurfaceGen.entrance3_rect(surface).has_area()
+
+
+## How many entries this world has (those of a class being tried aside): what the players are told. What a file and a message hold is the table, whole.
+func there_are() -> int:
+	return range(total()).filter(func(i: int) -> bool: return third or row_at(i)["tier"] != THIRD_TIER).size()
+
+
+## How many entries there are in the table (those of a class being tried aside).
 static func total() -> int:
 	return Config.COLLECTION_ENTRIES.size()
 
@@ -113,7 +132,7 @@ func count() -> int:
 ## How many of page `page`'s are.
 func page_count(page: String) -> int:
 	var n: int = 0
-	for i: int in page_rows(page):
+	for i: int in rows_on(page):
 		n += 1 if has(id_at(i)) else 0
 	return n
 
@@ -163,21 +182,23 @@ func note_kill(kind: StringName) -> void:
 			_enter(id)
 
 
-## A creature of `kind` was captured (the archer's to do).
-func note_capture(kind: StringName) -> void:
+## A creature of `kind` was captured (the archer's to do), with the altar at tier `altar`.
+func note_capture(kind: StringName, altar: int = 0) -> void:
 	_note("capture", kind)
-	did(Config.HUNTER_CLASS, &"capture")
+	did(Config.HUNTER_CLASS, &"capture", 1, 0, -1, altar)
 
 
 ## A player of `class_id` ("": nobody in particular) did `what` (a "deed" row's: of his class's page or everybody's), `n` times. `foe` (an instance id, 0: none): each counts once for a row.
-## `map`: where; a row of one map (`at`) counts only there.
-func did(class_id: String, what: StringName, n: int = 1, foe: int = 0, map: int = -1) -> void:
+## `map`: where; a row of one map (`at`) counts only there. `altar`: the altar's tier; one with an `after` counts from that on.
+func did(class_id: String, what: StringName, n: int = 1, foe: int = 0, map: int = -1, altar: int = 0) -> void:
 	if not counts_here or n <= 0:
 		return
 	for i: int in all_rows():
 		var row: Dictionary = row_at(i)
 		var id: StringName = row["id"]
 		if row["how"] != "deed" or row["page"] not in [class_id, ""] or row["what"] != what or row.get("at", map) != map or has(id):
+			continue
+		if row["tier"] == THIRD_TIER and not third or row.get("after", 0) > altar:
 			continue
 		if foe != 0:
 			var met: Dictionary = _met.get_or_add(i, {})
@@ -195,14 +216,14 @@ func did(class_id: String, what: StringName, n: int = 1, foe: int = 0, map: int 
 static func shut(row: Dictionary, altar: int) -> bool:
 	var tier: int = row["tier"]
 	var what: StringName = row["what"]
-	return row.has("at") and altar < tier - 1 or row["unit"] == "creature" and Creatures.tier_of(what) > altar
+	return row.has("at") and altar < tier - 1 or row.get("after", 0) > altar or row["unit"] == "creature" and Creatures.tier_of(what) > altar
 
 
 ## `did`, by player `p` in the world he is in (null, or no collection there: nothing).
 static func deed(p: Player, what: StringName, n: int = 1, foe: Object = null) -> void:
 	var c: Collection = of(p.data) if p != null else null
 	if c != null:
-		c.did(p.class_id(), what, n, foe.get_instance_id() if foe != null else 0, p.data.map_id)
+		c.did(p.class_id(), what, n, foe.get_instance_id() if foe != null else 0, p.data.map_id, WorldProgress.tier_of(p.data))
 
 
 ## `foe` counts as another one from here on: a boss called back (BossFight.call_back).
@@ -449,7 +470,7 @@ func rows_differing(other: Collection) -> PackedInt32Array:
 func put_test(n: int, p_kills: int) -> void:
 	kills = p_kills
 	var rows: Array = Config.COLLECTION_ENTRIES
-	for i: int in mini(n, rows.size()):
+	for i: int in mini(n, there_are()):
 		var row: Dictionary = rows[i]
 		var id: StringName = row["id"]
 		register(id)
@@ -457,7 +478,7 @@ func put_test(n: int, p_kills: int) -> void:
 
 ## A page's rows registered, all of them or the first `n` (tests, screenshots).
 func put_test_page(page: String, n: int = ROWS) -> void:
-	for i: int in page_rows(page).slice(0, n):
+	for i: int in rows_on(page).slice(0, n):
 		register(id_at(i))
 
 
@@ -582,7 +603,7 @@ func describe() -> String:
 		var id: StringName = row["id"]
 		if has(id):
 			parts.append(String(id))
-	return "%d/%d kills=%d %s" % [count(), total(), kills, ",".join(parts)]
+	return "%d/%d kills=%d %s" % [count(), there_are(), kills, ",".join(parts)]
 
 
 ## format-29 (review): the rows that have a count as "row:count", and the classes that have a chosen skill as "class:number", each joined by
