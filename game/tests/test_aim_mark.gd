@@ -49,6 +49,16 @@ func _check_tips() -> void:
 		var other: Array[Vector2i] = AimMark3D.tip(posmod(AimMark3D.WAYS / 2 - way, AimMark3D.WAYS), WIDE, HIGH)
 		check(dots.size() == other.size() and dots.all(func(d: Vector2i) -> bool: return other.has(Vector2i(-d.x, d.y))), "way %d: the one across is its mirror" % way)
 	check(seen.size() == AimMark3D.WAYS, "sixteen pictures")
+	# The hollow one where only his skills still go (Pad.kept_way): beside the whole one, the same tip with its middle dark; the whole one as without it.
+	var bright: Array[int] = []
+	var both: Image = AimMark3D.ring_picture(8, WIDE, HIGH, 12)
+	var mid: Vector2i = both.get_size() / 2
+	for way: int in [8, 12] as Array[int]:
+		var dots: Array[Vector2i] = AimMark3D.tip(way, WIDE, HIGH)
+		bright.append(dots.filter(func(d: Vector2i) -> bool: return both.get_pixelv(mid + d) == AimMark3D.ON_BRIGHT).size())
+		if way == 8:
+			check_eq(bright[0], dots.size(), "the whole tip: all of it bright")
+	check(bright[1] > 20 and bright[1] < bright[0] * 0.75, "the hollow one: its edge alone (%s dots)" % [bright])
 
 
 func _check_tile() -> void:

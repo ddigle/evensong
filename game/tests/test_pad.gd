@@ -332,14 +332,36 @@ func _check_main() -> void:
 	check(p.aim.skill(p) == Skills.JUDGEMENT and not Skills.busy(p), "held: aimed, nothing cast")
 	stick(true, Vector2(0.5, 0.0))
 	await tree.physics_frame
-	var place: Vector2 = Skills.point_for(p, Skills.JUDGEMENT, p.mouse_world())
+	var place: Vector2 = Skills.point_for(p, Skills.JUDGEMENT, p.skill_mouse(Skills.Slot.CHOICE, p.mouse_world()))
 	button(JOY_BUTTON_LEFT_SHOULDER, false)
 	for i: int in 3:
 		await tree.physics_frame
 	check(Skills.busy(p) and p.action_target == place and place.x > p.sim_position.x, "let go: cast where the stick had it (%s, %s)" % [p.action_target, place])
 	while p.action_anim >= 0:
 		await tree.physics_frame
+	# The thumb off the stick while he walks the other way, for the button: there it still goes, and as far (test_pad_thumb).
+	SkillAim.on = false
+	p.skills.cooldowns.fill(0)
+	stick(true, Vector2.RIGHT)
+	for i: int in 8:
+		await tree.physics_frame
+	stick(false, Vector2.LEFT)
+	stick(true, Vector2(0.5, 0.0))
+	await tree.physics_frame
 	stick(true, Vector2.ZERO)
+	for i: int in 8:
+		await tree.physics_frame
+	check(p.walking and Pad._aim == Vector2.ZERO and p.mouse_world().x < p.sim_position.x, "the stick let go: his blows go the way he walks")
+	button(JOY_BUTTON_LEFT_SHOULDER, true)
+	for i: int in 2:
+		await tree.physics_frame
+	button(JOY_BUTTON_LEFT_SHOULDER, false)
+	stick(false, Vector2.ZERO)
+	check(Skills.busy(p) and p.action_target.distance_to(Skills.reach_point(p.data, p.sim_position, p.sim_position + Vector2(96, 0), 96.0)) < 4.0,
+		"a skill where the stick was, as far as the ground lets it (%s from %s)" % [p.action_target, p.sim_position])
+	while p.action_anim >= 0:
+		await tree.physics_frame
+	SkillAim.on = true
 	# The keys: each its own slot; a dash with one down, and what is held shows one light at its place.
 	p.skills.cooldowns.fill(0)
 	p.skills.resource = Skills.signature_cost("paladin")

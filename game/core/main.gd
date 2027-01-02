@@ -9541,8 +9541,9 @@ func _show_rings() -> void:
 		raise_mark.show_for(null)
 		return
 	var party: Array[Player] = _local_party()
-	var fallen: Player = Skills.raise_target(player, party, player.aim_point)
-	raise_mark.show_for(fallen if fallen != null else Skills.raise_target(player, party, player.aim_point, true), fallen == null)
+	var at: Vector2 = player.skill_mouse(Skills.Slot.CHOICE, player.aim_point)
+	var fallen: Player = Skills.raise_target(player, party, at)
+	raise_mark.show_for(fallen if fallen != null else Skills.raise_target(player, party, at, true), fallen == null)
 
 
 ## M9a: the ally the ring goes under (Player.skill_aim_target), or null. M9c: null too when that player is gone (left the session:

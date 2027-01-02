@@ -2,7 +2,7 @@ class_name AimMark3D
 extends Node3D
 ## View only, through a camera whose picture is of whole dots (MapCam.dotted): what the player at this machine aims at, instead of the four brackets of
 ## TargetMarker, which turned by 45 degrees are four arrow heads pointing away. With something in hand that goes the way it is aimed: a whole ring round his feet
-## and a gold tip on it, the way it will go. With something that works on a tile: that tile's outline, thin, its corners bright. In a wide dungeon the ring is
+## and a gold tip on it, the way it will go; the same tip hollow where only his skills still go (Pad.kept_way). With something that works on a tile: that tile's outline, thin, its corners bright. In a wide dungeon the ring is
 ## always there (as DeepWarn's own is through every other camera); anywhere else only while he aims.
 ## And, instead of AllyMark's two flattened ovals, whom a heal or a buff would go to (himself too), a ring within his own, and whom he would raise, one round
 ## the whole of him who lies there, both of another colour (follow_friends).
@@ -58,6 +58,7 @@ var friends: Array[MeshInstance3D] = []  # by the mark they are drawn for (follo
 var friends_behind: Array[MeshInstance3D] = []
 var shown: What = What.NONE
 var way: int = -1  ## the tip's, one of WAYS on the picture (0 right, clockwise); -1: none
+var kept: int = -1  ## the hollow tip's (-1: none, or the tip itself goes there)
 var _rings: Dictionary[Vector2i, ImageTexture] = {}  # by the way and the ring's half height
 var _mats: Array[ShaderMaterial] = []
 var _drawn: Dictionary[MeshInstance3D, Array] = {}  # of each outline, what its picture was made for
@@ -116,12 +117,15 @@ func follow(p: Player, hero: Vector2, target: TargetMarker, top: Vector3, a: Are
 	if puts:
 		shown = What.TILE
 	way = seen_way(Combat.aim_vector(code(p))) if shown == What.WAY else -1
+	var also_to: Vector2 = Pad.kept_way() if shown == What.WAY else Vector2.ZERO
+	kept = seen_way(also_to) if also_to != Vector2.ZERO else -1
+	kept = -1 if kept == way else kept
 	ring.visible = here and (deep or shown == What.WAY)
 	ring_behind.visible = way >= 0
 	tile.visible = shown == What.TILE
 	tile_behind.visible = tile.visible
 	if ring.visible:
-		var pic: ImageTexture = _ring_of(way, roundi(RING * MapCam.now.sine))
+		var pic: ImageTexture = _ring_of(way, roundi(RING * MapCam.now.sine), kept)
 		for m: MeshInstance3D in [ring, ring_behind] as Array[MeshInstance3D]:
 			var mat: ShaderMaterial = m.material_override
 			mat.set_shader_parameter(&"drawn", pic)
@@ -225,10 +229,10 @@ static func seen_way(over: Vector2) -> int:
 
 # --- the pictures (dots from the middle one, y down) ------------------------------------------------------------------------------------
 
-func _ring_of(p_way: int, high: int) -> ImageTexture:
-	var key: Vector2i = Vector2i(p_way, high)
+func _ring_of(p_way: int, high: int, p_kept: int = -1) -> ImageTexture:
+	var key: Vector2i = Vector2i(p_way + (p_kept + 1) * (WAYS + 1), high)
 	if not _rings.has(key):
-		_rings[key] = ImageTexture.create_from_image(ring_picture(p_way, roundi(RING), high))
+		_rings[key] = ImageTexture.create_from_image(ring_picture(p_way, roundi(RING), high, p_kept))
 	return _rings[key]
 
 
@@ -252,7 +256,7 @@ static func friend_picture(wide: int, high: int) -> Image:
 	return img
 
 
-static func ring_picture(p_way: int, wide: int, high: int) -> Image:
+static func ring_picture(p_way: int, wide: int, high: int, p_kept: int = -1) -> Image:
 	var half: Vector2i = Vector2i(wide, high) + Vector2i.ONE * (ceili(TIP_LONG) + 2)
 	var img: Image = Image.create_empty(half.x * 2 + 1, half.y * 2 + 1, false, Image.FORMAT_RGBA8)
 	var round_: Array[Vector2i] = oval(wide, high)
@@ -262,14 +266,17 @@ static func ring_picture(p_way: int, wide: int, high: int) -> Image:
 				img.set_pixelv(half + d + by, ON_RIM)
 	for d: Vector2i in round_:
 		img.set_pixelv(half + d, ON_LINE)
-	if p_way >= 0:
-		var head: Array[Vector2i] = tip(p_way, wide, high)
+	for to: int in [p_kept, p_way] as Array[int]:  # the whole one over the hollow one
+		if to < 0:
+			continue
+		var head: Array[Vector2i] = tip(to, wide, high)
 		for d: Vector2i in head:
 			for y: int in range(-1, 2):
 				for x: int in range(-1, 2):
 					img.set_pixelv(half + d + Vector2i(x, y), ON_EDGE)
 		for d: Vector2i in head:
-			img.set_pixelv(half + d, ON_BRIGHT)
+			if to == p_way or not SIDES.all(func(by: Vector2i) -> bool: return head.has(d + by)):
+				img.set_pixelv(half + d, ON_BRIGHT)
 	return img
 
 
