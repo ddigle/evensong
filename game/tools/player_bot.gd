@@ -32,7 +32,8 @@ const WALK_OFF_TICKS: int = 12  # a hound's leap or a bolt is walked out of in a
 const FAR_PX: float = 84.0  # where who shoots wants to stand
 const CROWD_PX: float = 60.0  # and nobody nearer than this
 const GONE_FAR_PX: float = 60.0  # a shadow that is nowhere counts as this much farther off: he goes for whom he can hit meanwhile
-const ROUND_TICKS: int = 30  # with less than this left of its stand he strikes the horned one where he is
+const ROUND_TICKS: int = 30  # with less than this left of its stand after the heavy blow he strikes the horned one where he is
+const NOT_YET: int = 10000
 const SWITCH_PX: float = 12.0  # he turns to another foe when it is this much nearer
 const FINISH_FROM: int = 80  # a thief spends his run on whoever stays up from here on
 const FIRST_PX: float = 120.0
@@ -158,7 +159,7 @@ var waited: int = 0  # ticks he was on his way to `stay` or stood there
 var taunts: String = "never"
 ## He cuts what is left of every blow of his that has landed with a dash (as long as his stamina lasts).
 var cancels: bool = false
-## While the horned one's heavy blow comes down and it stands after it, he goes round behind its shield and holds his blows till he is there (who fights hand to hand).
+## While the horned one is at an attack, and stands after it, he goes round behind its shield and holds his blows till he is there (who fights hand to hand).
 var flanks: bool = false
 ## So does he, but only once the swing is over (AFTER_TICKS after it at most; none for one that was cut off before it landed).
 var after: bool = false
@@ -542,14 +543,27 @@ static func _where(h: HereticSim) -> Vector2:
 	return h.attack_at if h.gone() else h.pos
 
 
-## Ticks until a blow can meet his foe (0: now): what lands sooner goes through the shadow that is not back yet.
+## Ticks until a blow can meet his foe (0: now): what lands sooner goes through the shadow that is not back yet. Who minds the circle times his blow by it; who does
+## not strikes when he has seen it come up, `react` after that (NOT_YET till then).
 func _back_in() -> int:
-	return _foe.num_i("gone") - _foe.state_ticks if _foe != null and _foe.gone() else 0
+	if _foe == null or _foe.kind != HereticSim.SHADOW or _foe.state != HereticSim.State.ATTACK:
+		return 0
+	var left: int = _foe.num_i("gone") - _foe.state_ticks
+	if dodges and _seen_foe(_foe) and (minds >= 1.0 or _drawn(_key(_foe), minds)):
+		return maxi(left, 0)
+	return NOT_YET if left + react > 0 else 0
 
 
-## Whether he is on his way round the horned one's shield: it stands as it stood from the heavy blow's first tick to the last of its stand.
+## What goes for one attack of `h` from its first tick to its last.
+func _key(h: HereticSim) -> int:
+	return h.id * 1000003 + _tick - h.state_ticks
+
+
+## Whether he is on his way round the horned one's shield: it does not turn from the first tick of an attack to the last of the stand after it. He sees that `react` late,
+## and gives it up where there is no time left for a blow from there.
 func _rounds() -> bool:
-	return flanks and _melee() and _foe != null and _foe.slams() and _foe.state == HereticSim.State.ATTACK and _foe.attack_len() - _foe.state_ticks > ROUND_TICKS
+	return flanks and _melee() and _foe != null and _foe.kind == HereticSim.HORNED and _foe.state == HereticSim.State.ATTACK and _seen_foe(_foe) \
+		and _foe.attack_len() - _foe.state_ticks > (ROUND_TICKS if _foe.slams() else _blow_ticks())
 
 
 func _aim() -> Vector2:
@@ -569,7 +583,7 @@ func _takes_poison() -> bool:
 func _falls_to(damage: int, reach: float) -> bool:
 	var near: HereticSim = null
 	for h: HereticSim in _a.heretics:
-		if h.alive() and (near == null or h.pos.distance_to(_p.sim_position) < near.pos.distance_to(_p.sim_position)):
+		if h.open() and (near == null or h.pos.distance_to(_p.sim_position) < near.pos.distance_to(_p.sim_position)):
 			near = h
 	return near != null and near.pos.distance_to(_p.sim_position) <= reach and near.hp + near.shield <= damage
 
@@ -969,7 +983,7 @@ func _seen(key: int, at: Vector2 = Vector2.INF) -> bool:
 
 
 func _seen_foe(h: HereticSim) -> bool:
-	var key: int = h.id * 1000003 + _tick - h.state_ticks
+	var key: int = _key(h)
 	var out: bool = _seen(key, _where(h))
 	if _since.has(key):
 		_shown[h.id] = Vector2i(_since[key], _tick)
@@ -992,7 +1006,7 @@ func _flying(id: int, by: int, at: Vector2) -> int:
 
 ## What foe `h`, which has begun its attack, is about to do.
 func _of_foe(h: HereticSim, out: Array[Threat]) -> void:
-	var key: int = h.id * 1000003 + _tick - h.state_ticks  # the same through one attack
+	var key: int = _key(h)
 	var left: int = h.telegraph() - h.state_ticks
 	var gap: int = h.num_i("elite_gap")
 	_aimed[h.id] = key

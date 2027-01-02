@@ -279,15 +279,22 @@ func _check_shield() -> void:
 			h.target_id = p.get_instance_id()
 			for t: int in h.attack_len() - 1:
 				_plays(bot, a, p, h)
+				if t == PlayerBot.REACT + Combat.impact_tick(&"sword"):
+					guarded -= K.stat(a, "guarded")  # what he had begun before he saw it
 			check(h.hp < 10000, "%s the shield, turn %d: he strikes it" % ["round" if round_it else "before", turn])
 			check_eq(bot.fight.hurts, 0, "and it does not strike him")
 			guarded += K.stat(a, "guarded")
 			p.free()
-		check(guarded == 0 if round_it else guarded > 8, "%s the shield: it took %d" % ["round" if round_it else "before", guarded])
+		check(guarded == 0 if round_it else guarded >= 8, "%s the shield: it took %d" % ["round" if round_it else "before", guarded])
 
 
 ## He begins no blow that would go through a shadow that is not back yet, and strikes it all the same.
 func _check_gone() -> void:
+	_check_gone_by("ordinary")
+	_check_gone_by("novice")
+
+
+func _check_gone_by(hand: String) -> void:
 	var d: WorldData = C.open_world(Vector2i(40, 40))
 	var a: Arena = K.kind_arena(d)
 	var h: HereticSim = a.spawn_heretic(Vector2(320, 320), HereticSim.SHADOW)
@@ -297,7 +304,7 @@ func _check_gone() -> void:
 	p.inventory.add(&"sword", 1)
 	p.skills_on = true
 	PlayerBot.dress(p, "basic", {})
-	var bot: PlayerBot = PlayerBot.new(null, a, p, "ordinary", "basic", 1)
+	var bot: PlayerBot = PlayerBot.new(null, a, p, hand, "basic", 1)
 	bot.casts = false
 	var through: int = 0
 	var swings: int = 0
@@ -309,8 +316,12 @@ func _check_gone() -> void:
 			swings += 1
 			through += int(Combat.impact_tick(&"sword") < gone_for)
 		p.vitals.hp = 100
-	check(swings > 10 and h.hp < 10000, "he strikes at the shadow (%d)" % swings)
-	check_eq(through, 0, "and never at where it is not")
+	check(swings > 10 and h.hp < 10000, "%s: he strikes at the shadow (%d)" % [hand, swings])
+	check_eq(through, 0, "%s: and never at where it is not" % hand)
+	if hand == "novice":
+		check_eq(K.stat(a, "shadows_met"), 0, "who does not mind its circle is not ready for it as it comes up")
+	else:
+		check(K.stat(a, "shadows_met") > 0, "who does strikes it before it strikes")
 	check(K.stat(a, "shadows_up") > 5, "it came up behind him %d times" % K.stat(a, "shadows_up"))
 	p.free()
 
