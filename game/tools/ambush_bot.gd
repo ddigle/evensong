@@ -1,21 +1,22 @@
 extends "res://tools/fight_bot.gd"
 ## The ambush rooms (Ambush, Config.AMBUSH). Two things to count again after a change:
-##   godot --headless --path game --script res://tools/ambush_bot.gd -- [--dungeon=1|2] [--order=0|1|2] [--wait=middle|corner] (and fight_bot.gd's flags)
+##   godot --headless --path game --script res://tools/ambush_bot.gd -- [--dungeon=1|2|3] [--order=0|1|2] [--wait=middle|corner] (and fight_bot.gd's flags)
 ## one player alone who springs it and for the first half minute waits in the middle or in the corner for whom he does not see, then goes looking.
 ## --order: that wave of the days' (Ambush.order_on), whatever the day. felled= says who felled him.
 ## Won: the wave is beaten (a seed where none came is left out); and
-##   ... -- --sweep [--dungeon=1|2] [--seeds=1,2,3,4,5,6,7,8]
+##   ... -- --sweep [--dungeon=1|2|3] [--seeds=1,2,3,4,5,6,7,8]
 ## somebody who only stands there while a wave of each comes (the middle, the room's corners, 0 to 5 tiles outside it, far off): who was within 24 px of him
 ## and had not struck two seconds later, who saw and lost him PACED times and more with no blow between, and who still walks,
 ## or has nobody and stands outside the room, a minute after he is gone; and
-##   ... -- --peek=20,55 [--dungeon=1|2] [--seeds=1,2,3,4,5,6,7,8]
+##   ... -- --peek=20,55 [--dungeon=1|2|3] [--seeds=1,2,3,4,5,6,7,8]
 ## somebody on the ways out of the room who for half a minute is seen so many ticks (0: till one of them sees him) and gone so many: who has nobody
 ## and stands outside the room a minute later, how many of those gave up (Config.AMBUSH_LOSSES), and how far who is left stands
 ## from the place it was given; and
-##   ... -- --snipe=60,25 [--dungeon=1|2] [--seeds=1,2,3,4,5,6,7,8]
+##   ... -- --snipe=60,25 [--dungeon=1|2|3] [--seeds=1,2,3,4,5,6,7,8]
 ## an archer with the first bow, 2 and 4 tiles outside a room whose wave has come to rest, who for a minute shoots so many ticks and is gone so many:
 ## the waves he hurt, what they lost, how often they struck at him, and the waves he hurt that never touched him.
 
+const DUNGEONS: Dictionary[String, int] = {"1": Config.MAP_DUNGEON, "2": Config.MAP_DUNGEON2, "3": Config.MAP_DUNGEON3}
 const BY_PX: float = 24.0
 const BY_TICKS: int = 120
 const STAND_TICKS: int = 60 * 60
@@ -36,14 +37,14 @@ var snipe: PackedInt32Array = []
 func own_flag(flag: String, value: String) -> bool:
 	match flag:
 		"--dungeon":
-			dungeon = Config.MAP_DUNGEON2 if value == "2" else Config.MAP_DUNGEON
-			return value in ["1", "2"]
+			dungeon = DUNGEONS.get(value, 0)
+			return dungeon != 0
 		"--wait":
 			corner = value == "corner"
 			return value in ["middle", "corner"]
 		"--order":
 			order = value.to_int()
-			return value.is_valid_int() and order >= 0 and order < maxi(Ambush.orders(Config.MAP_DUNGEON), Ambush.orders(Config.MAP_DUNGEON2))
+			return value.is_valid_int() and order >= 0 and order < DUNGEONS.values().map(Ambush.orders).max()
 		"--sweep":
 			sweep = true
 			return true
@@ -65,7 +66,7 @@ static func _two(value: String) -> PackedInt32Array:
 
 
 func title() -> String:
-	return "ambush%d%s@%s" % [2 if dungeon == Config.MAP_DUNGEON2 else 1, "" if order < 0 else "." + str(order), "corner" if corner else "middle"]
+	return "ambush%d%s@%s" % [dungeon, "" if order < 0 else "." + str(order), "corner" if corner else "middle"]
 
 
 func map() -> int:
@@ -73,6 +74,8 @@ func map() -> int:
 
 
 func set_up(a: Arena, p: Player, _world_seed: int) -> String:
+	if a.ambush == null or a.ambush.places.is_empty():
+		return "this dungeon has no ambush room"
 	a.spawning = true
 	a.ambush.always = order
 	p.teleport(Arena.spawn_feet(a.ambush.places[0].floor.get_center()))
@@ -109,7 +112,7 @@ func _go() -> void:
 func _open(c: String, world_seed: int) -> Main:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	main.save_flags = CliOptions.parse(PackedStringArray(["--world=AmbushBot", "--no-save", "--seed=%d" % world_seed, "--class=%s" % c,
-		"--save-dir=" + OS.get_temp_dir().path_join("evensong_ambush_bot_%d" % OS.get_process_id())]))
+		"--save-dir=" + OS.get_temp_dir().path_join("evensong_ambush_bot_%d" % OS.get_process_id())] + (["--third-dungeon"] if dungeon == Config.MAP_DUNGEON3 else [])))
 	main.process_mode = Node.PROCESS_MODE_DISABLED
 	root.add_child(main)
 	await process_frame
