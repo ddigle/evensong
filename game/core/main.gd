@@ -5942,9 +5942,12 @@ func _update_next_step() -> void:
 		empty = _row_empty + 1 if alone.is_empty() else 0
 		if alone.is_empty():
 			alone = _tower_says(map)
-		if alone.is_empty():
+		var of_name: bool = alone.is_empty()
+		if of_name:
 			alone = _next_name_says(map)
 		hud.show_next_step(alone)  # no step left to stand over it: that row is the line
+		if of_name and hud.next_step_shown():
+			_name_told += 1
 	elif not ash.is_empty():
 		hud.show_next_step(step[1], step[0], ash)
 	else:
@@ -6099,15 +6102,24 @@ func _name_row(named: bool) -> String:
 
 
 ## The last of all the row has to say (after _tower_says), to who has a name by a vow and the whole suit of silver: the next he has not got, till he has them all. Not
-## while he has elites to count, nor on a day he tried (_tried_on). Looked for as often as the row's own word (_aside).
+## while he has elites to count, on a day he tried (_tried_on), or once he was shown it for NAME_ROW_TICKS that day. Looked for as often as the row's own word (_aside).
 var _next_name: String = ""
+## PROVISIONAL (○, docs/design/gear-late.md): a minute and a half of a day's fifteen. With nothing else to say the row would stand most of some days.
+const NAME_ROW_TICKS: int = 90 * 60
+## How long it stood before him on `_name_day` (ticks it was seen, not under a window; not in the file).
+var _name_told: int = 0
+var _name_day: String = ""
 
 
 func _next_name_says(map: int) -> String:
 	if map != Config.MAP_SURFACE or _row_empty < TOWER_ROW_AFTER:
 		return ""
 	if _aside_looked == _ticks_run:
-		var says: bool = _named_by_vow() and _tried_on != _vow_day() and _elites_begun().is_empty() and silver_wanted(player.inventory, player.class_id()).is_empty() \
+		var today: String = _vow_day()
+		if _name_day != today:
+			_name_day = today
+			_name_told = 0
+		var says: bool = _named_by_vow() and _tried_on != today and _name_told < NAME_ROW_TICKS and _elites_begun().is_empty() and silver_wanted(player.inventory, player.class_id()).is_empty() \
 			and arena_here() != null and not Breath.in_fight(arena_here(), player)
 		_next_name = _name_row(true) if says else ""
 	return _next_name
