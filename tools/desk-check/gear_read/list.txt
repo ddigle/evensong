@@ -1,0 +1,3 @@
+script|film.gd|--map=new --seed=9 --time=9000 --test-no-spawns --test-no-creatures --weather=clear --class=paladin
+script|film.gd|--map=new --seed=9 --time=9000 --test-no-spawns --test-no-creatures --weather=clear --class=archer
+script|film.gd|--map=new --seed=9 --time=9000 --test-no-spawns --test-no-creatures --weather=clear --class=paladin --test-altar-tier=1 --test-grindstone

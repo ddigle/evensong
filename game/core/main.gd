@@ -1915,7 +1915,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 		FKey.Does.GRINDSTONE:
 			var piece: ItemStack = p.inventory.selected_stack()
 			return PackedStringArray([f, NamesKo.GRINDSTONE if not VillageTales.hone_refusal(world_progress(), piece).is_empty()
-				else NamesKo.HONE.format({"item": NamesKo.item(piece.id)})])
+				else NamesKo.honing(piece.id)])
 		FKey.Does.PINWHEEL:
 			return PackedStringArray([f, NamesKo.PINWHEEL])
 		FKey.Does.TABLE:

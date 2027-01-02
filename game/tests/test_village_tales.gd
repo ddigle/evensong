@@ -216,6 +216,10 @@ func _check_hone() -> void:
 	for id: StringName in ItemDB.ids():
 		var it: ItemStack = ItemStack.new(id, 1, 0)
 		check_eq(VillageTales.hone_refusal(p, it).is_empty(), it.def().kind == ItemDB.Kind.TOOL and it.max_durability() > 0, "%s: weapons and tools that wear, no other" % id)
+		if VillageTales.hone_refusal(p, it).is_empty():  # what F does, how many uses with it, and in half the screen
+			var says: String = NamesKo.honing(id)
+			check(says.contains("%d번" % Config.HAMMER_KEEPS) and says.ends_with(NamesKo.item(id)) and not says.contains("{"), "its prompt: %s" % says)
+			check(Hud.prompt_rect(GameSettings.action_label(&"interact"), says, Config.HOTBAR_SLOTS, Vector2i(480, 270)).size.x <= 240, "in half the screen: %s" % says)
 	sword.tempered = 4
 	check_eq(VillageTales.hone(p, sword), "", "a worn-in sword")
 	check(sword.tempered == Config.HAMMER_KEEPS and sword.durability == full, "made up to ten, not added to; nothing mended")
@@ -361,7 +365,7 @@ func _check_stone(kind: int) -> void:
 	check_eq(main.prompt_for(me)[1], NamesKo.GRINDSTONE, "%s: with the first sword it only says what it is" % name)
 	check(main.pick_up() and p.marks == 0, "%s: F with it is refused" % name)
 	inv.slots[inv.selected] = ItemStack.new(&"sword_t1", 1, 0)
-	check_eq(main.prompt_for(me)[1], NamesKo.HONE.format({"item": NamesKo.item(&"sword_t1")}), "%s: with one that wears, what F does" % name)
+	check_eq(main.prompt_for(me)[1], NamesKo.honing(&"sword_t1"), "%s: with one that wears, what F does" % name)
 	main.hud._note_texts.clear()
 	main.hud._kept_back.clear()
 	check(main.pick_up() and inv.selected_stack().tempered == Config.HAMMER_KEEPS and p.marked(WorldProgress.MARK_HONED), "%s: F: honed" % name)
