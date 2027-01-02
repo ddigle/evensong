@@ -2860,9 +2860,15 @@ static func hammer_then() -> String:
 	return "고친 뒤 가장 밝을 때 한 번 더 누르면 %d번은 닳지 않습니다." % Config.HAMMER_KEEPS
 
 
-## `how`: what became of it (taken_how), once it is on him or in its place.
+## `how`: what became of it (taken_how), once it is on him or in its place. The third dungeon's has its own word (Gear.first_third), PROVISIONAL as its name.
 static func first_silver(id: StringName, how: String = "") -> String:
-	return "첫 은 장비: %s" % item(id) + ("" if how.is_empty() else " · " + how)
+	return ("불을 이기는 장비: %s" if Gear.is_third(id) else "첫 은 장비: %s") % item(id) + ("" if how.is_empty() else " · " + how)
+
+
+## What the third dungeon's gear does about fire, said as the first of each part is made (Main._first_made).
+static func third_does(id: StringName) -> String:
+	return "이제 맞히면 곁의 불 하나가 꺼집니다." if not Gear.is_armor(id) else "이제 하던 일이 불에 끊기지 않습니다." if Gear.part_of(id) == Gear.PART_HAT \
+		else "이제 불을 밟아도 멈추지 않습니다."
 
 
 ## What he just made is on him, or in the place of his weapon (Main._take_up): in hand, or `slot` of the hotbar (from 0; -1: in hand).
