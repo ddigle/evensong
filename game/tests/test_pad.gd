@@ -667,6 +667,23 @@ func _check_main() -> void:
 	check(p.inventory.stack_at(9) == null and p.inventory.count_of(&"stone_a") == 6 and main.world.data.drops.size() == lying + 1, "LT in the bag: the framed stack goes down, not the one in hand")
 	check(main.hud.open and not Input.is_action_pressed(&"demolish"), "the bag stays open, nothing is taken down behind it")
 	main.hud.hover_at(main.hud.pad_at)
+	# Y: half of it, each time half of what is left.
+	p.inventory.slots[9] = ItemStack.new(&"stone_a", 5, 0)
+	await await_frames(2)
+	check(str(main.hud.card_now().blocks).contains("LT: 내려놓기 · Y: 반"), "its card tells of half (%s)" % [main.hud.card_now().blocks])
+	for left: int in [2, 1, 0]:
+		tap(JOY_BUTTON_Y)
+		await await_frames(2)
+		var of: ItemStack = p.inventory.stack_at(9)
+		check_eq(of.count if of != null else 0, left, "Y in the bag: %d stay" % left)
+		if left == 1:
+			check(str(main.hud.card_now().blocks).contains("LT: 내려놓기") and not str(main.hud.card_now().blocks).contains("Y: 반"), "one has no half")
+	check(p.inventory.count_of(&"stone_a") == 6 and main.hud.open, "nothing of the one in hand, and the bag stays open")
+	p.inventory.slots[9] = ItemStack.new(&"stone_a", 5, 0)
+	var bag_on: String = Pad.binds[&"toggle_inventory"]
+	Pad.binds[&"toggle_inventory"] = Pad.PIN
+	check(not Pad.can_halve() and Pad.can_drop() and not str(main.hud.card_now().blocks).contains(": 반"), "Y opens and closes the bag now: no word of half")
+	Pad.binds[&"toggle_inventory"] = bag_on
 	for rune: int in 2:  # what is inscribed never goes down: its card offers nothing
 		var sword: ItemStack = ItemStack.new(&"sword", 1, 0)
 		sword.rune = rune

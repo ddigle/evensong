@@ -134,6 +134,14 @@ func before() -> float:
 	return DeepThird.FRONT if plan.third else 0.0
 
 
+## An upright picture that faces who looks with the ground turned, its foot at `p`, as high in the view as it is drawn.
+func facing(r: Rect2, p: Vector3, tint: Color) -> void:
+	var half: Vector3 = MapCam.MA.turned(Vector3.RIGHT) * r.size.x * 0.5 * DOT
+	var up: Vector3 = Vector3.UP * r.size.y * DOT / cos(MapCam.MA.angle)
+	cards.quad(p - half, p + half, p + half + up, p - half + up, Vector3.UP, uv(r.position.x, r.end.y), uv(r.end.x, r.end.y), uv(r.end.x, r.position.y), uv(r.position.x, r.position.y),
+		tint, tint, tint, tint, false)
+
+
 ## Picture `r` on a wall round (`s`, `up`), on whole dots, `deep` slices of it a dot apart.
 func stamp(side: Facing, plane: float, r: Rect2, s: float, up: float, out: float, deep: int, tint: Color) -> void:
 	for k: int in deep:

@@ -2078,7 +2078,7 @@ func drop_slot(slot: int, half: bool = false) -> void:
 	var count: int = Storage.half_of(held.count) if half and held != null else 0
 	if _in_session():
 		if count > 0:
-			count = _half_sent(held)
+			count = _half_sent(slot, held)
 			if count == 0:
 				return
 		net.queue_op(request(NetProtocol.Op.DROP, slot, count))
@@ -2088,14 +2088,14 @@ func drop_slot(slot: int, half: bool = false) -> void:
 		slot, count, cell), "drop", cell)
 
 
-## A session's Shift+G: a request names how many, and the bag here changes only with the host's answer. Pressed again before that, half of what
+## A session's Shift+G, of slot `slot`: a request names how many, and the bag here changes only with the host's answer. Pressed again before that, half of what
 ## will be left by then (the second press put the rest down too). 0: nothing will be left.
-func _half_sent(held: ItemStack) -> int:
+func _half_sent(slot: int, held: ItemStack) -> int:
 	var now: int = Time.get_ticks_msec()
-	var same: bool = _halves_of == [player.inventory.selected, held.id, held.grade] and now < _halves_until and _halves.has(held.count)
+	var same: bool = _halves_of == [slot, held.id, held.grade] and now < _halves_until and _halves.has(held.count)
 	if not same:
 		_halves = [held.count]
-		_halves_of = [player.inventory.selected, held.id, held.grade]
+		_halves_of = [slot, held.id, held.grade]
 	var left: int = _halves[_halves.size() - 1]
 	var count: int = Storage.half_of(left) if left > 0 else 0
 	if count > 0:
@@ -5170,7 +5170,7 @@ func put_test_room(options: CliOptions) -> void:
 		player.teleport(a.runner.end_of_fight_for_test(a))
 	else:
 		a.ambush.always = options.test_room.get_slice(":", 1).to_int() if options.test_room.contains(":") else -1
-		player.teleport(Arena.spawn_feet(a.ambush.places[0].floor.get_center()))
+		player.teleport(Arena.spawn_feet(a.ambush.places[0].middle))
 	camera.follow()
 
 
