@@ -482,12 +482,13 @@ func _quit(main: Main) -> void:
 func _check_reopened() -> void:
 	Village.new_kind = Village.Kind.OAK
 	var dir: String = OS.get_temp_dir().path_join("evensong_test_day_mark_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()])
-	DirAccess.make_dir_recursive_absolute(dir)
-	await _reopen_in(dir)
-	SaveWorldTest._remove_dir(dir)
+	for map: int in DayMark.MAPS:
+		DirAccess.make_dir_recursive_absolute(dir)
+		await _reopen_in(dir, map)
+		SaveWorldTest._remove_dir(dir)
 
 
-func _reopen_in(dir: String) -> void:
+func _reopen_in(dir: String, map: int) -> void:
 	var main: Main = await _open(dir, ["--class=paladin"])
 	if not check(main.world_progress() != null, "setup: a new world, saved in its own folder"):
 		_quit(main)
@@ -496,10 +497,10 @@ func _reopen_in(dir: String) -> void:
 	p.altar_tier = 1
 	p.day_tier = 1
 	main.raise_village(true)
-	while not VillagerTalk.wants_crystal(main.world.data, p) or DayMark.map_of(main.world.data.world_seed, p) != Config.MAP_DUNGEON:
+	while not VillagerTalk.wants_crystal(main.world.data, p) or DayMark.map_of(main.world.data.world_seed, p) != map:
 		p.day += 1
 	main._mark_the_day()
-	var a: Arena = main.arenas[Config.MAP_DUNGEON]
+	var a: Arena = main.arenas[map]
 	a.mark._stand(a, [] as Array[Player])
 	if not check(a.mark.foe != null, "setup: it stands"):
 		_quit(main)
@@ -512,7 +513,7 @@ func _reopen_in(dir: String) -> void:
 	a.mark.foe.pos = far
 	_quit(main)
 	main = await _open(dir)
-	a = main.arenas[Config.MAP_DUNGEON]
+	a = main.arenas[map]
 	check(main.loaded != null and main.world_progress().day == day and a.mark.foe == null, "opened again on that day")
 	main._mark_the_day()
 	check(a.mark.foe != null and a.mark.foe.id == id and a.mark.foe.trick == trick and main.visit.mark != null, "drawn far off and saved there: the same one")
@@ -525,13 +526,13 @@ func _reopen_in(dir: String) -> void:
 	a.heretics.clear()
 	_quit(main)
 	main = await _open(dir)
-	a = main.arenas[Config.MAP_DUNGEON]
+	a = main.arenas[map]
 	main._mark_the_day()
 	a.elite_rest = 0
 	a.mark._stand_if_due(a, [] as Array[Player])
 	check(main.world_progress().day == day and a.mark.foe == null and a.heretics.is_empty() and main.visit.mark == null, "fallen, saved and opened again: none on that day")
 	main.world_progress().begin_day(day + 1)
-	while not VillagerTalk.wants_crystal(main.world.data, main.world_progress()) or DayMark.map_of(main.world.data.world_seed, main.world_progress()) != Config.MAP_DUNGEON:
+	while not VillagerTalk.wants_crystal(main.world.data, main.world_progress()) or DayMark.map_of(main.world.data.world_seed, main.world_progress()) != map:
 		main.world_progress().begin_day(main.world_progress().day + 1)
 	main._mark_the_day()
 	a.mark._stand_if_due(a, [] as Array[Player])

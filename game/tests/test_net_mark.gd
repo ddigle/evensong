@@ -155,6 +155,9 @@ func _check_below(r: Rig, first: Arena) -> void:
 	var second: Arena = r.host.arenas.get(Config.MAP_DUNGEON2, null)
 	if not check(second != null and second.mark != null, "setup: the host's second dungeon"):
 		return
+	var below: Client = r.clients.filter(func(c: Client) -> bool: return c.peer == 452)[0]
+	r.host.move_to_map(hm(r, below), Config.MAP_DUNGEON2)
+	_tick(r, 8)
 	var p: WorldProgress = _next_asked(r, Config.MAP_DUNGEON2)
 	first.spawn_timer = -60 * 60 * 60
 	second.spawn_timer = first.spawn_timer
@@ -162,7 +165,7 @@ func _check_below(r: Rig, first: Arena) -> void:
 	second.elite_rest = 0
 	_tick(r, 2 * Config.NET_TICK_RATE)
 	var spot: DayMark.Spot = second.mark.spot
-	if not check(spot != null and spot.day == p.day and second.mark.foe != null and first.mark.spot == null and first.mark.foe == null, "it stands in the second dungeon, and none in the first"):
+	if not check(spot != null and spot.day == p.day and second.mark.foe != null and first.mark.spot == null, "it stands in the second dungeon, and none in the first"):
 		return
 	for c: Client in r.clients:
 		var theirs: DayMark.Spot = DayMark.asked(c.surface.data, c.s.client.progress)
@@ -176,3 +179,7 @@ func _check_below(r: Rig, first: Arena) -> void:
 	r.host.send_combat_snapshot(453, Config.MAP_SURFACE)
 	_tick(r, 8)
 	check_eq(_told[453], [[NetProtocol.Note.DAY_MARK_FELL, Walls.NO_CELL, DayMark.day_byte(p.day), Config.MAP_DUNGEON2]], "and who comes later, without a tile")
+	r.host.move_to_map(hm(r, below), Config.MAP_DUNGEON)
+	first.elite_rest = 0
+	_tick(r, 2 * Config.NET_TICK_RATE)
+	check(first.mark.foe == null, "the first's of the day before, which waited while nobody was there, is no mark any more, and no other comes")
