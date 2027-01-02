@@ -463,6 +463,7 @@ func _check_fits() -> void:
 	digger.free()
 	_check_rain_card()
 	_check_cards_tell()
+	_check_empty_stations()
 	check(InfoCard.MARGIN + beside <= HEAD_Y, "the tallest card beside a panel (%d px) ends over the player's head" % beside)
 	note("cards: %d px at the grid, %d px beside a panel" % [tallest, beside])
 	# The panels' own words.
@@ -803,6 +804,24 @@ func _check_cards_tell() -> void:
 			check((rests + NamesKo.skill_does(id)).contains("%d칸" % roundi(far / Config.TILE)), "%s tells how far off it may be put: %s" % [id, rests])
 		for row: String in UiText.wrap(NamesKo.skill_does(id), InfoCard.row_width()):
 			check(not row.ends_with(UiText.WITH_NUMBER), "%s's card keeps the number by its word: %s" % [id, row])
+
+
+## A station with no row yet (an alchemy table before the first herb, a friend's anvil): its card says what is made there, in the words of the thing's own.
+func _check_empty_stations() -> void:
+	for kind: StringName in [Crafting.ALCHEMY, Crafting.WORKBENCH, Crafting.ANVIL, Crafting.RELIC, Crafting.CIRCLE]:
+		var does: String = NamesKo.station_does(kind)
+		_korean(does, "what the %s is for" % kind)
+		check(NamesKo.item_does(Crafting.station_icon(kind)).contains(does), "the %s says it as its thing's card does: '%s'" % [kind, does])
+		check(not does.contains("곁에서") and not does.contains(GameSettings.action_label(&"toggle_inventory")) and not does.contains(". "),
+			"one sentence, without the key he has just pressed: '%s'" % does)
+		var c: InfoCard.Content = InfoCard.of_empty_station(kind)
+		check(str(c.blocks[0]).contains(does), "the card of the empty %s begins with it: %s" % [kind, c.blocks])
+		check_eq(c.blocks.size(), 2, "and how its rows come is under it")
+		check(str(c.blocks[1]).contains("제작법이 나타납니다."), "which says what comes: %s" % [c.blocks])
+		check(_card_fits(c, "the empty %s" % kind) <= InfoCard.BESIDE_MAX_H, "the card of the empty %s is no taller than a card" % kind)
+	check_eq(NamesKo.station_does(Crafting.ALCHEMY), "약초로 물약을 만듭니다.", "the alchemy table's")
+	check_eq(NamesKo.station_does(Crafting.HAND), "", "the hand is no thing that stands")
+	check(str(InfoCard.of_empty_station(Crafting.HAND).blocks[0]).contains("아직 아는 제작법이 없습니다."), "where no card says it the old line stays")
 
 
 func _card_fits(c: InfoCard.Content, what: String) -> int:

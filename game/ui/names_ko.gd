@@ -315,6 +315,18 @@ static func item_does(id: StringName, grade: int = ItemDB.Grade.NONE, drawn: boo
 	return text.format(facts(id, grade))
 
 
+## How the card of a station begins (ITEM_INFO). In its own window he stands there and it is open: station_does leaves it out.
+const STATION_BESIDE: String = "곁에서 {tab}: "
+
+
+## What a station of `kind` is for: the first sentence of its thing's card ("": that card does not say it).
+static func station_does(kind: StringName) -> String:
+	var id: StringName = Crafting.station_icon(kind)
+	var text: String = item_does(id)
+	var beside: String = STATION_BESIDE.format(facts(id, ItemDB.Grade.NONE))
+	return text.trim_prefix(beside).get_slice(". ", 0).trim_suffix(".") + "." if text.begins_with(beside) else ""
+
+
 ## Of item_does what a comparison's numbers do not say: what follows its first sentence (the tier-1 sickle also reaps); "" = nothing.
 static func item_does_too(id: StringName, grade: int = ItemDB.Grade.NONE) -> String:
 	var text: String = item_does(id, grade)
