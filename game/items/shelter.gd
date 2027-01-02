@@ -12,7 +12,7 @@ extends RefCounted
 enum State { NONE, CLOSED_DARK, BY_WAY, BY_BOSS, SHELTER }
 
 const LIGHTS: Array[int] = [WorldData.PLACEABLE_LANTERN, WorldData.PLACEABLE_TORCH]
-const WAYS: Array[int] = [WorldData.PLACEABLE_ENTRANCE, WorldData.PLACEABLE_ENTRANCE2, WorldData.PLACEABLE_EXIT]
+const WAYS: Array[int] = [WorldData.PLACEABLE_ENTRANCE, WorldData.PLACEABLE_ENTRANCE2, WorldData.PLACEABLE_ENTRANCE3, WorldData.PLACEABLE_EXIT]
 
 
 ## Whether tile `c` of `data` lies in a shelter.

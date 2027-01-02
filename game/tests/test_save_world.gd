@@ -1837,8 +1837,8 @@ func _check_foes_cells(bytes: PackedByteArray) -> void:
 		"BOS3", "CALL", "PROC", "DGEN"]), "after LIFE: two maps' places, the third boss, the calls, the procession, the dungeons' generator")
 	check_eq([WorldSave.FORMAT_FOES, WorldSave.DUNGEON_GEN, WorldSave.NO_PROCESSION, WorldSave.PROCESSION_PRAYED_MAX, WorldSave.PROCESSION_LEFT_MAX,
 		WorldSave.SINKS_MAX, WorldSave.NO_MAP], [7, 0, 255, 2400, 20, 2, 255], "their numbers")
-	check(WorldSave.SPARE_MAPS == ([3, 4] as Array[int]) and WorldSave.OPTIONAL_MAPS == ([Config.MAP_DUNGEON2] as Array[int]) and Config.MAP_COUNT == 3
-		and WorldSave.MAPS.size() == Config.MAP_COUNT, "the game's maps are three: the file's fourth and fifth places are spare")
+	check(WorldSave.SPARE_MAPS == ([4] as Array[int]) and WorldSave.OPTIONAL_MAPS == ([Config.MAP_DUNGEON2, Config.MAP_DUNGEON3] as Array[int]) and Config.MAP_COUNT == 4
+		and WorldSave.MAPS.size() == Config.MAP_COUNT, "the game's maps are four, the later dungeons may be missing: the file's fifth place is spare")
 	check_eq([WorldSave.HERETIC_SPENT, WorldSave.HERETIC_SINKS_SHIFT, WorldSave.HERETIC_SINKS_MASK, WorldSave.HERETIC_BEARER, WorldSave.HERETIC_TORCH,
 		WorldSave.HERETIC_MARKS], [0x01, 1, 0x03, 0x08, 0x10, 0x1F], "a heretic's marks byte: spent, the sinks' two bits, the bearer, the torch")
 	var order: PackedStringArray = []
@@ -2058,16 +2058,17 @@ func _check_foes_cells(bytes: PackedByteArray) -> void:
 		check(sections_of(crowd.capture())["PROC"] != nothing["PROC"], "one led by the last heretic written is written")
 	# What refuses the file: [label, tag, payload, what the refusal says].
 	var refused: Array[Array] = [
-		["a map in the fourth place", "MAP3", sections["MAP1"], "this game has no map 3 (MAP3 holds one)"],
-		["MAP3 one byte that is not 'none'", "MAP3", PackedByteArray([0]), "this game has no map 3"],
-		["MAP3 with a byte after 'none'", "MAP3", PackedByteArray([255, 0]), "this game has no map 3"],
-		["MAP3 empty", "MAP3", PackedByteArray(), "this game has no map 3"],
+		["a map in the fifth place", "MAP4", sections["MAP1"], "this game has no map 4 (MAP4 holds one)"],
+		["the first dungeon in the third's place", "MAP3", sections["MAP1"], "map 3's section is not one"],
+		["MAP3 one byte that is not 'none'", "MAP3", PackedByteArray([0]), "map 3's section is not one"],
+		["MAP4 with a byte after 'none'", "MAP4", PackedByteArray([255, 0]), "this game has no map 4"],
+		["MAP4 empty", "MAP4", PackedByteArray(), "this game has no map 4"],
 		["MAP4 naming itself", "MAP4", PackedByteArray([4]), "this game has no map 4"],
-		["an arena in the fourth place", "ARN3", sections["ARN1"], "this game has no map 3 (ARN3 holds something)"],
-		["ARN3 with a byte after its 0", "ARN3", PackedByteArray([0, 0]), "this game has no map 3 (ARN3 holds something)"],
+		["an arena in the fifth place", "ARN4", sections["ARN1"], "this game has no map 4 (ARN4 holds something)"],
+		["ARN4 with a byte after its 0", "ARN4", PackedByteArray([0, 0]), "this game has no map 4 (ARN4 holds something)"],
 		["ARN4 empty", "ARN4", PackedByteArray(), "this game has no map 4 (ARN4 holds something)"],
 		["a farm in the fifth place", "FRM4", PackedByteArray([1, 0, 0, 0, 0]), "this game has no map 4 (FRM4 holds something)"],
-		["a forest in the fourth place", "FOR3", PackedByteArray([1, 0, 0, 0, 0, 0, 0, 0, 0]), "this game has no map 3 (FOR3 holds something)"],
+		["a forest in the fifth place", "FOR4", PackedByteArray([1, 0, 0, 0, 0, 0, 0, 0, 0]), "this game has no map 4 (FOR4 holds something)"],
 		["BOS3 empty", "BOS3", PackedByteArray(), "BOS3 is not one"],
 		["BOS3 killed twice over", "BOS3", PackedByteArray([2, 0]), "BOS3 is not one"],
 		["BOS3 without its record's byte", "BOS3", PackedByteArray([1]), "BOS3 is not one"],

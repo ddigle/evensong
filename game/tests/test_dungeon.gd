@@ -1024,7 +1024,7 @@ func _check_travel_in_main() -> void:
 	add_node(main)
 	await await_frames(2)
 	CliOptions.current().dummies = false
-	check(main.worlds.size() == Config.MAP_COUNT and not main.worlds[Config.MAP_DUNGEON].visible \
+	check(main.worlds.size() == Config.MAP_COUNT - 1 and not main.worlds[Config.MAP_DUNGEON].visible \
 		and not main.worlds[Config.MAP_DUNGEON2].visible, "offline: three maps (R75: the second dungeon), the dungeons hidden")
 	var player: Player = main.player
 	var surface: GameWorld = main.world

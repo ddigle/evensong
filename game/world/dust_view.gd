@@ -8,7 +8,7 @@ extends Node2D
 const STAR_LIGHT: Color = Color8(0xe4, 0xee, 0xe8)
 ## How far (px) a frozen tile's plate reaches over the wet pixels of the bank beside it.
 const BANK_PX: int = 6
-const ORE_COLORS: Array[Color] = [Color.TRANSPARENT, Color8(0xe0, 0x86, 0x3a), Color8(0xd8, 0xbf, 0x96), Color8(0xe4, 0xee, 0xf4)]
+const ORE_COLORS: Array[Color] = [Color.TRANSPARENT, Color8(0xe0, 0x86, 0x3a), Color8(0xd8, 0xbf, 0x96), Color8(0xe4, 0xee, 0xf4), Color8(0xe4, 0xee, 0xf4)]
 ## An elite's (mark, ShotMarks). PROVISIONAL (by eye).
 const MARK: Color = Color8(0xff, 0x7a, 0x94)
 const STAR: PackedStringArray = ["..o..", "..o..", "oooOo", "..o..", "..o.."]

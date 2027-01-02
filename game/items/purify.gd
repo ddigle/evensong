@@ -90,7 +90,8 @@ static func stopped_source(data: WorldData, c: Vector2i) -> bool:
 			if not data.in_bounds(Vector2i(x, y)):
 				continue
 			var p: int = data.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y))
-			if p == WorldData.PLACEABLE_ASH_SHRINE_BROKEN or (p == WorldData.PLACEABLE_ENTRANCE2 and WorldProgress.boss2_dead(data)):
+			if p == WorldData.PLACEABLE_ASH_SHRINE_BROKEN or p == WorldData.PLACEABLE_ENTRANCE2 and WorldProgress.boss2_dead(data) \
+					or p == WorldData.PLACEABLE_ENTRANCE3 and WorldProgress.boss3_dead(data):
 				return true
 	return false
 

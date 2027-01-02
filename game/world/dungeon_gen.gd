@@ -36,6 +36,8 @@ extends RefCounted
 ##   - step 4 looks for the arrival room from the room farthest from that one on; that room never takes the stairs;
 ##   - no shrine (step 5) and no wall torch in the boss's room; the veins are DUNGEON2_VEINS (silver), the torches sparser;
 ##   - last, corrupted floor patches (_place_patches: CORRUPTION = DUNGEON2_ZONE; the FLOOR layer stays 0 as in every dungeon).
+##
+## The third (Config.MAP_DUNGEON3) is made as the second, with a salt, veins and torches of its own, and pools of lava (_place_lava) for the patches.
 
 const MAX_ATTEMPTS: int = 200
 ## IMPL: WorldData.content_hash() of generate(Config.DEFAULT_SEED) with the current constants. It pins
@@ -55,11 +57,16 @@ const SEED_MULTIPLIER: int = 2654435761
 const SEED_SALT2: int = 0x2D0E5
 const GOLDEN_HASH2: String = "47ad208082e158da65f02e21dfdeca94"
 const SEEDS_GOLDEN2: String = "7bc61002c01fd5a357a4f83b88c1b999"
+## The third's.
+const SEED_SALT3: int = 0x3D0E5
+const SALTS: Dictionary[int, int] = {Config.MAP_DUNGEON: SEED_SALT, Config.MAP_DUNGEON2: SEED_SALT2, Config.MAP_DUNGEON3: SEED_SALT3}
+const GOLDEN_HASH3: String = "355f5d537e6f3205f6e50df88c96c793"
+const SEEDS_GOLDEN3: String = "a82f1a255a443ac27a399a5d2e82aaa7"
 ## R112: the same four of the wide dungeons (DungeonSet.WIDE).
 const WIDE_GOLDEN: Dictionary[int, String] = {Config.MAP_DUNGEON: "ae631cbcbe47e20eda002e1e7bd06722",
-	Config.MAP_DUNGEON2: "aa9a7f1cedf7796affd5a6ca31a4fbb8"}
+	Config.MAP_DUNGEON2: "aa9a7f1cedf7796affd5a6ca31a4fbb8", Config.MAP_DUNGEON3: "3cb7e22d2393ffb93843485b1985f4ab"}
 const WIDE_SEEDS_GOLDEN: Dictionary[int, String] = {Config.MAP_DUNGEON: "7f9fd6660c93cf50d9ea7af0bcb5691f",
-	Config.MAP_DUNGEON2: "c84ebec852cc94ec67aec7c6c8cb64cd"}
+	Config.MAP_DUNGEON2: "c84ebec852cc94ec67aec7c6c8cb64cd", Config.MAP_DUNGEON3: "da0d8007e8ba79ac20668afd3d549da0"}
 const STEPS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 
@@ -71,7 +78,7 @@ class Layout:
 	var shrine_rect: Rect2i = Rect2i()
 	var arrival_room: int = 0
 	var shrine_room: int = -1
-	## 2-3: the room kept for boss 2 (the second dungeon only; -1: none).
+	## 2-3: the room kept for its boss (the second dungeon and the third; -1: none).
 	var boss_room: int = -1
 
 
@@ -107,7 +114,7 @@ static func fresh(world_seed: int, size: Vector2i, map: int) -> WorldData:
 
 ## [WorldData, Layout]. 2-3: `map`: which dungeon (the class comment). R112: `size` also says by which numbers it is laid out (DungeonSet.of).
 static func build(world_seed: int, size: Vector2i = Config.DUNGEON_SIZE, map: int = Config.MAP_DUNGEON) -> Array:
-	var second: bool = map == Config.MAP_DUNGEON2
+	var keeps: bool = map != Config.MAP_DUNGEON  # a room for its boss, and has no altar
 	var by: DungeonSet = DungeonSet.of(size)
 	var data: WorldData = WorldData.new(size)
 	data.world_seed = world_seed
@@ -115,34 +122,43 @@ static func build(world_seed: int, size: Vector2i = Config.DUNGEON_SIZE, map: in
 	data.layers[WorldData.Layer.FLOOR].fill(0)
 	var layout: Layout = Layout.new()
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.seed = (world_seed * SEED_MULTIPLIER + (SEED_SALT2 if second else SEED_SALT)) & 0x7fffffffffffffff
+	rng.seed = (world_seed * SEED_MULTIPLIER + SALTS[map]) & 0x7fffffffffffffff
 	_fill_rock(data)
-	if second:
+	if keeps:
 		_place_boss_room(data, rng, layout, by)
-	_place_rooms(data, rng, layout, by, Config.DUNGEON2_ROOM_COUNT if second else Config.DUNGEON_ROOM_COUNT)
+	_place_rooms(data, rng, layout, by, Config.DUNGEON2_ROOM_COUNT if keeps else Config.DUNGEON_ROOM_COUNT)
 	_join_rooms(data, rng, layout, by.corridor)
 	_place_exit(data, layout)
-	if not second:
+	if not keeps:
 		_place_shrine(data, layout)
 	_place_wall_torches(data, layout, true, by.torch_spacing[map])
 	_place_veins(data, rng, by.veins[map])
 	_place_wall_torches(data, layout, false, by.torch_spacing[map])
-	if second:
+	if map == Config.MAP_DUNGEON2:
 		_place_patches(data, rng, layout, by)
+	elif map == Config.MAP_DUNGEON3:
+		_place_lava(data, rng, layout, by)
 	return [data, layout]
 
 
 ## 2-3: the boss room kept in the second dungeon of `world_seed` (its floor; the top row is its north wall's face), from the seed like the
 ## first boss's (world/boss_room.gd); an empty rect when the map is too small for one.
 static func boss2_room(world_seed: int, size: Vector2i = Config.DUNGEON2_SIZE) -> Rect2i:
-	var key: Vector3i = Vector3i(size.x, size.y, world_seed & 0x7fffffff)
+	return kept_room(world_seed, size, Config.MAP_DUNGEON2)
+
+
+## The same of dungeon `map` (the first keeps none).
+static func kept_room(world_seed: int, size: Vector2i, map: int) -> Rect2i:
+	if map == Config.MAP_SURFACE or map == Config.MAP_DUNGEON:
+		return Rect2i()
+	var key: Vector4i = Vector4i(size.x, size.y, world_seed & 0x7fffffff, map)
 	if not _boss_rooms.has(key):
-		var layout: Layout = as_made(world_seed, size, Config.MAP_DUNGEON2)[1]
+		var layout: Layout = as_made(world_seed, size, map)[1]
 		_boss_rooms[key] = layout.rooms[layout.boss_room] if layout.boss_room >= 0 else Rect2i()
 	return _boss_rooms[key]
 
 
-static var _boss_rooms: Dictionary[Vector3i, Rect2i] = {}
+static var _boss_rooms: Dictionary[Vector4i, Rect2i] = {}
 static var _made: Dictionary[Vector4i, Array] = {}
 
 
@@ -188,6 +204,128 @@ static func _place_patches(data: WorldData, rng: RandomNumberGenerator, layout: 
 			if open.has(next) and data.get_value(WorldData.Layer.CORRUPTION, next) == 0:
 				data.set_value(WorldData.Layer.CORRUPTION, next, Config.DUNGEON2_ZONE)
 				patch.append(next)
+
+
+## The third dungeon's lava (WorldData.PLACEABLE_LAVA): round pools on open floor (Config.LAVA_*). Every other one lies against a vein of its ore, and of the
+## rest every other one in a side way, which it may fill where another way leads round. The way from the arrival to the boss stays clear of them all, and
+## from every tile beside a pool one still gets to every other: no pool, and so not all of them together, cuts anything off but the ore right behind it.
+static func _place_lava(data: WorldData, rng: RandomNumberGenerator, layout: Layout, by: DungeonSet) -> void:
+	if not layout.exit_rect.has_area() or layout.boss_room < 0:
+		return
+	var start: Vector2i = Aim.feet_cell(arrival_below(layout.exit_rect))
+	var from: Dictionary[Vector2i, Vector2i] = _ways_from(data, start)
+	var shut: Dictionary[Vector2i, bool] = {}
+	var on: Vector2i = _center(layout.rooms[layout.boss_room])
+	while from.has(on):
+		_shut(shut, Rect2i(on, Vector2i.ONE).grow(Config.LAVA_OFF_WAY_TILES))
+		if on == start:
+			break
+		on = from[on]
+	_shut(shut, layout.rooms[layout.boss_room].grow(Config.LAVA_OFF_WAY_TILES))
+	_shut(shut, Rect2i(start, Vector2i.ONE).grow(by.patch_from - 1))
+	var open: Array[Vector2i] = []
+	var side: Array[Vector2i] = []
+	var before: Array[Vector2i] = []
+	var away: Array[Vector2i] = []  # from the vein, of each of those
+	for c: Vector2i in from:
+		open.append(c)
+	open.sort()
+	for c: Vector2i in open:
+		if not layout.rooms.any(func(room: Rect2i) -> bool: return room.has_point(c)):
+			side.append(c)
+		for d: Vector2i in STEPS:
+			if _shows_ore(data, c + d):
+				before.append(c)
+				away.append(-d)
+	for n: int in by.lava:
+		var radius: float = Config.LAVA_RADII[rng.randi_range(0, Config.LAVA_RADII.size() - 1)]
+		var by_vein: bool = n % 2 == 0 and not before.is_empty()
+		var in_side: bool = n % 4 == 1 and not side.is_empty()
+		var among: Array[Vector2i] = before if by_vein else side if in_side else open
+		if in_side:
+			radius = Config.LAVA_RADII.min()  # the larger ones are wider than the way
+		var looks: int = LAVA_LOOKS
+		for attempt: int in MAX_ATTEMPTS:
+			var i: int = rng.randi_range(0, among.size() - 1)
+			var pool: Array[Vector2i] = disc(among[i] + (away[i] * floori(radius) if by_vein else Vector2i.ZERO), radius)
+			if pool.any(func(c: Vector2i) -> bool: return shut.has(c) or not from.has(c)):
+				continue
+			if not _walked_round(data, pool):
+				looks -= 1 if in_side else 0
+				if not in_side or looks < 0 or not _walked_round(data, pool, true):
+					continue
+			for c: Vector2i in pool:
+				data.set_value(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_LAVA)
+				_shut(shut, Rect2i(c, Vector2i.ONE).grow(Config.LAVA_APART_TILES))
+			break
+
+
+## The tiles whose middles lie within `radius` (tiles) of tile `at`'s.
+static func disc(at: Vector2i, radius: float) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var far: int = floori(radius)
+	for y: int in range(-far, far + 1):
+		for x: int in range(-far, far + 1):
+			if x * x + y * y <= radius * radius:
+				out.append(at + Vector2i(x, y))
+	return out
+
+
+static func _shut(tiles: Dictionary[Vector2i, bool], area: Rect2i) -> void:
+	for y: int in range(area.position.y, area.end.y):
+		for x: int in range(area.position.x, area.end.x):
+			tiles[Vector2i(x, y)] = true
+
+
+## Whether rock tile `c`, or the one whose face `c` is, holds the third dungeon's ore.
+static func _shows_ore(data: WorldData, c: Vector2i) -> bool:
+	return Walls.ore_at(data, c if Walls.is_wall(data, c) else c + Vector2i(0, -1)) == Walls.ORE_THIRD
+
+
+## Every tile walked to from `start`, and from which one (itself: the start).
+static func _ways_from(data: WorldData, start: Vector2i) -> Dictionary[Vector2i, Vector2i]:
+	var from: Dictionary[Vector2i, Vector2i] = {}
+	if not _open(data, start):
+		return from
+	var queue: Array[Vector2i] = [start]
+	from[start] = start
+	var i: int = 0
+	while i < queue.size():
+		var c: Vector2i = queue[i]
+		i += 1
+		for d: Vector2i in STEPS:
+			if not from.has(c + d) and _open(data, c + d):
+				from[c + d] = c
+				queue.append(c + d)
+	return from
+
+
+## How many side ways a pool fills are looked at for another way round, for each such pool (that is a walk over the whole map).
+const LAVA_LOOKS: int = 4
+
+
+## Whether the open tiles beside `pool` are one piece without it, looked at no farther than two tiles off (`anywhere`: however far it is).
+static func _walked_round(data: WorldData, pool: Array[Vector2i], anywhere: bool = false) -> bool:
+	var area: Rect2i = Rect2i(pool[0], Vector2i.ONE)
+	for c: Vector2i in pool:
+		area = area.merge(Rect2i(c, Vector2i.ONE))
+	area = Rect2i(Vector2i.ZERO, data.size) if anywhere else area.grow(2)
+	var beside: Array[Vector2i] = []
+	for c: Vector2i in pool:
+		for d: Vector2i in STEPS:
+			if not pool.has(c + d) and not beside.has(c + d) and _open(data, c + d):
+				beside.append(c + d)
+	if beside.is_empty():
+		return false
+	var seen: Dictionary[Vector2i, bool] = {beside[0]: true}
+	var queue: Array[Vector2i] = [beside[0]]
+	while not queue.is_empty():
+		var c: Vector2i = queue.pop_back()
+		for d: Vector2i in STEPS:
+			if area.has_point(c + d) and not seen.has(c + d) and not pool.has(c + d) and _open(data, c + d):
+				seen[c + d] = true
+				queue.append(c + d)
+	return beside.all(func(c: Vector2i) -> bool: return seen.has(c))
 
 
 static func _fill_rock(data: WorldData) -> void:
@@ -485,6 +623,35 @@ static func exit_rect(data: WorldData) -> Rect2i:
 static func shrine_rect(data: WorldData) -> Rect2i:
 	var all: Array[Rect2i] = data.footprints(WorldData.PLACEABLE_SHRINE)
 	return all[0] if not all.is_empty() else Rect2i()
+
+
+## The pools of lava in `data`: each one's middle and how far it reaches (px), the whole of every tile's side it has and a little more.
+static func lava_pools(data: WorldData) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	var grid: PackedByteArray = data.layers[WorldData.Layer.PLACEABLE]
+	var seen: Dictionary[Vector2i, bool] = {}
+	var i: int = grid.find(WorldData.PLACEABLE_LAVA)
+	while i >= 0:
+		var first: Vector2i = Vector2i(i % data.size.x, i / data.size.x)
+		if not seen.has(first):
+			var area: Rect2i = Rect2i(first, Vector2i.ONE)
+			var queue: Array[Vector2i] = [first]
+			seen[first] = true
+			while not queue.is_empty():
+				var c: Vector2i = queue.pop_back()
+				area = area.merge(Rect2i(c, Vector2i.ONE))
+				for d: Vector2i in STEPS:
+					if not seen.has(c + d) and data.get_value(WorldData.Layer.PLACEABLE, c + d) == WorldData.PLACEABLE_LAVA:
+						seen[c + d] = true
+						queue.append(c + d)
+			var middle: Vector2 = (Vector2(area.position) + Vector2(area.size) / 2.0) * Config.TILE
+			out.append(Vector3(middle.x, middle.y, maxi(area.size.x, area.size.y) * Config.TILE / 2.0 + LAVA_OVER_PX))
+		i = grid.find(WorldData.PLACEABLE_LAVA, i + 1)
+	return out
+
+
+## View: so far past the middles of its sides a pool is drawn, for the corners of its tiles lie farther out than a circle through those.
+const LAVA_OVER_PX: float = 2.0
 
 
 ## Where a player arrives (feet, px): the middle of the tiles just south of `portal`, low in the tile

@@ -6,7 +6,7 @@ extends RefCounted
 ## room, the spawn tiles) lies where it lay. The numbers are Config's.
 
 var wide: bool = false
-## By dungeon (Config.MAP_DUNGEON, MAP_DUNGEON2): its size, its veins, the tiles between its wall torches.
+## By dungeon (Config.MAP_DUNGEON, MAP_DUNGEON2, MAP_DUNGEON3): its size, its veins, the tiles between its wall torches.
 var sizes: Dictionary[int, Vector2i] = {}
 var veins: Dictionary[int, Dictionary] = {}
 var torch_spacing: Dictionary[int, int] = {}
@@ -25,6 +25,8 @@ var patches: int
 var patch_min: int
 var patch_max: int
 var patch_from: int
+## The third dungeon's pools of lava tried for.
+var lava: int
 
 static var OLD: DungeonSet = _old()
 static var WIDE: DungeonSet = _wide()
@@ -42,9 +44,10 @@ static func under(data: WorldData) -> DungeonSet:
 
 static func _old() -> DungeonSet:
 	var s: DungeonSet = DungeonSet.new()
-	s.sizes = {Config.MAP_DUNGEON: Config.DUNGEON_SIZE, Config.MAP_DUNGEON2: Config.DUNGEON2_SIZE}
-	s.veins = {Config.MAP_DUNGEON: Config.DUNGEON_VEINS, Config.MAP_DUNGEON2: Config.DUNGEON2_VEINS}
-	s.torch_spacing = {Config.MAP_DUNGEON: Config.DUNGEON_WALL_TORCH_SPACING, Config.MAP_DUNGEON2: Config.DUNGEON2_WALL_TORCH_SPACING}
+	s.sizes = {Config.MAP_DUNGEON: Config.DUNGEON_SIZE, Config.MAP_DUNGEON2: Config.DUNGEON2_SIZE, Config.MAP_DUNGEON3: Config.DUNGEON2_SIZE}
+	s.veins = {Config.MAP_DUNGEON: Config.DUNGEON_VEINS, Config.MAP_DUNGEON2: Config.DUNGEON2_VEINS, Config.MAP_DUNGEON3: Config.DUNGEON3_VEINS}
+	s.torch_spacing = {Config.MAP_DUNGEON: Config.DUNGEON_WALL_TORCH_SPACING, Config.MAP_DUNGEON2: Config.DUNGEON2_WALL_TORCH_SPACING,
+		Config.MAP_DUNGEON3: Config.DUNGEON2_WALL_TORCH_SPACING}
 	s.room_min = Config.DUNGEON_ROOM_MIN
 	s.room_max = Config.DUNGEON_ROOM_MAX
 	s.room_gap = Config.DUNGEON_ROOM_GAP
@@ -57,15 +60,17 @@ static func _old() -> DungeonSet:
 	s.patch_min = Config.DUNGEON2_PATCH_MIN
 	s.patch_max = Config.DUNGEON2_PATCH_MAX
 	s.patch_from = Config.DUNGEON2_PATCH_ARRIVAL_TILES
+	s.lava = Config.LAVA_POOLS
 	return s
 
 
 static func _wide() -> DungeonSet:
 	var s: DungeonSet = DungeonSet.new()
 	s.wide = true
-	s.sizes = {Config.MAP_DUNGEON: Config.WIDE_DUNGEON_SIZE, Config.MAP_DUNGEON2: Config.WIDE_DUNGEON2_SIZE}
-	s.veins = {Config.MAP_DUNGEON: Config.WIDE_DUNGEON_VEINS, Config.MAP_DUNGEON2: Config.WIDE_DUNGEON2_VEINS}
-	s.torch_spacing = {Config.MAP_DUNGEON: Config.WIDE_DUNGEON_WALL_TORCH_SPACING, Config.MAP_DUNGEON2: Config.WIDE_DUNGEON2_WALL_TORCH_SPACING}
+	s.sizes = {Config.MAP_DUNGEON: Config.WIDE_DUNGEON_SIZE, Config.MAP_DUNGEON2: Config.WIDE_DUNGEON2_SIZE, Config.MAP_DUNGEON3: Config.WIDE_DUNGEON2_SIZE}
+	s.veins = {Config.MAP_DUNGEON: Config.WIDE_DUNGEON_VEINS, Config.MAP_DUNGEON2: Config.WIDE_DUNGEON2_VEINS, Config.MAP_DUNGEON3: Config.WIDE_DUNGEON3_VEINS}
+	s.torch_spacing = {Config.MAP_DUNGEON: Config.WIDE_DUNGEON_WALL_TORCH_SPACING, Config.MAP_DUNGEON2: Config.WIDE_DUNGEON2_WALL_TORCH_SPACING,
+		Config.MAP_DUNGEON3: Config.WIDE_DUNGEON2_WALL_TORCH_SPACING}
 	s.room_min = Config.WIDE_ROOM_MIN
 	s.room_max = Config.WIDE_ROOM_MAX
 	s.room_gap = Config.WIDE_ROOM_GAP
@@ -78,4 +83,5 @@ static func _wide() -> DungeonSet:
 	s.patch_min = Config.WIDE_PATCH_MIN
 	s.patch_max = Config.WIDE_PATCH_MAX
 	s.patch_from = Config.WIDE_PATCH_ARRIVAL_TILES
+	s.lava = Config.WIDE_LAVA_POOLS
 	return s

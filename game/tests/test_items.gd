@@ -57,6 +57,8 @@ const R77_RELIC: Array[StringName] = [Config.SAINT_RELIC]
 const R89: Array[StringName] = [&"crystal_fire", &"crystal_ice", &"crystal_earth", &"magic_circle"]
 ## The silver axe (docs/design/gear-late.md), last of all.
 const SILVER_TOOLS: Array[StringName] = [&"axe_t2"]
+## The third dungeon's ore (docs/design/foes.md 4), after it.
+const THIRD_ORES: Array[StringName] = [&"ore_third"]
 ## The dishes (docs/design/life.md 7).
 const DISHES: Array[StringName] = [&"roast_meat", &"mushroom_soup", &"pot_stew"]
 ## The hats (docs/design/gear.md 1), after the rest with their elements.
@@ -94,11 +96,12 @@ func _check_table() -> void:
 	var r89: int = R89.size() + 3 * (M7_WEAPONS.size() + M7_ARMOR.size() + R79_WEAPONS.size() + 2) + Dust.ALL.size()  # armor_rare and armor_t2 too
 	var hats: int = HATS.size() * (1 + Element.ALL.size())
 	check_eq(ids.size(), TOOLS.size() + M4_TOOLS.size() + ART.size() + PLACEABLES.size() + POTIONS.size() + SEEDS.size()
-		+ CONSUMABLES.size() + m7 + m7b + m8 + m11 + m12 + r89 + hats + DISHES.size() + SILVER_TOOLS.size(),
+		+ CONSUMABLES.size() + m7 + m7b + m8 + m11 + m12 + r89 + hats + DISHES.size() + SILVER_TOOLS.size() + THIRD_ORES.size(),
 		"item count = 6 tools (M4a: + holy_light) + 3 materials (M3a: 2 ores) + 15 gatherables + 1 placeable (M3a: the torch; M6a: + the alchemy table) + 3 potions (M6a) + 3 seeds (M5a) + holy water (M5b) + 14 (M7a) + 5 (M7b) + money (M8a) + 3 (M11a) + 3 (M11b) + the relic (M12a)")
-	var before_m7: int = ids.size() - m7 - m7b - m8 - m11 - m12 - r89 - hats - DISHES.size() - SILVER_TOOLS.size()
+	var before_m7: int = ids.size() - m7 - m7b - m8 - m11 - m12 - r89 - hats - DISHES.size() - SILVER_TOOLS.size() - THIRD_ORES.size()
 	check_eq(ids.slice(124, 127), DISHES, "the dishes after the 124 there were")
-	check_eq(ids.slice(127), SILVER_TOOLS, "the silver axe after the 127 there were")
+	check_eq(ids.slice(127, 128), SILVER_TOOLS, "the silver axe after the 127 there were")
+	check_eq(ids.slice(128), THIRD_ORES, "the third ore after the 128 there were")
 	check_eq(ids.slice(116, 124), [&"hat_t1", &"hat_t2", &"hat_t1_fire", &"hat_t1_ice", &"hat_t1_earth", &"hat_t2_fire", &"hat_t2_ice", &"hat_t2_earth"]
 		as Array[StringName], "the hats and theirs with an element after the 116 before them")
 	check_eq(ItemDB.index_of(&"armor_t1"), 47, "M7b: the M7a items keep their wire indices")
@@ -166,7 +169,7 @@ func _check_table() -> void:
 			check(not def.graded and def.action == -1, "M11a: %s has no grade and no action" % id)
 			check_eq(def.stack_max, Config.STACK_MATERIAL, "M11a: %s stack size" % id)
 			continue
-		if R75_ORES.has(id):
+		if R75_ORES.has(id) or THIRD_ORES.has(id):
 			check(def.kind == ItemDB.Kind.MATERIAL and def.stack_max == Config.STACK_MATERIAL and not def.graded and def.action == -1,
 				"R75: %s is a material like the other ores" % id)
 			continue
@@ -265,7 +268,7 @@ func _check_table() -> void:
 		kinds.get(ItemDB.Kind.PLACEABLE, 0), kinds.get(ItemDB.Kind.POTION, 0), kinds.get(ItemDB.Kind.SEED, 0),
 		kinds.get(ItemDB.Kind.CONSUMABLE, 0), kinds.get(ItemDB.Kind.ARMOR, 0), kinds.get(ItemDB.Kind.BUILD, 0),
 		kinds.get(ItemDB.Kind.MONEY, 0), kinds.get(ItemDB.Kind.FOOD, 0)],
-		[49, 15, 15, 7, 3, 3, 5, 20, 4, 1, 4],  # the silver axe, a tool. The hats: + 8 worn. R89: + 3 dusts, 30 tools and 9 armours with an element, 3 crystals, the magic circle
+		[49, 16, 15, 7, 3, 3, 5, 20, 4, 1, 4],  # the silver axe, a tool; the third ore, a material. The hats: + 8 worn. R89: + 3 dusts, 30 tools and 9 armours with an element, 3 crystals, the magic circle
 		"items per kind (tool (M4a: 7, M7a: + 5 tier-1, M7b: + axe; R79: + 5 silver), material (M7a: + wood, ingots; R79: + silver), gatherable, placeable (M6a: + table, M7a: + 3 stations, chest), potion (M6a), seed (M5a), consumable (M5b, M11b: + the snare), armour (M7a, M11b: + the rare one, R79: + silver), build (M7b), money (M8a), food (M11a))")
 	# Every action with a hand tool has exactly one tool; throw has none (README). M4a: magic has the
 	# cleric's holy light.

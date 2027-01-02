@@ -338,6 +338,22 @@ static func entrance2_rect(data: WorldData) -> Rect2i:
 	return all[0] if not all.is_empty() else Rect2i()
 
 
+## The third's (none: it was never put down here, WorldRules.has_third).
+static func entrance3_rect(data: WorldData) -> Rect2i:
+	var all: Array[Rect2i] = data.footprints(WorldData.PLACEABLE_ENTRANCE3)
+	return all[0] if not all.is_empty() else Rect2i()
+
+
+## The surface's way down to dungeon `map` (no area: none).
+static func way_to(data: WorldData, map: int) -> Rect2i:
+	match map:
+		Config.MAP_DUNGEON2:
+			return entrance2_rect(data)
+		Config.MAP_DUNGEON3:
+			return entrance3_rect(data)
+	return entrance_rect(data)
+
+
 ## 2-3 (● gameplay-design §7 R75 "지상 먼 쪽의 둘째 입구"): where the second entrance goes on surface `data` as it is now (a new world, or one
 ## saved before it: no random numbers, not part of generate(), so every seed's generated world stays as it was): near the side farther from
 ## the altar, in its row (Config.ENTRANCE2_EDGE_TILES; an altar about the middle, ENTRANCE2_SIDE_SLACK_TILES: the side away from the first
@@ -346,6 +362,20 @@ static func entrance2_rect(data: WorldData) -> Rect2i:
 ## ash near, no tree in front of it (ENTRANCE2_CROWN_FRONT_TILES), outside the light's margin, the village's and the rare zone's land, off `bodies` (a saved world's creatures and heretics) and
 ## the altar's spawn slots, and (first pass) its arrival tile walkable from the altar. An empty rect when the map has no such spot.
 static func entrance2_spot(data: WorldData, bodies: Array[Vector2] = []) -> Rect2i:
+	return _far_spot(data, bodies, {})
+
+
+## The third's: by the same rule, and Config.ENTRANCE3_FROM_SECOND_TILES from the second.
+static func entrance3_spot(data: WorldData, bodies: Array[Vector2] = []) -> Rect2i:
+	var apart: Dictionary[Rect2i, int] = {}
+	var second: Rect2i = entrance2_rect(data)
+	if second.has_area():
+		apart[second] = Config.ENTRANCE3_FROM_SECOND_TILES
+	return _far_spot(data, bodies, apart)
+
+
+## `apart`: from what footprints else, and how far (tiles).
+static func _far_spot(data: WorldData, bodies: Array[Vector2], apart: Dictionary[Rect2i, int]) -> Rect2i:
 	var fp: Vector2i = Config.ENTRANCE_FOOTPRINT
 	var altar: Vector2i = data.altar_rect.position + data.altar_rect.size / 2
 	var first: Rect2i = entrance_rect(data)
@@ -370,6 +400,8 @@ static func entrance2_spot(data: WorldData, bodies: Array[Vector2] = []) -> Rect
 						continue
 					var rect: Rect2i = Rect2i(Vector2i(x, y), fp)
 					if walked and not walk.has(Vector2i(x, y + fp.y)):
+						continue
+					if apart.keys().any(func(o: Rect2i) -> bool: return (o.position - rect.position).length_squared() < apart[o] * apart[o]):
 						continue
 					if entrance2_spot_ok(data, rect, zone, keep):
 						return rect
@@ -405,12 +437,12 @@ static func entrance2_spot_ok(data: WorldData, rect: Rect2i, zone: SafeZone, kee
 	return true
 
 
-## 2-3: the edits that put the second entrance on footprint `rect` (none for an empty rect).
-static func entrance2_edits(rect: Rect2i) -> Array[EditLog.WorldEdit]:
+## 2-3: the edits that put the second entrance (or the third: `value`) on footprint `rect` (none for an empty rect).
+static func entrance2_edits(rect: Rect2i, value: int = WorldData.PLACEABLE_ENTRANCE2) -> Array[EditLog.WorldEdit]:
 	var out: Array[EditLog.WorldEdit] = []
 	for y: int in range(rect.position.y, rect.end.y):
 		for x: int in range(rect.position.x, rect.end.x):
-			out.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, Vector2i(x, y), WorldData.PLACEABLE_ENTRANCE2))
+			out.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, Vector2i(x, y), value))
 	return out
 
 

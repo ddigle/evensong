@@ -55,6 +55,7 @@ const FLOOR_FLAME_AT: Vector2i = Vector2i(8, -4)
 const FABLE_EXITS: Dictionary[int, Texture2D] = {
 	Config.MAP_DUNGEON: preload("res://art/fable/dungeon1/exit_f01.png"),
 	Config.MAP_DUNGEON2: preload("res://art/fable/dungeon1/exit2_f01.png"),
+	Config.MAP_DUNGEON3: preload("res://art/fable/dungeon1/exit2_f01.png"),
 }
 ## Placeable -> its node's name prefix.
 const FURNITURE_NAMES: Dictionary[int, String] = {
@@ -181,7 +182,7 @@ var _tinting: Dictionary[Vector2i, float] = {}
 var _tint_from: Dictionary[Vector2i, Color] = {}
 var _flames: Array[Sprite2D] = []
 ## R84: whether the second entrance was last drawn cleansed (_process redraws it when the saint's death changes it).
-var _entrance2_clean: bool = false
+var _entrance2_clean: Array[bool] = []  # by SEALED_WAYS
 ## Playtest dungeon1-3: the death bags' glints (blinked in _process).
 var _glints: Array[Sprite2D] = []
 static var _glint_texture: ImageTexture
@@ -333,7 +334,7 @@ func _draw_cell(c: Vector2i) -> void:
 	if p == WorldData.PLACEABLE_SHRINE or p == WorldData.PLACEABLE_SHRINE_BROKEN or _shrine_anchor_of(c) != Walls.NO_CELL:
 		_add_shrines()
 		return
-	if p == WorldData.PLACEABLE_ENTRANCE2 or _anchor_with(&"entrance2_rect", c) != Walls.NO_CELL:
+	if SEALED_WAYS.values().has(p) or _anchor_with(&"entrance2_rect", c) != Walls.NO_CELL:
 		refresh_entrance2()  # 2-3: put down as two tile edits; each redraws it
 		return
 	if Tomb.VALUES.has(p) or _anchor_with(&"tomb_rect", c) != Walls.NO_CELL:
@@ -477,7 +478,7 @@ static func furniture_texture(p: int) -> Texture2D:
 
 
 func _process(delta: float) -> void:
-	if data != null and entrance2_cleansed(data) != _entrance2_clean:
+	if data != null and _ways_clean() != _entrance2_clean:
 		refresh_entrance2()  # R84: the saint died (or a loaded world says it did); a hidden map too (verify reads it)
 	if entities != null and entities.is_inside_tree() and not entities.is_visible_in_tree():
 		if not _tinting.is_empty():
@@ -756,6 +757,8 @@ const FABLE_ENTRANCE2_SEALED: Texture2D = preload("res://art/fable/dungeon2/entr
 const FABLE_ENTRANCE2_SEAL: String = "res://art/fable/dungeon2/entrance2_sealed_f01_emissive.png"
 const FABLE_ENTRANCE2_OPEN: Texture2D = preload("res://art/fable/dungeon2/entrance2_open_f01.png")
 const ENTRANCE2_DEBRIS: Texture2D = preload("res://art/fable/dungeon2/entrance2_debris_f01.png")
+## The ways in that are sealed first, by the map they lead to. The third's is drawn with the second's pictures until it has its own.
+const SEALED_WAYS: Dictionary[int, int] = {Config.MAP_DUNGEON2: WorldData.PLACEABLE_ENTRANCE2, Config.MAP_DUNGEON3: WorldData.PLACEABLE_ENTRANCE3}
 
 
 ## 2-3: the second entrance's whole picture, sealed or open (placed by arch_origin: 48x48, opaque bottom row ARCH_BOTTOM_ROW).
@@ -774,9 +777,16 @@ const CLEANSE_MIN_S: float = 0.2
 static var _cleansed: Dictionary[String, Texture2D] = {}
 
 
-## Whether the second entrance in `d` is drawn cleansed (open, its saint dead).
-static func entrance2_cleansed(d: WorldData) -> bool:
-	return d != null and d.entrance2_open() and WorldProgress.boss2_dead(d)
+## Whether the second entrance in `d` (the third: `map`) is drawn cleansed (open, its boss dead).
+static func entrance2_cleansed(d: WorldData, map: int = Config.MAP_DUNGEON2) -> bool:
+	return d != null and d.open_to(map) and (WorldProgress.boss3_dead(d) if map == Config.MAP_DUNGEON3 else WorldProgress.boss2_dead(d))
+
+
+func _ways_clean() -> Array[bool]:
+	var out: Array[bool] = []
+	for map: int in SEALED_WAYS:
+		out.append(entrance2_cleansed(data, map))
+	return out
 
 
 ## `tex` with its corruption's colours (violet and green, saturated) turned to grey-brown. Cached by picture.
@@ -797,13 +807,11 @@ static func cleansed(tex: Texture2D) -> Texture2D:
 	return _cleansed[key]
 
 
-static func entrance2_name(d: WorldData) -> StringName:
-	if not d.entrance2_open():
-		return &"Entrance2Sealed"
-	return &"Entrance2Cleansed" if entrance2_cleansed(d) else &"Entrance2Open"
+static func entrance2_name(d: WorldData, map: int = Config.MAP_DUNGEON2) -> StringName:
+	return StringName("Entrance%d%s" % [map, "Sealed" if not d.open_to(map) else "Cleansed" if entrance2_cleansed(d, map) else "Open"])
 
 
-## 2-3: the second entrance as the data has it now (none, sealed, open). GameWorld calls it when the altar's tier rises.
+## 2-3: the second entrance and the third as the data has them now (none, sealed, open). GameWorld calls it when the altar's tier rises.
 func refresh_entrance2() -> void:
 	if data == null:
 		return
@@ -814,15 +822,17 @@ func refresh_entrance2() -> void:
 			if debris.has(anchor):
 				_free(debris[anchor])
 				debris.erase(anchor)
-	_entrance2_clean = entrance2_cleansed(data)
-	for rect: Rect2i in data.footprints(WorldData.PLACEABLE_ENTRANCE2):
-		_add_entrance2(rect, data.entrance2_open())
+	_entrance2_clean = _ways_clean()
+	for map: int in SEALED_WAYS:
+		for rect: Rect2i in data.footprints(SEALED_WAYS[map]):
+			_add_entrance2(rect, map)
 
 
-func _add_entrance2(rect: Rect2i, open: bool) -> void:
+func _add_entrance2(rect: Rect2i, map: int) -> void:
 	var foot: Vector2 = foot_of(rect)
-	var clean: bool = open and entrance2_cleansed(data)  # R84
-	var n: Node2D = _node(rect.position, String(entrance2_name(data)), foot)
+	var open: bool = data.open_to(map)
+	var clean: bool = entrance2_cleansed(data, map)  # R84
+	var n: Node2D = _node(rect.position, String(entrance2_name(data, map)), foot)
 	n.set_meta(&"entrance2_rect", rect)
 	var origin: Vector2i = arch_origin(rect, rect.end.y * Config.TILE - 1)
 	var arch: Texture2D = entrance2_texture(open)
@@ -834,7 +844,7 @@ func _add_entrance2(rect: Rect2i, open: bool) -> void:
 		seal.material = unshaded_material()
 	var d: Sprite2D = _sprite(decals, cleansed(ENTRANCE2_DEBRIS) if clean else ENTRANCE2_DEBRIS, Vector2(origin - DEBRIS_AT),
 		Vector2.ZERO, Config.LIGHT_LAYER_WORLD)
-	d.name = StringName("Entrance2Debris_%d_%d" % [rect.position.x, rect.position.y])
+	d.name = StringName("Entrance%dDebris_%d_%d" % [map, rect.position.x, rect.position.y])
 	debris[rect.position] = d
 
 
@@ -1133,11 +1143,11 @@ func verify() -> Dictionary[String, int]:
 			if not nodes.has(rect.position) or nodes[rect.position].position != foot_of(rect) \
 					or (p == WorldData.PLACEABLE_SHRINE_BROKEN) != (nodes[rect.position].name == &"ShrineBroken"):
 				bad += 1
-	for rect: Rect2i in data.footprints(WorldData.PLACEABLE_ENTRANCE2):  # 2-3
-		want += 1
-		if not nodes.has(rect.position) or nodes[rect.position].position != foot_of(rect) \
-				or nodes[rect.position].name != entrance2_name(data):
-			bad += 1
+	for map: int in SEALED_WAYS:  # 2-3
+		for rect: Rect2i in data.footprints(SEALED_WAYS[map]):
+			want += 1
+			if not nodes.has(rect.position) or nodes[rect.position].position != foot_of(rect) or nodes[rect.position].name != entrance2_name(data, map):
+				bad += 1
 	for v: int in Tomb.VALUES:
 		for rect: Rect2i in data.footprints(v):
 			want += 1

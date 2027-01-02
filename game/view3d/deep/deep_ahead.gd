@@ -21,11 +21,11 @@ var _delve: Deep3D
 static func due(on: WorldData, worlds: Dictionary[int, GameWorld], feet: Vector2, guest: bool = false) -> WorldData:
 	var out: WorldData = null
 	var least: float = NEAR_TILES * Config.TILE
-	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2] as Array[int]:
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2, Config.MAP_DUNGEON3] as Array[int]:
 		var w: GameWorld = worlds.get(map)
-		if w == null or map == Config.MAP_DUNGEON2 and not on.entrance2_open():
+		if w == null or not on.open_to(map):
 			continue
-		var way: Rect2i = SurfaceGen.entrance2_rect(on) if map == Config.MAP_DUNGEON2 else SurfaceGen.entrance_rect(on)
+		var way: Rect2i = SurfaceGen.way_to(on, map)
 		var far: float = ((Vector2(way.position) + way.size / 2.0) * Config.TILE).distance_to(feet)
 		if not way.has_area() or far >= least:
 			continue
@@ -53,13 +53,17 @@ func _init(d: WorldData) -> void:
 	# texture_storage.h, 4.7.2), and the game makes some of its own meanwhile
 	# load() on the thread would wait for the main one, which may be waiting for the thread (finish)
 	DeepPieces.load_all()
-	_files = DeepLook.new(data.map_id == Config.MAP_DUNGEON2).paths()
+	_files = DeepLook.new(Config.look_of(data.map_id) == Config.MAP_DUNGEON2).paths()
 	if DisplayServer.get_name() != "headless":
 		for f: String in _files:
 			ResourceLoader.load_threaded_request(f)
 	var lair: BossRoom.Layout = Deep3D.lair_of(d)
 	if lair == null and d == DungeonGen.as_made(d.world_seed, d.size, d.map_id)[0]:  # due()'s guest: his copy will say where, and it is where the seed has it
-		lair = BossRoom.for_saint(d.world_seed, d.size) if d.map_id == Config.MAP_DUNGEON2 else BossRoom.for_seed(d.world_seed, d.size)
+		match d.map_id:
+			Config.MAP_DUNGEON:
+				lair = BossRoom.for_seed(d.world_seed, d.size)
+			Config.MAP_DUNGEON2:
+				lair = BossRoom.for_saint(d.world_seed, d.size)
 	_thread.start(Deep3D.made.bind(data, lair, DeepPlan.Buried.of(d), Deep3D.relief_of(data), THREADS, false))
 
 

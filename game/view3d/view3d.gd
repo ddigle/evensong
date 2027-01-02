@@ -200,6 +200,7 @@ var aim_mark: AimMark3D  # these two only through a camera of whole dots (MapCam
 var burning: BurningGround3D
 var our_rings: OurRings3D
 var pools: Pools3D
+var lava: Lava3D
 var prints: Prints3D
 var cave: Cave3D  # null on the surface
 var delve: Deep3D  # it too, where a wide dungeon has its own picture (else null)
@@ -492,6 +493,9 @@ func _start() -> void:
 		pools = Pools3D.new()
 		add_child(pools)
 		pools.setup(ground, world.data.map_id == Config.MAP_SURFACE)
+		lava = Lava3D.new()
+		add_child(lava)
+		lava.setup(world.data, ground)
 		prints = Prints3D.new()
 		add_child(prints)
 	if below and _caves_kept.has(_data.map_id):
@@ -885,6 +889,7 @@ func _stop(for_good: bool = false) -> void:
 	burning = null
 	our_rings = null
 	pools = null
+	lava = null
 	prints = null
 	cave = null
 	delve = null
@@ -1188,9 +1193,9 @@ func _build_floor(oak: bool, below: bool) -> void:
 	_floor_mat.set_shader_parameter(&"flat_view", flat.under.get_texture())
 	flat.lend_signs(_floor_mat)
 	_floor_mat.set_shader_parameter(&"cave", 1.0 if below else 0.0)
-	_floor_mat.set_shader_parameter(&"veins", 1.0 if world.data.map_id == Config.MAP_DUNGEON2 else 0.0 if below else ASH_VEINS)
+	_floor_mat.set_shader_parameter(&"veins", 1.0 if Config.look_of(world.data.map_id) == Config.MAP_DUNGEON2 else 0.0 if below else ASH_VEINS)
 	if below:
-		_floor_mat.set_shader_parameter(&"rock", load(Cave3D.STONE_PNG[world.data.map_id]) as Texture2D)
+		_floor_mat.set_shader_parameter(&"rock", load(Cave3D.STONE_PNG[Config.look_of(world.data.map_id)]) as Texture2D)
 	else:
 		flat.lend_ash(_floor_mat, world.builds, world.fields)
 	_floor_mat.set_shader_parameter(&"meadow", load(TilesetBuilder.MACRO_PATH) as Texture2D)
@@ -1752,6 +1757,7 @@ func _follow(delta: float) -> void:
 		our_rings.follow(fight, flat, cards, main.prayer_view if main.current_map == Config.MAP_SURFACE else null, main.ghost,
 			shots.boss_view if shots != null else null)
 		pools.follow(fight, flat)
+		lava.follow(flat)
 	if raised != null:
 		raised.follow(world.raise_view if is_instance_valid(world.raise_view) else null, flat)
 	if more_ring != null:
@@ -2134,7 +2140,7 @@ func _set_hour(v: float, dawn: bool = false) -> void:
 		near_lamp.visible = false
 		return
 	if cave != null:
-		env.ambient_light_color = Color.WHITE.lerp(CAVE_DARK[world.data.map_id], v)
+		env.ambient_light_color = Color.WHITE.lerp(CAVE_DARK[Config.look_of(world.data.map_id)], v)
 		env.ambient_light_energy = 1.0
 		env.background_color = Color(0.012, 0.01, 0.014)
 		env.fog_light_color = env.background_color

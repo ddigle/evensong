@@ -41,9 +41,11 @@ const ORE_COPPER: int = 1
 const ORE_IRON: int = 2
 ## 2-3 (R75): only in the second dungeon.
 const ORE_SILVER: int = 3
-const ORE_NAMES: PackedStringArray = ["none", "copper", "iron", "silver"]
+## Only in the third dungeon.
+const ORE_THIRD: int = 4
+const ORE_NAMES: PackedStringArray = ["none", "copper", "iron", "silver", "third"]
 ## Item a broken ore tile gives (items/item_db.gd), by ore value.
-const ORE_ITEMS: Array[StringName] = [&"", &"ore_copper", &"ore_iron", &"ore_silver"]
+const ORE_ITEMS: Array[StringName] = [&"", &"ore_copper", &"ore_iron", &"ore_silver", &"ore_third"]
 
 ## Hardness of a tile nothing can break (bedrock, and a wall right above a blocking placeable on its
 ## face, such as the rock above the exit stairs).
@@ -152,6 +154,8 @@ static func hardness(data: WorldData, c: Vector2i) -> int:
 			return Config.HARDNESS_IRON
 		ORE_SILVER:
 			return Config.HARDNESS_SILVER
+		ORE_THIRD:
+			return Config.HARDNESS_THIRD
 	return Config.HARDNESS_ROCK
 
 
@@ -166,6 +170,8 @@ static func max_hits(data: WorldData, c: Vector2i) -> int:
 			return Config.WALL_HITS_IRON
 		ORE_SILVER:
 			return Config.WALL_HITS_SILVER
+		ORE_THIRD:
+			return Config.WALL_HITS_THIRD
 	return Config.WALL_HITS_ROCK
 
 
