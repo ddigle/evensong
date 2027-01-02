@@ -797,7 +797,7 @@ func _check_newcomer() -> void:
 	again.s.local.map_id = Config.MAP_DUNGEON  # its player went down: no note there
 	for who: String in told:
 		var s: CaptureSession = {"host": r.s, "there": late.s, "below": again.s}[who]
-		s.shrine_broken.connect(func(placeable: int) -> void: told[who].append(placeable))
+		s.shrine_broken.connect(func(placeable: int, _cell: Vector2i) -> void: told[who].append(placeable))
 	for e: EditLog.WorldEdit in a.damage_ash_shrine(shrine, Config.ASH_SHRINE_HP):
 		r.host.apply_world_edit(e, Config.MAP_SURFACE)
 		again.s.note_edit(e, Config.MAP_SURFACE)

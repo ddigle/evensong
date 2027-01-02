@@ -587,11 +587,11 @@ func _check_said() -> void:
 	check(not main.hud._note_texts.has(NamesKo.SHRINE_CRIES), "far from him: not told")
 	main._on_told(NetProtocol.Note.SHRINE_CRIES, here + Vector2i(4, 0), 0, Config.MAP_SURFACE)
 	check_eq(main.hud._note_texts.count(NamesKo.SHRINE_CRIES), 1, "near him: told")
-	main._note_broken(WorldData.PLACEABLE_ASH_SHRINE_BROKEN)
+	main._note_broken(WorldData.PLACEABLE_ASH_SHRINE_BROKEN, Vector2i.ZERO)
 	check(not main.hud.noting(NamesKo.SHRINE_CRIES), "it is broken: not said any longer")
 	main._on_told(NetProtocol.Note.SHRINE_CRIES, here + Vector2i(4, 0), 0, Config.MAP_DUNGEON)
 	check(main.hud.noting(NamesKo.ALTAR_CRIES) and not main.hud.noting(NamesKo.SHRINE_CRIES), "the altar is no small shrine")
-	main._note_broken(WorldData.PLACEABLE_SHRINE_BROKEN)
+	main._note_broken(WorldData.PLACEABLE_SHRINE_BROKEN, Vector2i.ZERO)
 	check(not main.hud.noting(NamesKo.ALTAR_CRIES), "broken: nor that")
 	var a: Arena = main.arenas[Config.MAP_SURFACE]
 	check(a.watch != null and a.spread != null, "the offline game's surface has them")

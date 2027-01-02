@@ -5367,21 +5367,21 @@ func _log_edit(e: EditLog.WorldEdit) -> void:
 	if e.kind == EditLog.Kind.CELL and e.layer == WorldData.Layer.PLACEABLE and e.value == WorldData.PLACEABLE_SHRINE_BROKEN:
 		print("EVENSONG_COMBAT shrine broken at=%d,%d" % [e.cell.x, e.cell.y])
 		if spread != null:
-			_note_broken(e.value)
+			_note_broken(e.value, e.cell)
 	if e.kind == EditLog.Kind.CELL and e.layer == WorldData.Layer.PLACEABLE and e.value == WorldData.PLACEABLE_ASH_SHRINE_BROKEN:
 		print("EVENSONG_SPREAD shrine broken at=%d,%d" % [e.cell.x, e.cell.y])  # 2-3
-		_note_broken(e.value)
+		_note_broken(e.value, e.cell)
 
 
 ## 2-3: the HUD says whose spread a broken shrine's tile stops (offline _log_edit; 2-4a a session's: NetSession.shrine_broken): an ash zone's
 ## small one, or the dungeon's, the entrance's (one note for its six tile edits).
-func _note_broken(placeable: int) -> void:
+func _note_broken(placeable: int, cell: Vector2i) -> void:
 	if hud == null:
 		return
 	if placeable == WorldData.PLACEABLE_ASH_SHRINE_BROKEN:
 		hud.unsay(NamesKo.SHRINE_CRIES)
 		hud.note("이단 사당이 무너졌습니다: 이 구역의 오염이 멈춥니다")
-		if _in_session() and player != null and player.data == world.data and FirstDeed.shrines_on(world.data) == 0:
+		if _in_session() and player != null and player.data == world.data and _firsts.shrine_fell(cell, player.sim_position, world.data):
 			_done_first(FirstDeed.SHRINES)
 		if player != null and player.class_id() == Purify.PALADIN:
 			hud.note(NamesKo.SEAL_HERE)
