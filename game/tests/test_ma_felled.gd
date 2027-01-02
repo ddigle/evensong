@@ -46,7 +46,7 @@ func _check_cut(key: StringName) -> void:
 	check(wrong == 0 and absf(wide - f.half) < 0.02, "%s: its end is closed, as wide as it is (%.2f, %.2f), %d off" % [key, wide, f.half, wrong])
 
 
-## As it begins to lean each clump is where it was, as it was; and more come on the side that was hidden.
+## As it begins to lean each clump is where it was, as it was; and more come on the sides that were hidden.
 func _check_leaves(key: StringName) -> void:
 	var was: PackedVector3Array = Solids3D.mesh(key).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	var a: Array = _felled(key).mesh.surface_get_arrays(0)
@@ -69,7 +69,7 @@ func _check_leaves(key: StringName) -> void:
 		elif kind == 2.0:
 			bare += int(at[i].y < Felled.LEAVES_FROM - 0.2)
 	check(clumps >= 4 * 60 and off == 0, "%s: %d clumps, %d corners not where they were" % [key, clumps / 4, off])
-	check(more >= 4 * 20 and bare == 0, "%s: %d more on the underside, %d of them by the trunk" % [key, more / 4, bare])
+	check(more >= 4 * 20 and bare == 0, "%s: %d more where none were, %d of them by the trunk" % [key, more / 4, bare])
 
 
 ## It turns about the rim of its stump (`dotted`; else about its foot), comes to lie, and is gone.

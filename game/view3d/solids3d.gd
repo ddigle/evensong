@@ -27,6 +27,8 @@ const GONE_TIME: float = 0.6
 const SINKS: float = 1.6
 ## PROVISIONAL (by eye): what stands so near to where a crown lies is hidden by it, in px of the picture's ground: to either side, behind, before.
 const CROWN_HIDES: Vector3 = Vector3(26.0, 64.0, 6.0)
+## PROVISIONAL (by eye): how high over the ground the middle of a fallen crown comes to lie there, in parts of how wide it is.
+const CROWN_LIES: float = 0.27
 ## How long a tree burns (the fire dust, R89). PROVISIONAL (by eye): seconds.
 const BURN_TIME: float = 1.5
 ## How fast the mill's sails turn when no wind blows and when it blows its most (radians a second). PROVISIONAL (by eye).
@@ -455,7 +457,7 @@ func _fell(m: MeshInstance3D, foot: Vector2, leaf: Color) -> void:
 		var cut: Felled = Felled.of(m.mesh, mesh(&"stump"))
 		m.mesh = cut.mesh
 		f.hinge = Vector3(0.0, cut.high, Felled.STEM) + to * cut.half
-		f.to = acos(clampf((box.size.x * 0.36 - cut.high) / (far - cut.high), 0.0, 0.9))
+		f.to = acos(clampf((box.size.x * CROWN_LIES - cut.high) / (far - cut.high), 0.0, 0.9))
 	f.top = m.position + to * far + Vector3(0.0, 0.8, 0.0)
 	falling.append(f)
 

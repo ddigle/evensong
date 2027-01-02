@@ -1,14 +1,15 @@
 class_name Felled
 extends RefCounted
 ## View only, where the picture is of whole dots: the model of a tree as it goes over (Solids3D), made from the one that stands. Turned with the tree its leaves, cards
-## that face one way, were drawn out to threads, and on the side that had been its crown's underside there were none, only the round masses they hang on. So each
-## clump keeps the picture it had and only its place goes round (solid.gdshader), more of them hang on the underside, and the trunk is cut where its stump ends.
+## that face one way, were drawn out to threads, and on the sides that come into sight then there were none, only the round masses they hang on. So each
+## clump keeps the picture it had and only its place goes round (solid.gdshader), more of them hang there, and the trunk is cut where its stump ends.
 
 const STEM: float = -0.5  ## Where its trunk stands, to the back of the tile's front edge (units; window.gdshaderinc's TRUNK).
 const LEAVES_FROM: float = 1.7  ## Where its leaves begin (units; the same).
 const MASS: float = 0.9  ## A face of less light than this is a mass's, not a bough's (mesh3d.py add_ball's `core`).
-const LOOKS_DOWN: float = -0.1  ## A mass's face that looks down more than this gets leaves (its normal's height).
-const APART: float = 0.34  ## PROVISIONAL (by eye): how far from each other (units).
+const LEANS: float = 1.2  ## A mass's face gets leaves that the camera sees when the tree has gone over to the left or the right by this (radians), and did not before.
+const SEEN: float = 0.1  ## How much toward the camera a face looks that is seen.
+const APART: float = 0.28  ## PROVISIONAL (by eye): how far from each other (units).
 const OUT: float = 0.1  ## and how far off the mass, out and toward the camera.
 
 static var _made: Dictionary[Mesh, Felled] = {}
@@ -47,8 +48,10 @@ func _make(tree: Mesh, stump: Mesh) -> void:
 	var back: Vector3 = MapCam.now.back()
 	var right: Vector3 = MapCam.now.turned(Vector3.RIGHT)
 	var eye: Basis = Basis(right, back.cross(right), back)
+	var ahead: Vector3 = Vector3(back.x, 0.0, back.z).normalized()
+	var then: PackedVector3Array = [back.rotated(ahead, LEANS), back.rotated(ahead, -LEANS)]  # where the camera is to a tree that lies to either side
 	var cards: PackedInt32Array = []
-	var bare: PackedInt32Array = []  # the masses' faces that look down
+	var bare: PackedInt32Array = []  # the masses' faces that come into sight
 	var i: int = 0
 	while i < was.size():
 		var k: int = was[i]
@@ -62,7 +65,8 @@ func _make(tree: Mesh, stump: Mesh) -> void:
 			_cut(k, was[i + 1], was[i + 2])
 		else:
 			_index.append_array(was.slice(i, i + 3))
-			if low > LEAVES_FROM and _tone[k].r < MASS and _normal[k].y + _normal[was[i + 1]].y + _normal[was[i + 2]].y < 3.0 * LOOKS_DOWN:
+			var n: Vector3 = (_normal[k] + _normal[was[i + 1]] + _normal[was[i + 2]]).normalized()
+			if low > LEAVES_FROM and _tone[k].r < MASS and n.dot(back) < SEEN and maxf(n.dot(then[0]), n.dot(then[1])) > 0.0:
 				bare.append_array(was.slice(i, i + 3))
 		i += 3
 	var more: PackedInt32Array = _hang(cards, bare)
