@@ -27,6 +27,11 @@ func run() -> Array[String]:
 		_check_teeth(map)
 		_check_no_slits(map)
 		_check_guest(map)
+	var asked: bool = MapCam.asked
+	MapCam.asked = true  # and looked at over its corner, where a tile's height goes by more of them round it
+	check(DeepPlan.new(_dungeon(MAPS[1], 3), null, DeepPlan.Buried.new()).turned, "the ground is turned")
+	_check_dug(MAPS[1])
+	MapCam.asked = asked
 	for s: int in SEEDS:
 		_check_spots(s)
 	for map: int in MAPS:
@@ -248,7 +253,7 @@ func _check_crests(map: int) -> void:
 				for v: int in DeepVeins.CREST_BEFORE + 1:
 					if not w.plan.rock(x, y + v):
 						break
-					var top: Vector3 = w.shape.top(w.shape.high(x, y + v), x, y + v, i, DeepShape.NET)
+					var top: Vector3 = w.shape.top(w.shape.tops(x, y + v), x, y + v, i, DeepShape.NET)
 					hidden += int(top.z > at.z and top.y - top.z * DeepLand.SLOPE > seen + DeepVeins.CREST_NEAR + 0.01)
 	check(n > 0, "map %d: there is ore on a crest" % map)
 	check_eq(hidden, 0, "map %d: ore on a crest behind higher rock" % map)
@@ -322,7 +327,7 @@ func _check_no_slits(map: int) -> void:
 					continue
 				var s0: int = x if DeepCut.across(side) else y
 				var plane: float = DeepCut.plane_of(x, y, side)
-				DeepWalls.new(cut)._broken(x, y, side, w.shape.high(x, y), plane, s0, false)
+				DeepWalls.new(cut)._broken(x, y, side, w.shape.tops(x, y), plane, s0, false)
 				var at: PackedVector3Array = cut.solid.at
 				for q: int in range(0, at.size(), 4):
 					var middle: Vector3 = (at[q] + at[q + 1] + at[q + 2] + at[q + 3]) / 4.0

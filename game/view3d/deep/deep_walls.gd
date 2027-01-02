@@ -37,7 +37,7 @@ func tile(x: int, y: int) -> void:
 
 
 func _rock(x: int, y: int) -> void:
-	var tall: Vector2 = shape.high(x, y)
+	var tall: Vector4 = shape.tops(x, y)
 	_top(x, y, tall)
 	cut.solid.lift = 0.02
 	if not plan.inside(x, y):
@@ -48,7 +48,7 @@ func _rock(x: int, y: int) -> void:
 		veins.on_top(x, y, tall)
 
 
-func _top(x: int, y: int, tall: Vector2) -> void:
+func _top(x: int, y: int, tall: Vector4) -> void:
 	var out: bool = not plan.inside(x, y)
 	var n: int = 1 if out else DeepShape.NET
 	var q: int = DeepShape.NET / n
@@ -60,9 +60,9 @@ func _top(x: int, y: int, tall: Vector2) -> void:
 	for j: int in n + 1:
 		for i: int in n + 1:
 			var fr: float = lerpf(lerpf(far.x, far.y, i / float(n)), lerpf(far.z, far.w, i / float(n)), j / float(n))
-			at.append(Vector3(x + i, tall[j], y + j) if out else shape.top(tall, x, y, i * q, j * q))
+			at.append(Vector3(x + i, tall[j * 2 + i], y + j) if out else shape.top(tall, x, y, i * q, j * q))
 			lit.append(tint * (1.0 - 0.10 * clampf(fr, 0.0, 4.0)) * (1.0 if out else shape.hue(x, y, i * q, j * q)) * (1.35 if fr < 0.01 else 1.0))
-	var up: Vector3 = Vector3(0.0, 2.0, 2.0 * (tall.x - tall.y)).normalized()  # the slope's own way, for the light
+	var up: Vector3 = Vector3(tall.x + tall.z - tall.y - tall.w, 2.0, tall.x + tall.y - tall.z - tall.w).normalized()  # the slope's own way, for the light
 	cut.solid.lift = 0.115 - 0.013 * clampf((far.x + far.y + far.z + far.w) * 0.25, 0.0, 4.0)
 	var w: float = 32.0 / n
 	for j: int in n:
@@ -90,7 +90,7 @@ func _steep(corner: Vector2, from: Vector2, at: PackedVector3Array, lit: PackedC
 	cut.solid.quad(at[k[0]], at[k[1]], at[k[2]], at[k[3]], Vector3(-hx, 1.0, -hz).normalized(), u[0], u[1], u[2], u[3], lit[k[0]], lit[k[1]], lit[k[2]], lit[k[3]], true)
 
 
-func _side(x: int, y: int, side: DeepCut.Facing, tall: Vector2) -> void:
+func _side(x: int, y: int, side: DeepCut.Facing, tall: Vector4) -> void:
 	var u: int = x + DeepShape.STEPS[side].x
 	var v: int = y + DeepShape.STEPS[side].y
 	var plane: float = DeepCut.plane_of(x, y, side)
@@ -101,7 +101,7 @@ func _side(x: int, y: int, side: DeepCut.Facing, tall: Vector2) -> void:
 			_over_the_next(x, y, Vector2i(u, v), side, tall, plane, bed)
 		return
 	if side == DeepCut.Facing.NORTH:
-		_back(plane, s0, tall.x)
+		_back(plane, s0, minf(tall.x, tall.y))
 		if cut.hewn(x, y, side):
 			mason.far_edge(x, y, plane)
 	elif cut.hewn(x, y, side):
@@ -109,26 +109,25 @@ func _side(x: int, y: int, side: DeepCut.Facing, tall: Vector2) -> void:
 	else:
 		_broken(x, y, side, tall, plane, s0, bed)
 		if plan.ore(x, y) > 0:
-			var l: Vector2 = cut.edge(x, y, side)
-			veins.in_face(x, y, side, plane, s0, minf(l.x, l.y))
+			veins.in_face(x, y, side, plane, s0, minf(tall.z, tall.w) if side == DeepCut.Facing.SOUTH else minf(tall.y, tall.w) if side == DeepCut.Facing.EAST else minf(tall.x, tall.z))
 	if side != DeepCut.Facing.NORTH:
 		_dark(u, v, side, plane, s0)
 
 
-func _broken(x: int, y: int, side: DeepCut.Facing, tall: Vector2, plane: float, s0: int, bed: bool) -> void:
+func _broken(x: int, y: int, side: DeepCut.Facing, tall: Vector4, plane: float, s0: int, bed: bool) -> void:
 	for k: int in DeepShape.NET:
 		_raw(side, plane, s0, k, DeepCut.on(side, plane, s0 + k / 4.0, 0.0, 0.0), DeepCut.on(side, plane, s0 + (k + 1) / 4.0, 0.0, 0.0),
 			_upper(x, y, side, tall, k), _upper(x, y, side, tall, k + 1), bed, 1.0)
 
 
 ## Rock against rock: only where this one stands higher.
-func _over_the_next(x: int, y: int, next: Vector2i, side: DeepCut.Facing, tall: Vector2, plane: float, bed: bool) -> void:
-	var other: Vector2 = shape.high(next.x, next.y)
+func _over_the_next(x: int, y: int, next: Vector2i, side: DeepCut.Facing, tall: Vector4, plane: float, bed: bool) -> void:
 	var back: DeepCut.Facing = ((side + 2) % 4) as DeepCut.Facing
 	var mine: Vector2 = cut.edge(x, y, side)
 	var its: Vector2 = cut.edge(next.x, next.y, back)
 	if mine.x <= its.x + 0.01 and mine.y <= its.y + 0.01:
 		return
+	var other: Vector4 = shape.tops(next.x, next.y)
 	for k: int in DeepShape.NET:
 		var a0: Vector3 = _upper(x, y, side, tall, k)
 		var a1: Vector3 = _upper(x, y, side, tall, k + 1)
@@ -147,7 +146,7 @@ func _back(plane: float, s0: int, high: float) -> void:
 
 
 ## Point `k` of a face's upper edge.
-func _upper(x: int, y: int, side: DeepCut.Facing, tall: Vector2, k: int) -> Vector3:
+func _upper(x: int, y: int, side: DeepCut.Facing, tall: Vector4, k: int) -> Vector3:
 	match side:
 		DeepCut.Facing.SOUTH:
 			return shape.top(tall, x, y, k, DeepShape.NET)

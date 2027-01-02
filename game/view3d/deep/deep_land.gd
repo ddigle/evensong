@@ -91,10 +91,11 @@ func teeth() -> DeepBag:
 				n = mini(n, 1 + mini(plan.steps_to_floor(x, y, Vector2i(-1, 0), 12), plan.steps_to_floor(x, y, Vector2i(-1, -1), 12)))
 			if n < 5 or n > 12 or minf(deep(x - 1, y), deep(x + 1, y)) < 3.0:
 				continue
-			var foot: float = plan.high(x, y).x
+			var at: Vector2 = Vector2(x + 0.5, y + 0.2 + 0.6 * DeepPlan.hash01(x * 3 + 1, y + 88))
+			var foot: float = minf(plan.high(x, y).x, plan.high_at(at))
 			var tall: float = minf(SLOPE * (n - 0.5) - foot - 0.12, 2.9) * (0.8 + 0.2 * DeepPlan.hash01(x, y + 19))
 			if tall >= 0.38:
-				_tooth(out, Vector3(x + 0.5, foot - 0.1, y + 0.2 + 0.6 * DeepPlan.hash01(x * 3 + 1, y + 88)), tall, int(DeepPlan.hash01(x + 9, y) * TEETH_KINDS))
+				_tooth(out, Vector3(at.x, foot - 0.1, at.y), tall, int(DeepPlan.hash01(x + 9, y) * TEETH_KINDS))
 	return out
 
 

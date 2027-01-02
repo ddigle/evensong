@@ -2042,6 +2042,7 @@ func bag_alone() -> bool:
 func drop_slot(slot: int, half: bool = false) -> void:
 	if slot < 0 or not player.vitals.alive():
 		return
+	_bag_moved = _ticks_run
 	var held: ItemStack = player.inventory.stack_at(slot)
 	var count: int = Storage.half_of(held.count) if half and held != null else 0
 	if _in_session():
@@ -2715,7 +2716,14 @@ func step_folk() -> void:
 const ERRAND_TICKS: int = 10
 
 
-## Something a villager asked for came into the bag, on any map: a note says how much of it there is by now (VillagerTalk.Visit.gathered).
+## IMPL: what comes into the bag or goes out of it so long after he laid something down, had a chest open or lay dead is the same things moved about, not
+## gathered (ticks: longer than a session's host takes to answer).
+const BAG_MOVED_TICKS: int = 60
+var _bag_moved: int = -BAG_MOVED_TICKS
+
+
+## Something a villager asked for came into the bag, on any map: a note says how much of it there is by now (VillagerTalk.Visit.gathered, and
+## gathered_shares for the bell tower).
 func _note_errands() -> void:
 	var p: WorldProgress = world_progress()
 	if visit == null or hud == null or p == null:
@@ -2723,6 +2731,13 @@ func _note_errands() -> void:
 	for e: VillagerTalk.Errand in visit.gathered(p, player.inventory):
 		hud.recount(e.item, NamesKo.errand(e.who, e.item, e.have, e.need), e.have >= e.need)
 		print("EVENSONG_VILLAGE errand id=%s item=%s have=%d need=%d" % ["+".join(e.who), e.item, e.have, e.need])
+	if chest_open() or not player.vitals.alive():
+		_bag_moved = _ticks_run
+	for e: VillagerTalk.Errand in visit.gathered_shares(p, player.inventory, absi(_ticks_run - _bag_moved) < BAG_MOVED_TICKS):
+		if _tower_row == e.item and e.have < e.need:
+			continue  # the row stands there and counts it
+		hud.recount(e.item, NamesKo.tower_count(e), e.have >= e.need)
+		print("EVENSONG_BELFRY count=%s item=%s have=%d need=%d" % [e.who[0], e.item, e.have, e.need])
 
 
 ## The evening's pot (EveningPot), as this machine has the day and the clock: the picture on the surface shown, and a note on any map as the last one is served
@@ -5884,15 +5899,40 @@ func _update_next_step() -> void:
 	_sent_down = errand != null and errand.goes
 	_herbs_had = errand.herbs_had if errand != null else _herbs_had
 	var ash: String = _ash_row() if map == Config.MAP_SURFACE else ""
+	var empty: int = 0
+	_tower_row = &""
 	if _next_done or step.size() != 2:
 		var alone: String = ash if not ash.is_empty() else _village_says()[0] if map == Config.MAP_SURFACE else ""
-		hud.show_next_step(alone if not alone.is_empty() else _aside(true))  # no step left to stand over it: that row is the line
+		if alone.is_empty():
+			alone = _aside(true)
+		empty = _row_empty + 1 if alone.is_empty() else 0
+		hud.show_next_step(alone if not alone.is_empty() else _tower_says(map))  # no step left to stand over it: that row is the line
 	elif not ash.is_empty():
 		hud.show_next_step(step[1], step[0], ash)
 	else:
 		var row: String = _row_under(errand) if errand != null else ""
 		hud.show_next_step(step[1], step[0], row, errand.in_turn if errand != null else "")
+	_row_empty = empty
 	_count_table_said()
+
+
+## PROVISIONAL (○, docs/design/life-days.md "몫을 세는 줄"): how long the row has nothing to say before it counts a share of the bell tower (ticks: it is
+## empty for a moment between two of its words, and while a note says the same).
+const TOWER_ROW_AFTER: int = 300
+var _row_empty: int = 0
+## Of what the row counts now (&"": it does not).
+var _tower_row: StringName = &""
+
+
+## The very last the row has to say, up here and with no foes about: how far he is with a share of the tower.
+func _tower_says(map: int) -> String:
+	if map != Config.MAP_SURFACE or visit == null or _row_empty < TOWER_ROW_AFTER or arena_here() == null or Breath.in_fight(arena_here(), player):
+		return ""
+	var e: VillagerTalk.Errand = visit.nearest_share(world_progress(), player.inventory)
+	if e == null:
+		return ""
+	_tower_row = e.item
+	return NamesKo.tower_count_row(e)
 
 
 ## The broken shrine he stands by with ash round it yet, as last looked (Reclaimed; Walls.NO_CELL: none).

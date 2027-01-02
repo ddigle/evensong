@@ -2,6 +2,8 @@ class_name DeepBag
 extends RefCounted
 ## Triangles of a wide dungeon's picture (Deep3D) while they are laid: a mesh when they are all there. On any thread.
 
+const ROUND: int = 10  ## IMPL: see disc()
+
 var at: PackedVector3Array = []
 var normal: PackedVector3Array = []
 var uv: PackedVector2Array = []
@@ -48,6 +50,15 @@ func pane(a: Vector3, b: Vector3, c: Vector3, d: Vector3, t: Color, u2: Vector2)
 
 func dot(p: Vector3, t: Color, u2: Vector2) -> void:
 	pane(p, p, p, p, t, u2)
+
+
+## A round of ROUND wedges about its middle, `p` for all its corners (the shader spreads it out): UV has the whole circle from 0 to 1 in it.
+func disc(p: Vector3, t: Color, u2: Vector2) -> void:
+	var k: int = at.size()
+	corner(p, Vector3.UP, Vector2(0.5, 0.5), u2, t)
+	for i: int in ROUND:
+		corner(p, Vector3.UP, Vector2(0.5, 0.5) + Vector2.from_angle(TAU * i / ROUND) * 0.5 / cos(PI / ROUND), u2, t)
+		index.append_array([k, k + 1 + i, k + 1 + (i + 1) % ROUND])
 
 
 ## A pane that lies on the floor, `half` as wide and as deep to each side.

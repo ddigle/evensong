@@ -128,6 +128,9 @@ class Visit:
 	## and whether the miller told that they build it, and that it stands (Belfry).
 	var tower_on: int = -1
 	var _shares: Dictionary[StringName, int] = {}
+	## By whose share it is for: what the bag held of it as last looked, and the most of it that was counted (gathered_shares).
+	var _share_had: Dictionary[StringName, int] = {}
+	var _share_most: Dictionary[StringName, int] = {}
 	var _tower_told: int = 0
 	## Whether he told of the rare kinds the altar brought (tells_of_new_rare).
 	var _rare_told: bool = false
@@ -387,6 +390,61 @@ class Visit:
 			_had[e.item] = e.have
 			_had_on[e.item] = p.day
 		return out
+
+	## The same for the shares of the bell tower he was told of, the silver aside (it comes in with everything): one for each that bag `inv` has come to hold
+	## more for than ever since. `moved`: things went out of it or came back just now that he only laid down or put away: no news, nor as he takes them up
+	## again. Nor is what somebody asked for today besides: that has the day to be brought in, and its own note.
+	func gathered_shares(p: WorldProgress, inv: Inventory, moved: bool = false) -> Array[Errand]:
+		var out: Array[Errand] = []
+		if inv == null:
+			return out
+		var today: Array[Errand] = errands(p)
+		for id: StringName in IDS:
+			var r: Request = Belfry.share(p, id) if _heard_share(id, p) else null
+			if r == null or r.item == ItemDB.MONEY:
+				_share_had.erase(id)
+				_share_most.erase(id)
+				continue
+			var have: int = VillagerTalk.held(inv, r.item)
+			var had: int = _share_had.get(id, have)
+			var most: int = _share_most.get(id, have)
+			if have < had and not moved:
+				most -= had - have  # used up: what he gathers in its place is new
+			elif have > most:
+				if not moved and most < r.count and not _wanted_today(r.item, today):
+					out.append(_errand_of(id, r, have))
+				most = have
+			_share_had[id] = have
+			_share_most[id] = most
+		return out
+
+	## The share of the tower's stage that bag `inv` is the furthest with and not done, once any of the four told his of it (null: none).
+	func nearest_share(p: WorldProgress, inv: Inventory) -> Errand:
+		var best: Errand = null
+		if inv == null or not IDS.any(_heard_share.bind(p)):
+			return best
+		var today: Array[Errand] = errands(p)
+		for id: StringName in Belfry.left(p):
+			var r: Request = Belfry.share(p, id)
+			var have: int = VillagerTalk.held(inv, r.item)
+			if have < r.count and not _wanted_today(r.item, today) and (best == null or have * best.need > best.have * r.count):
+				best = _errand_of(id, r, have)
+		return best
+
+	## Whether `id` told his share of the stage that goes on.
+	func _heard_share(id: StringName, p: WorldProgress) -> bool:
+		return Belfry.stage(p) >= 1 and _shares.get(id, 0) == Belfry.stage(p)
+
+	static func _wanted_today(item: StringName, today: Array[Errand]) -> bool:
+		return today.any(func(e: Errand) -> bool: return e.item == item)
+
+	static func _errand_of(id: StringName, r: Request, have: int) -> Errand:
+		var e: Errand = Errand.new()
+		e.who.append(id)
+		e.item = r.item
+		e.need = r.count
+		e.have = have
+		return e
 
 	## What F says it does at `id` with bag `inv`: "말 걸기", once the request is known with how much of it is in the bag, and with enough "건네기 · ...".
 	func prompt(id: StringName, p: WorldProgress, inv: Inventory) -> String:

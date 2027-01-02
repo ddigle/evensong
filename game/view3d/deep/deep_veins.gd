@@ -47,7 +47,7 @@ func in_face(x: int, y: int, side: DeepCut.Facing, plane: float, s0: int, top: f
 
 ## The vein that comes up from a face on to the top. Rock whose only floor lies to its north turns its top away from the camera: there the lumps stand on the
 ## edge one sees, or nobody would know of the ore.
-func on_top(x: int, y: int, tall: Vector2) -> void:
+func on_top(x: int, y: int, tall: Vector4) -> void:
 	var plan: DeepPlan = cut.plan
 	if plan.rock(x - 1, y) and plan.rock(x + 1, y) and plan.rock(x, y - 1) and plan.rock(x, y + 1):
 		return
@@ -87,7 +87,7 @@ func _crest(x: int, y: int, i: int) -> Vector3:
 	for v: int in CREST_BEFORE + 1:
 		if not cut.plan.rock(x, y + v) or not cut.plan.inside(x, y + v):
 			break
-		var tall: Vector2 = cut.shape.high(x, y + v)
+		var tall: Vector4 = cut.shape.tops(x, y + v)
 		var rim: float = 0.0 if cut.plan.rock(x, y + v + 1) else RIM_HIGH
 		for j: int in range(1, DeepShape.NET + 1):
 			var at: Vector3 = cut.shape.top(tall, x, y + v, i, j) + Vector3(0.0, rim if j == DeepShape.NET else 0.0, 0.0)
@@ -101,7 +101,7 @@ func _crest(x: int, y: int, i: int) -> Vector3:
 ## Cracks of `stage` (1 to 3) over rock (x, y).
 func crack(x: int, y: int, stage: int) -> void:
 	var k: int = int(DeepPlan.hash01(x, y + 5) * CRACKS) * CRACKS + clampi(stage, 1, CRACKS) - 1
-	var tall: Vector2 = cut.shape.high(x, y)
+	var tall: Vector4 = cut.shape.tops(x, y)
 	var from: Vector2 = DeepCut.picture(&"crack_top", k).position
 	var up: Vector3 = Vector3(0, 0.02, 0)
 	var w: Color = Color.WHITE
