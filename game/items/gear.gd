@@ -408,6 +408,16 @@ static func first_silver(inv: Inventory, item: StringName) -> bool:
 	return true
 
 
+## The same of the third dungeon's, for each part of him: its weapon, its top and its hat each do another thing about fire, and each is told of (NamesKo.third_does).
+static func first_third(inv: Inventory, item: StringName) -> bool:
+	return inv != null and is_third(item) and not all_of(inv).any(func(s: ItemStack) -> bool: return s != null and is_third(s.id) and part_of(s.id) == part_of(item))
+
+
+## Whether making `item` has the moment of a first one (Main._first_made).
+static func first_made(inv: Inventory, item: StringName) -> bool:
+	return first_silver(inv, item) or first_third(inv, item)
+
+
 ## How many pieces of `inv` (what is worn included) are worth a repair (the prompt beside an anvil): at REPAIR_WORTH_PCT of their durability
 ## or under. A repair costs the same however little is gone, so a scratched one is not told of.
 static func to_repair(inv: Inventory) -> int:

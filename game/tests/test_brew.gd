@@ -53,12 +53,9 @@ func _check_herbs() -> void:
 			if pots.max() <= 1 or pots == [3, 3]:
 				check_eq(back, 2, "%s %s: every third" % [r.id, pots])
 			check(inv.slots.all(func(s: ItemStack) -> bool: return s == null or s.grade == herb.grade), "%s: of the grade it asks for" % r.id)
-	# Bought, brewed, stirred and sold again it makes no money (test_shop.gd walks the rest).
+	# Stirred, potions fetch more than their herbs: the merchant has none of those to sell, or he would be a mill for money (test_shop.gd walks the rest).
 	for potion: StringName in Crafting.HERB_OF:
-		var herb: StringName = Crafting.HERB_OF[potion]
-		var asked: int = Shop.price_of(herb)
-		if asked > 0:
-			check(Config.STIR_POTIONS * Config.SHOP_BUYS[potion] <= (Config.STIR_POTIONS * Config.POTION_HERBS - 1) * asked, "%s: no money of the merchant's own herbs" % potion)
+		check(Shop.price_of(Crafting.HERB_OF[potion]) < 0, "%s: its herb is not the merchant's to sell" % potion)
 	check(UiText.width(NamesKo.STIR_THEN) <= InfoCard.row_width(), "the card's row: %d px" % UiText.width(NamesKo.STIR_THEN))
 	# No room: it waits for the next stir.
 	var full: Inventory = Inventory.new()

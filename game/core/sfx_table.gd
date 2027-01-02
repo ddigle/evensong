@@ -197,6 +197,7 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"hammer_hit": [-18.0, 1, 1, "anvil", "망치질: 때가 맞음", 5.0],
 	&"hammer_miss": [-26.0, 1, 1, "wm_hammer_02", "망치질: 빗나감", -5.0],
 	&"gear_first": [-17.0, 1, 2, "bell_ding3", "첫 은 장비", -7.0],
+	&"gear_third": [-17.0, 1, 2, "bell_ding3", "첫 셋째 장비: 둘째 종", -12.0],
 	&"craft_relic": [-23.0, 2, 1, "bell_ding3", "만들기: 성물 제작대"],
 	&"vow_kept": [-19.0, 1, 1, "sign_vow_kept", "다짐을 지킴"],
 	&"vow_broken": [-22.0, 1, 1, "sign_vow_broken", "다짐이 깨짐"],
