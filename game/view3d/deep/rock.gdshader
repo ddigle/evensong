@@ -17,6 +17,8 @@ uniform vec3 night : source_color = vec3(0.09, 0.05, 0.08);   // what is left of
 uniform vec2 lip = vec2(0.75, 2.6);   // tiles from the floor between which the tops sink into it
 uniform float air = 0.10;    // how much of the lamps' air
 uniform float cap = 0.55;    // right beside a flame the light is held back, the stone stays stone
+uniform float front_much = 1.0;    // times FRONT
+uniform float laid_on = 0.0;    // 1: what is drawn on a slope of the tops is laid on along the look. Large even stones laid on from above were squeezed into scales there (the third dungeon's)
 uniform float spill = 0.8;   // how far a lamp's light bends up over the edge on to the tops
 const vec3 FRONT = vec3(0.5, 0.35, 1.0);    // PROVISIONAL (judges): how much light of its own the rock before a room has on its slope, on its top, and on the crest between them
 const int BEFORE = 7;    // and how far before it, in steps of AWAY (tiles)
@@ -47,11 +49,16 @@ void fragment() {
 	vec4 c;
 	vec3 d;
 	float own = UV2.x * lift;
+	bool over = above || UV2.y < -1.5;    // the heads of columns on a slope (DeepThird.heads) are lit as the tops are
 	if (above) {
 		vec2 uv = UV * vec2(textureSize(atlas, 0)) / 768.0;
 		if (wn.y < 0.6) { uv = (abs(wn.x) > abs(wn.z) ? vec2(at.z, -at.y) : vec2(at.x, -at.y)) / 24.0 + 0.37; }    // steep: laid on from the side, never stretched
-		c = crisp(top_, uv);
 		float steep = smoothstep(0.96, 0.76, wn.y);
+		if (laid_on > 0.5 && look_dots > 1.5 && steep > 0.25) {
+			uv = (at.xz + vec2(look_turn.y, -look_turn.x) * at.y * 1.732) / 24.0;
+			steep *= 0.5;
+		}
+		c = crisp(top_, uv);
 		c.rgb = mix(c.rgb, mix(textureLod(top_, uv, 5.0).rgb, c.rgb, 0.3), steep);    // the cracks fade where the rock falls away: no crack cut off at an edge
 		d = mix(texture(top_n, uv).xyz * 2.0 - 1.0, vec3(0.0, 0.0, 1.0), steep * 0.25);
 		own = 0.10 * lift * near_;
@@ -72,7 +79,11 @@ void fragment() {
 			if (abs(off) > 0.6) { span = clamp((eye.z - zc) / abs(off), 1.0, 26.0); vec3 s = eye + (vec3(px, zc) - eye) * (at.x - eye.x) / off; turn = clamp(vec2(s.z - at.z, s.y - at.y), -0.14, 0.14); }
 		}
 		float row = UV.y * float(textureSize(atlas, 0).y);
-		if (row < 962.5) {    // broken rock and bedrock
+		if (UV2.y < -0.5 && !over) {    // standing columns (DeepThird): the upper half of the picture, where UV says
+			vec2 uv = vec2(UV.x, (row - 768.0) / 192.0);
+			c = crisp(raw_, uv);
+			d = texture(raw_n, uv).xyz * 2.0 - 1.0;
+		} else if (row < 962.5) {    // broken rock and bedrock
 			vec2 uv = vec2(aside ? at.z + turn.x + at.x * 3.7 : at.x, -(at.y + turn.y)) * 32.0 / vec2(768.0, 192.0) - vec2(0.0, 0.02);
 			if (!aside && abs(wn.y) < 0.8) { vec2 px = vec2(at.x, -at.y) * 32.0; vec2 seam = floor(px + 0.5); uv = (seam + clamp((px - seam) / max(fwidth(px), vec2(1e-5)), -0.5, 0.5)) / vec2(768.0, 192.0) - vec2(0.0, 0.02); }
 			c = textureLod(raw_, uv, 0.0);
@@ -93,6 +104,7 @@ void fragment() {
 			d = texture(ways, uv).xyz * 2.0 - 1.0;
 		}
 	}
+	if (over) { own = 0.10 * lift * near_; }
 	vec3 k = COLOR.rgb;
 	if (above) k = mix(k, k / vec3(0.62, 0.60, 0.62), smoothstep(1.012, 1.022, k.r / max(k.g, 1e-4)));
 	if (by > 0.0 && holed(by, c.rgb, at)) { discard; }
@@ -101,10 +113,10 @@ void fragment() {
 	vec2 q = floor(at.xz * 32.0);
 	float grain = fract(sin(dot(floor(q / 2.0), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
 	float tiles = m.a * 6.5 + 0.5;
-	if (above) { tiles = tiles * mix(1.0, 0.55, smoothstep(0.2, 0.45, -wn.z)) + grain * 0.34 - (c.g - 0.1) * 1.2; }
-	float show_ = above ? 1.0 - smoothstep(lip.x, lip.y, tiles) : 1.0 - smoothstep(0.85, 2.4, tiles + grain * 0.2);
+	if (over) { tiles = tiles * mix(1.0, 0.55, smoothstep(0.2, 0.45, -wn.z)) + grain * 0.34 - (c.g - 0.1) * 1.2; }
+	float show_ = over ? 1.0 - smoothstep(lip.x, lip.y, tiles) : 1.0 - smoothstep(0.85, 2.4, tiles + grain * 0.2);
 	float lit = 0.0;
-	if (above && look_dots > 1.5) {    // what rises before a room was a pit for who saw it first: dark, with an edge. Its slope and its top keep their stone, and where the one turns into the other it catches the light
+	if (over && look_dots > 1.5) {    // what rises before a room was a pit for who saw it first: dark, with an edge. Its slope and its top keep their stone, and where the one turns into the other it catches the light
 		vec2 here = (at.xz - frame.xy) / frame.zw, behind = vec2(look_turn.y, -look_turn.x) / frame.zw;
 		float back = m.a * 6.5 + 0.5 + grain * 0.3 - (c.g - 0.1) * 1.5, front = 0.0;
 		for (int i = 1; i <= BEFORE; i++) {    // a room's floor behind it, as one looks: the farther it is, the softer the side of its light
@@ -112,12 +124,12 @@ void fragment() {
 		}
 		float crest = smoothstep(3.2, 4.1, back) * (1.0 - smoothstep(4.5, 5.2, back));
 		lit = front * max(mix(FRONT.x, FRONT.y, smoothstep(3.0, 6.0, back)), FRONT.z * crest);
-		lit = floor(lit * smoothstep(0.5, 0.7, wn.y) * 12.0 + 0.5) / 12.0;    // where it falls away steeply it has few corners and no drawing: that stays in the dark
+		lit = floor(lit * front_much * smoothstep(0.5, 0.7, wn.y) * 12.0 + 0.5) / 12.0;    // where it falls away steeply it has few corners and no drawing: that stays in the dark
 	}
 	show_ = floor(show_ * 7.0 + 0.5) / 7.0;
-	show_ = max(show_ * show_, above ? 0.20 : 0.07);
+	show_ = max(show_ * show_, over ? 0.20 : 0.07);
 	ALBEDO *= show_;
-	EMISSION = ALBEDO * (own + (above ? m.rgb * air : vec3(0.0))) + night * (1.0 - show_);
+	EMISSION = ALBEDO * (own + (over ? m.rgb * air : vec3(0.0))) + night * (1.0 - show_);
 	EMISSION += c.rgb * k * lit * hole_cut(by, c.rgb, at);
 	NORMAL = normalize(mat3(VIEW_MATRIX) * way(d, wn, deep));
 }
@@ -128,5 +140,6 @@ void light() {
 	vec3 from = LIGHT_IS_DIRECTIONAL ? LIGHT : normalize(LIGHT + up * spill * top);
 	float d = dot(NORMAL, from);
 	vec3 l = LIGHT_IS_DIRECTIONAL ? ATTENUATION * LIGHT_COLOR / PI : fire(LIGHT_COLOR, ATTENUATION);
-	DIFFUSE_LIGHT += clamp(d * 0.9 + 0.1, 0.0, 1.0) * smoothstep(-0.05, 0.1, d) * l / (1.0 + cap * max(l.r, max(l.g, l.b)));
+	float round_ = UV2.y < -0.5 ? 0.34 : 0.1;    // a column's front is round enough to catch what comes along the wall: right beside a torch it was black
+	DIFFUSE_LIGHT += clamp(d * (1.0 - round_) + round_, 0.0, 1.0) * smoothstep(0.05 - round_, 0.2 - round_, d) * l / (1.0 + cap * max(l.r, max(l.g, l.b)));
 }

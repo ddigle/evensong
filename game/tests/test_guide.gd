@@ -334,22 +334,25 @@ func _check_tier1_steps() -> void:
 
 
 ## What the row names while the potions are out: the nearest way to armour that what he has now leads to.
-func _check_coat_way() -> void:
+func _check_coat_row() -> void:
 	var none: Dictionary[StringName, Array] = {}
 	var price: int = Shop.price_of(&"armor_t1")
 	var inv: Inventory = Inventory.new()
-	check_eq(Main.coat_way(inv, none, true, price - 1, 0), "", "nothing towards it: the old words")
-	check_eq(Main.coat_way(inv, none, true, price, 0), "상인에게 %d닢" % price, "the money for it")
-	check_eq(Main.coat_way(inv, none, true, price - 5, 5), NamesKo.HOW_BAG.format({"n": 5}), "what the bag brings")
-	check_eq(Main.coat_way(inv, none, false, price, 0), "", "he has none left either")
+	check_eq(Main.coat_row(inv, none, true, price - 1, 0), "", "nothing towards it: the old words")
+	check_eq(Main.coat_row(inv, none, true, price, 0), "철 갑옷이면 덜 아픕니다 · 상인에게 %d닢" % price, "the money for it")
+	check_eq(Main.coat_row(inv, none, true, price - 5, 5), NamesKo.HINT_COAT.format({"how": NamesKo.HOW_BAG.format({"n": 5})}), "what the bag brings")
+	check_eq(Main.coat_row(inv, none, false, price, 0), "", "he has none left either")
 	inv.add(&"ore_iron", 1)
-	check_eq(Main.coat_way(inv, none, false, price, 0), "철 주괴 1/2", "one of the two irons: an ore is as good")
+	check_eq(Main.coat_row(inv, none, false, price, 0), "철 갑옷 재료 · 철광석 1/2 · 상인", "one of the two irons: an ore is as good")
+	check_eq(Main.coat_row(inv, none, false, price, 0, NamesKo.ORE_IRON_MINER), "철 갑옷 재료 · 철광석 1/2 · 던전 벽", "the miner digs it")
 	inv.add(&"ingot_iron", 1)
-	check_eq(Main.coat_way(inv, none, true, 0, 0), "구리 주괴 0/1", "the copper yet")
+	check_eq(Main.coat_row(inv, none, true, 0, 0), "철 갑옷 재료 · 구리 광석 0/1 · 상인", "the copper yet, and no pickaxe")
+	inv.add(&"pickaxe", 1)
+	check_eq(Main.coat_row(inv, none, true, 0, 0), "철 갑옷 재료 · 구리 광석 0/1 · 던전이나 상인", "with one")
 	inv.add(&"ore_copper", 1)
-	check_eq(Main.coat_way(inv, none, true, price, 0), NamesKo.HOW_ANVIL, "all of it: the anvil before the merchant")
+	check_eq(Main.coat_row(inv, none, true, price, 0), NamesKo.HINT_COAT.format({"how": NamesKo.HOW_ANVIL}), "all of it: the anvil before the merchant")
 	inv.add(&"armor_t1", 1)
-	check_eq(Main.coat_way(inv, none, true, price, 0), "", "in the bag already")
+	check_eq(Main.coat_row(inv, none, true, price, 0), "", "in the bag already")
 
 
 ## The row under the line: the price, his money and what brings the rest; no wider than the line may be.
@@ -361,7 +364,7 @@ func _check_hints() -> void:
 	e.tree = Config.TREE_LOGS * Shop.pays_for(&"log")
 	e.herb = Shop.pays_for(&"wild_healing")
 	for row: Array in [[&"ore_iron", false, 10, 0, NamesKo.HINT_BUY.format({"price": 10, "money": 10})],
-			[&"ore_iron", false, 4, 6, "하나 10닢 · 가진 돈 4닢 · 가방에 팔 것 6닢"], [&"ore_iron", false, 4, 5, "하나 10닢 · 가진 돈 4닢 · 나무 한 그루에 8닢"],
+			[&"ore_iron", false, 4, 6, "하나 10닢 · 가진 돈 4닢 · 가방에 팔 것 6닢"], [&"ore_iron", false, 4, 5, "하나 10닢 · 가진 돈 4닢 · 한 그루 베어 팔면 8닢"],
 			[&"ore_iron", true, 4, 5, NamesKo.HINT_BUY.format({"price": 10, "money": 4})], [&"sword_t1", true, 25, 5, "하나 30닢 · 가진 돈 25닢 · 가방에 팔 것 5닢"],
 			[&"potion_healing", true, 0, 3, "물약은 셋쯤 챙기면 든든합니다 · 없이 가도 됩니다"], [&"potion_healing", true, 4, 9, "물약은 셋쯤 챙기면 든든합니다 · 가방에 팔 것 9닢"],
 			[&"potion_healing", true, 40, 0, "물약은 셋쯤 챙기면 든든합니다 · 상인에게 12닢씩"]]:
@@ -414,7 +417,7 @@ func _check_hints() -> void:
 	e.money = 99
 	e.ask(&"potion_healing", true)
 	check_eq(e.hint(), NamesKo.HINT_POTIONS_OUT, "no potions left: go without")
-	e.coat = NamesKo.HOW_ANVIL
+	e.coat = NamesKo.HINT_COAT.format({"how": NamesKo.HOW_ANVIL})
 	check_eq(e.hint(), "철 갑옷이면 덜 아픕니다 · 모루에서", "or with armour, for who has none")
 	e.up = false
 	check_eq(e.hint(), "", "not down there")
@@ -426,11 +429,11 @@ func _check_hints() -> void:
 	check(e.advises(), "and it is advice: what the village has for him comes first")
 	e.ready = false
 	e.coat = ""
-	_check_coat_way()
+	_check_coat_row()
 	e.ask(&"dagger_t1", true)
 	check(e.wants.is_empty() and e.hint().is_empty(), "the thief's blades he never had: not sold out")
 	var widest: Array[String] = [Main.brew_row(&"potion_healing", true, false), NamesKo.HINT_BREW_PLACE, NamesKo.HINT_BREW_TABLE, NamesKo.HINT_POTIONS_OUT, NamesKo.HINT_COAT.format({"how": NamesKo.HOW_BAG.format({"n": 300})}),
-		NamesKo.HINT_COAT.format({"how": NamesKo.HOW_MORE.format({"of": NamesKo.item(&"ingot_copper"), "have": 0, "need": 1})}), NamesKo.HINT_POTIONS.format({"how": NamesKo.HOW_PRICE.format({"price": Shop.price_of(&"potion_healing")})}), NamesKo.HINT_OUT, NamesKo.hint_back_in(10), NamesKo.hint_back_in(-1),
+		NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, &"armor_t1", NamesKo.item(&"ore_copper"), 0, 1, NamesKo.ORE_ANYONE), NamesKo.HINT_POTIONS.format({"how": NamesKo.HOW_PRICE.format({"price": Shop.price_of(&"potion_healing")})}), NamesKo.HINT_OUT, NamesKo.hint_back_in(10), NamesKo.hint_back_in(-1),
 		NamesKo.HINT_FELL.format({"where": "북서쪽 " + NamesKo.bag_where(-1, 0, Config.MAP_DUNGEON)}), NamesKo.HINT_FELL.format({"where": NamesKo.bag_where(5, 134, 0)})]
 	for id: StringName in [&"ore_iron", &"armor_t1"] as Array[StringName]:
 		var price: int = Shop.price_of(id)
@@ -464,7 +467,7 @@ func _check_hints() -> void:
 func _check_miner_buys() -> void:
 	var paid: Callable = func(money: int) -> String: return NamesKo.HINT_BUY.format({"price": 10, "money": money})
 	for row: Array in [  # iron and money in the bag, what else in it sells for, the merchant's stock, up on the surface: the row
-			[0, 0, 0, 3, true, "상인에게 하나 10닢 · 나무 한 그루에 8닢"], [0, 4, 6, 3, true, "상인에게 하나 10닢 · 가방에 팔 것 6닢"],
+			[0, 0, 0, 3, true, "상인에게 하나 10닢 · 한 그루 베어 팔면 8닢"], [0, 4, 6, 3, true, "상인에게 하나 10닢 · 가방에 팔 것 6닢"],
 			[0, 20, 0, 3, true, paid.call(20)], [1, 10, 0, 1, true, paid.call(10)],
 			[0, 20, 0, 1, true, ""], [0, 0, 0, 0, true, ""], [0, 20, 0, 3, false, ""]]:
 		var have: int = row[0]
@@ -945,7 +948,7 @@ func _check_words_fit() -> void:
 	var lines: PackedStringArray = [NamesKo.next_step(NamesKo.NEXT_STONES, 1, 2), NamesKo.next_step(NamesKo.NEXT_LOGS, 3, 4),
 		NamesKo.next_step(NamesKo.NEXT_STONES_OPEN, 0, 2),
 		NamesKo.NEXT_PLACE_BENCH, NamesKo.NEW_RECIPE % "작업대 · 괭이 · 물뿌리개", NamesKo.down_line(true), NamesKo.down_line(false), NamesKo.down_line(false, true),
-		NamesKo.DEAD_BAG, NamesKo.DUSK_FIRST, NamesKo.DUSK_SAFE, NamesKo.DARK_FIRST, NamesKo.rare_zone(), NamesKo.friend_down("herbalist"), NamesKo.friend_down("herbalist", true, true),
+		NamesKo.DEAD_BAG, NamesKo.DUSK_FIRST, NamesKo.DUSK_SAFE, NamesKo.DUSK_SAFE_BELOW, NamesKo.DARK_FIRST, NamesKo.rare_zone(), NamesKo.friend_down("herbalist"), NamesKo.friend_down("herbalist", true, true),
 		NamesKo.bag_dropped(5, 120), NamesKo.bag_dropped(-1, 0, Config.MAP_DUNGEON2), NamesKo.DOWN % 30,
 		NamesKo.plot_waits([&"inn", &"smithy", &"lamps1", &"mill", &"house_w", &"house_e", &"lamps2"] as Array[StringName]),
 		NamesKo.plot_waits_for(&"smithy", &"bag", Vector2(-1, 1)), NamesKo.plot_waits_for(&"smithy", &"altar", Vector2(-1, 1)),
@@ -1572,8 +1575,12 @@ func _check_sent_down(main: Main) -> void:
 	bag.seen[weapon] = true
 	var leader: String = NamesKo.next_leader(main._way_down())
 	check_eq([line.call()[0], main._sent_down], [leader, true], "his weapon had: the leader")
+	_check_why(main, line)
+	var met: bool = main._leader_met
 	_check_both_told(main, line)
+	main._leader_met = true  # the row's other words alone
 	_check_aside(main, line)
+	main._leader_met = met
 	check(main.travel(Config.MAP_DUNGEON), "setup: down")
 	leader = NamesKo.next_leader("", main._way_to_leader())
 	var guests: String = NamesKo.next_leader()  # no fight here in this session made of a role alone: no side
@@ -1598,6 +1605,33 @@ func _check_sent_down(main: Main) -> void:
 
 ## A herbalist up there with the leader's line, short of potions and of herbs: the row says the one and then the other, a guest's as well; the potions had, the
 ## line is the herbs'.
+func _check_why(main: Main, line: Callable) -> void:
+	var bag: Inventory = main.player.inventory
+	var ran: int = main._ticks_run
+	var met: bool = main._leader_met
+	main._leader_met = false
+	var turns: Callable = func(n: int) -> Array:
+		var out: Array = []
+		for turn: int in n:
+			main._ticks_run = turn * Main.HINT_TURN_TICKS
+			out.append(str(line.call()[1]).left(6))
+		return out
+	var why: String = NamesKo.HINT_WHY_LEADER
+	check_eq(turns.call(3), [why.left(6), why.left(6), why.left(6)], "nothing else to say: what he is to be beaten for")
+	_without(bag, [&"potion_healing"])
+	main._ticks_run = 0
+	var said: Array = line.call()
+	check_eq([said[1], main.hud.next_hint_other.left(6)], [why, "물약은 셋쯤"], "short of potions: the two by turns, as wide as the wider")
+	check_eq(turns.call(4), [why.left(6), "물약은 셋쯤", why.left(6), "물약은 셋쯤"], "turn about")
+	check_eq(main.hud.next_hint_other, why, "the other of the two")
+	main._leader_met = true
+	check_eq(turns.call(3), ["물약은 셋쯤", "물약은 셋쯤", "물약은 셋쯤"], "been in his room with him up: no more of it")
+	main._leader_met = met
+	main._ticks_run = ran
+	bag.add(&"potion_healing", Main.LEADER_POTIONS)
+	clear_notes(main)
+
+
 func _check_both_told(main: Main, line: Callable) -> void:
 	var p: Player = main.player
 	var bag: Inventory = p.inventory
@@ -1614,6 +1648,8 @@ func _check_both_told(main: Main, line: Callable) -> void:
 	line.call()
 	check(not main._herbs_had, "three before he is sent to the leader: sold, he still is to hear of them")
 	bag.seen[weapon] = true
+	var met: bool = main._leader_met
+	main._leader_met = true  # the row's other words alone; not before, or he would be sent without a weapon
 	_without(bag, [Config.HERBALIST_MATERIAL_ITEM])
 	var leader: String = NamesKo.next_leader(main._way_down())
 	for role: NetSession.Role in [NetSession.Role.OFFLINE, NetSession.Role.HOST, NetSession.Role.CLIENT]:
@@ -1626,6 +1662,14 @@ func _check_both_told(main: Main, line: Callable) -> void:
 		main._ticks_run = 2 * Main.HINT_TURN_TICKS
 		check(str(first[0]) == leader and str(first[1]).begins_with("물약은 셋쯤"), "role %d: the potions first (%s)" % [role, first])
 		check_eq([then, line.call(role)], [[leader, NamesKo.hint_herbs_too()], first], "role %d: then the herbs, and the potions again" % role)
+		main._leader_met = false
+		var three: Array[String] = []
+		for turn: int in 3:
+			main._ticks_run = turn * Main.HINT_TURN_TICKS
+			three.append(str(line.call(role)[1]))
+			check(UiText.width(three[turn]) <= main.hud._next_step_width(), "turn %d has room" % turn)
+		check(three.has(NamesKo.HINT_WHY_LEADER) and three.has(str(first[1])) and three.has(str(then[1])), "role %d, not been to him: all three in their turns (%s)" % [role, three])
+		main._leader_met = true
 	bag.add(&"potion_healing", Main.LEADER_POTIONS)
 	check_eq([line.call(), line.call(NetSession.Role.CLIENT)], [[NamesKo.next_herbs(0, 3), NamesKo.hint_herbs()], [NamesKo.next_herbs(0, 3), NamesKo.hint_herbs()]], "three potions: the herbs")
 	bag.add(Config.HERBALIST_MATERIAL_ITEM, Main.LEADER_HERBS)
@@ -1658,7 +1702,7 @@ func _check_both_told(main: Main, line: Callable) -> void:
 	var worn: ItemStack = bag.armor
 	bag.armor = null
 	bag.add(&"ore_copper", 1)  # no iron: with that his anvil comes first
-	check_eq(line.call(), [leader, NamesKo.HINT_COAT.format({"how": NamesKo.HOW_MORE.format({"of": NamesKo.item(&"ingot_iron"), "have": 0, "need": 2})})], "no armour, and some of it there: what is short yet")
+	check_eq(line.call(), [leader, NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, &"armor_t1", NamesKo.item(&"ore_iron"), 0, 2, NamesKo.ORE_SHOP)], "no armour, and some of it there: what is short yet")
 	bag.armor = worn
 	_without(bag, [&"ore_copper"])
 	_without(bag, [Config.HERBALIST_MATERIAL_ITEM])  # a mist takes them
@@ -1672,6 +1716,7 @@ func _check_both_told(main: Main, line: Callable) -> void:
 	main._ticks_run = ran
 	bag.seen.assign(seen)
 	bag.slots = had
+	main._leader_met = met
 
 
 ## A table he has not got: so many turns of the row a day, on so many days, and after that no more.
@@ -2071,6 +2116,12 @@ func _check_evening(main: Main) -> void:
 	clear_notes(main)
 	main.step_day()
 	check_eq(shown(main), PackedStringArray([NamesKo.DUSK_FIRST, NamesKo.DUSK_SAFE]), "the first evening: what the night does")
+	clear_notes(main)
+	main._first_dusk_said = false
+	main.current_map = Config.MAP_DUNGEON
+	main._note_daylight(DayClock.Phase.DAY, DayClock.Phase.DUSK)
+	main.current_map = Config.MAP_SURFACE
+	check_eq(shown(main), PackedStringArray([NamesKo.DUSK_FIRST, NamesKo.DUSK_SAFE_BELOW]), "down there: whose altar it is")
 	clear_notes(main)
 	main.day_clock.set_ticks(DayClock.cycle() - 1)
 	main._show_daylight()

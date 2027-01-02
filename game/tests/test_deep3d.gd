@@ -32,6 +32,10 @@ func run() -> Array[String]:
 		_check_teeth(map)
 		_check_no_slits(map)
 		_check_guest(map)
+	if DeepLook.has_third():  # its walls are none of the mason's: test_deep_third.gd
+		for s: int in SEEDS:
+			_check_map(Config.MAP_DUNGEON3, s)
+		_check_dug(Config.MAP_DUNGEON3)
 	var asked: bool = MapCam.asked
 	MapCam.asked = true  # and looked at over its corner, where a tile's height goes by more of them round it
 	check(DeepPlan.new(_dungeon(MAPS[1], 3), null, DeepPlan.Buried.new()).turned, "the ground is turned")
@@ -53,6 +57,8 @@ static func _dungeon(map: int, s: int) -> WorldData:
 
 static func _lair(map: int, s: int) -> BossRoom.Layout:
 	var size: Vector2i = DungeonSet.WIDE.sizes[map]
+	if map == Config.MAP_DUNGEON3:
+		return null  # it has none yet
 	return BossRoom.for_saint(s, size) if map == Config.MAP_DUNGEON2 else BossRoom.for_seed(s, size)
 
 
@@ -137,14 +143,17 @@ func _check_thin() -> void:
 
 
 func _check_files() -> void:
-	for second: bool in [false, true]:
-		for f: String in DeepLook.new(second).paths():
+	var looks: Array[DeepLook.Which] = [DeepLook.Which.FIRST, DeepLook.Which.SECOND]
+	if DeepLook.has_third():
+		looks.append(DeepLook.Which.THIRD)
+	for which: DeepLook.Which in looks:
+		for f: String in DeepLook.new(which).paths():
 			check(ResourceLoader.exists(f), "%s is there" % f)
 	for sort: StringName in DeepCut.FIRST:
 		var r: Rect2 = DeepCut.picture(sort, DeepCut.MANY[sort].x - 1)
 		check(r.has_area() and Rect2(Vector2.ZERO, DeepCut.SIZE).encloses(r), "the last picture of %s lies in the atlas (%s)" % [sort, r])
-	for second: bool in [false, true]:
-		var look: DeepLook = DeepLook.new(second)
+	for which: DeepLook.Which in looks:
+		var look: DeepLook = DeepLook.new(which)
 		check(look.own("stones").get_size() == DeepCut.SIZE, "the stones' atlas is as large as the walls' cutter thinks")
 
 
@@ -176,7 +185,7 @@ func _check_map(map: int, s: int) -> void:
 				other += int(l.cut.solid.uv[i].y * DeepCut.SIZE.y < DeepCut.RAW_ROW - 0.5 or l.cut.solid.uv[i].y * DeepCut.SIZE.y > 962.5)
 	check(edge > 0 and other == 0, "%s: broken faces have an upper edge (%d corners, %d of other stones)" % [what, edge, other])
 	check(p.stairs.has_area(), "%s: the way out" % what)
-	check(not p.pillars.is_empty() and p.pillars.all(func(c: Vector2i) -> bool: return not p.rock(c.x, c.y)), "%s: the pillars stand on floor" % what)
+	check(p.pillars.is_empty() == (d.map_id == Config.MAP_DUNGEON3) and p.pillars.all(func(c: Vector2i) -> bool: return not p.rock(c.x, c.y)), "%s: the pillars stand on floor" % what)
 
 
 static func _sum(w: DeepWork) -> Dictionary[Vector2i, int]:
@@ -787,7 +796,7 @@ func _check_last_dug() -> void:
 ## The rock that rises before a room, as one looks, is seen as rock (rock.gdshader, BEFORE), and not what lies behind one: by its own numbers, over the map of the land.
 func _check_before() -> void:
 	var code: String = FileAccess.get_file_as_string("res://view3d/deep/rock.gdshader")
-	check_has(code, "if (above && look_dots > 1.5) {", "on its tops alone, where the picture is of whole dots")
+	check_has(code, "if (over && look_dots > 1.5) {", "on its tops alone, where the picture is of whole dots")
 	var steps: int = code.get_slice("const int BEFORE = ", 1).get_slice(";", 0).to_int()
 	var away: float = code.get_slice("const float AWAY = ", 1).get_slice(";", 0).to_float()
 	check(steps > 0 and steps < 20 and away > 0.0, "setup: %d steps of %.1f tiles" % [steps, away])

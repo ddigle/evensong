@@ -384,6 +384,18 @@ func _check_lava() -> void:
 	check(not WorldItems.place_refusal(d, feet, WorldData.PLACEABLE_TORCH, c).is_empty(), "nothing is put down on it")
 	check_eq(DungeonGen.lava_pools(d), pools, "the pools are drawn where they were")
 	check(w.lava_view.cold.size() == r.cells.size() and w.dust_view.plates.is_empty() and w.fixtures.verify()["mismatches"] == 0, "the frozen part is the lava's picture")
+	var flat: Flat3D = Flat3D.new()
+	add_node(flat)
+	var seen: Vector2i = Vector2i(DeepLook._there, DeepLook._third)
+	for own: int in 2:  # with a look of its own the floor shows the lava: then only the crusts are laid
+		DeepLook._there = own
+		DeepLook._third = own
+		var laid: Lava3D = add_node(Lava3D.new()) as Lava3D
+		laid.setup(d, Ground3D.new(), w.lava_view)
+		laid.follow(flat)
+		check(laid.get_child_count() == pools.size() * (2 - own) and laid._crusts.size() == pools.size(), "each pool is laid once (%d)" % laid.get_child_count())
+	DeepLook._there = seen.x
+	DeepLook._third = seen.y
 	var turned: Lava3D = add_node(Lava3D.new()) as Lava3D
 	turned.setup(d, Ground3D.new(), w.lava_view)
 	check(turned._crusts.size() == pools.size() and not turned._crusts.any(func(m: MeshInstance3D) -> bool: return m.visible), "in the turned look each pool has a crust to show")

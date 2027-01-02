@@ -1015,7 +1015,7 @@ func _watch_armor() -> void:
 		if Gear.part_of(id) == Gear.PART_HAT:
 			note(NamesKo.hat_note(id))
 		if Gear.steady_piece(on):
-			note(NamesKo.item(id) + NamesKo.STEADY_DOES)
+			note(NamesKo.item(id) + (NamesKo.FIRE_COAT_DOES if Gear.fire_piece(on) else NamesKo.STEADY_DOES))
 		if Gear.dash_cost(on) < Config.DASH_STAMINA:
 			note(NamesKo.dash_armor_note(id))
 	_armor_seen = true

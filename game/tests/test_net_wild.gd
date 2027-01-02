@@ -468,16 +468,16 @@ func _check_rows_codec() -> void:
 	w = bytes.duplicate()
 	w[NetProtocol.ROWS_COUNT_AT] -= 1
 	bad.append([w, "a row count one fewer"])
+	# A later build's rows behind those of this table: passed over, and the rest taken.
+	for row: int in [Collection.total(), Collection.total() | NetProtocol.ROW_REGISTERED, Collection.ROWS - 1]:
+		w = delta.duplicate()
+		w[NetProtocol.ROWS_HEADER_SIZE + NetProtocol.ROWS_ROW_SIZE] = row
+		w.encode_u16(NetProtocol.ROWS_HEADER_SIZE + NetProtocol.ROWS_ROW_SIZE + 1, 9)
+		var later: NetProtocol.RowsState = NetProtocol.decode_rows(w)
+		check_eq([later.ok, later.kills, later.rows, later.registered, later.counts], [true, d.kills, d.rows.slice(0, 1), d.registered.slice(0, 1), d.counts.slice(0, 1)], "row %d, which the table does not have: passed over" % row)
 	w = delta.duplicate()
 	w[NetProtocol.ROWS_HEADER_SIZE] = Collection.total()
-	bad.append([w, "a row the table does not have"])
-	w = delta.duplicate()
-	w[NetProtocol.ROWS_HEADER_SIZE + NetProtocol.ROWS_ROW_SIZE] = Collection.total() | NetProtocol.ROW_REGISTERED
-	bad.append([w, "a registered row the table does not have"])
-	w = delta.duplicate()
-	w[NetProtocol.ROWS_HEADER_SIZE + NetProtocol.ROWS_ROW_SIZE] = Collection.ROWS - 1
-	w.encode_u16(NetProtocol.ROWS_HEADER_SIZE + NetProtocol.ROWS_ROW_SIZE + 1, 9)
-	bad.append([w, "a count on the 128th row"])
+	bad.append([w, "a row of this table behind one it does not have"])
 	w = delta.duplicate()
 	w[NetProtocol.ROWS_HEADER_SIZE + NetProtocol.ROWS_ROW_SIZE] = 1 | NetProtocol.ROW_REGISTERED
 	bad.append([w, "a row named twice"])

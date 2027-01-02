@@ -829,7 +829,7 @@ func _inputs(i: int, short: Array[Crafting.Ingredient] = []) -> void:
 		UiText.draw(self, o + Vector2i(1, 3), NamesKo.VOW_FREE, UiText.DIM)
 	var from: Array[WorldData.Chest] = Crafting.stores(r, chests)
 	var free: int = inputs_max() - inputs_shown(r)
-	for ing: Crafting.Ingredient in r.inputs:
+	for ing: Crafting.Ingredient in Crafting.as_paid(r, inventory).inputs:
 		var piece: ItemStack = Gear.to_enchant(inventory, ing.items(), r.rune, r.stone) if ing.stays else null  # R89: as worn as it is
 		var parts: Array[Array] = parts_of(r, ing, free, raw_of(r, ing) if short.is_empty() else &"")
 		free -= parts.size() - 1
