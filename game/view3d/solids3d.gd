@@ -334,6 +334,8 @@ func _sync() -> void:
 				n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			elif String(e.spec.key).begins_with("tree_"):
 				n.set_instance_shader_parameter(&"tree_tall", m.get_aabb().end.y)
+			elif e.spec.key == &"stump":
+				n.set_instance_shader_parameter(&"tree_tall", -1.0)
 			elif String(e.spec.key).begins_with("altar"):
 				n.layers = 2  # its own light throws no shadow of it (View3D's altar lamp)
 			add_child(n)

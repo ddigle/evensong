@@ -3,6 +3,7 @@ render_mode cull_back, specular_disabled, diffuse_lambert_wrap;
 #include "zone.gdshaderinc"
 #include "veins.gdshaderinc"
 #include "solid.gdshaderinc"
+#include "bark.gdshaderinc"
 // Solids: pixel textures kept crisp at any size, wind, shining panes, and a hole where the player stands behind.
 uniform sampler2D atlas : source_color, filter_linear, repeat_disable;
 uniform float fine = 1.0;    // so many px of it each way are one of the flat game's (Solids3D.wear)
@@ -47,6 +48,9 @@ void fragment() {
 	vec4 c = crisp(atlas, UV);
 	c.rgb = UV2.y > 0.0 || c.r > reddest * c.g ? c.rgb : leafy(c.rgb);    // a lamp's yellow pane is no leaf
 	vec3 w = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	if (look_dots > 1.5 && tree_tall != 0.0 && UV2.y <= 0.0) {    // a crown's leaves are marked by it: one in autumn is as brown as bark
+		c.rgb = wood_of(c.rgb, own_at, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz * mat3(MODEL_MATRIX));
+	}
 	float lamp = clamp(UV2.y * smoothstep(0.35, 1.0, shine), 0.0, 1.0);    // a lit pane takes less of the light round it: its own, right before it, would double it
 	ALBEDO = c.rgb * (1.0 - 0.16 * wet) * COLOR.r * tint * under_clouds(flat_px(w)) * (1.0 - 0.6 * lamp);
 	EMISSION = c.rgb * (max(tint - 1.0, 0.0) + (look_dots > 1.5 ? zone_steps(flat_px(w)) : zone_dots(flat_px(w), floor(UV * vec2(textureSize(atlas, 0)) / fine))) * COLOR.r) + hot(pane(c.rgb) * UV2.y * shine);
