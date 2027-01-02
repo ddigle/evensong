@@ -759,8 +759,8 @@ func _show_map(to: int) -> void:
 
 ## The view of the fight on the map that is shown, whoever runs it: alone, as a session's host or as its guest. (combat_views has only the first.)
 func combat_view_here() -> CombatView:
-	if net != null and net.client != null:
-		var his: Variant = net.client.combat_view
+	if net != null and net.role == NetSession.Role.CLIENT:  # (who plays on alone after his host has gone still has a client, and no fight in it)
+		var his: Variant = net.client.combat_view if net.client != null else null
 		return his if is_instance_valid(his) else null
 	return _combat_view_of(current_map)
 
@@ -5826,7 +5826,7 @@ func _update_trick_names() -> void:
 	for h: HereticSim in a.heretics:
 		if not a.tricks_on or praying != null:
 			break  # a priest at prayer alone is named: his flock stands close about him
-		if not h.elite or not h.alive() or (h.devout if net.client == null else h.torch) and not Snuffer.is_he(a, h):  # a procession's priest prays, he has no trick to tell (a guest is told of his torch only)
+		if not h.elite or not h.alive() or (h.torch if net.role == NetSession.Role.CLIENT else h.devout) and not Snuffer.is_he(a, h):  # a procession's priest prays, he has no trick to tell (a guest is told of his torch only)
 			continue
 		var off: float = h.pos.distance_to(player.sim_position)
 		if off > maxf(Config.HEAD_NAME_RANGE_PX, h.first_strike_px() + Config.TILE):
@@ -5840,7 +5840,7 @@ func _update_trick_names() -> void:
 	for h: HereticSim in a.heretics:
 		var node: Heretic = v.heretics.get(h.id, null)
 		if h == praying and node != null:
-			var tells: bool = a.tricks_on and h.elite and not (h.devout if net.client == null else h.torch)
+			var tells: bool = a.tricks_on and h.elite and not (h.torch if net.role == NetSession.Role.CLIENT else h.devout)
 			node.show_trick(NamesKo.SNUFFER if Snuffer.is_he(a, h) else NamesKo.at_prayer(NamesKo.trick(h) if tells else ""), true, Hud.WARN_INK)
 		elif node != null and (h.elite or node.trick_name != null):
 			node.show_trick(NamesKo.SNUFFER if Snuffer.is_he(a, h) else NamesKo.trick(h), h.id == best)
