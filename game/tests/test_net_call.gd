@@ -113,7 +113,7 @@ func _bench_rig(classes: Array[String], id: StringName = LEADER) -> Rig:
 	if id != LEADER:
 		r.host.world_progress().defeat_boss2()
 	if id == Config.CALL_DEMON:
-		r.host.world_progress().defeat_boss3()
+		r.host.world_progress().defeat(BossSim.DEMON)
 	var f: BossFight = r.host.boss_fight(WorldProgress.map_of_call(id))
 	f.frozen = true
 	f.sim.state = BossSim.State.DEAD
@@ -450,10 +450,17 @@ func _check_deeper(id: StringName) -> void:
 	var saint: bool = id == Config.CALL_SAINT
 	var map: int = Config.MAP_DUNGEON2 if saint else Config.MAP_DUNGEON3
 	var f: BossFight = r.host.boss_fight(map)
+	var poor: NetMember = hm(r, r.clients[1])  # he has crystals in the money's stead, just so many
+	for slot: int in poor.player.inventory.size():
+		poor.player.inventory.remove(slot, 999)
+	poor.player.inventory.add(&"crystal_ice", 1)
+	poor.player.inventory.add(&"crystal_earth", Config.CALL_CRYSTALS[id] - 1)
+	poor.inventory_dirty = true
+	_tick(r, 2 * r.delay + 6)
 	_pays(r, [r.clients[0], r.clients[1]], Crafting.index_of(id))
 	var both: int = _bit(PALADIN) | _bit(ARCHER)
 	check(f.called and not r.host.boss_fight().called and r.host.world_progress().paid == PackedInt32Array([0, both if saint else 0, 0 if saint else both])
-		and _money(hm(r, r.clients[1]).player) == (20 if saint else 40), "%s: two paid (%s)" % [id, r.host.world_progress().paid])
+		and _money(hm(r, r.clients[0]).player) == (20 if saint else 40) and _reward(poor.player) == [0, 0] and _reward(r.clients[1].s.local.player) == [0, 0], "%s: two paid, one in crystals (%s)" % [id, r.host.world_progress().paid])
 	check(not _heard[103].is_empty() and _heard[103].all(func(n: Array) -> bool: return n[3] == map), "%s: and it is said of that dungeon (%s)" % [id, _heard[103]])
 	var theirs: WorldProgress = r.clients[0].s.client.progress
 	check(theirs.heard_calls == 1 << WorldProgress.boss_of_call(id) and theirs.call_refusal(id, PALADIN) == Crafting.WHY_CALL_PAID, "%s: a guest's bench knows" % id)

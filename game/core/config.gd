@@ -1851,7 +1851,7 @@ const ALTAR_UPGRADE_RECIPES: Array = [["relic", ALTAR_UPGRADE, 1, [[BOSS_RELIC, 
 const ALTAR_UPGRADE2: StringName = &"altar_upgrade2"
 const ALTAR_UPGRADE_FROM: Dictionary[StringName, int] = {ALTAR_UPGRADE: 0, ALTAR_UPGRADE2: 1}
 const ALTAR_CLEANSE_TIER: int = 2
-## Calling a dead boss back (● docs/design/spine.md 4: 40 / 80 money, 4 of the stage's ore and a crystal, no relic; the rules docs/design/foes.md 3):
+## Calling a dead boss back (● docs/design/spine.md 4: 40 / 80 / 160 money, 4 of the stage's ore and a crystal, no relic; the rules docs/design/foes.md 3):
 ## relic bench rows without an item out, shown once that boss was killed. BOSS_CALL_REWARD: [item, count] rows for the one who paid.
 const CALL_LEADER: StringName = &"call_leader"
 const CALL_SAINT: StringName = &"call_saint"
@@ -1860,6 +1860,9 @@ const CALL_DEMON: StringName = &"call_demon"
 const VOW_AGAIN_TICKS: int = 120
 const VOW_AGAIN_TILES: float = 2.5
 const CALL_RECIPES: Array = [["relic", CALL_LEADER, 1, [[&"money", 40]]], ["relic", CALL_SAINT, 1, [[&"money", 80]]], ["relic", CALL_DEMON, 1, [[&"money", 160]]]]
+## Who is short of that money pays so many crystals in its stead, whichever he has the most of first (Crafting.as_paid): ● 2027-01-02 the saint's 80 or 4; the
+## others' at the same 20 money a crystal (○ 총괄).
+const CALL_CRYSTALS: Dictionary[StringName, int] = {CALL_LEADER: 2, CALL_SAINT: 4, CALL_DEMON: 8}
 const BOSS_CALL_REWARD: Dictionary[StringName, Array] = {
 	CALL_LEADER: [[&"ore_iron", 4], [ANY_CRYSTAL, 1]], CALL_SAINT: [[&"ore_silver", 4], [ANY_CRYSTAL, 1]],
 	CALL_DEMON: [[&"ore_third", 4], [ANY_CRYSTAL, 1]]}

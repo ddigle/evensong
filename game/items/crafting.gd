@@ -1362,7 +1362,8 @@ static func _refusal(r: Recipe, class_id: String, inv: Inventory, progress: Worl
 		return WHY_VOW_HELD  # a boss's too, whose call was paid with it: of the rows of that call only this one is his
 	if not r.call.is_empty():
 		var no: String = progress.call_refusal(r.call, class_id) if progress != null else WHY_NO_CALL
-		return no if not no.is_empty() else (WHY_MISSING if have_input(inv, r.inputs[0]) < r.inputs[0].count else "")
+		var price: Ingredient = as_paid(r, inv).inputs[0]
+		return no if not no.is_empty() else (WHY_MISSING if have_input(inv, price) < price.count else "")
 	if r.tomb or r.day:
 		return ""
 	if not unlocked(r, inv):
@@ -1446,7 +1447,7 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 		if progress.fight_for(r.call) == null:  # a guest's: his host has it (no refusal to him), here nothing would stand up for the money
 			o.why = WHY_NO_CALL
 			return o
-		_take_inputs(r, inv)
+		_take_inputs(as_paid(r, inv), inv)
 		o.first = progress.pay_call(r.call, class_id)
 		o.item = r.call
 		o.count = 1
@@ -1525,6 +1526,30 @@ static func _make(r: Recipe, inv: Inventory, chests: Array[WorldData.Chest]) -> 
 	var left: int = inv.add(r.output, r.out_count, r.out_grade)
 	assert(left == 0, "refusal() checked the room")
 	return stored
+
+
+## Row `r` as it is paid for out of `inv` now: itself, or, a boss's call he is short of money for, one for crystals in its stead if he has those
+## (Config.CALL_CRYSTALS). Short of both, the money's.
+static func as_paid(r: Recipe, inv: Inventory) -> Recipe:
+	if r.call.is_empty() or inv == null or have_input(inv, r.inputs[0]) >= r.inputs[0].count:
+		return r
+	var kinds: Array[StringName] = Element.CRYSTALS.duplicate()
+	kinds.sort_custom(func(a: StringName, b: StringName) -> bool:
+		var of_a: int = inv.count_of(a)
+		var of_b: int = inv.count_of(b)
+		return of_a > of_b or of_a == of_b and Element.CRYSTALS.find(a) < Element.CRYSTALS.find(b))
+	var crystals: Ingredient = Ingredient.new(kinds[0], Config.CALL_CRYSTALS[r.call])
+	crystals.others.append_array(kinds.slice(1))
+	if have_input(inv, crystals) < crystals.count:
+		return r
+	var out: Recipe = Recipe.new()
+	out.id = r.id
+	out.station = r.station
+	out.output = r.output
+	out.call = r.call
+	out.vow = r.vow
+	out.inputs.append(crystals)
+	return out
 
 
 ## Takes `r`'s inputs (checked before): each from the stacks `plan` names, read anew here. Returns how many came out of `chests`. `trial`: what

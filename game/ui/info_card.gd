@@ -619,13 +619,15 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	var which: bool = cut != null and Crafting.two_for(r, inv)
 	var over: bool = cut != null and r.rune > 0 and Talents.fits(cut.id, cut.rune)
 	var block: Array = []
-	for one: Crafting.Ingredient in r.inputs:
+	for one: Crafting.Ingredient in Crafting.as_paid(r, inv).inputs:
 		var i: Crafting.Ingredient = Crafting.input_of(one, batch.times) if sums and batch != null else one
 		var have: int = Crafting.have_input(inv, i, chests)
 		if have == 0 and not steps.is_empty() and Crafting.made_here(r, one) != null:
 			continue  # all of it is made first: its line below says how many
 		var color: Color = BAD if have < i.count and held_up.has(one) else UiText.INK
 		var says: PackedStringArray = [NamesKo.cuts_into(cut, inv)] if which and over and one == r.inputs[0] else _material(inv, i, chests)
+		if not r.call.is_empty() and have < i.count:
+			says[0] += NamesKo.or_crystals(r, inv)
 		block.append([says[0], color])
 		if says.size() > 1:
 			c.blocks.append(block)

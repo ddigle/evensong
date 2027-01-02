@@ -1144,6 +1144,12 @@ func _set_up(f: BossFight, map: int) -> BossFight:
 	return a.boss
 
 
+func _away(inv: Inventory, id: StringName, n: int) -> void:
+	for slot: int in inv.size():
+		if n > 0 and inv.stack_at(slot) != null and inv.stack_at(slot).id == id:
+			n -= inv.remove(slot, n)
+
+
 func _check_called_back() -> void:
 	for id: StringName in WorldProgress.CALLS:
 		var which: int = WorldProgress.boss_of_call(id)
@@ -1214,7 +1220,7 @@ func _check_called_back() -> void:
 		f = main.arenas[map].boss
 		progress = main.world_progress()
 		inv = main.player.inventory
-		check(f.called and f.sim.state == BossSim.State.SLEEP and [progress.boss_defeated, progress.boss2_defeated, progress.boss3_defeated][which], "opened again: it still waits")
+		check(f.called and f.sim.state == BossSim.State.SLEEP and WorldProgress.won(main.worlds[Config.MAP_SURFACE].data, BossSim.WHO[which]), "opened again: it still waits")
 		check_eq([progress.paid_by(WorldProgress.boss_of_call(id)), Crafting.refusal(r, "paladin", inv, progress)], [1 << Config.CLASSES.find("paladin"), Crafting.WHY_CALL_PAID],
 			"and who paid is known")
 		# A session's fight on the same file waits there too; what it writes is what it was given.
@@ -1254,6 +1260,22 @@ func _check_called_back() -> void:
 		check(f.defeated() and not f.called and inv.count_of(ore) == ore_before + 4 and crystals == 1 and inv.count_of(relic) == 0
 			and progress.calls == calls + 1, "killed again: 4 ore, a crystal, no relic, the world to save (%d, %d)" % [inv.count_of(ore) - ore_before, crystals])
 		check_eq(Crafting.refusal(r, "paladin", inv, progress), "", "and it may be called again")
+		# Short of the money, crystals: of the kind he has the most of first. Short of those too, the money is asked for.
+		var n: int = Config.CALL_CRYSTALS[id]
+		for c: StringName in Element.CRYSTALS:
+			_away(inv, c, inv.count_of(c))
+		_away(inv, ItemDB.MONEY, inv.count_of(ItemDB.MONEY) - r.inputs[0].count + 1)
+		inv.add(&"crystal_earth", n - 1)
+		check(Crafting.as_paid(r, inv) == r and Crafting.refusal(r, "paladin", inv, progress) == Crafting.WHY_MISSING and NamesKo.call_cost(r, inv) == "%d닢" % (40 << which), "%s: a coin and a crystal short" % id)
+		check(str(InfoCard.of_recipe(r, "paladin", inv, progress).blocks).contains(" %d/%d · 결정 %d/%d" % [(40 << which) - 1, 40 << which, n - 1, n]), "%s: the card says how short of both" % id)
+		inv.add(&"crystal_fire", 1)
+		check_eq([Crafting.as_paid(r, inv).inputs[0].items()[0], Crafting.as_paid(r, inv).inputs[0].count, NamesKo.call_cost(r, inv)], [&"crystal_earth" if n > 2 else &"crystal_fire", n, "결정 %d개" % n], "%s: %d crystals in its stead" % [id, n])
+		inv.add(&"crystal_earth", 2)
+		check(Crafting.craft(r, "paladin", inv, progress).ok() and f.called and [inv.count_of(&"crystal_earth"), inv.count_of(&"crystal_fire"), inv.count_of(ItemDB.MONEY)]
+			== [1, 1, (40 << which) - 1], "%s: called for them alone" % id)
+		f.sim.state = BossSim.State.DEAD
+		f.called = false
+		progress.set_paid(which, 0)
 		f.call_back()
 		f.players_now = func() -> Array[Player]: return [] as Array[Player]
 		f.pending_edits.clear()

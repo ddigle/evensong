@@ -682,10 +682,10 @@ const VOW_ROWS: Dictionary[StringName, String] = {&"few_wounds": "덜 맞기 다
 const VOW_DOES: String = "{asks}. 지키면 {weapon}에 '{name}' 이름만 붙습니다."  # a name for the one he has: no other weapon, and none stronger
 ## By the door of a boss who fell with the vow on him broken (Main._press_again; PROVISIONAL words): what F does, once and once more; what the first says, and short of money.
 ## Once a friend has called him back he pays for his own alone: PROMPT_AGAIN's last, AGAIN_JOIN.
-const PROMPT_AGAIN: Array[String] = ["깨진 {row} 다시 하기 · {price}닢", "{price}닢 내고 다시 부르기", "{price}닢 내고 함께하기"]
-const AGAIN_OFFER: String = "다시 부릅니다: {asks} · {price}닢 · 한 번 더 누르세요"
-const AGAIN_JOIN: String = "함께합니다: {asks} · {price}닢 · 한 번 더 누르세요"
-const AGAIN_SHORT: String = "다시 부르는 데 {price}닢이 듭니다 · 지금 {have}닢"
+const PROMPT_AGAIN: Array[String] = ["깨진 {row} 다시 하기 · {price}", "{price} 내고 다시 부르기", "{price} 내고 함께하기"]
+const AGAIN_OFFER: String = "다시 부릅니다: {asks} · {price} · 한 번 더 누르세요"
+const AGAIN_JOIN: String = "함께합니다: {asks} · {price} · 한 번 더 누르세요"
+const AGAIN_SHORT: String = "다시 부르는 데 {price}닢이나 결정 {crystals}개가 듭니다 · 지금 {have}닢"
 const VOW_TAKEN: String = "다짐: {asks} · 깨지면 이번에는 이름만 못 얻습니다"  # one try with each call (the bench: the boss waits already), and nothing else is lost
 const VOW_DOES_SHORT: String = "{asks}. 지키면 '{name}' 이름만 붙습니다."  # in a session, whose card has more to ask (VOW_SHARE_SHORT)
 const VOW_DOES_STILL: String = "{asks}. 지키면 {weapon}에 '{name}' 이름만 붙고, 못 지켜도 보상은 그대로입니다."  # where the card has the room (InfoCard.vow_words)
@@ -934,7 +934,7 @@ static func recipe(r: Crafting.Recipe) -> String:
 	if not r.call.is_empty() and not r.vow.is_empty():
 		return "%s · %s" % [BOSS_NAMES[r.call].get_slice(" ", 1), VOW_ROWS[r.vow]]  # its row's name: the card is that row's
 	if not r.call.is_empty():
-		return BOSS_NAMES[r.call] + " 다시 부르기"
+		return BOSS_NAMES[r.call] + (" 부르기" if r.call == Config.CALL_DEMON else " 다시 부르기")  # as much as the card has room for; 임시, with his name
 	if r.tomb:
 		return VOW_ROW_TOMB
 	if r.day:
@@ -1049,6 +1049,17 @@ static func vow_does(words: String, r: Crafting.Recipe, class_id: String) -> Str
 	return words.format({"asks": vow_asks(r.vow, class_id), "weapon": item(Vow.silver(class_id)), "name": VOWS[r.vow]})
 
 
+## Beside the money one is short of for the call `r`: what would do in its stead.
+static func or_crystals(r: Crafting.Recipe, inv: Inventory) -> String:
+	return " · 결정 %d/%d" % [Element.CRYSTALS.reduce(func(n: int, id: StringName) -> int: return n + inv.count_of(id), 0), Config.CALL_CRYSTALS[r.call]]
+
+
+## What `inv` pays for the call `r` now (Crafting.as_paid).
+static func call_cost(r: Crafting.Recipe, inv: Inventory) -> String:
+	var i: Crafting.Ingredient = Crafting.as_paid(r, inv).inputs[0]
+	return ("%d닢" if i.item == ItemDB.MONEY else "결정 %d개") % i.count
+
+
 ## 2-3: what making `r` gives (an upgrade: how far the light will reach; ● R79: the second cleans the land the new light takes in).
 static func recipe_does(r: Crafting.Recipe, class_id: String = "") -> String:
 	if r.day:
@@ -1096,6 +1107,7 @@ const HINT_TALENT: String = "{kind} 재능을 모루에서 은 {part}에 새깁�
 const HINT_STONE: String = "상인의 {stone} · 모루에서 장비에 박기 · {price}닢"
 const HINT_NAME: String = "{weapon}의 {which} 이름 · {how}"
 const HINT_NAME_PRICE: String = HINT_NAME + " · {price}닢"
+const HINT_NAME_CRYSTALS: String = "{weapon}의 {which} 이름 · 성물 제작대 · 결정 {crystals}개"
 const HINT_NAME_SHORT: String = "{weapon}의 {which} 이름 · 성물 제작대 · {money}/{price}닢"  # with all of {how} it would be too wide
 
 
@@ -1109,9 +1121,9 @@ static func hint_stone(stone: int) -> String:
 	return HINT_STONE.format({"stone": item(id), "price": Shop.price_of(id)})
 
 
-## `named`: he has one by a vow.
-static func hint_name(weapon: String, price: int, money: int, named: bool = false) -> String:
-	return (HINT_NAME if price == 0 else HINT_NAME_PRICE if money >= price else HINT_NAME_SHORT).format({"weapon": weapon, "which": "다음" if named else "새", "how": SILVER_AT_BENCH, "price": price, "money": money})
+## `named`: he has one by a vow. `crystals`: he is short of money, and has so many to pay with in its stead.
+static func hint_name(weapon: String, price: int, money: int, named: bool = false, crystals: int = 0) -> String:
+	return (HINT_NAME if price == 0 else HINT_NAME_PRICE if money >= price else HINT_NAME_CRYSTALS if crystals > 0 else HINT_NAME_SHORT).format({"crystals": crystals, "weapon": weapon, "which": "다음" if named else "새", "how": SILVER_AT_BENCH, "price": price, "money": money})
 
 
 ## The same as the row under the next step's line.

@@ -1615,14 +1615,13 @@ func _vow_again() -> bool:
 ## asked for the plain call, as by the bench's row (craft_row), and his word that it was paid takes the vow (_call_paid).
 func _press_again() -> void:
 	var r: Crafting.Recipe = Crafting.recipe(vow.again)
-	var price: int = call_price(vow.again)
-	var money: int = Shop.money_in(player.inventory)
-	if money < price:
-		say_refused_text(NamesKo.AGAIN_SHORT.format({"price": price, "have": money}))
+	var due: Crafting.Ingredient = Crafting.as_paid(r, player.inventory).inputs[0]
+	if Crafting.have_input(player.inventory, due) < due.count:
+		say_refused_text(NamesKo.AGAIN_SHORT.format({"price": due.count, "crystals": Config.CALL_CRYSTALS[r.call], "have": Shop.money_in(player.inventory)}))
 		return
 	if _again_sure == 0:
 		_again_sure = Config.TOMB_SURE_TICKS
-		_again_says = (NamesKo.AGAIN_JOIN if boss_fight().called else NamesKo.AGAIN_OFFER).format({"asks": NamesKo.vow_asks(r.vow, player.class_id()), "price": price})
+		_again_says = (NamesKo.AGAIN_JOIN if boss_fight().called else NamesKo.AGAIN_OFFER).format({"asks": NamesKo.vow_asks(r.vow, player.class_id()), "price": NamesKo.call_cost(r, player.inventory)})
 		hud.note(_again_says, Config.NOTE_GOAL_MS)
 		return
 	if _again_sure > Config.TOMB_SURE_TICKS - Tomb.SURE_FROM_TICKS:
@@ -1927,7 +1926,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 				return PackedStringArray([f, NamesKo.PROMPT_TOMB_EMPTY[1 if _tomb_offer > 0 else 0]])
 			return PackedStringArray([f, NamesKo.PROMPT_TOMB[1 if _tomb_sure > 0 else 0]])
 		FKey.Does.AGAIN:
-			return PackedStringArray([f, NamesKo.PROMPT_AGAIN[0 if _again_sure == 0 else 2 if boss_fight().called else 1].format({"row": NamesKo.VOW_ROWS[vow.again], "price": call_price(vow.again)})])
+			return PackedStringArray([f, NamesKo.PROMPT_AGAIN[0 if _again_sure == 0 else 2 if boss_fight().called else 1].format({"row": NamesKo.VOW_ROWS[vow.again], "price": NamesKo.call_cost(Crafting.recipe(vow.again), player.inventory)})])
 		FKey.Does.PICK_UP:
 			cell = FKey.take_cell(p, cell)  # R82 (night-1)
 			var on: int = d.get_value(WorldData.Layer.PLACEABLE, cell)
@@ -6148,7 +6147,7 @@ func _after_silver(up: bool) -> String:
 			return NamesKo.hint_talent(kind)
 		if not _named_by_vow():
 			name_row = _name_row(false)
-			if not name_row.is_empty() and Shop.money_in(player.inventory) >= call_price(_next_silver()):
+			if not name_row.is_empty() and (Shop.money_in(player.inventory) >= call_price(_next_silver()) or _crystals_due(_next_silver()) > 0):
 				return name_row
 	elif player.data.map_id != Config.MAP_DUNGEON2:
 		return ""
@@ -6179,7 +6178,15 @@ func _name_row(named: bool) -> String:
 	var price: int = call_price(next)
 	if not Config.VOWS.has(next) or price > 0 and not world_progress().call_refusal(Vow.boss_of(next), player.class_id()).is_empty():
 		return ""
-	return NamesKo.hint_name(NamesKo.item(Vow.silver(player.class_id())), price, Shop.money_in(player.inventory), named)
+	return NamesKo.hint_name(NamesKo.item(Vow.silver(player.class_id())), price, Shop.money_in(player.inventory), named, _crystals_due(next))
+
+
+## How many crystals he would pay for vow `id`'s call, short of its money (0: none are paid, or he has not so many).
+func _crystals_due(id: StringName) -> int:
+	if call_price(id) == 0:
+		return 0
+	var due: Crafting.Ingredient = Crafting.as_paid(Crafting.recipe(id), player.inventory).inputs[0]
+	return due.count if due.item != ItemDB.MONEY else 0
 
 
 ## The last of all the row has to say (after _tower_says), to who has a name by a vow and the whole suit of silver: the next he has not got, till he has them all. Not
