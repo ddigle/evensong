@@ -739,21 +739,44 @@ static func on_ground(p: Player, id: StringName, cursor: Vector2) -> Vector2:
 	var a: Arena = p.arena_provider.call() if p.arena_provider.is_valid() else null
 	if a == null or id == POTION_THROW and s != null and throw_picks_ally(s.id):
 		return cursor
+	var feet: Vector2 = foe_at(a, cursor)
+	return (feet if feet != Vector2.INF else cursor).round()
+
+
+## The feet of the foe on whose body point `cursor` is, of two there the one in front (INF: nobody's); `reach`: only of those a melee blow of so many px from
+## the feet at `from` meets, turned to them. `near`: or so many px beside a body as the camera sees it, `cursor` being the ground there (MapCam.along: what is just over a
+## head is far behind him), of two the one it is nearer to.
+static func foe_at(a: Arena, cursor: Vector2, from: Vector2 = Vector2.INF, reach: float = 0.0, near: float = 0.0) -> Vector2:
 	var under: PackedVector2Array = []
+	var beside: PackedFloat32Array = []
+	var seen: float = MapCam.now.rise / MapCam.now.along if near > 0.0 else 1.0
+	if a == null:
+		return Vector2.INF
 	for h: HereticSim in a.heretics:
-		if h.open() and _on_body(cursor, h.pos, Config.BODY_HIT_RADIUS_PX, Config.BODY_HIT_HEIGHT_PX):
+		var off: float = _beside_body(cursor, h.pos, Config.BODY_HIT_RADIUS_PX, Config.BODY_HIT_HEIGHT_PX, seen)
+		if h.open() and off <= near and _meets(a, from, h.pos, reach):
 			under.append(h.pos)
+			beside.append(off)
 	for c: CreatureSim in a.hunted():
-		if c.alive() and _on_body(cursor, c.pos, c.num_f("hit_radius_px"), c.num_f("hit_height_px")):
+		var off: float = _beside_body(cursor, c.pos, c.num_f("hit_radius_px"), c.num_f("hit_height_px"), seen)
+		if c.alive() and off <= near and _meets(a, from, c.pos, reach):
 			under.append(c.pos)
+			beside.append(off)
 	var leader: BossSim = a.boss.sim if a.boss != null else null
-	if leader != null and leader.open_to_hits() and _on_body(cursor, leader.pos, leader.own("hit_radius_px"), leader.own("hit_height_px")):
-		under.append(leader.pos)
-	var feet: Vector2 = cursor
+	if leader != null and leader.open_to_hits():
+		var off: float = _beside_body(cursor, leader.pos, leader.own("hit_radius_px"), leader.own("hit_height_px"), seen)
+		if off <= near and _meets(a, from, leader.pos, reach + leader.own("melee_bonus_px")):
+			under.append(leader.pos)
+			beside.append(off)
+	var best: int = -1
 	for i: int in under.size():
-		if i == 0 or (under[i] - feet).dot(Combat.lifted(1.0)) < 0.0:
-			feet = under[i]
-	return feet.round()
+		if best < 0 or beside[i] < beside[best] or beside[i] == beside[best] and (under[i] - under[best]).dot(Combat.lifted(1.0)) < 0.0:
+			best = i
+	return under[best] if best >= 0 else Vector2.INF
+
+
+static func _meets(a: Arena, from: Vector2, feet: Vector2, reach: float) -> bool:
+	return from == Vector2.INF or Combat.melee_hits(a.data, from, feet - from, feet, reach, 360.0)
 
 
 ## Light and mist to stand in: put down where friends are, who may stand behind a foe.
@@ -761,11 +784,11 @@ static func _for_friends(id: StringName) -> bool:
 	return id == HEALING_MIST or id == ROSE_WINDOW
 
 
-## Whether `at` is on the body, `radius` px either side and `high` px up, of who stands at `feet`.
-static func _on_body(at: Vector2, feet: Vector2, radius: float, high: float) -> bool:
+## How many px `at` is beside the body, `radius` px either side and `high` px up, of who stands at `feet`; 0: on it. `seen`: how far up him a px of the ground behind him is.
+static func _beside_body(at: Vector2, feet: Vector2, radius: float, high: float, seen: float) -> float:
 	var off: Vector2 = at - feet
-	var up: float = off.dot(Combat.lifted(1.0))
-	return absf(off.cross(Combat.lifted(1.0))) <= radius and up >= 0.0 and up <= high
+	var up: float = off.dot(Combat.lifted(1.0)) * seen
+	return Vector2(maxf(absf(off.cross(Combat.lifted(1.0))) - radius, 0.0), maxf(maxf(-up, up - high), 0.0)).length()
 
 
 # --- landing ------------------------------------------------------------------------------------------------

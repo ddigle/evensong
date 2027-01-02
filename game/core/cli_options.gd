@@ -136,6 +136,7 @@ extends RefCounted
 ##   --test-draw=<off|all|near|held>  whether his own arrow goes with the mouse until it leaves the string (DrawAim): not at all (it flies where he pressed),
 ##                                all the way, no further than 45 degrees from the press, or not in the last tenth of a second (as without it, and a
 ##                                session's guest with all or near)
+##   --test-close=<off|foe|mark>  a melee blow with the mouse on a foe it reaches: to the mouse, as before; to his feet; and the tip at his feet turns with it (CloseAim)
 ##   --test-thief                 play the thief (Thief), alone: nothing is saved, the screen says so all the while, and the flags that open or join a
 ##                                session, a world or a character or choose a class are refused beside it
 ## M9c (a host: its members):
@@ -345,6 +346,7 @@ var test_choice: bool = false
 var test_choice_dark: bool = false
 ## A DrawAim.Follow, -1 as nobody said one (DrawAim.FOLLOWS).
 var test_draw: int = -1
+var test_close: CloseAim.Way = CloseAim.Way.FOE
 ## docs/design/combat.md "시프": play the thief (Thief), alone, on a world that is never saved.
 var test_thief: bool = false
 ## M9c, test only (the host): each named class's meter starts at that value when it joins (--test-start-resource).
@@ -1062,6 +1064,11 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.test_draw = DrawAim.WORDS[value]
 				else:
 					o.errors.append("%s: expected --test-draw=<off|all|near|held>" % raw)
+			"test-close":
+				if CloseAim.WORDS.has(value):
+					o.test_close = CloseAim.WORDS[value]
+				else:
+					o.errors.append("%s: expected --test-close=<off|foe|mark>" % raw)
 			"test-thief":
 				o.test_thief = true
 			"test-start-resource":

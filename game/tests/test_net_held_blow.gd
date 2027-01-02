@@ -7,10 +7,47 @@ const TICKS: int = 900
 func run() -> Array[String]:
 	for delay: int in [0, 3, 5] as Array[int]:
 		await _check_meets(delay)
+	await _check_close(4)
 	for delay: int in [4, 9] as Array[int]:
 		await _check_first_blow(delay)
 		await _check_revives_in_fight(delay)
 	return failures
+
+
+## A guest's blow with the mouse on the head of one right beside him goes to that one's feet as he sees them (CloseAim), and the host has it go that way.
+func _check_close(delay: int) -> void:
+	var r: Rig = _rig("cleric")
+	r.delay = delay
+	await await_frames(1)
+	r.s.local.player.teleport(r.surface.data.altar_center_px())
+	var at: Vector2 = spot(r)
+	var c: Client = _join(r, 101, "paladin", at)
+	_tick(r, 12 + 2 * delay)
+	var stands: Vector2 = at + Combat.lifted(1.0).orthogonal() * 18.0
+	var h: HereticSim = (r.host.arenas[Config.MAP_SURFACE] as Arena).spawn_heretic(stands)
+	h.cooldown = 1000000
+	var me: Player = c.s.local.player
+	var there: Player = hm(r, c).player
+	var nc: NetCombat = c.s.client.combat
+	me.arena_provider = func() -> Arena: return nc.arena
+	var most: int = h.hp
+	var began: Array[int] = []
+	for t: int in 70 + 4 * delay:
+		h.pos = stands
+		there.vitals.hp = Config.PLAYER_HP_MAX
+		var a: NetBot.Action = swing_at(stands + Combat.lifted(25.0))
+		a.use_held = false
+		a.use_pressed = t == 20 + 2 * delay
+		c.action = a
+		_tick(r)
+		nc.sample(float(r.s.tick - delay), SessionClient.interp_delay_ticks())
+		for p: Player in [me, there] as Array[Player]:
+			if p.action_anim >= 0 and p.action_tick == 1:
+				began.append(p.action_aim)
+	var to: int = Combat.aim_code(stands - there.sim_position)
+	check(began.size() == 2 and began.all(func(way: int) -> bool: return absi(wrapi(way - to, -128, 128)) <= 2), "his swing and the host's go to the foe's feet (%s, %d)" % [began, to])
+	check(h.hp < most, "and it meets him")
+	_free_rig(r)
 
 
 ## "싸우면서 일으키기": a guest with the attack held down gets up the one who is down beside him: the cleric with a tap of F in the middle of a blow, another with F held,

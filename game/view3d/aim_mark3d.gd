@@ -61,6 +61,7 @@ var way: int = -1  ## the tip's, one of WAYS on the picture (0 right, clockwise)
 var kept: int = -1  ## the hollow tip's (-1: none, or the tip itself goes there)
 var _rings: Dictionary[Vector2i, ImageTexture] = {}  # by the way and the ring's half height
 var _mats: Array[ShaderMaterial] = []
+var _turned: float = 0.0  # so far the tip is from the mouse by now (tip_way)
 var _drawn: Dictionary[MeshInstance3D, Array] = {}  # of each outline, what its picture was made for
 
 
@@ -116,7 +117,7 @@ func follow(p: Player, hero: Vector2, target: TargetMarker, top: Vector3, a: Are
 	var puts: bool = here and place.has_area()
 	if puts:
 		shown = What.TILE
-	way = seen_way(Combat.aim_vector(code(p))) if shown == What.WAY else -1
+	way = seen_way(tip_way(p, get_process_delta_time())) if shown == What.WAY else -1
 	# He walks with the stick let go, so his mark is off (TargetMarker): the hollow tip is there all the same, alone. In the skill itself the whole one goes there.
 	var skills_go: Vector2 = Pad.kept_way() if here and p.action_skill.is_empty() else Vector2.ZERO
 	kept = seen_way(skills_go) if skills_go != Vector2.ZERO else -1
@@ -220,7 +221,15 @@ static func on_a_tile(inv: Inventory, item: StringName) -> bool:
 
 ## The aim code of what he does, or would now (Player.make_frame).
 static func code(p: Player) -> int:
-	return p.action_aim if p.action_anim >= 0 else p.aims()
+	return p.action_aim if p.action_anim >= 0 else p.blows()
+
+
+## The way the tip goes: the mouse's, turned a little in every frame to the foe it is on if that is asked for (CloseAim.Way.MARK).
+func tip_way(p: Player, delta: float) -> Vector2:
+	var to_mouse: Vector2 = Combat.aim_vector(p.points())
+	var all: float = to_mouse.angle_to(Combat.aim_vector(code(p))) if CloseAim.way == CloseAim.Way.MARK else 0.0
+	_turned = move_toward(_turned, all, PI / 4.0 / CloseAim.TURN_TICKS * Config.NET_TICK_RATE * delta)
+	return to_mouse.rotated(_turned)
 
 
 ## Which of the WAYS on the picture `over` the ground goes.
