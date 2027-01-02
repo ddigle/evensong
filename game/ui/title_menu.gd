@@ -190,6 +190,7 @@ func _process(delta: float) -> void:
 	if screen != Screen.NEW_CHARACTER or _preview == null or _preview.tall == null:
 		return
 	_walked += Vector2.DOWN * MAKER_WALK * delta
+	_preview.tall.gait.used = MAKER_WALK
 	_preview.tall.went(_walked, delta, Vector2.DOWN, false)
 
 

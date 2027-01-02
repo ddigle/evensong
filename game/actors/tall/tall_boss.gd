@@ -43,6 +43,8 @@ static func tells(s: TallSheet, who: StringName) -> bool:
 func show_sim(b: BossSim, side: int, off: Vector2) -> void:
 	if _was != Vector2.INF:
 		gait.went(b.pos - _was, float(CombatView.steps) / Config.NET_TICK_RATE, Vector2(PlayerSim.facing_vector(b.facing)))
+	else:
+		gait.used = b.speed()
 	_was = b.pos
 	var name_of: StringName = sheet.shows(_does(b))
 	var m: TallSheet.Move = sheet.moves[name_of]
