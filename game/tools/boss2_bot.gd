@@ -1,7 +1,7 @@
 extends "res://tools/fight_bot.gd"
 ## One player alone against the corrupted saint (Config.BOSS2) or, with --boss=leader, the heretics' leader in the first dungeon (Config.BOSS), or, with
 ## --boss=demon, the third dungeon's (Config.BOSS3), to tune their HP: he starts beside it, it wakes, and the time counts from there.
-##   godot --headless --path game --script res://tools/boss2_bot.gd -- [--boss=saint|leader|demon] [--hp=2100] [--water=3] [--heeds=slam,cross] [--max-seconds=600] (and fight_bot.gd's flags)
+##   godot --headless --path game --script res://tools/boss2_bot.gd -- [--boss=saint|leader|demon] [--hp=2100] [--water=3] [--heeds=slam,cross] [--digs] [--max-seconds=600] (and fight_bot.gd's flags)
 ## Its lines end with what is left of it, when (seconds) it was at half its health, the blows it took and how often it was left alone and healed (such a
 ## fight's time says nothing), what the vows on it ask (Config.VOWS): the blows he took and those he dashed through, as the vow counts them (since it woke last, and the one that felled him is not in), then what each of its attacks cost him (by=attack:blows/HP lost; others: the called ones, and what the arena counts, a
 ## pool's pulses too) and the last that hurt him, and what the screen says felled him (Player.felled_by) and cost him the most, where it says so (Player.worst). --water: holy water. --heeds: those of its attacks that an ordinary hand minds every time, whatever --minds says
@@ -9,7 +9,9 @@ extends "res://tools/fight_bot.gd"
 ##
 ## Besides what every bot's player does he sees the warnings of the leader's own (circles, beams, fire bolts, the blow round itself, the pillars), keeps
 ## out of its pools, steps back while the saint stands on one so that it walks off it (or pours holy water there), and holds his blow while it is about to
-## start something. The called ones go first. The miner brings the pillars down on it.
+## start something. The called ones go first. The miner works on a pillar he happens to stand at, and on the nearest while the saint is on a pool. --digs: he
+## fells them himself, one at a time: he leaves it a blow from falling and fights beside it till the boss is under it, and where one swing or skill reaches both
+## he takes that way. pillars= how many he broke/how many came down on the boss.
 
 const NEAR_MELEE: float = 100.0  # a called one within this goes before the leader
 const NEAR_RANGED: float = 140.0
@@ -20,12 +22,14 @@ const LEADERS: Dictionary[String, int] = {"called": 0, "own": 8, "cleave": 8, "b
 const DEMONS: Dictionary[String, int] = {"called": 0, "own": 8, "crush": 8, "embers": 4, "fan": 5, "debris": 6}
 const HEEDS: Dictionary[String, Dictionary] = {"leader": LEADERS, "saint": SAINTS, "demon": DEMONS}
 const MAPS: Dictionary[String, int] = {"leader": Config.MAP_DUNGEON, "saint": Config.MAP_DUNGEON2, "demon": Config.MAP_DUNGEON3}
+const LURE_COST: float = 0.05  # a px from the pillar that waits for the boss, where he picks his place
 const CLOSE_PX: float = 60.0  # who shoots minds the leader's own blow from here on
 
 var boss: String = "saint"
 var boss_hp: int = 0
 var water: int = Config.BOSS2_TEST_KIT[&"holy_water"]
 var heeds: PackedStringArray = []
+var digs: bool = false
 
 
 func _init() -> void:
@@ -47,6 +51,9 @@ func own_flag(flag: String, value: String) -> bool:
 		"--heeds":
 			heeds = value.split(",", false)
 			return not heeds.is_empty()
+		"--digs":
+			digs = true
+			return true
 		"--max-seconds":
 			max_seconds = value.to_int()
 			return max_seconds > 0
@@ -87,6 +94,7 @@ func set_up(a: Arena, p: Player, _world_seed: int) -> String:
 
 func player(main: Main, a: Arena, p: Player, hand: String, gear: String, world_seed: int) -> PlayerBot:
 	var b: BossPlayer = BossPlayer.new(main, a, p, hand, gear, world_seed)
+	b.digs = digs
 	for one: String in heeds:
 		var kind: int = HEEDS[boss][one]
 		b.heeds.append(kind)
@@ -109,7 +117,7 @@ func each_tick(a: Arena, bot: PlayerBot) -> void:
 	b.name_blows()
 	var id: int = b.player().get_instance_id()
 	b.fight.note = ("" if boss != "demon" else "fires=%d doused=%d smothered=%d kept=%d capped=%d " % [f.stat("fires"), a.stat("fires_doused"), f.stat("fires_smothered"),
-		f.stat("fires_kept_off"), f.stat("fires_capped")]) + "boss_hp=%d half_at=%.0f hits=%d resets=%d blows=%d near=%d by=%s last=%s felled=%s worst=%s" % [f.sim.hp, b.half_at, f.stat("boss_hits"), f.stat("resets"),
+		f.stat("fires_kept_off"), f.stat("fires_capped")]) + "pillars=%d/%d boss_hp=%d half_at=%.0f hits=%d resets=%d blows=%d near=%d by=%s last=%s felled=%s worst=%s" % [f.stat("pillars_broken"), f.stat("debris_boss"), f.sim.hp, b.half_at, f.stat("boss_hits"), f.stat("resets"),
 		f.record.of(id, FightRecord.Did.BLOWS) if f.record != null else 0, f.record.of(id, FightRecord.Did.NEAR) if f.record != null else 0,
 		",".join(b.blows.keys().map(func(k: String) -> String: return "%s:%d/%d" % [k, b.blows[k].x, b.blows[k].y])), b.last_blow, b.player().felled_by, b.player().worst]
 
@@ -131,6 +139,8 @@ class BossPlayer:
 	var _f: BossFight
 	## The pillar the miner works on now (-1: none).
 	var _pillar: int = -1
+	## A miner who brings the pillars down on it himself.
+	var digs: bool = false
 	## The kinds of its attacks (HEEDS) he minds every time.
 	var heeds: PackedInt64Array = []
 	## The volley under way, or its bolts in the air: one decision to dash for all of them.
@@ -196,10 +206,37 @@ class BossPlayer:
 	func _in_reach() -> bool:
 		if _foe != null or not _melee():
 			return super()
-		var dir: Vector2 = _p.sim_position.direction_to(_feet())
 		if _pillar >= 0:
-			return _f.pillars_in_arc(_p.sim_position, dir, _blow.reach, _blow.arc_deg).has(_pillar)
+			return _f.pillars_in_arc(_p.sim_position, _swing_way(), _blow.reach, _blow.arc_deg).has(_pillar)
+		var dir: Vector2 = _p.sim_position.direction_to(_feet())
 		return _f.in_arc(_p.sim_position, dir, _blow.reach, _blow.arc_deg)
+
+	func _at() -> Vector2:
+		return Combat.aim_origin(_p.sim_position) + _swing_way() * 24.0 if _pillar >= 0 else super()
+
+	## The way he swings at his pillar: who digs takes one that meets the boss as well, if there is one.
+	func _swing_way() -> Vector2:
+		var to: Vector2 = _p.sim_position.direction_to(_feet())
+		for part: float in [0.5, 0.25, 0.75, 0.0, 1.0] as Array[float]:
+			var way: Vector2 = to.slerp(_p.sim_position.direction_to(_f.sim.pos), part)
+			if digs and _meets_both(way, _blow.reach, _blow.arc_deg):
+				return way
+		return to
+
+	func _meets_both(way: Vector2, reach: float, arc_deg: float) -> bool:
+		return _f.in_arc(_p.sim_position, way, reach, arc_deg) and _f.pillars_in_arc(_p.sim_position, way, reach, arc_deg).has(_pillar)
+
+	## At a pillar: a skill that reaches the boss as well.
+	func _worth_both(id: StringName) -> bool:
+		var radius: float = Skills.num_f(id, "radius_px")
+		match id:
+			&"heavy_strike":
+				return _meets_both(_swing_way(), Skills.num_f(id, "reach_px"), Skills.num_f(id, "arc_deg"))
+			&"ground_slam":
+				return _f.sim.pos.distance_to(_p.sim_position) <= radius - 4.0 and _feet().distance_to(_p.sim_position) <= radius
+			&"rockfall":
+				return _f.sim.pos.distance_to(_feet()) <= radius - 6.0
+		return false
 
 	func _want() -> float:
 		if _pillar >= 0:
@@ -233,24 +270,35 @@ class BossPlayer:
 		return super(at) and (_down_one != null or _f.room.holds(at) or not _f.room.holds(_p.sim_position))
 
 	func _place_cost(at: Vector2) -> float:
+		var ripe: int = _ripe() if digs else -1
+		if ripe >= 0 and not _f.sim.stunned():
+			return at.distance_to(_f.pillars[ripe].centre()) * LURE_COST
 		return at.distance_to(_f.room.floor_px().get_center()) * 0.01
 
-	## The miner's: one a blow from falling with the leader under it; else, while the saint is on a pool (its blows halved), the nearest not yet that far.
+	## The pillar that is one blow from falling (-1: none).
+	func _ripe() -> int:
+		for i: int in _f.pillars.size():
+			if _f.pillars[i].whole() and _f.pillars[i].hits >= BossFight.Pillar.hits_per_state() * 3 - 1:
+				return i
+		return -1
+
+	## The miner's: one a blow from falling with the leader under it; else, while the saint is on a pool (its blows halved) or he digs, the nearest not yet that far.
 	func _next_pillar() -> int:
 		if _p.class_id() != "miner" or _f.sim.stunned() or _f.sim.exposed():
 			return -1
 		var best: int = -1
 		var least: float = INF
+		var ripe: int = _ripe() if digs else -1
 		for i: int in _f.pillars.size():
 			var q: BossFight.Pillar = _f.pillars[i]
-			if not q.whole():
+			if not q.whole() or ripe >= 0 and i != ripe:
 				continue
 			var far: float = q.centre().distance_to(_p.sim_position)
 			if q.hits >= BossFight.Pillar.hits_per_state() * 3 - 1:
 				if far > 60.0 or q.centre().distance_to(_f.sim.pos) > q.fall_radius - 6.0:
 					continue
 				far -= 1000.0
-			elif not _f.warded() and far > 24.0:
+			elif not _f.warded() and far > 24.0 and not (digs and _f.sim.awake()):
 				continue
 			if far < least:
 				least = far
@@ -335,7 +383,7 @@ class BossPlayer:
 				return false  # these hold him twice as long as his blade
 			if id == &"star_rain":
 				return _a.casts.marked(_p, _f.sim) and _shows(_f.sim.pos)
-		return _pillar < 0 and super(id, sees)
+		return super(id, sees) if _pillar < 0 else digs and _worth_both(id)
 
 	## The cell to pour holy water on so that the pools under the saint go (no cell: none left, or out of reach).
 	func _pour_at() -> Vector2i:
