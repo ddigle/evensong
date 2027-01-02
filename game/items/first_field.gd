@@ -29,13 +29,29 @@ static func runs(p: WorldProgress) -> bool:
 	return at(p) in [At.GIVEN, At.GROWS, At.RIPE]
 
 
-## Of this run: the day it was looked at last, who (by class) had his seeds then, how many crops stood there before them (the wind sows too, Morning), whether
-## any was sown since; and who sowed or cut here (a bit for each slot).
+## Of this run: the day it was looked at last, who of those here (by class) had his seeds last, how many crops stood there before them (the wind sows too,
+## Morning), whether any was sown since; who sowed or cut here (a bit for each slot), and whether any was cut.
 var _day: int = -1
 var _had: Array[String] = []
 var _stood: int = 0
 var _sown: bool = false
 var by: int = 0
+var cut: bool = false
+
+
+## `who` has just been given them (give).
+func given(data: WorldData, who: String) -> void:
+	var garden: Vector3i = plots(data)
+	_stood = garden.y + garden.z
+	_had = [who]
+	by = 0
+	cut = false
+
+
+## `who` of slot `slot` has gone, and another may have his class and his slot soon.
+func left(slot: int, who: String) -> void:
+	_had.erase(who)
+	by &= ~(1 << slot)
 
 
 ## One look at it, of the machine whose world it is: the nights, his watering (`put`: an edit), how far it has come. `bags`: of who plays here, by class.
@@ -43,7 +59,6 @@ func look(data: WorldData, farm: Farm, put: Callable, bags: Dictionary[String, I
 	var p: WorldProgress = WorldProgress.of(data)
 	if not runs(p):
 		_day = -1
-		_had.clear()
 		return at(p)
 	var seeds: int = 0
 	var has: Array[String] = []
@@ -56,9 +71,12 @@ func look(data: WorldData, farm: Farm, put: Callable, bags: Dictionary[String, I
 		VillageFavour.water(data, farm, put)
 	var garden: Vector3i = plots(data)
 	var night: bool = _day >= 0 and p.day > _day
-	if night:
-		night_over(p, _sown, seeds, _had.any(func(who: String) -> bool: return bags.has(who)))
-	if _day < 0 or night and not _sown:
+	# without a friend here whom he may have handed them to, he need not wait for the night
+	if at(p) == At.GIVEN and not _sown and seeds == 0 and garden.y + garden.z <= _stood and bags.size() == 1 and not _had.is_empty():
+		_put(p, At.OVER)
+	elif night:
+		night_over(p, _sown, seeds, not _had.is_empty())
+	if night and not _sown:
 		_stood = garden.y + garden.z
 	_sown = garden.y + garden.z > _stood
 	_day = p.day
@@ -67,10 +85,11 @@ func look(data: WorldData, farm: Farm, put: Callable, bags: Dictionary[String, I
 	return step(p, garden, seeds, may_tell) if at(p) != At.GIVEN or seeds > 0 or _sown else at(p)
 
 
-## Who plays in slot `slot` sowed or cut on tile `c`.
-func worked(data: WorldData, slot: int, c: Vector2i) -> void:
+## Who plays in slot `slot` sowed on tile `c`, or `cuts` there.
+func worked(data: WorldData, slot: int, c: Vector2i, cuts: bool) -> void:
 	if runs(WorldProgress.of(data)) and VillageFavour._garden(data).has(c):
 		by |= 1 << slot
+		cut = cut or cuts
 
 
 static func _put(p: WorldProgress, now: At) -> void:
@@ -138,6 +157,9 @@ static func step(p: WorldProgress, garden: Vector3i, seeds: int, may_tell: bool)
 	var nights: int = p.tale(KEY) / NIGHT
 	if now == At.GIVEN and garden.y + garden.z > 0 and (garden.y + garden.z >= SEEDS or seeds == 0 or garden.x == 0 or nights >= SOWS_NIGHTS):
 		now = At.GROWS
+		if nights >= SOWS_NIGHTS:  # sown late, it is looked after all the same
+			nights = 0
+			p.tales[KEY] = At.GIVEN
 	if now == At.GROWS:
 		if garden.y + garden.z == 0:
 			now = At.OVER

@@ -29,7 +29,8 @@ func _check_steps() -> void:
 	check_eq(to.call(At.GIVEN, Vector3i(10, 0, 0), 0), At.GIVEN, "none in a bag and none sown: the night tells")
 	check_eq(to.call(At.GIVEN, Vector3i(10, 0, 0), 3, true, FirstField.SOWS_NIGHTS), At.GIVEN, "never sown: his still")
 	check(not FirstField.asks_to_sow(p), "but he is no longer asked to")
-	check_eq(to.call(At.GIVEN, Vector3i(9, 1, 0), 2, true, FirstField.SOWS_NIGHTS), At.GROWS, "one sown by then: it is looked after")
+	check_eq(to.call(At.GIVEN, Vector3i(9, 1, 0), 2, true, FirstField.MOST_NIGHTS), At.GROWS, "sown late: it is looked after all the same")
+	check_eq(p.tale(FirstField.KEY) / FirstField.NIGHT, 0, "for as long as any other")
 	var night: Callable = func(was: At, sown: bool, seeds: int, stays: bool, nights: int = 0) -> Array:
 		p.tales[FirstField.KEY] = was + nights * FirstField.NIGHT
 		FirstField.night_over(p, sown, seeds, stays)
@@ -155,6 +156,14 @@ func _check_played(who: String) -> void:
 			his.bubble._process(1.0 / 60.0)
 			return his.bubble.visible and his.bubble.words == NamesKo.FIELD_PRAISE
 		check_eq([PM.step_until(main, said, Main.PRAISE_LOOKS * Main.ERRAND_LOOK_TICKS), FirstField.at(p)], [by, At.OVER], "%s: his praise, by him, after his hello: %s" % [who, by])
+	# He sells them, or throws them away: with nobody to have handed them to, it is over there and then, and not to be had again for that.
+	p.tales[FirstField.KEY] = At.GIVEN
+	main._field.given(d, who)
+	for i: int in inv.size():
+		if inv.stack_at(i) != null and inv.stack_at(i).id == FirstField.SEED:
+			inv.slots[i] = null
+	PM.step_main(main, Main.ERRAND_LOOK_TICKS)
+	check_eq(FirstField.at(p), At.OVER, "%s: all sold: over" % who)
 	p.tales.erase(FirstField.KEY)
 	main.put_test_seeds(true)
 	PM.step_main(main, Main.ERRAND_LOOK_TICKS)
@@ -184,6 +193,9 @@ func _check_told(main: Main, who: String) -> void:
 	main._field_heard(At.RIPE, false)
 	look.call()
 	check_eq(told.call(NamesKo.FIELD_RIPE), before + 1, "%s, a guest: once, though he is told again as he comes up" % who)
+	main._field_heard(At.RIPE + FirstField.NIGHT, false)
+	look.call()
+	check_eq(told.call(NamesKo.FIELD_RIPE), before + 1, "%s, a guest: nor again after a night" % who)
 	main._field_heard(At.GIVEN, false)
 	check_eq(look.call(), "", "%s, a guest: a friend has the seeds" % who)
 	inv.add(FirstField.SEED, 1)

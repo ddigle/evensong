@@ -480,6 +480,7 @@ func on_peer_disconnected(peer_id: int) -> void:
 		_set_altar_down(leaving, true)
 	if leaving != null:
 		_share_back(leaving)
+		first_field.left(leaving.slot, leaving.class_id)
 	var slot: int = roster.release(peer_id)
 	broadcast.note_activity(s.tick)
 	s.bots.note_gone(peer_id)  # a player who left will not finish a bot any more
@@ -1673,7 +1674,7 @@ func _hand(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		var seeds: Array = FirstField.gifts(p.data, p.inventory)
 		if not seeds.is_empty():
 			FirstField.give(progress, p.inventory, seeds)
-			first_field.by = 0
+			first_field.given(p.data, m.class_id)
 			s.log_event("first_field", "slot=%d day=%d sickle=%s" % [m.slot, progress.day, seeds.size() > 1])
 	p.inventory.changed.emit()
 	m.count_done("hand")
@@ -2651,7 +2652,7 @@ func send_combat_snapshot(peer: int, map: int) -> void:
 		var below: Arena = arenas.get(under, null)
 		if below != null and below.mark != null and below.mark.gone():
 			flying.append(_note_event(NetProtocol.Note.DAY_MARK_FELL, Walls.NO_CELL, DayMark.day_byte(below.mark.spot.day), under))
-	if map == Config.MAP_SURFACE and FirstField.runs(world_progress()):
+	if map == Config.MAP_SURFACE and world_progress() != null and world_progress().tale(FirstField.KEY) > 0:
 		flying.append(_note_event(NetProtocol.Note.FIRST_FIELD, Vector2i.ZERO, world_progress().tale(FirstField.KEY), map))
 	if a.herd != null and a.herd.deer.crosses():
 		var at: Vector2 = a.herd.deer.at
@@ -3023,7 +3024,7 @@ func _step_first_field() -> void:
 	if n == _field_told:
 		return
 	_field_told = n
-	var over: bool = FirstField.at(p) == FirstField.At.OVER and FirstField.plots(farm.data).z == 0
+	var over: bool = FirstField.at(p) == FirstField.At.OVER and first_field.cut and FirstField.plots(farm.data).z == 0
 	tell(NetProtocol.Note.FIRST_FIELD, Vector2i(first_field.by if over else 0, 0), n, Config.MAP_SURFACE, true)
 
 
@@ -3045,7 +3046,7 @@ func _plant(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	for e: EditLog.WorldEdit in r.edits:
 		apply_world_edit(e, m.map_id)
 	m.count_done("plant")
-	first_field.worked(p.data, m.slot, frame.cell)
+	first_field.worked(p.data, m.slot, frame.cell, false)
 	m.inventory_dirty = true
 	_changed = true
 	s.log_event("farm", "slot=%d map=%d what=plant at=%d,%d class=%s item=%s field=%s" % [m.slot, m.map_id, frame.cell.x,
@@ -3088,7 +3089,7 @@ func _farmed(m: NetMember, r: Farm.Result, what: String, c: Vector2i) -> void:
 		apply_world_edit(e, m.map_id)
 	m.count_done(what)
 	if what == "harvest":
-		first_field.worked(m.player.data, m.slot, c)
+		first_field.worked(m.player.data, m.slot, c, true)
 	_changed = true
 	var extra: String = ""
 	if what == "harvest":

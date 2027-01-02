@@ -3354,6 +3354,7 @@ func talk_to(id: StringName) -> void:
 		var seeds: Array = FirstField.gifts(world.data, player.inventory) if id == FirstField.WHO else []
 		if not seeds.is_empty():
 			FirstField.give(world_progress(), player.inventory, seeds)
+			_field.given(world.data, player.class_id())
 			r.gifts = r.gifts + seeds
 		_thanked(id, r, _favour(id) if seeds.is_empty() else NamesKo.field_given(seeds))
 	else:
@@ -6522,9 +6523,10 @@ func _field_heard(n: int, his: bool) -> void:
 		return
 	if _guest():
 		p.tales[FirstField.KEY] = n
-	if n != _field_knows:
-		_field_knows = n
-		_field_turns(FirstField.at(p), his)
+	var turns: bool = n % FirstField.NIGHT != _field_knows % FirstField.NIGHT  # not a night more of the same
+	_field_knows = n
+	if turns:
+		_field_turns(n % FirstField.NIGHT as FirstField.At, his)
 
 
 func _field_says(d: WorldData, at: FirstField.At, garden: Vector3i) -> String:

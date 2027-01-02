@@ -35,11 +35,15 @@ func _check_together() -> void:
 	r.host.on_peer_disconnected(c.peer)
 	_tick(r, Main.ERRAND_LOOK_TICKS + 4)
 	check_eq(FirstField.at(p), FirstField.At.GIVEN, "he goes, and has sown none: nothing of it by day")
+	var other: Client = _join(r, 103, "archer", home, false)  # another one of his class, in his slot
+	hm(r, other).player.inventory.clear()
+	_tick(r, Main.ERRAND_LOOK_TICKS + 4)
 	_dawn(r)
 	_tick(r, Main.ERRAND_LOOK_TICKS + 4)
 	check_eq(FirstField.at(p), FirstField.At.NONE, "after the night they are to be given again")
 	_serve(r, own)
 	check_eq([FirstField.at(p), own.player.inventory.count_of(FirstField.SEED)], [FirstField.At.GIVEN, 3], "to the next who brings what he asks for")
+	r.host.on_peer_disconnected(other.peer)
 	r.host.farm_of(Config.MAP_SURFACE).stage_ticks_base = 60
 	var plots: Array[Vector2i] = VillageFavour._garden(d).filter(func(x: Vector2i) -> bool: return Farming.field_at(d, x) == null or Farming.field_at(d, x).kind == Farming.KIND_NONE)
 	var wind: int = FirstField.plots(d).y
@@ -67,6 +71,12 @@ func _check_together() -> void:
 	var all: int = 1 << own.slot | 1 << m.slot
 	check_eq([heard[0].back(), heard[102].back()], [[FirstField.At.OVER, all], [FirstField.At.OVER, all]], "the guest cut what the host had sown: both hear it was theirs")
 	check_eq(late.surface.data.content_hash(), d.content_hash(), "the same garden on both")
+	# sown at last after three nights, and withered: nobody has a first harvest of it
+	p.tales[FirstField.KEY] = FirstField.At.GROWS + FirstField.NIGHT
+	r.host.first_field.given(d, "paladin")
+	r.host.first_field.worked(d, own.slot, plots[0], false)
+	_tick(r, 2 * Main.ERRAND_LOOK_TICKS)
+	check_eq(heard[0].back(), [FirstField.At.OVER, 0], "sown, and nothing came of it: no word of a harvest")
 	_serve(r, own, 1)
 	check_eq(own.player.inventory.count_of(FirstField.SEED), 0, "once a world")
 	check_eq(late.s.client.bad_tally + late.s.bad_messages + c.s.client.bad_tally + c.s.bad_messages, 0, "no message was refused")
