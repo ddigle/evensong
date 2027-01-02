@@ -597,19 +597,52 @@ func _check_stored_steps() -> void:
 	progress.raise_altar()
 	inv.add(Config.SAINT_RELIC, 1)
 	check_eq(Main.tier2_step(inv, progress, Config.MAP_SURFACE, Vector2i.ZERO, false, false, [Crafting.RELIC] as Array[StringName], false, false, by_anvil)[1], smelt, "past the first raise too")
+	# A log and a workbench beside the anvil: its window makes the relic bench as it is, and the line says no other.
+	var sawn: Inventory = Inventory.new()
+	var relic: Crafting.Recipe = Crafting.recipe(&"relic_bench")
+	for ing: Crafting.Ingredient in relic.inputs:
+		sawn.note_seen(ing.item)
+		if ing.item != &"planks":
+			sawn.add(ing.item, ing.count)
+	var saw: Array[WorldData.Chest] = [Crafting.Beside.of(Crafting.WORKBENCH)]
+	var four: int = Main.station_input(&"relic_bench", &"planks").count
+	for logs: int in [1, 2]:
+		sawn.add(&"log", 1)
+		for beside: bool in [false, true]:
+			var near: Dictionary[StringName, Array] = {}
+			var there: Array[WorldData.Chest] = []
+			if beside:
+				near[Crafting.ANVIL] = [saw]
+				there = saw
+			var says: String = Main.station_step(&"relic_bench", sawn, false, near)
+			var due: String = NamesKo.next_input(NamesKo.NEXT_INPUT, &"relic_bench", NamesKo.item(&"log"), 1, 2) if logs == 1 \
+				else NamesKo.NEXT_RELIC_BENCH if beside else NamesKo.next_input(NamesKo.NEXT_INPUT_PLANKS, &"relic_bench", "", 0, four)
+			check_eq(says, due, "%d logs, a workbench beside the anvil %s" % [logs, beside])
+			check_eq(says == NamesKo.NEXT_RELIC_BENCH, Crafting.refusal(relic, "paladin", sawn, null, null, there).is_empty(), "as its window has it")
+	# The same under the saint's line: the silver sword's plank.
+	sawn.add(&"ingot_silver", Crafting.recipe(&"sword_t2").inputs[0].count)
+	for beside: bool in [false, true]:
+		var near: Dictionary[StringName, Array] = {}
+		if beside:
+			near[Crafting.ANVIL] = [saw]
+		var says: String = Main.silver_way(sawn, &"sword_t2", near, Config.MAP_SURFACE)
+		check_eq(says, NamesKo.hint_silver_all([&"sword_t2"] as Array[StringName], true) if beside \
+			else NamesKo.HINT_SILVER_SHORT.format({"item": NamesKo.item(&"sword_t2"), "more": NamesKo.HOW_MORE.format({"of": NamesKo.item(&"planks"), "have": 0, "need": 1})}), "silver enough and a log, a workbench beside %s" % beside)
 	# Which chests: a bench's and an anvil's own, as crafting there finds them.
 	var d: WorldData = WorldData.new(Vector2i(40, 20))
 	check(Main.chests_by_station([d]).is_empty(), "no station, no chest")
 	d.put_placeable(Rect2i(Vector2i(4, 4), Config.WORKBENCH_FOOTPRINT), WorldData.PLACEABLE_WORKBENCH)
 	d.put_placeable(Rect2i(Vector2i(20, 4), Config.WORKBENCH_FOOTPRINT), WorldData.PLACEABLE_WORKBENCH)
 	d.put_placeable(Rect2i(Vector2i(20, 8), Config.ANVIL_FOOTPRINT), WorldData.PLACEABLE_ANVIL)
-	check(Main.chests_by_station([d]).is_empty(), "no chest yet")
+	var ring: Crafting.Beside = Crafting.Beside.of(Crafting.ANVIL)
+	var alone: Dictionary[StringName, Array] = Main.chests_by_station([d])
+	check(alone[Crafting.WORKBENCH] == [[ring]] and alone[Crafting.ANVIL] == [saw], "no chest yet: the two that stand together have each other")
 	for at: Vector2i in [Vector2i(4, 6), Vector2i(20, 6), Vector2i(32, 15)] as Array[Vector2i]:
 		d.put_placeable(Rect2i(at, Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_CHEST)
 		d.chests[at] = box([])
 	var found: Dictionary[StringName, Array] = Main.chests_by_station([d])
-	check(found.size() == 2 and found[Crafting.WORKBENCH] == [[d.chests[Vector2i(4, 6)]], [d.chests[Vector2i(20, 6)]]] and found[Crafting.ANVIL] == [[d.chests[Vector2i(20, 6)]]],
-		"a list for each station, the far chest in none (%s)" % [found])
+	check(found.size() == 2 and found[Crafting.WORKBENCH] == [[d.chests[Vector2i(4, 6)]], [d.chests[Vector2i(20, 6)], ring]] and found[Crafting.ANVIL] == [[d.chests[Vector2i(20, 6)], saw[0]]],
+		"a list for each station, the far chest in none (%s)" % [found.keys()])
 
 
 ## QA 12-15 (사람이 정함): past the tier-1 raise the line leads on to the tier-2 raise (the second entrance, the saint, his relic at the relic

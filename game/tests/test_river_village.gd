@@ -237,13 +237,9 @@ func _check_green(d: WorldData, green: Array[Vector2i]) -> void:
 	var lone: PackedStringArray = []
 	for rect: Rect2i in down:
 		var walked_to: bool = _beside(w, rect).any(func(c: Vector2i) -> bool: return reached.has(c))
-		var station: StringName = Crafting.station_kind(w.get_value(WorldData.Layer.PLACEABLE, rect.position))
 		var fed: bool = true
 		if down[rect] != &"storage_chest":
-			var at: Crafting.StationAt = Crafting.StationAt.new()
-			at.kind = station
-			at.rect = rect
-			fed = not Crafting.chests_near(w, at).is_empty()
+			fed = not Crafting.chests_about(w, rect).is_empty()
 		if not walked_to or not fed:
 			lone.append("%s at %s" % [down[rect], rect.position - o])
 	check(lone.is_empty(), "each of them is walked up to from the start, and every station has a chest it takes from (%s)" % [lone])

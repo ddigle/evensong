@@ -77,7 +77,7 @@ static func show(host: CanvasItem, b: Arena.Burst) -> void:
 	elif did >= Did.LIT and did <= Did.EARTH:
 		Feel.enchanted(host, b.pos - Vector2(0, FixtureView.CIRCLE_TOP.x), FixtureView.CIRCLE_TOP.y, MadeView.GOLD if did == Did.LIT else Feel.SPARK_ELEMENT[did - Did.FIRE])
 	elif did >= Did.STIRRED and did <= Did.STIRRED_POISON:
-		Feel.enchanted(host, b.pos - Vector2(0, FixtureView.ALCHEMY_TOP.x), FixtureView.ALCHEMY_TOP.y, Glints3D.SPLASHES[did - Did.STIRRED])
+		Feel.enchanted(host, b.pos - Vector2(0, FixtureView.ALCHEMY_TOP.x), FixtureView.ALCHEMY_TOP.y, Glints3D.SPLASHES[did - Did.STIRRED], Feel.STIR_MOST)
 	elif HEARD[b.aim] == ANVIL:
 		var top: Vector2i = FixtureView.anvil_top()
 		Feel.forged(host, b.pos - Vector2(0, top.x), top.y, did)

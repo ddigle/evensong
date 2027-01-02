@@ -28,8 +28,8 @@ const CAST: Vector3 = Vector3(2.0, 0.5, 2.0)
 const CAST_REACH: float = 5.0
 const CAST_HUE: Color = Color(1.0, 0.85, 0.66)
 
-## PROVISIONAL (nobody has seen it; by the sums of CAST, which at its most makes the ground 1.3 times as bright): what the metal on the anvil or the pot that
-## simmers gives at its brightest, by day and at night, how far (units), and how fast it goes out when the window is closed on it (of its most, a second).
+## PROVISIONAL: what the metal on the anvil or the pot that simmers gives at its brightest, by day and at night, how far (units), and how fast it goes out when
+## the window is closed on it (of its most, a second). Measured in the picture (2027-01-02): the ground round it is 1.05 times as bright by day, 1.10 at night.
 const HEAT: Vector2 = Vector2(2.4, 1.2)
 const HEAT_REACH: float = 2.8
 const HEAT_PACE: float = 6.0
@@ -100,10 +100,10 @@ static func _seen(host: CanvasItem) -> bool:
 	return View3D.live != null and View3D.live.glints != null and Feel.shown(host)
 
 
-func flash(feet: Vector2, up: float, tint: Color, size: float, sec: float = SEC) -> void:
+func flash(feet: Vector2, up: float, tint: Color, size: float, sec: float = SEC, most: float = INF) -> void:
 	if View3D.live != null and View3D.live.main.player != null and Ground3D.on_screen(MapCam.now.in_picture(View3D.live.main.player.position - feet)).length() > SEEN:
 		return
-	_light(_place(), feet, up, tint, size, sec)
+	_light(_place(), feet, up, tint, size, sec, most)
 
 
 ## The same for what is worth less than any of those (a light that broke on a wall): one at a time, only by a lamp nobody has, and a flash takes it first.
@@ -126,13 +126,13 @@ func _place() -> int:
 	return i
 
 
-func _light(i: int, feet: Vector2, up: float, tint: Color, size: float, sec: float) -> void:
+func _light(i: int, feet: Vector2, up: float, tint: Color, size: float, sec: float, most: float = INF) -> void:
 	var l: OmniLight3D = _lamps[i]
 	var h: float = _hour.call()
 	l.position = _ground.at(feet, maxf(up, 6.0)) + MapCam.now.turned(Vector3(0.0, 0.0, 0.4))  # before the body, or its card would stay dark
 	l.light_color = tint * WARM if tint.get_luminance() > 0.95 else tint
 	l.omni_range = REACH * lerpf(0.7, 1.0, clampf(size, 0.0, 1.0))
-	_most[i] = lerpf(DAY, NIGHT, h) * size
+	_most[i] = minf(lerpf(DAY, NIGHT, h) * size, most)
 	_left[i] = 1.0
 	_sec[i] = sec
 

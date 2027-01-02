@@ -70,6 +70,15 @@ func run() -> Array[String]:
 	_hour = 1.0
 	glints.heat(panel, FRAME)
 	check(is_equal_approx(glints.ember.light_energy, Glints3D.HEAT.y), "at night")
+	# Stirred in time the pot is as bright by day as the struck metal, at night half as bright.
+	for night: bool in [false, true]:
+		_hour = float(night)
+		var lit: PackedFloat32Array = []
+		for cap: float in [INF, Feel.STIR_MOST] as Array[float]:
+			glints._left.fill(0.0)
+			glints.flash(Vector2(100.0, 100.0), 8.0, Color.WHITE, Feel.HAMMER_LIGHT, Glints3D.SEC, cap)
+			lit.append(glints._most[glints._left.find(1.0)])
+		check(is_equal_approx(lit[1], lit[0] * (0.5 if night else 1.0)), "the pot beside the anvil, night %s: %s" % [night, lit])
 	panel.free()
 	glints.free()
 	await _check_picture()
@@ -99,6 +108,20 @@ func _check_picture() -> void:
 	for i: int in 20:
 		view._process(FRAME)
 	check(not view.glints.ember.visible, "closed: dark again")
+	var told: Array[float] = []
+	Feel._live.glow = func(_feet: Vector2, _up: float, _tint: Color, _size: float, _sec: float, cap: float) -> void: told.append(cap)
+	main.player.inventory.add(&"wild_healing", 2)
+	panel.hammer = Brew.new(Crafting.recipe(&"potion_healing_common"))
+	var pot: Brew = panel.hammer
+	pot.ticks = Config.HAMMER_FROM_TICKS
+	panel.station = _at(Crafting.ALCHEMY, Rect2i(Aim.feet_cell(main.player.sim_position) + Vector2i(1, 0), Vector2i(3, 1)))
+	main._stir(pot)
+	var theirs: Arena.Burst = Arena.Burst.new()
+	theirs.kind = Arena.BurstKind.WORKED
+	theirs.pos = main.player.sim_position
+	theirs.radius = float(BenchWork.Did.STIRRED)
+	BenchWork.show(main.player, theirs)
+	check_eq(told, [Feel.STIR_MOST, Feel.STIR_MOST] as Array[float], "his own and a friend's: no brighter than that")
 	main.get_parent().remove_child(main)
 	main.free()
 	Combat.look_from(null)

@@ -78,6 +78,7 @@ func run() -> Array[String]:
 	await _check_work_told()
 	await _check_craft_from_two()
 	await _check_made_in_one()
+	await _check_made_by_the_saw()
 	await _check_gear_flow()
 	await _check_worn_flow()  # format-29
 	await _check_swap_flow()
@@ -1877,6 +1878,46 @@ func _check_made_in_one() -> void:
 		_tick(r, 3)
 		check(inv.count_of(&"sword_t1") == 1 and inv.count_of(&"ingot_iron") == 0 and data.chests[near].slots[0].count == 2, "one sword of two ore, pressed %s (%s)" % ["twice" if again else "once", _chest_text(data, near)])
 	check(ma.refused(Crafting.WHY_MISSING) == 2 and a.s.local.player.inventory.count_of(&"sword_t1") == 1 and worlds_agree(r), "the client has it, and the worlds agree (%s)" % ma.ops_refused)
+	_free_rig(r)
+
+
+## docs/design/gear.md 발굴 "곁의 것도 먼저": a workbench beside the anvil, and a log for the sword's plank. The host looks for it where the anvil is, as the
+## client did: gone by then, the plank is missing.
+func _check_made_by_the_saw() -> void:
+	var r: Rig = _rig("paladin")
+	await await_frames(1)
+	var data: WorldData = r.surface.data
+	var anvil: Rect2i = Rect2i(Vector2i(62, 51), Config.ANVIL_FOOTPRINT)
+	var bench: Rect2i = Rect2i(Vector2i(65, 51), Config.WORKBENCH_FOOTPRINT)
+	data.put_placeable(anvil, WorldData.PLACEABLE_ANVIL)
+	data.put_placeable(bench, WorldData.PLACEABLE_WORKBENCH)
+	r.s.local.player.teleport(feet_in(Vector2i(58, 47)))
+	var a: Client = _join(r, 101, "miner", feet_in(Vector2i(62, 52)), false)
+	var ma: NetMember = hm(r, a)
+	var inv: Inventory = ma.player.inventory
+	var sword: Crafting.Recipe = Crafting.recipe(&"sword_t1")
+	inv.clear()
+	for who: Inventory in [inv, a.s.local.player.inventory] as Array[Inventory]:
+		for id: StringName in [&"ingot_iron", &"planks", &"log"] as Array[StringName]:
+			who.seen[id] = true
+	inv.add(&"ingot_iron", 4)
+	inv.add(&"log", 2)
+	ma.inventory_dirty = true
+	_tick(r, 3)
+	var there: Array[WorldData.Chest] = Crafting.chests_near(a.surface.data, Crafting.station_of_kind_near(a.surface.data, a.s.local.player.sim_position, Crafting.ANVIL))
+	check(there.size() == 1 and not Crafting.steps(sword, "miner", a.s.local.player.inventory, null, a.surface.data, there).is_empty(), "setup: the client's card offers it (%d)" % there.size())
+	press(r, null, a, craft_click(&"sword_t1"))
+	_tick(r, 3)
+	for who: Inventory in [inv, a.s.local.player.inventory] as Array[Inventory]:
+		check_eq([who.count_of(&"sword_t1"), who.count_of(&"planks"), who.count_of(&"log"), who.count_of(&"ingot_iron")], [1, 1, 1, 2], "one sword, a plank of the two left (%s)" % ma.ops_refused)
+	check(worlds_agree(r), "the worlds agree: nothing was written of the workbench")
+	data.put_placeable(bench, WorldData.PLACEABLE_NONE)
+	inv.remove(inv.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == &"planks"), 1)
+	ma.inventory_dirty = true
+	_tick(r, 3)
+	press(r, null, a, craft_click(&"sword_t1"))
+	_tick(r, 3)
+	check(ma.refused(Crafting.WHY_MISSING) == 1 and inv.count_of(&"log") == 1 and inv.count_of(&"ingot_iron") == 2, "the workbench gone: short of a plank, nothing spent (%s)" % ma.ops_refused)
 	_free_rig(r)
 
 

@@ -49,6 +49,11 @@ static func box(stacks: Array[ItemStack]) -> WorldData.Chest:
 	return c
 
 
+## Of `chests` those that stand there, without the other stations (Crafting.Beside).
+static func _boxes(chests: Array[WorldData.Chest]) -> Array[WorldData.Chest]:
+	return chests.filter(func(c: WorldData.Chest) -> bool: return not c is Crafting.Beside)
+
+
 static func in_chest(c: WorldData.Chest, id: StringName) -> int:
 	var n: int = 0
 	for s: ItemStack in c.slots:
@@ -324,7 +329,7 @@ func _check_main() -> void:
 	var inv: Inventory = main.player.inventory
 	var panel: CraftingPanel = main.hud.crafting
 	var r: Crafting.Recipe = panel.selected_recipe()
-	if not check(main.crafting_open() and r != null and r.id == &"armor_t2" and panel.chests.size() == 1, "the show: the anvil's panel, a chest beside it"):
+	if not check(main.crafting_open() and r != null and r.id == &"armor_t2" and _boxes(panel.chests).size() == 1, "the show: the anvil's panel, a chest beside it"):
 		return
 	for k: int in inv.size():
 		if inv.slots[k] != null and inv.slots[k].id == &"ore_silver":
@@ -472,7 +477,7 @@ func _check_main() -> void:
 		for n: int in Main.PIN_LOOK_TICKS + 1:
 			main._ticks_run += 1
 			main._check_crafting()
-		check(main.hud.pin_chests == ([store] as Array[WorldData.Chest]) and main.hud._pin_full(), "kept: the chest counts here too, role %d" % role)
+		check(_boxes(main.hud.pin_chests) == [store] and main.hud._pin_full(), "kept: the chest counts here too, role %d" % role)
 		main.hud._pin(null)
 		var bag_was: String = inv.describe()
 		var chest_was: String = store.describe()
@@ -486,7 +491,7 @@ func _check_main() -> void:
 		for n: int in Main.PIN_LOOK_TICKS + 1:
 			main._ticks_run += 1
 			main._check_crafting()
-		check(main.crafting_open() and panel.chests.is_empty(), "taken away by another: out of the panel")
+		check(main.crafting_open() and _boxes(panel.chests).is_empty(), "taken away by another: out of the panel")
 		d.put_placeable(stood, WorldData.PLACEABLE_CHEST)
 	# Two anvils in reach, the farther one aimed at: alone that one; in a session the nearer, which is the one the host takes (the request names none).
 	var feet: Vector2i = Aim.feet_cell(main.player.sim_position)
