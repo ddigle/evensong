@@ -178,9 +178,16 @@ static func aim_point(p: Player) -> Vector2:
 	return _aim_from(p) + MapCam.now.on_map(Ground3D.over_ground(_aim)).normalized() * lerpf(near, AIM_FAR_PX, _tilt)
 
 
-## The stick's way on the map (length 1; not how deep the picture shows the ground), or straight ahead.
+## The stick's way on the map (length 1; not how deep the picture shows the ground), or straight ahead: where the left stick is pushed, as his feet would go and
+## look, though a blow holds them or the use button held has him look where he points. Who fought with the left stick alone struck on the first blow's way for as
+## long as he held the button ("왼쪽 스틱으로 돌아서기").
 static func _way(p: Player) -> Vector2:
-	return MapCam.now.on_map(_aim) if _aim != Vector2.ZERO else Vector2(p.looks()).normalized()
+	if _aim != Vector2.ZERO:
+		return MapCam.now.on_map(_aim)
+	var to: Vector2i = MapCam.now.key(move_dir())
+	if to != Vector2i.ZERO and MapCam.now.turns == 0:
+		to = PlayerSim.facing_vector(Movement.facing_for(to, p.facing))
+	return Vector2(to if to != Vector2i.ZERO else p.looks()).normalized()
 
 
 static func _armed(p: Player) -> bool:

@@ -5,6 +5,8 @@ extends "res://tests/base_test.gd"
 ## world, nor the button that closed it), the settings (picked, swapped, kept in settings.cfg, the keys as before), the words.
 
 const PM := preload("res://tests/test_prayer_main.gd")
+const C := preload("res://tests/test_combat.gd")
+const K := preload("res://tests/test_kinds.gd")
 const TICK: float = 1.0 / 60.0
 const A: int = JOY_BUTTON_A
 const B: int = JOY_BUTTON_B
@@ -26,6 +28,11 @@ func run() -> Array[String]:
 	_check_rules()
 	_check_words()
 	_check_settings_file()
+	for look: MapCam in [MapCam.OLD, MapCam.MA] as Array[MapCam]:
+		MapCam.use(look)
+		_check_turning()
+	MapCam.use(MapCam.OLD)
+	Pad.on = false
 	await _check_main()
 	await _check_call_card()
 	await _check_title()
@@ -186,6 +193,82 @@ func _check_settings_file() -> void:
 		seen[binds[action]] = true
 	check(seen.size() == binds.size() and not binds.has(&"move_up") and binds[&"use_item"] == "t:5", "a file edited by hand: one button, one action")
 	_forget(path)
+
+
+## "왼쪽 스틱으로 돌아서기": the button held and the left stick alone, pushed another way in the middle of a blow, in a dash or on the walk.
+func _check_turning() -> void:
+	var said: String = "turned" if MapCam.now.turns != 0 else "old"
+	for item: StringName in [&"sword", &"bow"] as Array[StringName]:
+		for tick: int in [1, 20, 46]:
+			var p: Player = _fighter(item)
+			_hold(p, Vector2.ZERO)
+			var first: Vector2 = Combat.aim_vector(p.action_aim)
+			check(p.action_anim >= 0 and first.dot(Vector2(p.looks())) > 0.0, "%s, %s: at rest he strikes ahead" % [said, item])
+			var push: Vector2 = -MapCam.now.in_picture(first).normalized()
+			while p.action_tick < tick:
+				_hold(p, Vector2.ZERO)
+			_hold(p, push)
+			check(Combat.aim_vector(p.action_aim).dot(first) > 0.99, "%s, %s: the blow begun goes on its way" % [said, item])
+			var was: int = p.action_tick
+			while p.action_anim >= 0 and p.action_tick >= was:
+				was = p.action_tick
+				_hold(p, push)
+			for i: int in 3:
+				if p.action_anim < 0:
+					_hold(p, push)
+			check(p.action_anim >= 0 and Combat.aim_vector(p.action_aim).dot(first) < -0.9, "%s, %s: pushed back at tick %d, the next goes back" % [said, item, tick])
+			_away(p)
+	var d: Player = _fighter(&"sword")
+	Pad.left = Vector2.LEFT
+	d.begin_tick()
+	d.tick_controls(Player.read_input(), Pad.aim_point(d), Pad.aiming(), true, true, TICK, true)
+	check(d.vitals.dashing(), "%s: the dash" % said)
+	for i: int in 30:
+		if d.action_anim < 0:
+			_hold(d, Vector2.LEFT)
+	check(d.action_anim >= 0 and MapCam.now.in_picture(Combat.aim_vector(d.action_aim)).x < -0.9, "%s: out of a dash to the left he strikes left" % said)
+	_away(d)
+	var r: Player = _fighter(&"sword")
+	Pad.right = Vector2.RIGHT
+	Pad._turned = true
+	Pad.aim_point(r)
+	Pad.right = Vector2.ZERO
+	var aimed: Vector2 = Pad.aim_point(r) - r.sim_position
+	Pad.left = Vector2.LEFT
+	check_eq(Pad.aim_point(r) - r.sim_position, aimed, "%s: who aimed with the right stick keeps that aim" % said)
+	_away(r)
+
+
+func _fighter(item: StringName) -> Player:
+	Pad.on = true  # no main here whose Pad would hear the events
+	Pad._aim = Vector2.ZERO
+	Pad.left = Vector2.ZERO
+	var p: Player = Player.new()
+	p.local_input = false
+	p.setup(C.open_world(Vector2i(40, 30)), "paladin" if item == &"sword" else "archer", C.feet(Vector2i(20, 15)))
+	add_node(p)
+	p.inventory.slots[0] = ItemStack.new(item, 1, 0)
+	p.inventory.selected = 0
+	var a: Arena = K.kind_arena(p.data)
+	for x: int in [-40, 0]:  # all round him, and round where a dash to the left ends: a held blow waits for somebody to meet
+		for way: Vector2i in Aim.SECTOR_OFFSETS:
+			a.spawn_heretic(p.sim_position + MapCam.now.on_map(Vector2(x, 0)) + Vector2(way).normalized() * 18.0, &"knife")
+	p.arena_provider = func() -> Arena: return a
+	return p
+
+
+## A tick of his with the use button held and the left stick at `push`.
+func _hold(p: Player, push: Vector2) -> void:
+	Pad.left = push
+	p.begin_tick()
+	p.tick_controls(Player.read_input(), Pad.aim_point(p), Pad.aiming(), false, true, TICK)
+
+
+func _away(p: Player) -> void:
+	Pad.left = Vector2.ZERO
+	Pad._aim = Vector2.ZERO
+	p.get_parent().remove_child(p)
+	p.free()
 
 
 func _check_main() -> void:
