@@ -8,10 +8,11 @@ const K := preload("res://tests/test_kinds.gd")
 const PlayerBot := preload("res://tools/player_bot.gd")
 const Day1 := preload("res://tools/day1_bot.gd")
 const ViewLog := preload("res://tools/view_log.gd")
-const FAR: Dictionary[StringName, float] = {&"knife": 20.0, &"crossbow": 90.0, &"firebomb": 80.0, &"flagellant": 80.0, &"hound": 40.0, &"bloated": 20.0, &"root": 90.0}
+const FAR: Dictionary[StringName, float] = {&"knife": 20.0, &"crossbow": 90.0, &"firebomb": 80.0, &"flagellant": 80.0, &"hound": 40.0, &"bloated": 20.0, &"root": 90.0,
+	&"horned": 20.0, &"shadow": 60.0, &"scorcher": 80.0}
 const ASIDE: Array[float] = [0.0, 6.0, 12.0, 18.0, 26.0]
 ## The elites whose attack is one from its beginning (another's second blow, a pool: a new thing to see).
-const ELITES: Array[StringName] = [&"knife", &"crossbow", &"root"]
+const ELITES: Array[StringName] = [&"knife", &"crossbow", &"root", &"scorcher"]
 const SHOOT: Array[StringName] = [&"crossbow", &"root"]
 const OFF: int = 3  # what PlayerBot._lands leaves
 
@@ -25,6 +26,10 @@ class Count:
 	var feared: int = 0
 
 
+## The horned one's attack is the heavy one.
+var _heavy: bool = false
+
+
 func run() -> Array[String]:
 	for kind: StringName in FAR:
 		_check_kind(kind, false, 0)
@@ -32,6 +37,11 @@ func run() -> Array[String]:
 		_check_kind(kind, true, 0)
 	_check_kind(HereticSim.HOUND, false, 40)  # slowed (percent)
 	_check_kind(HereticSim.BLOATED, false, 0, true)
+	_heavy = true
+	_check_kind(HereticSim.HORNED, false, 0)
+	_heavy = false
+	_check_shield()
+	_check_gone()
 	for kind: StringName in SHOOT:
 		_check_kind(kind, false, 0, false, Talents.SPITS)
 	Combat._up = Vector2.UP.rotated(-PI / 4.0)  # the ground turned under the camera: a bolt is drawn over its line another way, and so is he
@@ -238,6 +248,84 @@ func _check_torn() -> void:
 	p.free()
 
 
+## One tick of his and the arena's, where nobody hands it his blow (the game's main scene does): it lands on `h` if it reaches.
+func _plays(bot: PlayerBot, a: Arena, p: Player, h: HereticSim) -> void:
+	bot.play()
+	if p.action_anim >= 0 and p.action_tick == Combat.impact_tick(&"sword"):
+		a.player_attack(p, &"sword", Combat.aim_code(h.pos - p.sim_position))
+	a.step([p] as Array[Player])
+
+
+## Who goes round the horned one's shield strikes it from behind as it stands after its heavy blow, and is not struck; who does not strikes the shield.
+func _check_shield() -> void:
+	for round_it: bool in [true, false]:
+		var guarded: int = 0
+		for turn: int in 8:
+			var d: WorldData = C.open_world(Vector2i(40, 40))
+			var a: Arena = K.kind_arena(d)
+			var h: HereticSim = a.spawn_heretic(Vector2(320, 320), HereticSim.HORNED)
+			h.hp = 10000
+			var p: Player = Player.new()
+			p.setup(d, "paladin", h.pos + Vector2(20, 0).rotated(turn * TAU / 8.0))
+			p.inventory.add(&"sword", 1)
+			p.skills_on = true
+			PlayerBot.dress(p, "basic", {})
+			var bot: PlayerBot = PlayerBot.new(null, a, p, "ordinary", "basic", 1)
+			bot.casts = false
+			bot.flanks = round_it
+			a._start_attack(h, p.sim_position - h.pos)
+			a._raise_slam(h, true)
+			h.has_target = true
+			h.target_id = p.get_instance_id()
+			for t: int in h.attack_len() - 1:
+				_plays(bot, a, p, h)
+				if t == PlayerBot.REACT + Combat.impact_tick(&"sword"):
+					guarded -= K.stat(a, "guarded")  # what he had begun before he saw it
+			check(h.hp < 10000, "%s the shield, turn %d: he strikes it" % ["round" if round_it else "before", turn])
+			check_eq(bot.fight.hurts, 0, "and it does not strike him")
+			guarded += K.stat(a, "guarded")
+			p.free()
+		check(guarded == 0 if round_it else guarded >= 8, "%s the shield: it took %d" % ["round" if round_it else "before", guarded])
+
+
+## He begins no blow that would go through a shadow that is not back yet, and strikes it all the same.
+func _check_gone() -> void:
+	_check_gone_by("ordinary")
+	_check_gone_by("novice")
+
+
+func _check_gone_by(hand: String) -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 40))
+	var a: Arena = K.kind_arena(d)
+	var h: HereticSim = a.spawn_heretic(Vector2(320, 320), HereticSim.SHADOW)
+	h.hp = 10000
+	var p: Player = Player.new()
+	p.setup(d, "paladin", Vector2(380, 320))
+	p.inventory.add(&"sword", 1)
+	p.skills_on = true
+	PlayerBot.dress(p, "basic", {})
+	var bot: PlayerBot = PlayerBot.new(null, a, p, hand, "basic", 1)
+	bot.casts = false
+	var through: int = 0
+	var swings: int = 0
+	for t: int in 40 * Config.NET_TICK_RATE:
+		var idle: bool = p.action_anim < 0
+		var gone_for: int = h.num_i("gone") - h.state_ticks if h.gone() else 0
+		_plays(bot, a, p, h)
+		if idle and p.action_anim >= 0:
+			swings += 1
+			through += int(Combat.impact_tick(&"sword") < gone_for)
+		p.vitals.hp = 100
+	check(swings > 10 and h.hp < 10000, "%s: he strikes at the shadow (%d)" % [hand, swings])
+	check_eq(through, 0, "%s: and never at where it is not" % hand)
+	if hand == "novice":
+		check_eq(K.stat(a, "shadows_met"), 0, "who does not mind its circle is not ready for it as it comes up")
+	else:
+		check(K.stat(a, "shadows_met") > 0, "who does strikes it before it strikes")
+	check(K.stat(a, "shadows_up") > 5, "it came up behind him %d times" % K.stat(a, "shadows_up"))
+	p.free()
+
+
 ## No bot is broken by what another was given (those that build on fight_bot.gd are in no other test).
 func _check_all() -> void:
 	for file: String in DirAccess.get_files_at("res://tools"):
@@ -403,6 +491,10 @@ func _blow(n: Count, kind: StringName, elite: bool, slow: int, dead: bool, way: 
 	else:
 		a._start_attack(h, p.sim_position - h.pos)
 	h.attack_at = p.sim_position
+	if kind == HereticSim.HORNED:
+		a._raise_slam(h, _heavy)
+	elif kind == HereticSim.SHADOW:
+		a._goes_behind(h, p, a.behind_of(h, p))
 	h.has_target = true
 	h.target_id = p.get_instance_id()
 	p.teleport(p.sim_position + way.orthogonal() * aside)

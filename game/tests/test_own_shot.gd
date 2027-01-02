@@ -367,6 +367,10 @@ func _check_skills() -> void:
 	_nc.sample(T0, 6.0, {}, T0)
 	_nc.let_go(_p, Skills.HEAL, 0, 7)
 	check(_nc.bursts.is_empty(), "a heal on one who is whole: nothing is shown")
+	_p.action_skill_target = _friend(50).get_instance_id()
+	_nc.bodies.erase(2)
+	_nc.let_go(_p, Skills.HEAL, 0, 9)
+	check(_nc.bursts.is_empty(), "nor on one who has gone from this map as it was said")
 
 
 ## Skill `id`, the host `late` ticks later, its word of it another `word` after that (-1: it never lands there); `hit`: with which of his frames he was struck.

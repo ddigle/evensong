@@ -1131,7 +1131,7 @@ func _all_stand(f: BossFight) -> bool:
 ## The state of the boss `id` calls in the world file of _check_called_back (-1: no such file).
 func _boss_in_file(id: StringName) -> int:
 	var s: WorldSave.Saved = WorldSave.load_from(SaveStore.new(_dir).world_path("Call%s" % id))
-	return (s.boss2 if id == Config.CALL_SAINT else s.boss).state if s.ok() else -1
+	return [s.boss, s.boss2, s.boss3][WorldProgress.boss_of_call(id)].state if s.ok() else -1
 
 
 ## Another fight on the map of `f`, set up as a loaded world's.
@@ -1144,13 +1144,21 @@ func _set_up(f: BossFight, map: int) -> BossFight:
 	return a.boss
 
 
+func _away(inv: Inventory, id: StringName, n: int) -> void:
+	for slot: int in inv.size():
+		if n > 0 and inv.stack_at(slot) != null and inv.stack_at(slot).id == id:
+			n -= inv.remove(slot, n)
+
+
 func _check_called_back() -> void:
-	for id: StringName in [Config.CALL_LEADER, Config.CALL_SAINT]:
-		var saint: bool = id == Config.CALL_SAINT
-		var map: int = Config.MAP_DUNGEON2 if saint else Config.MAP_DUNGEON
-		var relic: StringName = Config.SAINT_RELIC if saint else Config.BOSS_RELIC
+	for id: StringName in WorldProgress.CALLS:
+		var which: int = WorldProgress.boss_of_call(id)
+		var map: int = [Config.MAP_DUNGEON, Config.MAP_DUNGEON2, Config.MAP_DUNGEON3][which]
+		var relic: StringName = [Config.BOSS_RELIC, Config.SAINT_RELIC, Config.DEMON_RELIC][which]
 		var ore: StringName = Config.BOSS_CALL_REWARD[id][0][0]
 		var args: Array = ["--world=Call%s" % id, "--test-no-spawns", "--seed=1"]  # where a pillar stands
+		if id == Config.CALL_DEMON:
+			args.append("--third-dungeon")
 		var main: Main = await _open(args)
 		var r: Crafting.Recipe = Crafting.recipe(id)
 		var progress: WorldProgress = main.world_progress()
@@ -1159,7 +1167,7 @@ func _check_called_back() -> void:
 		var inv: Inventory = main.player.inventory
 		check(not Crafting.shown_recipes(Crafting.RELIC, inv, progress).has(r) and Crafting.refusal(r, "paladin", inv, progress) == Crafting.WHY_NO_CALL,
 			"%s: never killed: no row" % id)
-		check_eq(r.inputs[0].count, 80 if saint else 40, "%s: its price" % id)
+		check_eq(r.inputs[0].count, 40 << which, "%s: its price" % id)
 		main._physics_process(1.0 / 60.0)  # the first only looks what there is
 		f.wake([main.player] as Array[Player])
 		for i: int in f.pillars.size():
@@ -1212,7 +1220,7 @@ func _check_called_back() -> void:
 		f = main.arenas[map].boss
 		progress = main.world_progress()
 		inv = main.player.inventory
-		check(f.called and f.sim.state == BossSim.State.SLEEP and (progress.boss2_defeated if saint else progress.boss_defeated), "opened again: it still waits")
+		check(f.called and f.sim.state == BossSim.State.SLEEP and WorldProgress.won(main.worlds[Config.MAP_SURFACE].data, BossSim.WHO[which]), "opened again: it still waits")
 		check_eq([progress.paid_by(WorldProgress.boss_of_call(id)), Crafting.refusal(r, "paladin", inv, progress)], [1 << Config.CLASSES.find("paladin"), Crafting.WHY_CALL_PAID],
 			"and who paid is known")
 		# A session's fight on the same file waits there too; what it writes is what it was given.
@@ -1252,6 +1260,22 @@ func _check_called_back() -> void:
 		check(f.defeated() and not f.called and inv.count_of(ore) == ore_before + 4 and crystals == 1 and inv.count_of(relic) == 0
 			and progress.calls == calls + 1, "killed again: 4 ore, a crystal, no relic, the world to save (%d, %d)" % [inv.count_of(ore) - ore_before, crystals])
 		check_eq(Crafting.refusal(r, "paladin", inv, progress), "", "and it may be called again")
+		# Short of the money, crystals: of the kind he has the most of first. Short of those too, the money is asked for.
+		var n: int = Config.CALL_CRYSTALS[id]
+		for c: StringName in Element.CRYSTALS:
+			_away(inv, c, inv.count_of(c))
+		_away(inv, ItemDB.MONEY, inv.count_of(ItemDB.MONEY) - r.inputs[0].count + 1)
+		inv.add(&"crystal_earth", n - 1)
+		check(Crafting.as_paid(r, inv) == r and Crafting.refusal(r, "paladin", inv, progress) == Crafting.WHY_MISSING and NamesKo.call_cost(r, inv) == "%d닢" % (40 << which), "%s: a coin and a crystal short" % id)
+		check(str(InfoCard.of_recipe(r, "paladin", inv, progress).blocks).contains(" %d/%d · 결정 %d/%d" % [(40 << which) - 1, 40 << which, n - 1, n]), "%s: the card says how short of both" % id)
+		inv.add(&"crystal_fire", 1)
+		check_eq([Crafting.as_paid(r, inv).inputs[0].items()[0], Crafting.as_paid(r, inv).inputs[0].count, NamesKo.call_cost(r, inv)], [&"crystal_earth" if n > 2 else &"crystal_fire", n, "결정 %d개" % n], "%s: %d crystals in its stead" % [id, n])
+		inv.add(&"crystal_earth", 2)
+		check(Crafting.craft(r, "paladin", inv, progress).ok() and f.called and [inv.count_of(&"crystal_earth"), inv.count_of(&"crystal_fire"), inv.count_of(ItemDB.MONEY)]
+			== [1, 1, (40 << which) - 1], "%s: called for them alone" % id)
+		f.sim.state = BossSim.State.DEAD
+		f.called = false
+		progress.set_paid(which, 0)
 		f.call_back()
 		f.players_now = func() -> Array[Player]: return [] as Array[Player]
 		f.pending_edits.clear()

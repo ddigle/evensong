@@ -61,7 +61,7 @@ func _check_vfx_files() -> void:
 		check(FileAccess.file_exists(src) and FileAccess.get_md5(path) == FileAccess.get_md5(src),
 			"vfx %s is a byte copy of %s/%s" % [sheet, folder, path.get_file()])
 	for kind: int in Arena.BurstKind.values():
-		if kind == Arena.BurstKind.GULP or kind == Arena.BurstKind.GUARDED:
+		if kind in HereticKindsView.NO_RINGS:
 			continue  # no ring and no strip: the splash of a spit, bits off a shield (HereticKindsView)
 		var has: bool = SkillVfx.burst_sheet(kind, 10.0) != &""
 		check(has == (kind != Arena.BurstKind.CAPTURE), "burst kind %d: a strip (the snare's catch has none: its ring)" % kind)
@@ -225,7 +225,7 @@ func _check_view() -> void:
 	var none: Array[Player] = []
 	var made: Dictionary[int, Arena.Burst] = {}
 	for kind: int in Arena.BurstKind.values():
-		if kind == Arena.BurstKind.GULP or kind == Arena.BurstKind.GUARDED:
+		if kind in HereticKindsView.NO_RINGS:
 			continue  # no ring and no strip: the splash of a spit, bits off a shield (HereticKindsView)
 		var r: float = 16.0
 		for s: StringName in SkillVfx.BURSTS.get(kind, []):

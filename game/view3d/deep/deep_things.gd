@@ -69,18 +69,20 @@ func tile(x: int, y: int) -> void:
 			var grave: int = grave_at(plan, c)
 			if grave >= 0:
 				lot.put(StringName("grave%d" % grave), Vector3(x + 0.5, 0, y))
-			if plan.second and sick_before(x, y) > 0.0:
+			if plan.second and not plan.third and sick_before(x, y) > 0.0:
 				roots.along_side(x, y)
 			var spot: DeepSpots.Spot = plan.spots.by_tile.get(c)
-			if spot != null and spot.what == DeepSpots.What.ROOTS and plan.sick(x, y):
+			if spot != null and spot.what == DeepSpots.What.ROOTS and plan.sick(x, y) and not plan.third:
 				roots.creep(spot, x, y)
 		DeepPlan.Kind.ROCK:
-			if plan.second:
+			if plan.second and not plan.third:
 				roots.over(x, y)
 	if k == DeepPlan.Kind.FOOT or k == DeepPlan.Kind.OPEN:
 		if plan.second and plan.sick(x, y):
 			for i: int in 2:
 				lot.mote(Vector3(x + _chance(x + i, y + 70), 0.05, y + _chance(x + i, y + 71)), SPORES[0 if _chance(x + i, y + 73) < 0.6 else 1], _chance(x + i, y + 72))
+		if plan.third:
+			DeepThird.over_lava(lot, plan, x, y)
 	if plan.shrine.has_area() and c == plan.shrine.position:
 		lot.put(&"shrine" if plan.shrine_burns else &"shrine_broken", shrine_at(plan), false, 1.0, false)
 		if plan.shrine_burns:
@@ -113,7 +115,7 @@ func _torch(x: int, y: int) -> void:
 		lot.put(&"brazier", Vector3(x + 0.5, foot, y + 0.30))
 	else:
 		lot.put(StringName("torch%d" % int(_chance(x, y + 9) * 2)), Vector3(x + 0.5, foot, y + 0.26), _chance(x + 3, y) < 0.5)
-	lot.soot.append(Vector4(x + 0.5, 1.2 if large else 1.75, y + 0.14, minf(plan.high(x, y - 1).y + 0.2, 2.9)))
+	lot.soot.append(Vector4(x + 0.5, 1.2 if large else 1.75, y + 0.14 + (DeepThird.FRONT if plan.third else 0.0), minf(plan.high(x, y - 1).y + 0.2, 2.9)))
 	_lamp(Vector3(x + 0.5, 1.6 * H if large else 1.15 * H, y + 1.05), TORCH_LIGHT, Vector2(TORCH.x, BRAZIER_FORCE if large else TORCH.y))
 
 
@@ -122,7 +124,7 @@ func _on_stairs(x: int, y: int) -> bool:
 
 
 func _ordered(x: int, y: int) -> Array:
-	return WELCOME[int(plan.second)].get(x - plan.stairs.position.x, []) if plan.stairs.has_area() and y == plan.stairs.position.y else []
+	return WELCOME[int(plan.second)].get(x - plan.stairs.position.x, []) if plan.stairs.has_area() and y == plan.stairs.position.y and not plan.third else []
 
 
 ## Behind the shrine the wall stays bare: its idol stands before it.
@@ -172,7 +174,7 @@ func _place_ordered(what: StringName, x: int, y: int, wall: float) -> void:
 
 
 func _hang(what: StringName, x: int, y: int) -> void:
-	lot.put(what, Vector3(x + 0.5, 0, y), _chance(x, y + 55) < 0.5 and what != &"cloth")
+	lot.put(what, Vector3(x + 0.5, 0, y + (DeepThird.FRONT if plan.third else 0.0)), _chance(x, y + 55) < 0.5 and what != &"cloth")
 
 
 func _taken(x: int, y: int) -> bool:
@@ -231,6 +233,12 @@ func _by_chance(x: int, y: int, wall: float) -> void:
 
 
 func _by_chance_below(x: int, y: int, wall: float, at: Vector3, h: float, v: float, turned: bool, room_beside: bool) -> void:
+	if plan.third:  # a cave nobody built: a few pots, a chain
+		if h < 0.05:
+			lot.put(&"pots1", at, turned)
+		elif h < 0.10 and wall >= HANGS_FROM:
+			_hang(&"chain1" if turned else &"chain0", x, y)
+		return
 	var sick: float = sick_before(x, y)
 	var pods: float = 0.05 + 0.75 * sick
 	var hung: bool = wall >= HANGS_FROM and v > 0.76 and v <= 0.90 and v >= pods  # no root through a niche or a chain

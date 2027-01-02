@@ -23,8 +23,8 @@ const CRYSTALS: Array[StringName] = [&"crystal_fire", &"crystal_ice", &"crystal_
 
 ## What a weapon's blow lands on (RARE: a rare creature, which no element makes harder to take alive).
 enum Foe { HERETIC, BEAST, BOSS, SHRINE, RARE }
-## How a hit comes to a player (Player.take_hit's `how`; NONE: fire, a pool, falling stone).
-enum Hit { NONE, BLOW, SHOT }
+## How a hit comes to a player (Player.take_hit's `how`; NONE: a pool, falling stone, a body that bursts; FIRE: burning ground).
+enum Hit { NONE, BLOW, SHOT, FIRE }
 
 
 ## The crystal of `element`.

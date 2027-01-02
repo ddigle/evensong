@@ -50,6 +50,9 @@ const ASH_CLEARANCE_TILES: int = 4
 ## PROVISIONAL (not in docs; M1 spec asks for ~64-80 px/s): walk speed in px/s, the same in all
 ## 8 directions (diagonals are normalised). 72 px/s = 4.5 tiles/s.
 const WALK_SPEED: float = 72.0
+## PROVISIONAL (which keys: ● R139; docs/design/combat.md "걷기"): with Shift held, or the stick pushed half way, he walks and does not run. No potion makes that quicker:
+## over about 40 his picture runs (TallGait.RUN_PX).
+const STROLL_SPEED: float = 36.0
 ## PROVISIONAL (? surface light: day/night vs eternal dusk, gameplay-design §3.1, game-concept §7).
 ## M1 shows one constant evening (no cycle), switchable off with F4. Warm grey so shadows stay
 ## brown, never blue (game-concept §10). Spike light module value.
@@ -333,7 +336,7 @@ const THIRD_HITS: Dictionary[StringName, Dictionary] = {
 ## stamina is good for two), and the first blade to meet somebody within THIEF_DASH_TICKS of the end of one adds THIEF_DASH_RUN.
 const THIEF_LOOK: String = "archer"
 const THIEF_WEAPON: StringName = &"dagger"
-const THIEF_GEAR: Dictionary[StringName, StringName] = {&"dagger": &"sword", &"dagger_t1": &"sword_t1", &"dagger_t2": &"sword_t2"}
+const THIEF_GEAR: Dictionary[StringName, StringName] = {&"dagger": &"sword", &"dagger_t1": &"sword_t1", &"dagger_t2": &"sword_t2", &"dagger_t3": &"sword_t3"}
 const THIEF_DAMAGE: int = 5
 const THIEF_REACH_PX: float = 22.0
 const THIEF_ARC_DEG: float = 110.0
@@ -1875,16 +1878,21 @@ const ALTAR_UPGRADE2: StringName = &"altar_upgrade2"
 const ALTAR_UPGRADE3: StringName = &"altar_upgrade3"
 const ALTAR_UPGRADE_FROM: Dictionary[StringName, int] = {ALTAR_UPGRADE: 0, ALTAR_UPGRADE2: 1, ALTAR_UPGRADE3: 2}
 const ALTAR_CLEANSE_TIER: int = 2
-## Calling a dead boss back (● docs/design/spine.md 4: 40 / 80 money, 4 of the stage's ore and a crystal, no relic; the rules docs/design/foes.md 3):
+## Calling a dead boss back (● docs/design/spine.md 4: 40 / 80 / 160 money, 4 of the stage's ore and a crystal, no relic; the rules docs/design/foes.md 3):
 ## relic bench rows without an item out, shown once that boss was killed. BOSS_CALL_REWARD: [item, count] rows for the one who paid.
 const CALL_LEADER: StringName = &"call_leader"
 const CALL_SAINT: StringName = &"call_saint"
+const CALL_DEMON: StringName = &"call_demon"
 ## A vow that broke, taken again by its boss's door (Vow.lies_open): so long after the boss fell, and no farther from a tile of the doorway.
 const VOW_AGAIN_TICKS: int = 120
 const VOW_AGAIN_TILES: float = 2.5
-const CALL_RECIPES: Array = [["relic", CALL_LEADER, 1, [[&"money", 40]]], ["relic", CALL_SAINT, 1, [[&"money", 80]]]]
+const CALL_RECIPES: Array = [["relic", CALL_LEADER, 1, [[&"money", 40]]], ["relic", CALL_SAINT, 1, [[&"money", 80]]], ["relic", CALL_DEMON, 1, [[&"money", 160]]]]
+## Who is short of that money pays so many crystals in its stead, whichever he has the most of first (Crafting.as_paid): ● 2027-01-02 the saint's 80 or 4; the
+## others' at the same 20 money a crystal (○ 총괄).
+const CALL_CRYSTALS: Dictionary[StringName, int] = {CALL_LEADER: 2, CALL_SAINT: 4, CALL_DEMON: 8}
 const BOSS_CALL_REWARD: Dictionary[StringName, Array] = {
-	CALL_LEADER: [[&"ore_iron", 4], [ANY_CRYSTAL, 1]], CALL_SAINT: [[&"ore_silver", 4], [ANY_CRYSTAL, 1]]}
+	CALL_LEADER: [[&"ore_iron", 4], [ANY_CRYSTAL, 1]], CALL_SAINT: [[&"ore_silver", 4], [ANY_CRYSTAL, 1]],
+	CALL_DEMON: [[&"ore_third", 4], [ANY_CRYSTAL, 1]]}
 ## The vows a boss may be called back with (Vow), at the price of the plain call: "boss", and what it asks: at most "blows" taken, at least "near" dashed
 ## through, at most "ticks" long, nothing drunk, eaten, thrown or poured ("dry"), no silver nor rare gear on him or in the bag ("iron"). VOW_CLASS: a
 ## class's own numbers, vow -> class -> the same keys. The ids are in the character files. PROVISIONAL, for an
@@ -2808,6 +2816,9 @@ const SILVER_TOOL_BASE: Dictionary[StringName, StringName] = {&"axe_t2": &"axe"}
 const SILVER_TOOL_RECIPES: Array = [["anvil", &"axe_t2", 1, [[&"ingot_silver", 4], [&"planks", 1]]]]
 const SILVER_AXE_LEFT_HITS: int = 2
 const HATS_SHOT: Array[StringName] = [&"hat_t2", &"hat_t3"]
+## ● 2027-01-02 (docs/design/gear-third.md 1): the third dungeon's ground burns. While it is not broken the coat of these keeps burning ground from stopping its
+## wearer's walk, the hat from breaking off what he does, a blow and a skill too (Gear.stands_fire). The damage and the moment of invulnerability stay.
+const FIRE_ARMOR: Array[StringName] = [&"armor_t3", &"hat_t3"]
 ## PROVISIONAL (docs/design/gear-third.md 2, 3; the names too): the third dungeon's gear, each forged anew of its silver piece (Crafting.Recipe.forges): that piece, so many
 ## bars of the third ore and so many crystals of any element. It does all that the silver did (Gear.is_silver), what is in it stays, and silver mends it. In tables of
 ## their own at the end of every list. Nobody sells any of it; the merchant buys the ore (SHOP_BUYS).

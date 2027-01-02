@@ -255,7 +255,9 @@ func _check_fire() -> void:
 	q.inventory.armor = ItemStack.new(Config.STEADY_ARMOR[0], 1, 0)
 	check(not b.burns(q), "a pool under one it does not have reel")
 	b._lay_fire(q.sim_position, 4)
-	check(b.burns(q), "a fire does, whatever he wears")
+	check(b.burns(q), "a fire does, in silver")
+	q.inventory.put_on(Gear.PART_HAT, ItemStack.new(&"hat_t3", 1, 0))
+	check(not b.burns(q), "and breaks off no blow under the hat that holds against it")
 	_gone(q)
 
 

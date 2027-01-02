@@ -149,8 +149,8 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"holy_light_t3": ["피해가 {base}의 2.5배입니다.", "{cleric_skills}. 모루에서 고칩니다."],
 	&"pickaxe_t3": ["피해가 {base}의 2.5배입니다. 누가 들어도 두 번 안에 무너질 벽은 한 번에 무너뜨립니다.", "{miner_skills}. 모루에서 고칩니다."],
 	&"sickle_t3": ["피해가 {base}의 2.5배입니다. 작물도 거둡니다.", "{herbalist_skills}. 모루에서 고칩니다."],
-	&"armor_t3": ["맞을 때마다 피해가 {defence} 줄고(절반까지), 오염 웅덩이에 움찔하지 않습니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
-	&"hat_t3": ["맞을 때 피해가 {defence} 줄고, 마시기, 씻기, 일으키기는 맞아도, 다른 일은 날아온 것에 맞아도 안 끊깁니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
+	&"armor_t3": ["피해가 {defence} 줄고(절반까지), 웅덩이에 움찔하지 않고 불에도 안 멈춥니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
+	&"hat_t3": ["맞을 때 피해가 {defence} 줄고, 마시기, 씻기, 일으키기는 맞아도, 다른 일은 날아온 것과 불에도 안 끊깁니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
 	&"crystal_fire": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 불을 입힙니다. 있던 원소는 바뀝니다.", "{crystal_from}"],
 	&"crystal_ice": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 얼음을 입힙니다. 있던 원소는 바뀝니다.", "{crystal_from}"],
 	&"crystal_earth": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 땅을 입힙니다. 있던 원소는 바뀝니다.", "{crystal_from}"],
@@ -698,10 +698,10 @@ const VOW_ROWS: Dictionary[StringName, String] = {&"few_wounds": "덜 맞기 다
 const VOW_DOES: String = "{asks}. 지키면 {weapon}에 '{name}' 이름만 붙습니다."  # a name for the one he has: no other weapon, and none stronger
 ## By the door of a boss who fell with the vow on him broken (Main._press_again; PROVISIONAL words): what F does, once and once more; what the first says, and short of money.
 ## Once a friend has called him back he pays for his own alone: PROMPT_AGAIN's last, AGAIN_JOIN.
-const PROMPT_AGAIN: Array[String] = ["깨진 {row} 다시 하기 · {price}닢", "{price}닢 내고 다시 부르기", "{price}닢 내고 함께하기"]
-const AGAIN_OFFER: String = "다시 부릅니다: {asks} · {price}닢 · 한 번 더 누르세요"
-const AGAIN_JOIN: String = "함께합니다: {asks} · {price}닢 · 한 번 더 누르세요"
-const AGAIN_SHORT: String = "다시 부르는 데 {price}닢이 듭니다 · 지금 {have}닢"
+const PROMPT_AGAIN: Array[String] = ["깨진 {row} 다시 하기 · {price}", "{price} 내고 다시 부르기", "{price} 내고 함께하기"]
+const AGAIN_OFFER: String = "다시 부릅니다: {asks} · {price} · 한 번 더 누르세요"
+const AGAIN_JOIN: String = "함께합니다: {asks} · {price} · 한 번 더 누르세요"
+const AGAIN_SHORT: String = "다시 부르는 데 {price}닢이나 결정 {crystals}개가 듭니다 · 지금 {have}닢"
 const VOW_TAKEN: String = "다짐: {asks} · 깨지면 이번에는 이름만 못 얻습니다"  # one try with each call (the bench: the boss waits already), and nothing else is lost
 const VOW_DOES_SHORT: String = "{asks}. 지키면 '{name}' 이름만 붙습니다."  # in a session, whose card has more to ask (VOW_SHARE_SHORT)
 const VOW_DOES_STILL: String = "{asks}. 지키면 {weapon}에 '{name}' 이름만 붙고, 못 지켜도 보상은 그대로입니다."  # where the card has the room (InfoCard.vow_words)
@@ -950,7 +950,7 @@ static func recipe(r: Crafting.Recipe) -> String:
 	if not r.call.is_empty() and not r.vow.is_empty():
 		return "%s · %s" % [BOSS_NAMES[r.call].get_slice(" ", 1), VOW_ROWS[r.vow]]  # its row's name: the card is that row's
 	if not r.call.is_empty():
-		return BOSS_NAMES[r.call] + " 다시 부르기"
+		return BOSS_NAMES[r.call] + (" 부르기" if r.call == Config.CALL_DEMON else " 다시 부르기")  # as much as the card has room for; 임시, with his name
 	if r.tomb:
 		return VOW_ROW_TOMB
 	if r.day:
@@ -1065,6 +1065,17 @@ static func vow_does(words: String, r: Crafting.Recipe, class_id: String) -> Str
 	return words.format({"asks": vow_asks(r.vow, class_id), "weapon": item(Vow.silver(class_id)), "name": VOWS[r.vow]})
 
 
+## Beside the money one is short of for the call `r`: what would do in its stead.
+static func or_crystals(r: Crafting.Recipe, inv: Inventory) -> String:
+	return " · 결정 %d/%d" % [Element.CRYSTALS.reduce(func(n: int, id: StringName) -> int: return n + inv.count_of(id), 0), Config.CALL_CRYSTALS[r.call]]
+
+
+## What `inv` pays for the call `r` now (Crafting.as_paid).
+static func call_cost(r: Crafting.Recipe, inv: Inventory) -> String:
+	var i: Crafting.Ingredient = Crafting.as_paid(r, inv).inputs[0]
+	return ("%d닢" if i.item == ItemDB.MONEY else "결정 %d개") % i.count
+
+
 ## 2-3: what making `r` gives (`opens`: this raise opens a way down in this world, as the first does in every one; an upgrade: how far the light will reach; ● R79: the second cleans the land the new light takes in).
 static func recipe_does(r: Crafting.Recipe, class_id: String = "", opens: bool = false) -> String:
 	if r.day:
@@ -1115,6 +1126,7 @@ const HINT_TALENT: String = "{kind} 재능을 모루에서 은 {part}에 새깁�
 const HINT_STONE: String = "상인의 {stone} · 모루에서 장비에 박기 · {price}닢"
 const HINT_NAME: String = "{weapon}의 {which} 이름 · {how}"
 const HINT_NAME_PRICE: String = HINT_NAME + " · {price}닢"
+const HINT_NAME_CRYSTALS: String = "{weapon}의 {which} 이름 · 성물 제작대 · 결정 {crystals}개"
 const HINT_NAME_SHORT: String = "{weapon}의 {which} 이름 · 성물 제작대 · {money}/{price}닢"  # with all of {how} it would be too wide
 
 
@@ -1128,9 +1140,9 @@ static func hint_stone(stone: int) -> String:
 	return HINT_STONE.format({"stone": item(id), "price": Shop.price_of(id)})
 
 
-## `named`: he has one by a vow.
-static func hint_name(weapon: String, price: int, money: int, named: bool = false) -> String:
-	return (HINT_NAME if price == 0 else HINT_NAME_PRICE if money >= price else HINT_NAME_SHORT).format({"weapon": weapon, "which": "다음" if named else "새", "how": SILVER_AT_BENCH, "price": price, "money": money})
+## `named`: he has one by a vow. `crystals`: he is short of money, and has so many to pay with in its stead.
+static func hint_name(weapon: String, price: int, money: int, named: bool = false, crystals: int = 0) -> String:
+	return (HINT_NAME if price == 0 else HINT_NAME_PRICE if money >= price else HINT_NAME_CRYSTALS if crystals > 0 else HINT_NAME_SHORT).format({"crystals": crystals, "weapon": weapon, "which": "다음" if named else "새", "how": SILVER_AT_BENCH, "price": price, "money": money})
 
 
 ## The same as the row under the next step's line.
@@ -1146,7 +1158,7 @@ static func only_made(r: Crafting.Recipe) -> bool:
 
 ## The name `named` of the torch in hand with how it is thrown (TorchThrow).
 static func torch_tip(named: String) -> String:
-	return "%s · Shift+%s: 던지기" % [named, GameSettings.action_label(&"use_item")]
+	return "%s · 서서 Shift+%s: 던지기" % [named, GameSettings.action_label(&"use_item")]
 
 
 static func field_done(table: bool) -> String:
@@ -1757,7 +1769,7 @@ static func told(note: int, n: int, map: int, friend: String = "") -> String:
 		n = Ambush.silver_of(map, n)
 	elif note == NetProtocol.Note.TOMB_WARNED and friend.is_empty() and Tomb.warned_of(n) in range(1, TOMB_INSIDE.size() + 1):
 		words = TOMB_INSIDE[Tomb.warned_of(n) - 1]
-	return words.format({"who": friend, "held": TOMB_HELD[clampi(Tomb.warned_of(n), 0, TOMB_HELD.size() - 1)], "boss": BOSS_NAMES[Config.CALL_SAINT if map == Config.MAP_DUNGEON2 else Config.CALL_LEADER],
+	return words.format({"who": friend, "held": TOMB_HELD[clampi(Tomb.warned_of(n), 0, TOMB_HELD.size() - 1)], "boss": BOSS_NAMES[WorldProgress.call_on(map)],
 		"class": class_name_of(Config.CLASSES[clampi(n, 0, Config.CLASSES.size() - 1)]), "way": side(n), "n": n,
 		"at": bag_where(posmod(n, COMPASS.size()), n / COMPASS.size(), map)})
 
@@ -2082,6 +2094,7 @@ static func altar_cleansed(cells: int) -> String:
 ## 2-3 (● R79): what the silver armour does, said when it is first put on.
 const STEADY_DOES: String = " · 오염 웅덩이에 움찔하지 않습니다 (피해는 받습니다)"
 const STEADY_ARMOR_NOTE: String = "은 갑옷" + STEADY_DOES
+const FIRE_COAT_DOES: String = " · 불에도 걸음이 안 멈춥니다 (피해는 받습니다)"  # Config.FIRE_ARMOR's coat; the pool he knows from the silver it was
 
 
 ## ● R116: what an armour of Config.DASH_ARMOR does, said when it is first put on.
@@ -2089,8 +2102,10 @@ static func dash_armor_note(id: StringName) -> String:
 	return "%s · 대시 스태미나가 %d에서 %d로 줄어듭니다" % [item(id), Config.DASH_STAMINA, Config.DASH_ARMOR[id]]
 
 
-## What a hat does (Config.HATS_HANDS, HATS_SHOT), said when it is first put on.
+## What a hat does (Config.HATS_HANDS, HATS_SHOT, FIRE_ARMOR), said when it is first put on: what the one before it did not.
 static func hat_note(id: StringName) -> String:
+	if Config.FIRE_ARMOR.has(id):
+		return item(id) + " · 불에 데어도 하던 일이 끊기지 않습니다"
 	return item(id) + (" · 날아오는 것에 맞아도 하던 일이 끊기지 않습니다" if Config.HATS_SHOT.has(id) else " · 마시거나 일으키다 맞아도 끊기지 않습니다")
 
 # --- playtest: milestones (12-11: the boss, the relics, the altar's lead and the prayer said in words) ---------------------------
@@ -2207,11 +2222,12 @@ const THIEF_INFO: Dictionary[StringName, String] = {
 	&"shed_skin": "{husk_ticks} 동안 맞는 첫 공격을 허물이 대신 맞습니다. 연계가 끊기지 않고, 곁의 적이 멈칫합니다. 불과 독, 웅덩이는 막지 못합니다.",
 }
 ## His blades (● game-concept §3: 쌍검), ITEMS' and ITEM_INFO's way.
-const THIEF_ITEMS: Dictionary[StringName, String] = {&"dagger": "쌍검", &"dagger_t1": "철 쌍검", &"dagger_t2": "은 쌍검"}
+const THIEF_ITEMS: Dictionary[StringName, String] = {&"dagger": "쌍검", &"dagger_t1": "철 쌍검", &"dagger_t2": "은 쌍검", &"dagger_t3": "셋째 쌍검"}
 const THIEF_ITEM_INFO: Dictionary[StringName, Array] = {
 	&"dagger": ["앞을 짧고 빠르게 벱니다.", "시프가 처음 드는 무기"],
 	&"dagger_t1": ["피해가 {base}의 {t1}%입니다.", "시프의 무기 스킬에 쓰입니다. 모루에서 고칩니다."],
 	&"dagger_t2": ["피해가 {base}의 두 배입니다.", "시프의 무기 스킬에 쓰입니다. 모루에서 고칩니다."],
+	&"dagger_t3": ["피해가 {base}의 2.5배입니다.", "시프의 무기 스킬에 쓰입니다. 모루에서 고칩니다."],
 }
 const THIEF_SPENDS: String = "연계 %d부터 쓸 수 있고 모두 씁니다"
 const THIEF_RUN_NAME: String = "연계"
@@ -2345,7 +2361,8 @@ const TOLD_ENDS: Dictionary[int, int] = {NetProtocol.Note.AMBUSH_BEATEN: NetProt
 const TOLD_FRIEND: Dictionary[int, String] = {NetProtocol.Note.TOMB_WARNED: TOMB_FRIEND, NetProtocol.Note.CALL_STANDS: CALL_FRIEND,
 	NetProtocol.Note.CALL_PAID: CALL_PAID_FRIEND}
 ## A boss fell; went back to its room and got its strength back (its HP full again); the first pillar of a fight came down.
-const BOSS_NAMES: Dictionary[StringName, String] = {Config.CALL_LEADER: "이단의 지도자", Config.CALL_SAINT: "타락한 성자"}
+const BOSS_NAMES: Dictionary[StringName, String] = {Config.CALL_LEADER: "이단의 지도자", Config.CALL_SAINT: "타락한 성자",
+	Config.CALL_DEMON: BOSS_DEMON}
 const BOSS_FELL: String = "이단의 지도자가 쓰러졌습니다"
 const SAINT_FELL: String = "타락한 성자가 쓰러졌습니다 · 먼 입구의 오염이 멈춥니다"
 const DEMON_FELL: String = "등불을 삼킨 자가 쓰러졌습니다"  # 임시 이름
@@ -2808,6 +2825,10 @@ const COMPARE_STEADY: String = "웅덩이에 움찔하지 않음"  # armor_t2's 
 const COMPARE_FLINCHES: String = "웅덩이에 움찔함"
 const COMPARE_SHOT: String = "날아오는 것에 안 끊김"
 const COMPARE_SHOT_NOT: String = "날아오는 것에 끊김"
+const COMPARE_FIRE_COAT: String = "불에 안 멈춤"  # Config.FIRE_ARMOR: armor_t3's and hat_t3's, in one line with the durability's
+const COMPARE_FIRE_COAT_NOT: String = "불에 멈춤"
+const COMPARE_FIRE_HAT: String = "불에 안 끊김"
+const COMPARE_FIRE_HAT_NOT: String = "불에 끊김"
 const COMPARE_DASH: String = "대시 스태미나"
 const NO_ELEMENT: String = "원소 없음"
 const NEVER_WEARS: String = "닳지 않음"

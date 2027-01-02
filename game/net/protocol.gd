@@ -99,8 +99,9 @@ extends RefCounted
 ##               them when it handles that frame, at that position.
 ## State batch   u32 host_tick, u8 count, count x state (17 B):
 ##               u8 slot, f32 x, f32 y, u8 flags (bits 0-1 facing, bit 2 walking, bits 3-6 body
-##               action: 0 = none, else the RigData action anim), u32 ack, u8 action frames so far (bits 0-5; bits 6-7 the way of the
-##               blow of eight, from the facing: 0 the same, 1 the way after it, 2 the one before, 3 refused; view only),
+##               action: 0 = none, else the RigData action anim; v29: 14 = he drinks or eats, DRINK_ACTION), u32 ack, u8 action frames so far (bits 0-5; bits 6-7 the way of the
+##               blow of eight, from the facing: 0 the same, 1 the way after it, 2 the one before, 3 refused; view only; v29: with no action
+##               1 = he walks and does not run, STATE_STROLLS, only with flags bit 2; else 0),
 ##               u8 held item (0 = empty hand, else item index + 1), u8 map (M3b: the map the player
 ##               is on; a client draws only the players on its own map)
 ##               M4b: flags bit 7 = a vitals block follows (16 B, VITALS_SIZE): u8 hp, u8 stamina, u8
@@ -514,9 +515,13 @@ const CHEST_TAKE_HALF: int = 3
 ## (Config.MAP_COUNT is far below 16) and its bits 4-6 are spare: a state with one set is refused (bits 4-5 are kept for the held item's
 ## first element, docs/design/format.md "고른 것" 2).
 const CHANNEL_ACTION: int = 15
+## v29: and while he drinks or eats: that is the action of a cast too (Config.DRINK_ANIM), and the others took the one for the other.
+const DRINK_ACTION: int = 14
 ## An action's frames so far take six bits of their byte (the longest is 48); over them which way of eight its blow goes (PlayerState.turn).
 const STATE_TICK_MASK: int = 0x3F
 const STATE_TURN_AT: int = 6
+## v29: that byte of who plays none, while he walks and does not run (PlayerState.strolls).
+const STATE_STROLLS: int = 1
 const CARRYING_FLAG: int = 0x80
 const STATE_MAP_MASK: int = 0x0F
 const STATE_MAP_SPARE: int = 0x70
@@ -815,12 +820,15 @@ const GEAR_SLOT_BYTES: int = INVENTORY_SLOT_BYTES + DURABILITY_BYTES + MARKS_BYT
 const CRAFT_BLOW: int = 0x8000
 ## v29: a HAND's villager is its byte's bits 0-6; bit 7 = InputFrame.thing.
 const HAND_THING: int = 0x80
-## Directions (9) x looks (none + 4 facings) x dash (M4b) x F held (M4b).
-const CODE_COUNT: int = 180
+## Directions (9) x looks (none + 4 facings) x dash (M4b) x F held (M4b), and from STROLL_CODE on who walks: 8 ways x looks.
+const CODE_COUNT: int = 220
 const DIR_CODES: int = 9
 const LOOK_CODES: int = 45
 const DASH_CODE: int = 45
 const INTERACT_CODE: int = 90
+## v29: a walk (InputFrame.strolls) has no code with a dash or with F held: that frame is a run (told_strolls).
+const STROLL_CODE: int = 180
+const STROLL_WAYS: int = 8
 
 
 ## One tick of a player's input: an 8-way direction (-1/0/1 per axis), the look (facing toward the
@@ -886,6 +894,8 @@ class InputFrame:
 	var skill_target: int = 0
 	## Resolved, not sent: that skill, or a drink, begins in the place of the rest of a swing (Player.swing_over).
 	var cuts: bool = false
+	## He walks this tick, and does not run (Player.strolls). In a session only as far as its code says so (told_strolls).
+	var strolls: bool = false
 	## M11b: the creature a snare is thrown at (Creatures.by_id). M11c: sent with a CAPTURE; the host looks it up itself.
 	var capture_id: int = 0
 	## M9c: the mouse in world px when the frame was made (Player.make_frame), sent with a SKILL and a THROW in whole px: the
@@ -1007,12 +1017,16 @@ class PlayerState:
 	var pos: Vector2 = Vector2.ZERO
 	var facing: int = RigData.Dir.SOUTH
 	var walking: bool = false
+	## He walks and does not run (Player.strolls), and plays no action. For the others' picture of him; no rule reads it.
+	var strolls: bool = false
 	var ack: int = 0
 	## M2b: the body action playing (RigData action anim, -1 = none), its frames so far, the held item.
 	var action: int = -1
 	var action_tick: int = 0
 	## While it plays: which of the ways next to the facing the blow goes (WayShown.turn: -1, 0, 1). For the others' picture of him; no rule reads it.
 	var turn: int = 0
+	## And whether it is a drink or a bite, not a cast (Player.sips). For the others' picture of him too.
+	var drinks: bool = false
 	var held: StringName = &""
 	## M3b: the map the player is on.
 	var map: int = Config.MAP_SURFACE
@@ -1024,8 +1038,8 @@ class PlayerState:
 	var carrying: bool = false
 
 	func same_as(o: PlayerState) -> bool:
-		return o != null and slot == o.slot and pos == o.pos and facing == o.facing and walking == o.walking \
-			and ack == o.ack and action == o.action and action_tick == o.action_tick and turn == o.turn and held == o.held and map == o.map \
+		return o != null and slot == o.slot and pos == o.pos and facing == o.facing and walking == o.walking and strolls == o.strolls \
+			and ack == o.ack and action == o.action and action_tick == o.action_tick and turn == o.turn and drinks == o.drinks and held == o.held and map == o.map \
 			and NetProtocol.same_vitals(vitals, o.vitals) and channel == o.channel and carrying == o.carrying
 
 	## The vitals (a fresh, full set when at rest).
@@ -1587,7 +1601,10 @@ class SkillsState:
 
 # --- frame codes -----------------------------------------------------------------------------
 
-static func frame_code(dir: Vector2i, look: int = -1, dash: bool = false, interact: bool = false) -> int:
+static func frame_code(dir: Vector2i, look: int = -1, dash: bool = false, interact: bool = false, strolls: bool = false) -> int:
+	if strolls and not dash and not interact and dir != Vector2i.ZERO:
+		var way: int = dir_code(dir)
+		return STROLL_CODE + STROLL_WAYS * (clampi(look, -1, 3) + 1) + (way if way < DIR_CODES / 2 else way - 1)  # without the one that stands
 	return (clampi(dir.x, -1, 1) + 1) + 3 * (clampi(dir.y, -1, 1) + 1) + DIR_CODES * (clampi(look, -1, 3) + 1) \
 		+ (DASH_CODE if dash else 0) + (INTERACT_CODE if interact else 0)
 
@@ -1596,12 +1613,23 @@ static func frame_code(dir: Vector2i, look: int = -1, dash: bool = false, intera
 static func frame_from_code(code: int, seq: int) -> InputFrame:
 	if code < 0 or code >= CODE_COUNT:
 		return null
+	if code >= STROLL_CODE:
+		var way: int = (code - STROLL_CODE) % STROLL_WAYS
+		var walk: InputFrame = InputFrame.new(seq, dir_from_code(way if way < DIR_CODES / 2 else way + 1))
+		walk.look = (code - STROLL_CODE) / STROLL_WAYS - 1
+		walk.strolls = true
+		return walk
 	var d: int = code % DIR_CODES
 	var f: InputFrame = InputFrame.new(seq, Vector2i(d % 3 - 1, d / 3 - 1))
 	f.look = (code % LOOK_CODES) / DIR_CODES - 1
 	f.dash = (code % INTERACT_CODE) >= DASH_CODE
 	f.interact = code >= INTERACT_CODE
 	return f
+
+
+## Whether the host will see `f` walk: who sends it steps by that too, or the two would have him in two places.
+static func told_strolls(f: InputFrame) -> bool:
+	return f.strolls and f.dir != Vector2i.ZERO and not f.dash and not f.interact
 
 
 ## A direction (-1..1 per axis) as 0..8 (a frame code's direction part), and back.
@@ -1666,7 +1694,7 @@ static func encode_inputs(frames: Array[InputFrame]) -> PackedByteArray:
 	out.encode_u8(4, frames.size())
 	var ops: int = 0
 	for i: int in frames.size():
-		out.encode_u8(INPUT_HEADER + i, frame_code(frames[i].dir, frames[i].look, frames[i].dash, frames[i].interact))
+		out.encode_u8(INPUT_HEADER + i, frame_code(frames[i].dir, frames[i].look, frames[i].dash, frames[i].interact, frames[i].strolls))
 		if frames[i].op != Op.NONE:
 			ops += 1
 	if ops == 0:
@@ -2042,6 +2070,10 @@ static func _put_state(out: PackedByteArray, at: int, s: PlayerState) -> void:
 	if action == 0 and s.channel > 0:
 		action = CHANNEL_ACTION  # M5c: the channel rides in the action bits (it never runs with a body action)
 		tick = clampi(s.channel, 1, 255)
+	elif action == 0 and s.walking and s.strolls:
+		tick = STATE_STROLLS
+	elif action == Config.DRINK_ANIM and s.drinks:
+		action = DRINK_ACTION
 	var with_vitals: bool = s.vitals != null and not s.vitals.at_rest()
 	out.encode_u8(at, s.slot)
 	out.encode_float(at + 1, s.pos.x)
@@ -2064,6 +2096,9 @@ static func _get_state(bytes: PackedByteArray, at: int) -> PlayerState:
 	s.facing = flags & 3
 	s.walking = (flags & 4) != 0
 	var action: int = (flags >> 3) & 15
+	if action == DRINK_ACTION:
+		s.drinks = true
+		action = Config.DRINK_ANIM
 	s.ack = bytes.decode_u32(at + 10)
 	var tick: int = bytes.decode_u8(at + 14)
 	var held: int = bytes.decode_u8(at + 15)
@@ -2088,8 +2123,10 @@ static func _get_state(bytes: PackedByteArray, at: int) -> PlayerState:
 		action = 0
 		tick = 0
 	elif action == 0:
-		if tick != 0:
+		s.strolls = tick == STATE_STROLLS and s.walking
+		if tick != 0 and not s.strolls:
 			return null
+		tick = 0
 	else:
 		var turn: int = tick >> STATE_TURN_AT
 		tick &= STATE_TICK_MASK

@@ -70,7 +70,10 @@ func _check_thief() -> void:
 	ItemDB.set_trial(true)
 	var r: Crafting.Recipe = _row(Thief.ID)
 	check(r != null and r.output == Vow.silver(Thief.ID) and r.allows(Thief.ID) and not r.allows("paladin"), "the thief's blade has a row of its own")
-	check(r != null and Crafting.recipes()[-1] == r and Crafting.craft(r, Thief.ID, _bag(ItemStack.new(Vow.silver(Thief.ID), 1, 0), 1)).ok(), "the last of all, and it works")
+	check(r != null and Crafting.recipes()[-2] == r and Crafting.craft(r, Thief.ID, _bag(ItemStack.new(Vow.silver(Thief.ID), 1, 0), 1)).ok(), "after all the others', and it works")
+	r = Crafting.recipes()[-1]
+	check(r.gleams and r.output == Vow.third(Thief.ID) and r.allows(Thief.ID) and not r.allows("paladin")
+		and Crafting.craft(r, Thief.ID, _bag(ItemStack.new(Vow.third(Thief.ID), 1, 0), 1)).ok(), "and that of what it is forged to, the last of all")
 	ItemDB.set_trial(false)
 
 

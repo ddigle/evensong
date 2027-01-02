@@ -514,6 +514,15 @@ func _check_shown() -> void:
 		var drawn: int = 1 if anim == RigData.Anim.BOW else 0  # the string, as it begins
 		check(at_tick == at and _sfx.played.size() == 1 + drawn and count(&"bow_draw") == drawn, "%s of another machine's player, rock %s: heard at %d, as it lands at %d (%s)" % [ev, rock,
 			at_tick, at, heard()])
+	p.character.class_id = "cleric"
+	p.state_held = &"potion_healing"
+	for drinks: bool in [true, false]:
+		p.told_drinks = drinks
+		p.show_state(p.sim_position, RigData.Dir.EAST, false)
+		forget()
+		for t: int in 48:
+			p.show_state(p.sim_position, RigData.Dir.EAST, false, false, Config.DRINK_ANIM, t)
+		check_eq([count(&"drink"), _sfx.played.size()], [1, 1] if drinks else [0, 0], "a friend with a bottle in his hand, who is told to drink %s: %s" % [drinks, heard()])
 	var nc: NetCombat = NetCombat.new()
 	var b: NetCombat.BurstTrack = NetCombat.BurstTrack.new()
 	b.owner = 2
@@ -742,6 +751,8 @@ func _check_skills() -> void:
 	var none: Array[Player] = []
 	var view: CombatView = view_on(a, none)
 	for kind: int in Arena.BurstKind.values():
+		if kind == Arena.BurstKind.WORKED:
+			continue  # heard by its station (tests/test_bench_work.gd)
 		forget()
 		_sfx.clock_ms += 3000
 		a.add_burst(kind, Vector2(160, 160), 20.0)

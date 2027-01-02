@@ -3,7 +3,7 @@ extends SceneTree
 ## every hand, gear, class and seed, a line for each and a table for each hand. A bot extends this and says where it is (map), who is there (set_up), what
 ## it does beside him (each_tick) and when he has won (won).
 ##   ... -- [--hands=novice,ordinary] [--classes=paladin,archer] [--gears=basic,iron,silver] [--seeds=1,2,3,4] [--potions=3] [--poison=0] [--herbs=0] [--react=20] [--dash=0.7]
-##          [--choice=upheaval] [--only=sweep] [--never=heal,blessing] [--stand=84] [--cancels[=after]] [--minds=1.0] [--cares=1.0] [--soup] [--page] [--zeal=0] [--maps=old|new] [--look=old|ma] [--stats] [--views] [--eyes=now [--hunts=seen]] [--closes[=off]] [--leads] [--taunts] [--swings]
+##          [--choice=upheaval] [--only=sweep] [--never=heal,blessing] [--stand=84] [--cancels[=after]] [--flanks] [--minds=1.0] [--cares=1.0] [--soup] [--page] [--zeal=0] [--maps=old|new] [--look=old|ma] [--stats] [--views] [--eyes=now [--hunts=seen]] [--closes[=off]] [--leads] [--taunts] [--swings]
 ##          [--runes=spits,wide] [--draw=off|all|near|held] [--lag=8] [--shake=4] [--over=off] [--element=earth] [--guard=earth,ice]
 ## --classes: also thief (the trial class), --gears: also iron-weapon and iron-armour, the one without the other, silver-weapon, silver-iron (that weapon over iron armour and hat), iron-top and iron-hat, that weapon and the one piece. --hands: of PlayerBot.HANDS, --potions: healing potions, --poison and --herbs: the herbalist's own bottles, and herbs for the mist
 ## (three each; with none of either a herbalist has the weapon's skill alone), --react: how many ticks he takes to see what is coming, --dash: how often he manages the dash he needs,
@@ -18,7 +18,7 @@ extends SceneTree
 ## --element: the basic enchant on the weapon in his hand (Element: its plain blows, no skill's, land harder: fire's on heretics, ice's on beasts, earth's on bosses and shrines), --guard: and on what he wears, a piece each, the coat,
 ## the hat and on (Gear.PARTS), the last for the rest (ice against what flies, earth against blows; two pieces of one count once, and fire is only a light),
 ## --choice: the skill in slot 3 (of the class or classes that have it), --only: the one skill he casts, --never: those he leaves alone,
-## --stand: how far off he stands with a bow or the holy light (px), --cancels: he dashes out of every swing that has landed (=after: only once it is over; what he casts over a swing takes the place of that dash, so with --over=off), --minds: between a novice (0) and an ordinary hand
+## --stand: how far off he stands with a bow or the holy light (px), --flanks: he goes round behind the horned one while it is at an attack or stands after one, --cancels: he dashes out of every swing that has landed (=after: only once it is over; what he casts over a swing takes the place of that dash, so with --over=off), --minds: between a novice (0) and an ordinary hand
 ## (1), the share of the attacks he minds, and, if --cares gives no other, of the time he keeps his distance and holds his blows, --soup: he has just eaten one, --page: his class's page of the collection is full (its benefit is lit, and what any five rows light: one more armour), --zeal: percent more on what he lands (the altar's), --maps=new: the wide dungeons a new world has, --stats: what the arena counted, a line a fight. Exit 0 when every fight ran.
 
 const PlayerBot = preload("res://tools/player_bot.gd")
@@ -38,6 +38,7 @@ var choice: StringName = &""
 var only: StringName = &""
 var never: PackedStringArray = []
 var cancels: bool = false
+var flanks: bool = false
 var after: bool = false
 var minds: float = 1.0
 var cares: float = -1.0
@@ -135,6 +136,8 @@ func _initialize() -> void:
 				never = value.split(",", false)
 			"--stand":
 				stand = value.to_float()
+			"--flanks":
+				flanks = true
 			"--cancels":
 				if arg.contains("=") and value != "after":
 					_wrong("%s: --cancels or --cancels=after" % arg)
@@ -352,6 +355,7 @@ func _fight(hand: String, c: String, gear: String, world_seed: int) -> PlayerBot
 	bot.only = only
 	bot.never = never
 	bot.cancels = cancels
+	bot.flanks = flanks
 	bot.after = after
 	bot.minds = minds
 	bot.cares = cares if cares >= 0.0 else minds

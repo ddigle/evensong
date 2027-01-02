@@ -1590,7 +1590,7 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	if r.rune > 0 and not p.talents.open(r.rune):
 		_refuse_op(m, frame, Crafting.WHY_LOCKED)  # his own machine shows no such row
 		return
-	var of: int = Config.MAP_DUNGEON2 if r.call == Config.CALL_SAINT else Config.MAP_DUNGEON
+	var of: int = WorldProgress.map_of_call(r.call)
 	var at: Crafting.StationAt = Crafting.station_of_kind_near(p.data, p.sim_position, r.station)
 	if at == null and (r.call.is_empty() or not Vow.by_door(boss_fight(of), p)):  # a call is paid for by its boss's door too: a broken vow taken again (Main._press_again)
 		_refuse_op(m, frame, Crafting.WHY_NO_STATION)
@@ -1603,6 +1603,7 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	var before: Array[Array] = []
 	for chest: WorldData.Chest in chests:
 		before.append(Storage.copy_slots(chest))
+	var first: bool = not r.is_repair() and not r.enchants() and Gear.first_silver(p.inventory, r.output)  # as Main asks of his own
 	# Whether a name has its gleam (WorldProgress.name_gleams) is known to each machine of its own player alone: here it is the host's, and not asked.
 	var o: Crafting.Outcome = Crafting.craft(r, m.class_id, p.inventory, null if r.gleams else world_progress(), s.world.data, chests)
 	if not o.ok():
@@ -1620,6 +1621,8 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	m.hot = o.piece if Hammer.heats(r) else null  # another thing made: the last one's metal is left, as alone
 	m.hot_recipe = r
 	m.hot_at = s.tick
+	var heard: Arena = arenas.get(m.map_id, null)
+	BenchWork.tell(heard, p, r, at.rect if at != null else Rect2i(), BenchWork.Did.FIRST if first else BenchWork.Did.MADE)
 	m.count_done("craft")
 	m.inventory_dirty = true
 	_changed = true
@@ -1740,6 +1743,9 @@ func _strike(m: NetMember, frame: NetProtocol.InputFrame, r: Crafting.Recipe) ->
 	piece.tempered = Config.HAMMER_KEEPS
 	m.player.inventory.changed.emit()
 	m.count_done("hammer")
+	var at: Crafting.StationAt = Crafting.station_of_kind_near(m.player.data, m.player.sim_position, r.station)
+	var heard: Arena = arenas.get(m.map_id, null)
+	BenchWork.tell(heard, m.player, r, at.rect if at != null else Rect2i(), BenchWork.Did.STRUCK)
 	m.inventory_dirty = true
 	_changed = true
 	s.log_event("hammer", "slot=%d item=%s ticks=%d" % [m.slot, piece.id, since])
@@ -1865,6 +1871,7 @@ func _say_refused(m: NetMember, why: String, of: int) -> void:
 func _local_frame(action: NetBot.Action) -> NetProtocol.InputFrame:
 	var p: Player = s.local.player
 	p.throws_far = action.far
+	p.strolls = action.strolls
 	var f: NetProtocol.InputFrame = p.make_frame(action.dir, action.mouse, action.aiming, action.use_pressed,
 		action.use_held, action.dash, action.interact, action.skill, action.skill_slot, action.drink)  # M9c: the keys 2 3 R too
 	note_pick(s, f)  # M9 review

@@ -757,6 +757,14 @@ func _show_map(to: int) -> void:
 		ring.show_for(null)
 
 
+## The view of the fight on the map that is shown, whoever runs it: alone, as a session's host or as its guest. (combat_views has only the first.)
+func combat_view_here() -> CombatView:
+	if net != null and net.client != null:
+		var his: Variant = net.client.combat_view
+		return his if is_instance_valid(his) else null
+	return _combat_view_of(current_map)
+
+
 ## perf [2]: the CombatView that draws map `id` on this machine (offline Main's, a host's SessionHost's; a client's mirror is never hidden), or null.
 func _combat_view_of(id: int) -> CombatView:
 	var raw: Variant = null
@@ -1616,14 +1624,13 @@ func _vow_again() -> bool:
 ## asked for the plain call, as by the bench's row (craft_row), and his word that it was paid takes the vow (_call_paid).
 func _press_again() -> void:
 	var r: Crafting.Recipe = Crafting.recipe(vow.again)
-	var price: int = call_price(vow.again)
-	var money: int = Shop.money_in(player.inventory)
-	if money < price:
-		say_refused_text(NamesKo.AGAIN_SHORT.format({"price": price, "have": money}))
+	var due: Crafting.Ingredient = Crafting.as_paid(r, player.inventory).inputs[0]
+	if Crafting.have_input(player.inventory, due) < due.count:
+		say_refused_text(NamesKo.AGAIN_SHORT.format({"price": due.count, "crystals": Config.CALL_CRYSTALS[r.call], "have": Shop.money_in(player.inventory)}))
 		return
 	if _again_sure == 0:
 		_again_sure = Config.TOMB_SURE_TICKS
-		_again_says = (NamesKo.AGAIN_JOIN if boss_fight().called else NamesKo.AGAIN_OFFER).format({"asks": NamesKo.vow_asks(r.vow, player.class_id()), "price": price})
+		_again_says = (NamesKo.AGAIN_JOIN if boss_fight().called else NamesKo.AGAIN_OFFER).format({"asks": NamesKo.vow_asks(r.vow, player.class_id()), "price": NamesKo.call_cost(r, player.inventory)})
 		hud.note(_again_says, Config.NOTE_GOAL_MS)
 		return
 	if _again_sure > Config.TOMB_SURE_TICKS - Tomb.SURE_FROM_TICKS:
@@ -1650,7 +1657,7 @@ func _press_again() -> void:
 func _boss_called(r: Crafting.Recipe, o: Crafting.Outcome) -> void:
 	print("EVENSONG_CRAFT called recipe=%s first=%s" % [r.id, o.first])
 	_on_told(NetProtocol.Note.CALL_STANDS if o.first else NetProtocol.Note.CALL_PAID, Walls.NO_CELL, 0,
-		Config.MAP_DUNGEON2 if r.call == Config.CALL_SAINT else Config.MAP_DUNGEON)
+		WorldProgress.map_of_call(r.call))
 	_take_vow(r)
 
 
@@ -1928,7 +1935,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 				return PackedStringArray([f, NamesKo.PROMPT_TOMB_EMPTY[1 if _tomb_offer > 0 else 0]])
 			return PackedStringArray([f, NamesKo.PROMPT_TOMB[1 if _tomb_sure > 0 else 0]])
 		FKey.Does.AGAIN:
-			return PackedStringArray([f, NamesKo.PROMPT_AGAIN[0 if _again_sure == 0 else 2 if boss_fight().called else 1].format({"row": NamesKo.VOW_ROWS[vow.again], "price": call_price(vow.again)})])
+			return PackedStringArray([f, NamesKo.PROMPT_AGAIN[0 if _again_sure == 0 else 2 if boss_fight().called else 1].format({"row": NamesKo.VOW_ROWS[vow.again], "price": NamesKo.call_cost(Crafting.recipe(vow.again), player.inventory)})])
 		FKey.Does.PICK_UP:
 			cell = FKey.take_cell(p, cell)  # R82 (night-1)
 			var on: int = d.get_value(WorldData.Layer.PLACEABLE, cell)
@@ -2640,7 +2647,7 @@ var _belly_noted: bool = false
 func _note_belly() -> void:
 	if _belly_noted or current_map != Config.MAP_DUNGEON2 or arena_here() == null:
 		return
-	var v: CombatView = _combat_view_of(current_map) if net == null or net.client == null else net.client.combat_view
+	var v: CombatView = combat_view_here()
 	if v == null or v.kinds_view == null or v.kinds_view.belly_at == Vector2.INF:
 		return
 	if Breath.in_view(arena_here(), player, v.kinds_view.belly_at):
@@ -4382,7 +4389,7 @@ func _may_ask_call(r: Crafting.Recipe) -> bool:
 func _call_paid(map: int) -> void:
 	var r: Crafting.Recipe = _call_asked
 	_call_asked = null
-	if r != null and (r.call == Config.CALL_SAINT) == (map == Config.MAP_DUNGEON2):
+	if r != null and WorldProgress.map_of_call(r.call) == map:
 		_take_vow(r)
 
 
@@ -4737,7 +4744,7 @@ func _vow_line(r: FightRecord, boss: int) -> String:
 
 ## The called boss of dungeon `map` fell in a session: a vow still held on it was taken by one who was not at the fight (_vow_won has the others').
 func _vow_unfought(map: int) -> void:
-	if vow.world == _vow_world() and Vow.boss_of(vow.taken) == (Config.CALL_SAINT if map == Config.MAP_DUNGEON2 else Config.CALL_LEADER):
+	if vow.world == _vow_world() and Vow.boss_of(vow.taken) == WorldProgress.call_on(map):
 		_vow_broken("absent", null)
 
 
@@ -5807,7 +5814,7 @@ var _named_elite: int = -1
 
 func _update_trick_names() -> void:
 	var a: Arena = arena_here()
-	var v: CombatView = _combat_view_of(current_map) if net.client == null else net.client.combat_view
+	var v: CombatView = combat_view_here()
 	if a == null or v == null or not is_instance_valid(v):
 		return
 	var praying: HereticSim = HereticKindsView.at_prayer(a)
@@ -6186,7 +6193,7 @@ func _after_silver(up: bool) -> String:
 			return NamesKo.hint_talent(kind)
 		if not _named_by_vow():
 			name_row = _name_row(false)
-			if not name_row.is_empty() and Shop.money_in(player.inventory) >= call_price(_next_silver()):
+			if not name_row.is_empty() and (Shop.money_in(player.inventory) >= call_price(_next_silver()) or _crystals_due(_next_silver()) > 0):
 				return name_row
 	elif player.data.map_id != Config.MAP_DUNGEON2:
 		return ""
@@ -6217,7 +6224,15 @@ func _name_row(named: bool) -> String:
 	var price: int = call_price(next)
 	if not Config.VOWS.has(next) or price > 0 and not world_progress().call_refusal(Vow.boss_of(next), player.class_id()).is_empty():
 		return ""
-	return NamesKo.hint_name(NamesKo.item(Vow.silver(player.class_id())), price, Shop.money_in(player.inventory), named)
+	return NamesKo.hint_name(NamesKo.item(Vow.silver(player.class_id())), price, Shop.money_in(player.inventory), named, _crystals_due(next))
+
+
+## How many crystals he would pay for vow `id`'s call, short of its money (0: none are paid, or he has not so many).
+func _crystals_due(id: StringName) -> int:
+	if call_price(id) == 0:
+		return 0
+	var due: Crafting.Ingredient = Crafting.as_paid(Crafting.recipe(id), player.inventory).inputs[0]
+	return due.count if due.item != ItemDB.MONEY else 0
 
 
 ## The last of all the row has to say (after _tower_says), to who has a name by a vow and the whole suit of silver: the next he has not got, till he has them all. Not
