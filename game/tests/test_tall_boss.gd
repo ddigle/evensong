@@ -480,6 +480,12 @@ func _check_clots_fly() -> void:
 				check(air.flying[0].flown > flown, "%s: its slime grows out of it" % nm)
 				flown = air.flying[0].flown
 				ups.append(sin(air.flying[0].angle) < 0.0)
+				a.boss.id = BossSim.DEMON  # his are the leader's fire
+				air.follow(a, null, 0.0, view)
+				for one: Stuck3D.Arrow in air.flying:
+					check(int(one.picture) >= Stuck3D.BALLS and int(one.picture) < Stuck3D.BALLS + Stuck3D.BALL_FRAMES and one.trail == Stuck3D.Trail.FLAME
+						and one.charm == Stuck3D.BLAZES, "%s: the demon's burn" % nm)
+				a.boss.id = BossSim.SAINT
 		check(ups.size() > 20 and ups[0] == tall and not ups[-1], "%s: %s" % [nm, "up, and down again" if tall else "down all the way"])
 		check(air.flying.is_empty(), "%s: landed, there is none" % nm)
 		view.boss_view = null

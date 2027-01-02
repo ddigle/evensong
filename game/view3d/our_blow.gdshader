@@ -13,6 +13,7 @@ instance uniform int kind = 7;    // OurRings3D.Kind: 7 the ground slammed, 8 th
                                    // And the foes': 16 the corrupted saint's slam, 17 where what he threw landed, 18 a bloated one burst, 19 a beam of his
                                    // cross (UV: px along it and off its middle; own: phase, its length, its age, half its width), 20 the fire the leader's staff leaves
                                    // (own: which way its fan lies, its reach, its age, half the fan; below 0: it goes round the other way), 21 what burns under his circle's flames
+instance uniform bool fiery = false;    // 16, 17 and 19 are the demon's (BossSim.DEMON): of fire, not of what is in the corrupted
 
 // The cracks, in px round where it landed for a blow of 24: each piece from (x, y) to (z, w), and how far along the crack it begins and ends.
 const int PIECES = 28;
@@ -127,6 +128,12 @@ void fragment() {
 	float one = max(length(vec2(dFdx(r), dFdy(r))), 1e-4);
 	float round_ = fract(atan(at.y, at.x) / TAU);
 	float late = clamp((age - 0.167) / 0.833, 0.0, 1.0);    // the heavy blow's and the light's are not there before what stands on them is
+	vec3 pale = fiery ? BLAZE[0] : PALE;
+	vec3 lime = fiery ? BLAZE[1] : LIME;
+	vec3 leaf = fiery ? BLAZE[2] : LEAF;
+	vec3 moss = fiery ? BLAZE[3] : MOSS;
+	vec3 violet = fiery ? BLAZE[3] : VIOLET;
+	vec3 plum = fiery ? BLAZE[4] : PLUM;
 	vec4 on = vec4(0.0);
 
 	if (kind == 7) {
@@ -226,13 +233,13 @@ void fragment() {
 		put(on, c.x > 0.0 && c.x <= 1.6, vec3(0.07, 0.05, 0.08), 0.75 * stays);
 		float mid = clamp(1.0 - age * 3.2, 0.0, 1.0);
 		float glow = r / reach + 0.05 * sin(round_ * TAU * 11.0 + own.x * 9.0);
-		put(on, glow < 0.34 * mid, glow < 0.14 * mid ? PALE : glow < 0.24 * mid ? LIME : LEAF, 1.0);
+		put(on, glow < 0.34 * mid, glow < 0.14 * mid ? pale : glow < 0.24 * mid ? lime : leaf, 1.0);
 		float hot = 1.3 - 1.25 * age - c.y / LONG * 0.5 - c.x * 0.05;
-		put(on, c.x <= 0.0, hot > 0.8 ? PALE : hot > 0.5 ? LIME : hot > 0.2 ? VIOLET : PLUM, stays);
+		put(on, c.x <= 0.0, hot > 0.8 ? pale : hot > 0.5 ? lime : hot > 0.2 ? violet : plum, stays);
 		float clod = floor(round_ * 96.0);
 		float torn = (h1(clod + own.x * 37.0) - 0.5) * 3.0;
-		ring(on, (r - front * 0.82) / one + torn * 0.7, 1.5, MOSS, age < 0.5 && h1(clod + own.x * 19.0) > 0.3, 0.0, 0.8);
-		vec3 hue = h1(clod + own.x * 71.0) > 0.5 ? (age < 0.3 ? LIME : LEAF) : age < 0.2 ? PALE : age < 0.5 ? LIME : MOSS;
+		ring(on, (r - front * 0.82) / one + torn * 0.7, 1.5, moss, age < 0.5 && h1(clod + own.x * 19.0) > 0.3, 0.0, 0.8);
+		vec3 hue = h1(clod + own.x * 71.0) > 0.5 ? (age < 0.3 ? lime : leaf) : age < 0.2 ? pale : age < 0.5 ? lime : moss;
 		ring(on, (r - front) / one + torn, (age < 0.2 ? 7.0 : age < 0.4 ? 5.0 : age < 0.7 ? 3.0 : 2.0) * (0.7 + 0.6 * h1(floor(round_ * 24.0) + own.x * 11.0)), hue,
 				h1(clod + own.x * 53.0) > 0.03 + max(0.0, age - 0.6) * 1.6, 0.6, 1.0);
 		on.a *= 1.0 - clamp((age - 0.8) / 0.2, 0.0, 1.0) * 0.7;
@@ -242,7 +249,7 @@ void fragment() {
 		float wet = mix(20.0, 2.6, min(age * 1.9, 1.0)) * (0.5 + 0.8 * lobe);
 		float past = (r - front * (0.84 + 0.16 * lobe)) / one;
 		float in_ = -past / max(wet, 1.0);
-		ring(on, past, wet, in_ < 0.3 ? (age < 0.55 ? LIME : LEAF) : in_ < 0.7 ? (age < 0.2 ? PALE : LEAF) : MOSS, h1(floor(round_ * 44.0) + own.x * 13.0) >= max(0.0, age - 0.5) * 1.7, 0.6, 1.0);
+		ring(on, past, wet, in_ < 0.3 ? (age < 0.55 ? lime : leaf) : in_ < 0.7 ? (age < 0.2 ? pale : leaf) : moss, h1(floor(round_ * 44.0) + own.x * 13.0) >= max(0.0, age - 0.5) * 1.7, 0.6, 1.0);
 		for (int i = 0; i < 11; i++) {
 			float n = float(i);
 			float way = (n + h1(n + own.x * 9.0) * 0.7) / 11.0 * TAU;
@@ -251,8 +258,8 @@ void fragment() {
 			vec2 off = here - to_dots * (vec2(cos(way), sin(way)) * far) + vec2(0.0, 18.0 * sin(gone * PI));
 			float size = (5.0 - 2.2 * gone) * (0.7 + 0.5 * h1(n * 5.3)) * (age < 0.7 ? 1.0 : 0.6);
 			float d = length(off * vec2(1.0, gone < 1.0 ? 1.0 : 1.7));
-			put(on, d > size && d <= size + 1.0, vec3(0.118, 0.165, 0.078), 0.8);
-			put(on, d <= size, off.x + off.y < -size * 0.3 ? LIME : LEAF, 1.0);
+			put(on, d > size && d <= size + 1.0, fiery ? BLAZE[4] * 0.5 : vec3(0.118, 0.165, 0.078), 0.8);
+			put(on, d <= size, off.x + off.y < -size * 0.3 ? lime : leaf, 1.0);
 		}
 		on.a *= 1.0 - clamp((age - 0.7) / 0.3, 0.0, 1.0) * 0.7;
 	} else if (kind == 18) {    // the front of what filled him (Burst3D "sack" is the rest)
@@ -274,16 +281,16 @@ void fragment() {
 		float q = abs(off) / max(wide, 0.01);
 		float past = (abs(off) - wide) / px;
 		float crawl = 0.9 * sin(u * 0.33 + own.x * 31.0) + 0.7 * sin(u * 0.87 + own.x * 5.0);
-		put(on, on_it && abs(off - crawl) / px < (age < 0.8 ? 1.6 : 0.8) && h1(floor(u / 3.0) + own.x * 7.0) > 0.12 + max(0.0, age - 0.7), PLUM, 0.9);
+		put(on, on_it && abs(off - crawl) / px < (age < 0.8 ? 1.6 : 0.8) && h1(floor(u / 3.0) + own.x * 7.0) > 0.12 + max(0.0, age - 0.7), plum, 0.9);
 		put(on, on_it && past > 0.0 && past <= 1.0, vec3(0.10, 0.07, 0.10), 0.75);
 		bool live = on_it && past <= 0.0 && h1(floor(u / 4.0) + own.x * 29.0) >= max(0.0, age - 0.6) * 2.4;    // (>=: one in some hundreds is 0)
-		put(on, live, q < 0.30 ? PALE : q < 0.56 ? LIME : q < 0.82 ? LEAF : MOSS, 1.0);
+		put(on, live, q < 0.30 ? pale : q < 0.56 ? lime : q < 0.82 ? leaf : moss, 1.0);
 		for (int i = 0; i < 2; i++) {    // the corruption winds round it
 			float turn = u * (i == 0 ? 0.21 : 0.27) + own.x * 20.0 + float(i) * 2.4 + age * (i == 0 ? 11.0 : -9.0);
-			put(on, live && age > 0.1 && cos(turn) > -0.35 && abs(off - wide * 0.78 * sin(turn)) / px < 1.5, VIOLET, 1.0);
+			put(on, live && age > 0.1 && cos(turn) > -0.35 && abs(off - wide * 0.78 * sin(turn)) / px < 1.5, violet, 1.0);
 		}
 		float line = floor(off / px);
-		put(on, live && past <= -2.0 && q > 0.3 && mod(line, 3.0) < 0.5 && fract(u / 23.0 - age * 2.1 + floor(line / 3.0) * 0.37) < 0.16, PALE, 1.0);
+		put(on, live && past <= -2.0 && q > 0.3 && mod(line, 3.0) < 0.5 && fract(u / 23.0 - age * 2.1 + floor(line / 3.0) * 0.37) < 0.16, pale, 1.0);
 		on.a *= 1.0 - clamp((age - 0.8) / 0.2, 0.0, 1.0) * 0.5;
 	} else if (kind == 20) {
 		float half_ = abs(own.w);

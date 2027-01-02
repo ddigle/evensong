@@ -80,7 +80,7 @@ func each_tick(a: Arena, bot: PlayerBot) -> void:
 		_quiet = REST_TICKS
 	if _quiet >= REST_TICKS:
 		p.vitals.hp = Config.PLAYER_HP_MAX
-		p.inventory.add(&"potion_healing", maxi(potions - p.inventory.count_of(&"potion_healing"), 0))
+		p.inventory.add(&"potion_healing", maxi(potions - p.inventory.count_of(&"potion_healing"), 0), PlayerBot.grade_of(p, &"potion_healing"))
 	if _t % 3600 == 0:
 		for st: ItemStack in [p.inventory.armor, p.inventory.selected_stack()]:
 			if st != null:
