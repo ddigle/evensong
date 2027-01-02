@@ -899,6 +899,9 @@ func _show_plain(c: Card) -> void:
 		c.mesh.set_instance_shader_parameter(&"there", c.there)
 	_shows(c, FineFinds.cell_of(s) if finds else FinePlants.cell_of(s) if c.fine_plant else Rect2(Vector2.ZERO, c.fallen.get_size()) if c.fallen != null else Rect2())
 	if finds:
+		if c.brand != FineFinds.flame(c.shown):
+			c.brand = FineFinds.flame(c.shown)
+			c.mesh.set_instance_shader_parameter(&"brand", c.brand)
 		_lay(c, _stands(c), FineFinds.BOX, c.shown)
 		return
 	if c.fine_plant:
