@@ -22,6 +22,8 @@ extends SceneTree
 ## and the altar is raised. The hare he sees down there he strokes and leads up (LostHare), and he lights the day's lantern and takes its load (DayFind).
 ## --days-brew: once the game has told him of the alchemy table (the row under the line, or the word after the first harvest) he makes one, brews his potions there while he has
 ## herbs for them and keeps those herbs; what is short he buys as before. Without it he only ever buys.
+## --days-talents: once the row tells him of a talent he can cut into his silver (Main.talent_to_cut) he does, the first that is open. Without it that word stands in the row for
+## days, and what comes after it there (the count of the bell tower's shares) is hardly seen. Take --days-mends with it.
 ## --days-no-silver: none of that, he looks round and fights what comes (the table of 2027-01-01).
 ## What he cannot do: the leader (but for --days-leader), the second dungeon (but for --days-second), silver and enchanting, bringing the hare home, picking the mushroom ring. So the time he spends
 ## down there says nothing of how full a day is, and what of those is not in his log may still be in the game.
@@ -42,6 +44,7 @@ var leads: bool = false
 var second: bool = false
 var silver: bool = true
 var brews: bool = false
+var cuts: bool = false
 var raise_on: int = 0
 var raise2_on: int = 0
 var mends: bool = false
@@ -71,6 +74,8 @@ func _initialize() -> void:
 				silver = false
 			"--days-brew":
 				brews = true
+			"--days-talents":
+				cuts = true
 			"--days-nights":
 				nights = arg.get_slice("=", 1)
 			"--days-snuffer":
@@ -137,6 +142,7 @@ class Probe:
 			day.second = t.get("second")
 			day.silver = t.get("silver")
 			day.brews = t.get("brews")
+			day.cuts = t.get("cuts")
 			day.watch = watch
 			day.hand_is = t.get("hand_is")
 			day.nights = t.get("nights")
@@ -172,6 +178,7 @@ class Newcomer:
 	var second: bool = false
 	var silver: bool = true
 	var brews: bool = false
+	var cuts: bool = false
 	var watch: Watch
 	var hand_is: float = 0.5
 	var nights: String = ""
@@ -446,6 +453,7 @@ class Newcomer:
 			return ""
 		var out_of_silver: String = _circle()
 		out_of_silver = out_of_silver if not out_of_silver.is_empty() else _makes_silver()
+		out_of_silver = out_of_silver if not out_of_silver.is_empty() else _cuts_talent()
 		if not out_of_silver.is_empty():
 			return out_of_silver
 		for id: StringName in CLOTHES:
@@ -549,6 +557,23 @@ class Newcomer:
 		if not _once("makes-%s" % id, MEND_TRIES):
 			return ""
 		return _anvil(Crafting.recipe(id), false)
+
+	## Up in the village too: the talent the row speaks of (--days-talents).
+	func _cuts_talent() -> String:
+		var inv: Inventory = main.player.inventory
+		var class_id: String = main.player.class_id()
+		var kind: StringName = Main.talent_to_cut(inv, main.talents, class_id) if cuts and main.current_map == Config.MAP_SURFACE else &""
+		if kind.is_empty() or not _once("cuts a talent", MEND_TRIES):
+			return ""
+		var smelts: Array[StringName] = _times(&"ingot_silver", maxi(Config.TALENT_INGOTS - inv.count_of(&"ingot_silver"), 0))
+		for rune: int in range(1, Talents.LAST + 1):
+			for piece: StringName in [Vow.silver(class_id), &"armor_t2", &"hat_t2"] as Array[StringName]:
+				if Talents.kind_of(rune) != kind or not Talents.fits(piece, rune):
+					continue
+				var row: Crafting.Recipe = Crafting.recipe(StringName("talent_%d_%s" % [rune, piece]))
+				if row != null and Crafting.refusal(row, class_id, inv) in ["", Crafting.WHY_MISSING] and Crafting.have_input(inv, row.inputs[0]) > 0:
+					return _at_station(WorldData.PLACEABLE_ANVIL, smelts + ([row.id] as Array[StringName]))
+		return ""
 
 	func _digs() -> bool:
 		return _slot(&"pickaxe") + _slot(&"pickaxe_t1") > 0
@@ -671,6 +696,7 @@ class Newcomer:
 			return _up() if ticks - _down_at > TRIP else _go_down()
 		_down_at = -1
 		var made: String = _makes_silver() if mends and _his_iron() != null and _silver_ready() else ""
+		made = made if not made.is_empty() else _cuts_talent()
 		if not made.is_empty():
 			return made  # at once, not when he next goes down
 		var waits: bool = night and (PilgrimRoad.comes(main.world_progress().day) or nights in ["home", "behind"])
