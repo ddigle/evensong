@@ -232,6 +232,8 @@ func _check_played() -> void:
 		var ends: int = 0
 		for i: int in 2:
 			var at: Vector2i = main.hud.sign_at(i, effects)
+			for k: int in effects:
+				check(not Hud.note_plate(at, NamesKo.SHELTER, true).intersects(Hud.effect_plate(k, NamesKo.effect(EffectMarks.Kind.WARD))), "%d effects: line %d's plate clear of effect %d's" % [effects, i, k])
 			if effects + i < Hud.SIGN_ROWS:
 				check_eq(at.y - main.hud.sign_at(0, 0).y, (effects + i) * Hud.EFFECT_ROW, "%d effects: line %d in its row" % [effects, i])
 				continue
