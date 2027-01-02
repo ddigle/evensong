@@ -111,6 +111,15 @@ void fragment() {
 				float body = in_ * step(v, w);
 				float edge = body * step(w - 1.6, v) + step(v, w) * step(abs(u - L), 1.0) * (1.0 - round_);
 				float arrow = step(mod(u + v * 0.9, 18.0), 4.0) * step(v, w - 3.0) * body;
+				if (dots) {    // as even on both sides of the way as it is seen, and as far apart whichever way it goes: on the turned ground one arm lay level and the other stood
+					vec2 tilt = vec2(1.0, abs(INV_VIEW_MATRIX[2].y));    // how much of a way toward the camera is seen
+					vec2 on = by_look(dir) * tilt, off = by_look(vec2(-dir.y, dir.x)) * tilt;
+					float side = dot(q, vec2(-dir.y, dir.x)) * 32.0, long = length(on);
+					float lean = abs(on.x * off.y - on.y * off.x) / dot(on, on);    // 1: as sharp a point whichever way it goes, which stood up from the ground; half way to one that lies on it
+					float back = (u + dot(off, on) / dot(on, on) * side + 0.9 * mix(1.0, lean, 0.5) * abs(side)) * long;
+					float tip = (floor(back / 14.0) * 14.0 + 3.2) / long;    // past the end its arms alone were left, as scraps
+					arrow = step(mod(back, 14.0), 3.2) * step(tip, L + w * round_) * step(v, w - 3.0) * body;    // PROVISIONAL (by eye), all of it
+				}
 				line = max(edge, arrow * mix(0.52, 0.95, done));    // the edge whole from the first tick: a far half that was fainter read as safe
 				veil = body * mix(0.22, 0.40, done);
 				glow = in_ * exp(-max(v - w, 0.0) / 6.0) * mix(0.35, 1.0, done);
