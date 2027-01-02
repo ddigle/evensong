@@ -2937,7 +2937,7 @@ static func skill_answers(id: StringName) -> String:
 ## What skill `id` that stuns, slows or pushes does of that to a leader (BossFight.stun, slow; Config.BOSS_PUSHABLE: both are alike), one line ("" = it does
 ## none of it, or is a choice skill, whose card has no room for it).
 const ON_BOSS: String = "우두머리는 %s."
-const ON_BOSS_STUN: String = "%s만 기절합니다"
+const ON_BOSS_STUN: String = "%s만 기절하고, 깬 뒤 %s 동안 다시 기절하지 않습니다"
 const ON_BOSS_SLOW: String = "%s 동안 %d%%만 느려집니다"
 const ON_BOSS_FIRM: String = "밀리지 않고 "
 const ON_BOSS_PUSH: String = "밀리지 않습니다"
@@ -2953,7 +2953,7 @@ static func skill_on_boss(id: StringName) -> String:
 	var stun_share: float = Config.BOSS["stun_pct"] / 100.0
 	var slow_share: float = Config.BOSS["slow_pct"] / 100.0
 	if said.contains("{stun_ticks}"):
-		return ON_BOSS % ON_BOSS_STUN % _beat(roundi(Skills.num_i(id, "stun_ticks") * stun_share))
+		return ON_BOSS % ON_BOSS_STUN % [_beat(roundi(Skills.num_i(id, "stun_ticks") * stun_share)), span(roundi(Config.BOSS["stun_immune_ticks"]))]
 	if said.contains("{slow_ticks}"):
 		var firm: String = ON_BOSS_FIRM if Skills.num_f(id, "push_px") > 0.0 and not Config.BOSS_PUSHABLE else ""
 		return ON_BOSS % (firm + ON_BOSS_SLOW) % [_beat(roundi(Skills.num_i(id, "slow_ticks") * slow_share)), roundi(Skills.num_i(id, "slow_pct") * slow_share)]
