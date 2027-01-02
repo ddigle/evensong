@@ -28,6 +28,8 @@ enum Where { MIDDLE, SPOTS, RIM, FRONT }
 const SPLAT: int = -1
 ## Of a boss's (BossFight.Flash.what) what is drawn as a burst of that kind too.
 const FLASHES: Dictionary[int, StringName] = {Arena.BurstKind.ROOT_DUG: &"rise", Arena.BurstKind.SLAM: &"slam"}
+## Kinds that have another's pictures: the great circle of the saint's breath lands as its slam does.
+const LIKE: Dictionary[int, int] = {Arena.BurstKind.BREATH: Arena.BurstKind.SLAM}
 const FALL: int = -2
 const LIES: int = -3
 const FLARE: int = -4
@@ -91,7 +93,7 @@ func _init(p_kind: int, p_which: int = 0) -> void:
 
 ## Whether a burst of `kind` is drawn by one of these.
 static func has(p_kind: int) -> bool:
-	return draws() and OF.has(p_kind)
+	return draws() and (OF.has(p_kind) or LIKE.has(p_kind))
 
 
 ## So far before a wall its lumps come down, for the hero at `off` (px) from there: never before him who stands before it.
@@ -142,7 +144,7 @@ func _look_for(arena: Arena, ground: Ground3D) -> void:
 		else:
 			_breaks(f.pos, now, ground, posmod(f.id, 2) == 1)
 	for b: Arena.Burst in arena.bursts:
-		if (Arena.BurstKind.RAIN if b.blow and b.kind == Arena.BurstKind.SLAM else b.kind) != kind or not _for(b.radius):
+		if (Arena.BurstKind.RAIN if b.blow and b.kind == Arena.BurstKind.SLAM else LIKE.get(b.kind, b.kind)) != kind or not _for(b.radius):
 			continue
 		var frame: int = clampi(b.age * COLUMNS / maxi(Config.SKILL_BURST_TICKS, 1), 0, COLUMNS - 1)
 		match Where.MIDDLE if b.blow else where:
@@ -152,7 +154,8 @@ func _look_for(arena: Arena, ground: Ground3D) -> void:
 				for at: Vector2i in CombatView.fall_spots(b.radius):
 					_breaks(b.pos + Vector2(at), frame, ground, (at.x + at.y) % 2 != 0)
 			_:
-				_round(arena, b.pos, b.radius, b.id, frame, out_at(b.age) if where == Where.FRONT else 1.0, ground)
+				var gone: float = slam_out(b.age) if b.kind == Arena.BurstKind.BREATH else out_at(b.age)
+				_round(arena, b.pos, b.radius, b.id, frame, gone if where == Where.FRONT else 1.0, ground)
 
 
 ## Those of the blow `id` at `pos`, all along its circle, or `gone` (0 .. 1) of the way out to it; none where nobody can stand: in a wall, on the water.

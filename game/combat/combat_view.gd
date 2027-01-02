@@ -123,6 +123,7 @@ const BURST_COLOURS: Array[Array] = [
 	[Color8(0x9a, 0x2a, 0x20), Color8(0x2a, 0x12, 0x12)],
 	[Color8(0xc0, 0x6a, 0x2e), Color8(0x6f, 0x55, 0x22)],
 	[Color8(0x9a, 0x2a, 0x20), Color8(0x2a, 0x12, 0x12)],  # a root's gulp, drawn as the splash of its spit (HereticKindsView), never as a ring
+	[Color8(0x9a, 0x2a, 0x20), Color8(0x2a, 0x12, 0x12)],  # the saint's breath, a great circle of it: as a body that bursts, but wider
 ]
 const BURST_DOT_SPACING_PX: float = 6.0
 const BURST_MIN_DOTS: int = 8

@@ -1,6 +1,6 @@
 extends "res://tests/base_test.gd"
-## docs/design/combat.md: a dash pressed without a direction (WayOut). Out of the slam, the beams and a body about to burst, in every tick of their warning; at all else
-## as he looks; and with a direction held it is his.
+## docs/design/combat.md: a dash pressed without a direction (WayOut). Out of the slam, the beams, a body about to burst and the great circle of the
+## saint's breath, in every tick of their warning; at all else as he looks; and with a direction held it is his.
 
 const Boss := preload("res://tests/test_boss.gd")
 const Saint := preload("res://tests/test_boss2.gd")
@@ -18,11 +18,13 @@ func run() -> Array[String]:
 
 ## Space alone, looking at it, struck at just before: never struck by it, whenever it is pressed and from wherever a dash at it would end in it.
 func _check_gets_out() -> void:
-	for c: Array in [[&"slam", 24.0], [&"slam", 80.0], [&"cross", 24.0], [&"cross", 100.0], [&"burst", 22.0], [&"burst", 60.0]] as Array[Array]:
+	for c: Array in [[&"slam", 24.0], [&"slam", 80.0], [&"cross", 24.0], [&"cross", 100.0], [&"burst", 22.0], [&"burst", 60.0],
+			[&"breath", Config.BREATH_GREAT_NEAR_PX], [&"breath", Config.BREATH_GREAT_FAR_PX], [&"breath", 80.0]] as Array[Array]:
 		var what: StringName = c[0]
 		var far: float = c[1]
 		var struck: PackedInt32Array = []
-		var tele: int = HereticSim.kind_num(HereticSim.BLOATED, "telegraph") if what == &"burst" else BossSim.attack_int(_attack(what), "telegraph")
+		var tele: int = HereticSim.kind_num(HereticSim.BLOATED, "telegraph") if what == &"burst" else Config.BREATH_RISE_TICKS if what == &"breath" \
+			else BossSim.attack_int(_attack(what), "telegraph")
 		for at: int in tele:
 			if _struck(what, far, at):
 				struck.append(at)
@@ -38,7 +40,14 @@ func _struck(what: StringName, far: float, at: int) -> bool:
 	var p: Player = Player.new()
 	p.local_input = false
 	var foe: HereticSim = null
-	if what == &"burst":
+	var middle: Vector2 = Vector2.INF
+	if what == &"breath":
+		var d: WorldData = C.open_world(Vector2i(60, 40))
+		a = Kinds.kind_arena(d)
+		p.setup(d, "paladin", C.feet(Vector2i(30, 20)))
+		middle = p.sim_position - Vector2(far, 0)
+		_breathes(a, middle)
+	elif what == &"burst":
 		var d: WorldData = C.open_world(Vector2i(60, 40))
 		a = Kinds.kind_arena(d)
 		p.setup(d, "paladin", C.feet(Vector2i(30, 20)))
@@ -54,20 +63,25 @@ func _struck(what: StringName, far: float, at: int) -> bool:
 	if foe != null:
 		foe.state = HereticSim.State.ATTACK
 		foe.state_ticks = 0
-	else:
+	elif a.boss != null:
 		a.boss.wake(party)
 		a.boss.begin_attack(_attack(what), p, party)
-	var looks_at: Vector2 = foe.pos if foe != null else a.boss.sim.pos
-	for t: int in 60:
+	var looks_at: Vector2 = foe.pos if foe != null else middle if middle != Vector2.INF else a.boss.sim.pos
+	for t: int in maxi(60, Config.BREATH_RISE_TICKS + 10 if what == &"breath" else 0):
 		p.begin_tick()
 		p.tick_controls(Vector2i.ZERO, looks_at, true, t == maxi(at - 1, 0), false, TICK, t == at)
 		a.step(party)
-		if foe == null:
+		if a.boss != null:
 			a.boss.sim.recover = 9999
 	var hurt: bool = p.vitals.hp < Config.PLAYER_HP_MAX
 	p.get_parent().remove_child(p)
 	p.free()
 	return hurt
+
+
+## The great circle of the saint's breath begins to come up round `at` (Breath.step).
+static func _breathes(a: Arena, at: Vector2) -> void:
+	a.add_pool(at, Config.BREATH_GREAT_PX, 0, Config.BREATH_INTERVAL_TICKS, Config.BREATH_GREAT_DAMAGE, false, Config.BREATH_RISE_TICKS)
 
 
 ## What a dash goes through is gone through, as it was; so is what is not about to go off; and a held direction is his own.
@@ -153,8 +167,16 @@ func _check_ways() -> void:
 		var on: Vector2 = b.boss.sim.pos + (Vector2.RIGHT if plus else Vector2(1, 1).normalized()) * 30.0
 		var way: Vector2i = WayOut.of(b, on, Vector2i.LEFT if plus else Vector2i(-1, -1))
 		check(way != (Vector2i.LEFT if plus else Vector2i(-1, -1)) and absf(Vector2(way).cross(on - b.boss.sim.pos)) > 1.0, "%s: off the line (%s)" % ["+" if plus else "x", way])
-	# Killed, its body swells: the same.
+	# The small circles of the breath leave their pool there, and are left on foot: as he looks. So is the great one from so near its middle that no dash ends out of it.
 	var d: WorldData = C.open_world(Vector2i(60, 40))
+	var calm: Arena = Kinds.kind_arena(d)
+	var here: Vector2 = C.feet(Vector2i(30, 20))
+	calm.add_pool(here - Vector2(8, 0), Config.BREATH_POOL_PX, Config.BREATH_LIES_TICKS, Config.BREATH_INTERVAL_TICKS, Config.BREATH_DAMAGE, false, Config.BREATH_RISE_TICKS)
+	check_eq(WayOut.of(calm, here, Vector2i.LEFT), Vector2i.LEFT, "a small one: as he looks")
+	calm.pools.clear()
+	_breathes(calm, here - Vector2(4, 0))
+	check_eq(WayOut.of(calm, here, Vector2i.LEFT), Vector2i.LEFT, "in the middle of a great one: as he looks")
+	# Killed, its body swells: the same.
 	var k: Arena = Kinds.kind_arena(d)
 	var h: HereticSim = k.spawn_heretic(C.feet(Vector2i(30, 20)), HereticSim.BLOATED)
 	h.hp = 1
