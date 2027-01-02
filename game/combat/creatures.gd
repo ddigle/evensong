@@ -644,7 +644,7 @@ static func shut_out(c: CreatureSim, by: int) -> bool:
 
 ## M11b: a blow by the player with node instance id `by` did nothing to `c`: its refused mark shows (no flash, no bolt), the log hears.
 func refuse(c: CreatureSim, by: int) -> void:
-	c.refused_ticks = Config.CREATURE_REFUSED_SHOW_TICKS
+	c.show_refused(by)
 	count("refused")
 	var k: Kill = Kill.new()
 	k.kind = c.kind

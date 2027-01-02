@@ -590,6 +590,7 @@ class CreatureTrack:
 	var sim: CreatureSim = null
 	var hp_drawn: int = -1
 	var state_drawn: int = 0
+	var refused_drawn: bool = false
 
 
 ## A choice skill's cast as the host told of it: the one the mirror arena shows, of whom and since when.
@@ -1954,6 +1955,9 @@ func _sample_creatures(t_draw: float, positions: Dictionary[int, Vector2]) -> vo
 		elif c != null:
 			if _refused_until.get(id, -1.0) > _t_fresh:
 				c.refused_ticks = 1
+			if c.refused_ticks > 0 and not tr.refused_drawn:
+				c.refused_by = bodies.get(local_slot, -1) if _own_blow(c.pos, since, tr.state_drawn) != null else 0
+			tr.refused_drawn = c.refused_ticks > 0
 			if c.hp < tr.hp_drawn:
 				var o: OwnBlow = _own_blow(c.pos, since, tr.state_drawn)
 				c.hurt_by = bodies.get(local_slot, -1) if o != null else -1
