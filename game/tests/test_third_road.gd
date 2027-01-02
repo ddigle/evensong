@@ -66,7 +66,7 @@ func _check_roads(kind: int) -> void:
 	check(PilgrimRoad.thank(d, 2, 0) == 0 and d.progress.road_place(2) >= 0 and d.progress.road_place(0) < 0 and d.progress.road_place(1) < 0, "once, and for that road only")
 	for p: PilgrimRoad.Post in PilgrimRoad.lit(all, 1):
 		d.set_value(WorldData.Layer.PLACEABLE, p.lamp, WorldData.PLACEABLE_NONE)
-	check_eq(_comes_by(PilgrimRoad.posts(d)), [0, 2, 0, 2], "village %d, the second dark: by the two others" % kind)
+	check_eq(_comes_by(PilgrimRoad.posts(d)), [0, 2, 2, 0], "village %d, the second dark: by the next in its place, and the others keep their nights" % kind)
 
 
 ## Everything of the roads in worlds of two ways down, told as one hash: each place, how each is lit, whom each pilgrim follows, where the night is kept off and

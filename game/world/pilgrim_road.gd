@@ -211,12 +211,18 @@ static func lit_roads(all: Array[Post]) -> Array[int]:
 	return out
 
 
-## The lamps the pilgrim of day `day` follows: by those roads in turn (empty: it is too dark, nobody comes).
+## The lamps the pilgrim of day `day` follows: by each road there is in turn, and by the next that is lit if his is dark (empty: all are, nobody comes). The turn
+## goes by the roads, not by how many are lit: who works it out later that night (a guest, a game loaded) has the same one, though another was lit since.
 static func followed(all: Array[Post], day: int) -> Array[Post]:
-	var roads: Array[int] = lit_roads(all)
-	if roads.is_empty():
-		return []
-	return lit(all, roads[(day - FIRST_DAY) / COMES_EVERY % roads.size()])
+	var roads: Array[int] = []
+	for p: Post in all:
+		if not roads.has(p.road):
+			roads.append(p.road)
+	for i: int in roads.size():
+		var out: Array[Post] = lit(all, roads[((day - FIRST_DAY) / COMES_EVERY + i) % roads.size()])
+		if not out.is_empty():
+			return out
+	return []
 
 
 ## Which place of its road `p` (one of `all`: posts()) is, counted from the way down: 0 the outermost. An altar that takes the inner ones in changes none.
