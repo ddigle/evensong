@@ -4136,6 +4136,21 @@ func _forget_stale_vow() -> void:
 		vow.drop()
 
 
+## The world and its day on which he last had a boss called back, was beaten by a called one, or saw a vow on one end ("" = not yet in this run: not in the file):
+## who has a name by a vow is not told of the next again that day (_after_silver). By the door of its room he is offered another try as ever.
+var _tried_on: String = ""
+
+
+func _vow_day() -> String:
+	return "%s %d" % [_vow_world(), sky_day()]
+
+
+## Whether `at`, on the map shown, is in the room of a called boss that is awake.
+func _called_fight_at(at: Vector2) -> bool:
+	var f: BossFight = boss_fight()
+	return f != null and f.called and f.room != null and f.room.holds(at) and f.sim != null and f.sim.awake()
+
+
 ## The player's weapon goes by the next of its names, in a session too: it is only his own to see. The next save keeps it.
 func turn_name() -> void:
 	var s: ItemStack = WornPanel.weapon(player)
@@ -4236,6 +4251,7 @@ func _take_day(r: Crafting.Recipe) -> void:
 ## A boss was called back by `r`, with a vow or without: an older one on this boss here is over; one held from another world gives way only to a new one. Or
 ## `r` is the tomb's, whose vow goes with no call and which no host is asked for.
 func _take_vow(r: Crafting.Recipe) -> void:
+	_tried_on = _vow_day()
 	if vow.world == _vow_world() and Vow.boss_of(vow.taken) == r.call:
 		vow.drop()
 	if r.vow.is_empty():
@@ -4729,6 +4745,8 @@ func _vow_broken(why: String, r: FightRecord, what: Array = [], after: float = 0
 		Sfx.later(after, &"vow_broken")
 	else:
 		Sfx.ui(&"vow_broken")
+	if Config.VOWS.has(vow.taken):
+		_tried_on = _vow_day()
 	vow.broke()
 	_look_at_vows()
 
@@ -4755,6 +4773,8 @@ func _vow_over(why: String, r: FightRecord, what: Array, after: float) -> void:
 		_vow_broken(why, r, what, after)
 		return
 	print("EVENSONG_VOW kept %s" % vow.taken)
+	if Config.VOWS.has(vow.taken):
+		_tried_on = _vow_day()
 	Sfx.later(after, &"vow_kept")
 	_vow_unsaved = _vow_unsaved or net.role == NetSession.Role.CLIENT or Vow.boss_of(vow.taken) == Config.TOMB_ROOT  # else written at the boss's fall
 	vow.keep()
@@ -5424,6 +5444,8 @@ func _on_died(p: Player) -> void:
 	if w == null:
 		return
 	deaths += 1
+	if p == player and _called_fight_at(p.sim_position):
+		_tried_on = _vow_day()
 	var o: WorldItems.Outcome = WorldItems.death_drop(w.data, p.sim_position, p.inventory, Config.DEATH_DROP_RULE,
 		hash([world_seed(), deaths]))
 	for e: EditLog.WorldEdit in o.edits:
@@ -5918,7 +5940,11 @@ func _update_next_step() -> void:
 		if alone.is_empty():
 			alone = _aside(true)
 		empty = _row_empty + 1 if alone.is_empty() else 0
-		hud.show_next_step(alone if not alone.is_empty() else _tower_says(map))  # no step left to stand over it: that row is the line
+		if alone.is_empty():
+			alone = _tower_says(map)
+		if alone.is_empty():
+			alone = _next_name_says(map)
+		hud.show_next_step(alone)  # no step left to stand over it: that row is the line
 	elif not ash.is_empty():
 		hud.show_next_step(step[1], step[0], ash)
 	else:
@@ -6029,32 +6055,62 @@ func _aside(silver: bool) -> String:
 ## The rest of that row, for who had the whole suit of silver (docs/design/gear-late.md): up here what can be done now, a talent that is open and not cut in yet
 ## before a name, which is told of till he has got one by a vow (who has knows the way), and not while that boss stands called; the elites of a kind on the way to its talents (none felled yet: not a word) down where they are, and up here when nothing else is left. The
 ## name's price is said with it: a vow that breaks has cost that. Short of it, the name is what he saves for, after everything else.
+## Who has one by a vow is told of the next by _next_name_says.
 func _after_silver(up: bool) -> String:
 	var name_row: String = ""
 	if up:
 		var kind: StringName = talent_to_cut(player.inventory, talents, player.class_id())
 		if not kind.is_empty():
 			return NamesKo.hint_talent(kind)
-		var next: StringName = _next_silver() if _relic_stands and not vow.names.any(func(id: StringName) -> bool: return Config.VOWS.has(id)) else &""
-		var price: int = call_price(next)
-		if Config.VOWS.has(next) and (price == 0 or world_progress().call_refusal(Vow.boss_of(next), player.class_id()).is_empty()):
-			var money: int = Shop.money_in(player.inventory)
-			name_row = NamesKo.hint_name(NamesKo.item(Vow.silver(player.class_id())), price, money)
-			if money >= price:
+		if not _named_by_vow():
+			name_row = _name_row(false)
+			if not name_row.is_empty() and Shop.money_in(player.inventory) >= call_price(_next_silver()):
 				return name_row
 	elif player.data.map_id != Config.MAP_DUNGEON2:
 		return ""
+	var most: StringName = _elites_begun()
+	if most.is_empty():
+		return name_row
+	var count: String = NamesKo.talent_count(most, talents.felled[most])
+	return "" if hud.notes_or_will(count) else count  # the note of the first says the same: after it
+
+
+## The kind of elites he has felled the most of on the way to its talents (&"": none begun).
+func _elites_begun() -> StringName:
 	var most: StringName = &""
-	var felled: int = 0
 	for kind: StringName in Talents.KINDS:
 		var n: int = talents.felled.get(kind, 0)
-		if Talents.known(kind) and n < Config.TALENT_ELITES and n > felled:
+		if Talents.known(kind) and n < Config.TALENT_ELITES and n > talents.felled.get(most, 0):
 			most = kind
-			felled = n
-	if felled == 0:
-		return name_row
-	var count: String = NamesKo.talent_count(most, felled)
-	return "" if hud.notes_or_will(count) else count  # the note of the first says the same: after it
+	return most
+
+
+func _named_by_vow() -> bool:
+	return vow.names.any(func(id: StringName) -> bool: return Config.VOWS.has(id))
+
+
+## The name by a vow he can go for now, with its price ("": none, no relic bench, or that boss stands called); `named`: he has one already.
+func _name_row(named: bool) -> String:
+	var next: StringName = _next_silver() if _relic_stands else &""
+	var price: int = call_price(next)
+	if not Config.VOWS.has(next) or price > 0 and not world_progress().call_refusal(Vow.boss_of(next), player.class_id()).is_empty():
+		return ""
+	return NamesKo.hint_name(NamesKo.item(Vow.silver(player.class_id())), price, Shop.money_in(player.inventory), named)
+
+
+## The last of all the row has to say (after _tower_says), to who has a name by a vow and the whole suit of silver: the next he has not got, till he has them all. Not
+## while he has elites to count, nor on a day he tried (_tried_on). Looked for as often as the row's own word (_aside).
+var _next_name: String = ""
+
+
+func _next_name_says(map: int) -> String:
+	if map != Config.MAP_SURFACE or _row_empty < TOWER_ROW_AFTER:
+		return ""
+	if _aside_looked == _ticks_run:
+		var says: bool = _named_by_vow() and _tried_on != _vow_day() and _elites_begun().is_empty() and silver_wanted(player.inventory, player.class_id()).is_empty() \
+			and arena_here() != null and not Breath.in_fight(arena_here(), player)
+		_next_name = _name_row(true) if says else ""
+	return _next_name
 
 
 ## The first kind whose talents are open to `t`'s character while no silver piece of `class_id`'s own in bag `inv` they go into has one, and what one takes is
