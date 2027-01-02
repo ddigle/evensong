@@ -446,6 +446,7 @@ func _check_main() -> void:
 	main.talk_to(&"farmer")
 	check_eq(step.call(many), "", "talked to first: none that day")
 	p.day += 1
+	p.road = 1  # a pilgrim is due that night, and none is a stranger any more
 	p.served.append(&"farmer")
 	main._feast_wait = 0
 	step.call(2 * Config.VILLAGER_FADE_TICKS + 2)  # it rains that morning: he fades over to his door

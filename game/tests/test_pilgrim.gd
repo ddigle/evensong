@@ -522,6 +522,19 @@ func _check_lines(main: Main) -> void:
 	p.step(parent, d, p.day, Pilgrim.LEAVES - 89, near)
 	check_eq(p._said, 2, "that one cut short is said all the same")
 	other.free()
+	# the first who ever comes tells what they look for, however late in the world's life he does
+	var road: int = d.progress.road
+	for walked: int in [0, 1]:
+		d.progress.road = walked
+		p.clear()
+		var late: int = PilgrimRoad.FIRST_DAY + 2 * PilgrimRoad.COMES_EVERY
+		p.step(parent, d, late, Pilgrim.LEAVES - 80)
+		p.step(parent, d, late, Pilgrim.LEAVES - 79, p.view.position + Vector2(0, 30))
+		var first: String = NamesKo.pilgrim_line(0 if walked == 0 else 2, 0)
+		check_eq("".join(p.view.bubble.lines).replace(" ", ""), first.replace(" ", ""), "his first words with %d walked before him" % walked)
+	d.progress.road = road
+	p.clear()
+	p.step(parent, d, main.world_progress().day, Pilgrim.LEAVES - 78)
 
 
 ## The whole game, played alone: the morning's word, a lamp built, the night and what lies there in the morning.
