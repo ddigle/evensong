@@ -1101,8 +1101,8 @@ func _shows(p: Player, id: StringName, seq: int) -> void:
 			b.pos = p.action_target
 		Skills.HEAL:
 			var to: Player = instance_from_id(p.action_skill_target) as Player
-			if to == null or not to.vitals.alive() or to.vitals.hp >= Config.PLAYER_HP_MAX:
-				return  # the host will hardly have it land
+			if to == null or not to.vitals.alive() or to.vitals.hp >= Config.PLAYER_HP_MAX or not p.action_skill_target in bodies.values():
+				return  # the host will hardly have it land (or he has gone from this map)
 			b.pos = to.sim_position
 			b.radius = Config.SKILL_HEAL_SHOW_RADIUS_PX
 			b.follow = bodies.find_key(p.action_skill_target)

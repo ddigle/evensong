@@ -99,7 +99,7 @@ extends RefCounted
 ##               them when it handles that frame, at that position.
 ## State batch   u32 host_tick, u8 count, count x state (17 B):
 ##               u8 slot, f32 x, f32 y, u8 flags (bits 0-1 facing, bit 2 walking, bits 3-6 body
-##               action: 0 = none, else the RigData action anim), u32 ack, u8 action frames so far (bits 0-5; bits 6-7 the way of the
+##               action: 0 = none, else the RigData action anim; v29: 14 = he drinks or eats, DRINK_ACTION), u32 ack, u8 action frames so far (bits 0-5; bits 6-7 the way of the
 ##               blow of eight, from the facing: 0 the same, 1 the way after it, 2 the one before, 3 refused; view only; v29: with no action
 ##               1 = he walks and does not run, STATE_STROLLS, only with flags bit 2; else 0),
 ##               u8 held item (0 = empty hand, else item index + 1), u8 map (M3b: the map the player
@@ -515,6 +515,8 @@ const CHEST_TAKE_HALF: int = 3
 ## (Config.MAP_COUNT is far below 16) and its bits 4-6 are spare: a state with one set is refused (bits 4-5 are kept for the held item's
 ## first element, docs/design/format.md "고른 것" 2).
 const CHANNEL_ACTION: int = 15
+## v29: and while he drinks or eats: that is the action of a cast too (Config.DRINK_ANIM), and the others took the one for the other.
+const DRINK_ACTION: int = 14
 ## An action's frames so far take six bits of their byte (the longest is 48); over them which way of eight its blow goes (PlayerState.turn).
 const STATE_TICK_MASK: int = 0x3F
 const STATE_TURN_AT: int = 6
@@ -1023,6 +1025,8 @@ class PlayerState:
 	var action_tick: int = 0
 	## While it plays: which of the ways next to the facing the blow goes (WayShown.turn: -1, 0, 1). For the others' picture of him; no rule reads it.
 	var turn: int = 0
+	## And whether it is a drink or a bite, not a cast (Player.sips). For the others' picture of him too.
+	var drinks: bool = false
 	var held: StringName = &""
 	## M3b: the map the player is on.
 	var map: int = Config.MAP_SURFACE
@@ -1035,7 +1039,7 @@ class PlayerState:
 
 	func same_as(o: PlayerState) -> bool:
 		return o != null and slot == o.slot and pos == o.pos and facing == o.facing and walking == o.walking and strolls == o.strolls \
-			and ack == o.ack and action == o.action and action_tick == o.action_tick and turn == o.turn and held == o.held and map == o.map \
+			and ack == o.ack and action == o.action and action_tick == o.action_tick and turn == o.turn and drinks == o.drinks and held == o.held and map == o.map \
 			and NetProtocol.same_vitals(vitals, o.vitals) and channel == o.channel and carrying == o.carrying
 
 	## The vitals (a fresh, full set when at rest).
@@ -2068,6 +2072,8 @@ static func _put_state(out: PackedByteArray, at: int, s: PlayerState) -> void:
 		tick = clampi(s.channel, 1, 255)
 	elif action == 0 and s.walking and s.strolls:
 		tick = STATE_STROLLS
+	elif action == Config.DRINK_ANIM and s.drinks:
+		action = DRINK_ACTION
 	var with_vitals: bool = s.vitals != null and not s.vitals.at_rest()
 	out.encode_u8(at, s.slot)
 	out.encode_float(at + 1, s.pos.x)
@@ -2090,6 +2096,9 @@ static func _get_state(bytes: PackedByteArray, at: int) -> PlayerState:
 	s.facing = flags & 3
 	s.walking = (flags & 4) != 0
 	var action: int = (flags >> 3) & 15
+	if action == DRINK_ACTION:
+		s.drinks = true
+		action = Config.DRINK_ANIM
 	s.ack = bytes.decode_u32(at + 10)
 	var tick: int = bytes.decode_u8(at + 14)
 	var held: int = bytes.decode_u8(at + 15)

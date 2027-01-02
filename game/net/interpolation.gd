@@ -33,6 +33,7 @@ class Snap:
 	var strolls: bool = false
 	var action: int = -1
 	var action_tick: int = 0
+	var drinks: bool = false  # the action is that (PlayerState.drinks)
 	var turn: int = 0
 	var held: StringName = &""
 	var map: int = Config.MAP_SURFACE
@@ -49,6 +50,7 @@ class Snap:
 		s.strolls = strolls
 		s.action = action
 		s.action_tick = action_tick
+		s.drinks = drinks
 		s.turn = turn
 		s.held = held
 		s.map = map
@@ -75,6 +77,7 @@ func push(tick: int, state: NetProtocol.PlayerState) -> void:
 	s.strolls = state.strolls
 	s.action = state.action
 	s.action_tick = state.action_tick
+	s.drinks = state.drinks
 	s.turn = state.turn
 	s.held = state.held
 	s.map = state.map
@@ -146,8 +149,10 @@ static func _channel_at(a: Snap, b: Snap, t: float, out: Snap) -> void:
 static func _action_at(a: Snap, b: Snap, t: float, out: Snap) -> void:
 	out.action = -1
 	out.action_tick = 0
+	out.drinks = false
 	if b != null and b.action >= 0 and t >= b.action_start():
 		out.action = b.action
+		out.drinks = b.drinks
 		out.action_tick = clampi(floori(t - b.action_start()), 0, PlayerSim.action_ticks(b.action) - 1)
 		out.facing = b.facing  # its own from its first frame on: the older state's is of what he did before
 		out.turn = b.turn
@@ -156,6 +161,7 @@ static func _action_at(a: Snap, b: Snap, t: float, out: Snap) -> void:
 		var n: int = floori(t - a.action_start())
 		if n >= 0 and n < PlayerSim.action_ticks(a.action):
 			out.action = a.action
+			out.drinks = a.drinks
 			out.action_tick = n
 
 

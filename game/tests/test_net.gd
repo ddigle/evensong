@@ -270,6 +270,7 @@ func _check_states_codec() -> void:
 			s.action_tick = PlayerSim.action_ticks(s.action) - 1 - i
 			s.turn = i / 3 - 1
 		s.strolls = i == 2 or i == 4
+		s.drinks = s.action == Config.DRINK_ANIM and i == 6
 		s.held = ItemDB.id_at(i * 2) if i < 8 else &""
 		s.map = i % Config.MAP_COUNT
 		states.append(s)

@@ -1282,6 +1282,7 @@ func draw_others(now: float = Interpolation.RemoteClock.now_ticks()) -> void:
 			m.player.shown_land = smp.action_tick + cast - floori(t) if cast >= 0 else -1
 			m.player.look_told(smp)
 			m.player.strolls = smp.strolls
+			m.player.told_drinks = smp.drinks
 			m.player.show_state(smp.pos, smp.facing, smp.walking, false, smp.action, smp.action_tick, smp.vitals, smp.channel)
 			if m.player.carrying_altar != smp.carrying:
 				m.player.set_carrying_altar(smp.carrying)  # M5c: the altar over its head
