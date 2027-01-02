@@ -167,8 +167,9 @@ const PAGE_ALL: String = "공용"
 ## The captured creatures that live in the altar's light (VillageBeasts).
 const BEASTS: Dictionary[StringName, String] = {&"lamp_fox": "등불 여우", &"silver_stag": "은빛 사슴", &"ash_owl": "재 올빼미", &"hare": "토끼", &"fawn": "새끼 사슴"}
 const STROKE: String = "쓰다듬기"
-## F at the smith's new grindstone (VillageTales): with what is in hand, and when it has nothing to do for that. PROVISIONAL words.
-const HONE: String = "손질하기 · {item}"
+## F at the smith's new grindstone (VillageTales): with what is in hand (honing), and when it has nothing to do for that. PROVISIONAL words.
+## It says what it gives: "손질하기" alone was read as mending it or making it hit harder, by all three who were asked.
+const HONE: String = "{keeps}번은 안 닳게 손질하기 · {item}"
 const GRINDSTONE: String = "숫돌"
 ## F at the miller's pinwheel, and what it says by the weather of tomorrow morning (Weather.Kind).
 const PINWHEEL: String = "바람개비 보기"
@@ -2610,6 +2611,11 @@ static func taken_how(id: StringName, slot: int = -1) -> String:
 	if slot >= 0:
 		return "%d번 칸에 놓았습니다" % (slot + 1)
 	return "바로 " + ("들었습니다" if not Gear.is_armor(id) else "썼습니다" if Gear.part_of(id) == Gear.PART_HAT else "입었습니다")
+
+
+## F at the grindstone with `id` in hand.
+static func honing(id: StringName) -> String:
+	return HONE.format({"keeps": Config.HAMMER_KEEPS, "item": item(id)})
 
 
 static func hammered(id: StringName) -> String:
