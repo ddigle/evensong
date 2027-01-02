@@ -309,9 +309,11 @@ static func compare(label: String, mine: ItemStack, next: ItemStack, who: Player
 	var holds_firm: bool = armor and Gear.steady_piece(next)
 	var shot_was: bool = armor and Gear.firm_shot(mine)
 	var shot_now: bool = armor and Gear.firm_shot(next)
+	var fire_was: bool = armor and Gear.fire_piece(mine)
+	var fire_now: bool = armor and Gear.fire_piece(next)
 	var dash: int = Gear.dash_cost(mine) if armor else 0
 	var dash_now: int = Gear.dash_cost(next) if armor else 0
-	if was == now and left == left_now and had == has and held_firm == holds_firm and shot_was == shot_now and dash == dash_now:
+	if was == now and left == left_now and had == has and held_firm == holds_firm and shot_was == shot_now and fire_was == fire_now and dash == dash_now:
 		return out
 	out.append([label, UiText.DIM])
 	if was != now or Element.plain(mine.id) != Element.plain(next.id):  # the same piece repaired or enchanted: only what changes
@@ -321,6 +323,11 @@ static func compare(label: String, mine: ItemStack, next: ItemStack, who: Player
 			out.append(["내구 %d" % left_now if left < 0 else NamesKo.NEVER_WEARS, UiText.INK])
 	elif left != left_now:
 		out.append(["내구 %d→%d" % [left, left_now], BAD if _low(next) else _better(left_now - left)])  # about to break is no gain
+	if fire_was != fire_now:
+		var says: String = NamesKo.COMPARE_FIRE_COAT if fire_now else NamesKo.COMPARE_FIRE_COAT_NOT
+		if Gear.part_of(Element.plain(next.id)) == Gear.PART_HAT:
+			says = NamesKo.COMPARE_FIRE_HAT if fire_now else NamesKo.COMPARE_FIRE_HAT_NOT
+		out.append([says, _better(1 if fire_now else -1)])
 	if held_firm != holds_firm:
 		out.append([NamesKo.COMPARE_STEADY if holds_firm else NamesKo.COMPARE_FLINCHES, _better(1 if holds_firm else -1)])
 	if shot_was != shot_now:
@@ -413,7 +420,7 @@ static func of_gear(s: ItemStack, inv: Inventory, who: Player = null, chests: Ar
 		c.leave_out([_used_line(s, who)])
 		if s.durability != mine.durability and mine.max_durability() > 0 and not _low(s):
 			c.leave_out([_left_line(s)])
-		var bare: Array = rows.filter(func(seg: Array) -> bool: return seg[0] not in [NamesKo.COMPARE_STEADY, NamesKo.COMPARE_SHOT])  # its own words above say those
+		var bare: Array = rows.filter(func(seg: Array) -> bool: return seg[0] not in [NamesKo.COMPARE_STEADY, NamesKo.COMPARE_SHOT, NamesKo.COMPARE_FIRE_COAT, NamesKo.COMPARE_FIRE_HAT])  # its own words above say those
 		c.blocks.append(bare if bare.size() > 1 else rows)
 		spare.append_array([note, NamesKo.item_does(s.id, s.grade)])
 	_fit(c, BAG_MAX_H - 2 * UiText.LINE, spare)
@@ -663,6 +670,8 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		if not onto.is_empty() and height_of(c, rows_of(c).size()) > BESIDE_MAX_H:
 			c.reword(rest, onto)  # the longest name there is: which of two it goes on stays
 		_fit(c, BESIDE_MAX_H, [rest])
+		if r.forges and height_of(c, rows_of(c).size()) > BESIDE_MAX_H:  # beside the rare coat's dash: the pool its silver stood in goes unsaid, the fire is new
+			change.assign(change.filter(func(seg: Array) -> bool: return seg[0] != NamesKo.COMPARE_STEADY))
 	# Playtest 12-11 (craft-7): the item's own lines, as its card in the bag says them (who uses it or where it goes, dim; what a click with it
 	# does to its holder, rust), over the last line while the card stays BESIDE_MAX_H tall: the warning first. (dungeon2-10) An upgrade short of
 	# the saint's relic: where it comes from. Not a build piece's: what it takes to put up and how to take it down were read as said of this window.

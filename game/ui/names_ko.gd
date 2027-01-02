@@ -148,8 +148,8 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"holy_light_t3": ["피해가 {base}의 2.5배입니다.", "{cleric_skills}. 모루에서 고칩니다."],
 	&"pickaxe_t3": ["피해가 {base}의 2.5배입니다. 누가 들어도 두 번 안에 무너질 벽은 한 번에 무너뜨립니다.", "{miner_skills}. 모루에서 고칩니다."],
 	&"sickle_t3": ["피해가 {base}의 2.5배입니다. 작물도 거둡니다.", "{herbalist_skills}. 모루에서 고칩니다."],
-	&"armor_t3": ["맞을 때마다 피해가 {defence} 줄고(절반까지), 오염 웅덩이에 움찔하지 않습니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
-	&"hat_t3": ["맞을 때 피해가 {defence} 줄고, 마시기, 씻기, 일으키기는 맞아도, 다른 일은 날아온 것에 맞아도 안 끊깁니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
+	&"armor_t3": ["피해가 {defence} 줄고(절반까지), 웅덩이에 움찔하지 않고 불에도 안 멈춥니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
+	&"hat_t3": ["맞을 때 피해가 {defence} 줄고, 마시기, 씻기, 일으키기는 맞아도, 다른 일은 날아온 것과 불에도 안 끊깁니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
 	&"crystal_fire": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 불을 입힙니다. 있던 원소는 바뀝니다.", "{crystal_from}"],
 	&"crystal_ice": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 얼음을 입힙니다. 있던 원소는 바뀝니다.", "{crystal_from}"],
 	&"crystal_earth": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 땅을 입힙니다. 있던 원소는 바뀝니다.", "{crystal_from}"],
@@ -2044,6 +2044,7 @@ static func altar_cleansed(cells: int) -> String:
 ## 2-3 (● R79): what the silver armour does, said when it is first put on.
 const STEADY_DOES: String = " · 오염 웅덩이에 움찔하지 않습니다 (피해는 받습니다)"
 const STEADY_ARMOR_NOTE: String = "은 갑옷" + STEADY_DOES
+const FIRE_COAT_DOES: String = " · 불에도 걸음이 안 멈춥니다 (피해는 받습니다)"  # Config.FIRE_ARMOR's coat; the pool he knows from the silver it was
 
 
 ## ● R116: what an armour of Config.DASH_ARMOR does, said when it is first put on.
@@ -2051,8 +2052,10 @@ static func dash_armor_note(id: StringName) -> String:
 	return "%s · 대시 스태미나가 %d에서 %d로 줄어듭니다" % [item(id), Config.DASH_STAMINA, Config.DASH_ARMOR[id]]
 
 
-## What a hat does (Config.HATS_HANDS, HATS_SHOT), said when it is first put on.
+## What a hat does (Config.HATS_HANDS, HATS_SHOT, FIRE_ARMOR), said when it is first put on: what the one before it did not.
 static func hat_note(id: StringName) -> String:
+	if Config.FIRE_ARMOR.has(id):
+		return item(id) + " · 불에 데어도 하던 일이 끊기지 않습니다"
 	return item(id) + (" · 날아오는 것에 맞아도 하던 일이 끊기지 않습니다" if Config.HATS_SHOT.has(id) else " · 마시거나 일으키다 맞아도 끊기지 않습니다")
 
 # --- playtest: milestones (12-11: the boss, the relics, the altar's lead and the prayer said in words) ---------------------------
@@ -2760,6 +2763,10 @@ const COMPARE_STEADY: String = "웅덩이에 움찔하지 않음"  # armor_t2's 
 const COMPARE_FLINCHES: String = "웅덩이에 움찔함"
 const COMPARE_SHOT: String = "날아오는 것에 안 끊김"
 const COMPARE_SHOT_NOT: String = "날아오는 것에 끊김"
+const COMPARE_FIRE_COAT: String = "불에 안 멈춤"  # Config.FIRE_ARMOR: armor_t3's and hat_t3's, in one line with the durability's
+const COMPARE_FIRE_COAT_NOT: String = "불에 멈춤"
+const COMPARE_FIRE_HAT: String = "불에 안 끊김"
+const COMPARE_FIRE_HAT_NOT: String = "불에 끊김"
 const COMPARE_DASH: String = "대시 스태미나"
 const NO_ELEMENT: String = "원소 없음"
 const NEVER_WEARS: String = "닳지 않음"
