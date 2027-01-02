@@ -1518,6 +1518,7 @@ const NIGHT_ENDED: Dictionary[LampNight.End, Array] = {
 ## A star falls (FallingStar), `way` (px) from the player.
 const POT_TONIGHT: String = "오늘의 부탁을 모두 들어주었습니다 · 저녁에 제단 앞에 냄비가 걸립니다"
 const POT_HANGS: String = "제단 앞에 냄비가 걸렸습니다 · 다가서면 수프 한 그릇, 곁에 {item}"
+const POT_HANGS_BARE: String = "제단 앞에 냄비가 걸렸습니다 · 다가서면 수프 한 그릇"
 const STAR_FALLS: String = "별똥별이 {way}으로 떨어집니다"
 ## The night many fall (StarShower), PROVISIONAL words: as each falls, with the ways so far; what lies there still; the farmer that day, at his first word.
 const SHOWER_FALLS: String = "별이 쏟아집니다 · {ways}"
@@ -1533,6 +1534,7 @@ const NEW_RARE: String = "못 보던 발자국이 보여요. {beasts} 같아요.
 const NEW_RARE_TELL: String = "못 보던 발자국이 보여요. {beasts} 같아요. 아처 분께 알려 주세요."  # he is none, and another player is
 const NEW_RARE_SEE: String = "못 보던 발자국이 보여요. {beasts} 같아요. 사냥은 아처만 하지만, 따라가면 구경은 하실 거예요."  # no archer here
 const FEAST_TONIGHT: String = "주민들이 춤을 추러 제단 앞에 모입니다"
+const LAST_EVENING: String = "오늘은 모두 제단 곁에 모입니다"  # LastEvening. PROVISIONAL words
 ## What a dancer says to who went round with them (DanceAlong). PROVISIONAL words.
 const FEAST_ALONG: Dictionary[StringName, String] = {&"farmer": "한 바퀴 다 도셨네요! 발이 아주 가벼우세요.",
 	&"innkeeper": "같이 도니까 더 좋네요. 한 바퀴 더 도실래요?", &"smith": "박자를 잘 맞추시는군요. 저보다 낫습니다.",
