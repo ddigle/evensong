@@ -19,12 +19,15 @@ extends Node2D
 ## the panel (card()). The wheel moves the selection too (the rows past the view's end).
 ##
 ## Mouse: hovering a row selects it, a left click crafts it (craft_requested). Keys (Main, PROVISIONAL README
-## "M6a 키"): W / S or the arrows move the selection, Space or Enter crafts, F, Tab or Esc closes. Main does the
+## "M6a 키"): W / S or the arrows move the selection, A / D go on to the next station within reach (benches), Space or Enter
+## crafts, F, Tab or Esc closes. Main does the
 ## craft (Crafting.craft) and calls refresh().
 
 signal craft_requested(index: int)
 ## A Shift+click: several of it (Crafting.makes_many).
 signal craft_many_requested(index: int)
+## A click on another station's picture over the heading (benches).
+signal bench_requested(at: Crafting.StationAt)
 ## A right click on a row: keep what it still needs on the screen (Hud.pin_row).
 signal pin_requested(index: int)
 
@@ -36,6 +39,15 @@ const ROW_GAP: int = 2
 const ARROW_GAP: int = 3
 const ARROW_W: int = 5
 const MARK_W: int = 3
+## PROVISIONAL (not seen on a screen yet), the stations within reach over the heading: how high their strip is, how far one picture is from the next, how
+## bright those are that are not open, and the dot on one with new rows (FreshRows).
+const BENCHES_H: int = 20
+const BENCH_STEP: int = 20
+const BENCH_KEY_GAP: int = 4
+const BENCH_KEYS_MAX: int = 40
+const BENCH_REST: float = 0.5
+const BENCH_OVER: float = 0.85
+const BENCH_DOT: int = 3
 ## M7a: between two input slots of a row.
 const INPUT_GAP: int = 1
 ## The width with one input a row (M6a's panel).
@@ -97,6 +109,8 @@ var progress: WorldProgress = null
 ## 2-3: the surface's data, for the upgrade that needs the altar standing.
 var surface: WorldData = null
 var station: Crafting.StationAt
+## The stations he can go on to from here, this one among them (Crafting.stations_near). One or none: nothing is said of it.
+var benches: Array[Crafting.StationAt] = []
 ## The storage chests beside it that what the bag lacks comes from (Crafting.chests_near; Main.open_crafting).
 var chests: Array[WorldData.Chest] = []
 ## The recipe kept on the screen (Hud.pinned): its row's name is gold.
@@ -110,6 +124,9 @@ var loadout: Loadout = Loadout.new()
 var tops: Array[Crafting.Recipe] = []
 ## Its blows in time one after another since the window opened: they ring up a scale (SfxScene.HAMMER_STEPS). One that misses starts it again.
 var in_time: int = 0
+## Of the alchemy table's pots (Brew), since this world was opened: the potions that count towards the next herb, and how many times one was stirred in time.
+var stirred: int = 0
+var stirs: int = 0
 ## Whether others may fight along (Main.open_crafting: in a session): a vow's card says what it asks then.
 var shared: bool = false
 ## The vows a boss may be called back with now (Vow; Main._vows_open: none already done): a row each, under the plain call's.
@@ -174,6 +191,8 @@ func close() -> void:
 	hammer = null
 	in_time = 0
 	station = null
+	benches = []
+	_over_bench = -1
 	chests = []
 
 
@@ -236,7 +255,7 @@ func first_pick(from: int = 0, to: int = -1) -> int:
 		if not r.is_upgrade() or r.inputs.any(func(ing: Crafting.Ingredient) -> bool: return Crafting.have_input(inventory, ing) < ing.count):
 			continue
 		var why: String = Crafting.refusal(r, class_id, inventory, progress, surface, chests)
-		if why != Crafting.WHY_TIER_PAST and why != Crafting.WHY_TIER_PAST2 and why != Crafting.WHY_TIER_MAX:
+		if not why in [Crafting.WHY_TIER_PAST, Crafting.WHY_TIER_PAST2, Crafting.WHY_TIER_MAX, Crafting.WHY_TIER_NEVER]:
 			return i
 	for turn: int in TURNS:
 		for exact: bool in [true, false]:  # R83: a row its inputs meet at their own grade first (fine herbs open on the fine potion), or the ore of its bars
@@ -439,7 +458,7 @@ func card(who: Player = null, quiet: bool = false) -> InfoCard.Content:
 	var r: Crafting.Recipe = selected_recipe()
 	if station == null:
 		return null
-	if hammer != null and hammer.recipe == r:
+	if hammer != null and hammer.recipe == r and not hammer is Brew:
 		return InfoCard.of_hammer(hammer)
 	if r == null:
 		return InfoCard.of_empty_station(station.kind)
@@ -453,6 +472,9 @@ func card(who: Player = null, quiet: bool = false) -> InfoCard.Content:
 		c.line(NamesKo.HAMMER_AFTER_MADE, UiText.DIM)
 		if InfoCard.height_of(c, InfoCard.rows_of(c).size()) > InfoCard.BESIDE_MAX_H:
 			c.blocks.pop_back()  # what it is comes first: the metal says it when it is made
+	elif Brew.simmers(r) and (hammer != null or Crafting.refusal(r, class_id, inventory, progress, surface, chests).is_empty()):
+		c.line(NamesKo.STIR_THEN, UiText.GOLD if hammer != null else UiText.DIM)
+		InfoCard.make_room(c, [NamesKo.hint("craft_many"), NamesKo.item_note(r.output)])
 	var short: int = lacks(r)
 	if short > 0:
 		c.line(NamesKo.takes_along(loadout.wanted()[r.output], short), UiText.GOLD)
@@ -482,18 +504,19 @@ func card(who: Player = null, quiet: bool = false) -> InfoCard.Content:
 ## M7a: how many rows fit a view of `view` px. Playtest 12-11 (dungeon2-8): the panel ends SKILL_ROW_GAP over the skill row's resource bar
 ## (its frame), and a list of `total` rows that do not all fit keeps MORE_H px under its rows for the line that counts the rest.
 ## A panel `wide` px wide that reaches over the bag's slots ends above them.
-static func rows_fit(view: Vector2i, total: int = 0, wide: int = 0) -> int:
+## `over`: how much of it the stations over the heading take (over_h).
+static func rows_fit(view: Vector2i, total: int = 0, wide: int = 0, over: int = 0) -> int:
 	var bottom: int = Hud.skill_row_top(Config.HOTBAR_SLOTS, view) - SKILL_ROW_GAP
 	if view.x - MARGIN - wide < Hud.slot_origin(Config.HOTBAR_SLOTS - 1, Config.HOTBAR_SLOTS, view).x + Hud.SLOT:
 		bottom = mini(bottom, Hud.slot_origin(Config.INVENTORY_SLOTS - 1, Config.HOTBAR_SLOTS, view).y)
-	var room: int = bottom - MARGIN - 2 * PAD - HEADER + ROW_GAP
+	var room: int = bottom - MARGIN - 2 * PAD - over - HEADER + ROW_GAP
 	var fit: int = maxi(room / (ROW + ROW_GAP), 1)
 	return maxi((room - MORE_H) / (ROW + ROW_GAP), 1) if total > fit else fit
 
 
 ## The rows this panel shows at once (rows_fit for its list).
 func fit() -> int:
-	return rows_fit(_view(), recipes.size(), _wide_px if _wide_px > 0 else _wide())
+	return rows_fit(_view(), recipes.size(), _wide_px if _wide_px > 0 else _wide(), over_h())
 
 
 ## Playtest 12-11 (dungeon2-8): how many rows are past the view's top (x) and bottom (y).
@@ -503,16 +526,16 @@ func rows_past() -> Vector2i:
 
 ## The panel's rect in viewport px for a view of `view` px and `rows` rows (at least one row of room; M7a: at most
 ## rows_fit) of `n` inputs.
-static func panel_rect_for(view: Vector2i, rows: int, n: int = 1, wide: int = 0) -> Rect2i:
-	var shown: int = clampi(rows, 1, rows_fit(view, rows, wide))
-	var h: int = PAD + HEADER + shown * (ROW + ROW_GAP) - ROW_GAP + PAD + (MORE_H if rows > shown else 0)
+static func panel_rect_for(view: Vector2i, rows: int, n: int = 1, wide: int = 0, over: int = 0) -> Rect2i:
+	var shown: int = clampi(rows, 1, rows_fit(view, rows, wide, over))
+	var h: int = PAD + over + HEADER + shown * (ROW + ROW_GAP) - ROW_GAP + PAD + (MORE_H if rows > shown else 0)
 	var w: int = maxi(width_for(n), wide)
 	return Rect2i(view.x - MARGIN - w, MARGIN, w, h)
 
 
 ## 2-3: wide enough for the rows' names and the station's.
 func panel_rect() -> Rect2i:
-	return panel_rect_for(_view(), recipes.size(), inputs_max(), _wide())
+	return panel_rect_for(_view(), recipes.size(), inputs_max(), _wide(), over_h())
 
 
 ## How wide the panel is, as it was last worked out: fit() is asked for every row, and what the rows take is counted over the whole bag (0.3 ms).
@@ -524,6 +547,8 @@ func _wide() -> int:
 	if station != null:
 		for what: String in ["pin", "unpin"]:  # and its word on the right, whichever of the two it is (pin_hint)
 			w = maxi(w, 2 * PAD + Hud.SLOT + 3 + UiText.width(NamesKo.station(station.kind)) + HEAD_GAP + UiText.width(_pin_word(what)) + NAME_PAD_RIGHT)
+		if over_h() > 0:
+			w = maxi(w, PAD + 1 + UiText.width(bench_keys()[0]) + BENCH_KEY_GAP + benches.size() * BENCH_STEP + _bench_tail())
 	_wide_px = w
 	return w
 
@@ -569,7 +594,7 @@ func rule_rect() -> Rect2i:
 ## Row `i`'s rect (its input slot to its mark), where it is drawn (M7a: counted from the first row in view).
 func row_rect(i: int) -> Rect2i:
 	var p: Rect2i = panel_rect()
-	return Rect2i(p.position + Vector2i(PAD, PAD + HEADER + (i - first) * (ROW + ROW_GAP)), Vector2i(p.size.x - 2 * PAD, ROW))
+	return Rect2i(p.position + Vector2i(PAD, PAD + over_h() + HEADER + (i - first) * (ROW + ROW_GAP)), Vector2i(p.size.x - 2 * PAD, ROW))
 
 
 func input_slot(i: int, j: int = 0) -> Vector2i:
@@ -586,7 +611,41 @@ func output_slot(i: int) -> Vector2i:
 
 
 func header_icon_at() -> Vector2i:
-	return panel_rect().position + Vector2i(PAD + 1, PAD + 1)
+	return panel_rect().position + Vector2i(PAD + 1, PAD + over_h() + 1)
+
+
+## How high what stands over the heading is: nothing with no other station within reach.
+func over_h() -> int:
+	return BENCHES_H if benches.size() > 1 else 0
+
+
+## Where station `i` of them has its picture: counted from the panel's right end, which stands where it is however wide the next one's rows are, so none moves
+## from under the mouse.
+func bench_rect(i: int) -> Rect2i:
+	var end: Vector2i = Vector2i(panel_rect().end.x, panel_rect().position.y + PAD)
+	return Rect2i(end - Vector2i(_bench_tail() + (benches.size() - i) * BENCH_STEP, 0), Vector2i(Hud.SLOT, BENCHES_H - 3))
+
+
+## From the last of them to the panel's right end: the word behind them.
+func _bench_tail() -> int:
+	return PAD + NAME_PAD_RIGHT + UiText.width(bench_keys()[1])
+
+
+## The one of them at viewport point `point`, or -1.
+func bench_at(point: Vector2) -> int:
+	for i: int in benches.size() if over_h() > 0 else 0:
+		if Rect2(bench_rect(i)).has_point(point):
+			return i
+	return -1
+
+
+## What is written before and behind them: the keys that go on to the one before and the next; a controller has a button for the next alone. Not keys with long
+## names: the window would be wider for them.
+func bench_keys() -> PackedStringArray:
+	if Pad.on:
+		return ["", Pad.label(Pad.MARK) if Pad.can_turn() else ""]
+	var keys: PackedStringArray = [GameSettings.action_label(&"move_left"), GameSettings.action_label(&"move_right")]
+	return keys if UiText.width(keys[0]) + UiText.width(keys[1]) <= BENCH_KEYS_MAX else PackedStringArray(["", ""])
 
 
 ## How much lies between the station's name and `word` at the header's right end.
@@ -658,18 +717,28 @@ func _keep_in_view() -> void:
 	_look_over()
 
 
+## The station's picture that the mouse is over (bench_at).
+var _over_bench: int = -1
+
+
 func _input(event: InputEvent) -> void:
 	if not visible:
 		return
 	if event is InputEventMouseMotion:
 		_rests = Vector2.INF
+		if bench_at(get_local_mouse_position()) != _over_bench:
+			_over_bench = bench_at(get_local_mouse_position())
+			queue_redraw()
 		var hover: int = row_at(get_local_mouse_position())
 		if hover >= 0 and hover != selected:
 			selected = hover
 			queue_redraw()
 	elif event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
-		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and click_at(get_local_mouse_position(), mb.shift_pressed) >= 0:
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and bench_at(get_local_mouse_position()) >= 0:
+			bench_requested.emit(benches[bench_at(get_local_mouse_position())])
+			get_viewport().set_input_as_handled()
+		elif mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and click_at(get_local_mouse_position(), mb.shift_pressed) >= 0:
 			get_viewport().set_input_as_handled()
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT and row_at(get_local_mouse_position()) >= 0:
 			selected = row_at(get_local_mouse_position())
@@ -692,15 +761,16 @@ func _draw() -> void:
 	draw_rect(Rect2(p), PANEL_FILL)
 	_frame(p, Hud.FRAME_DARK)
 	_frame(p.grow(-1), Hud.FRAME)
+	_draw_benches(p)
 	var icon: Texture2D = ItemIcons.texture_for(Crafting.station_icon(station.kind))  # M6-fix: the station's own
 	if icon != null:
 		draw_texture(icon, Vector2(header_icon_at()))
 	UiText.draw(self, header_icon_at() + Vector2i(Hud.SLOT + 2, 2), NamesKo.station(station.kind), UiText.GOLD)
-	var pin: String = pin_hint() if hammer == null else NamesKo.HAMMER_ENDS.get(hammer.blow, NamesKo.HAMMER_NOW)
+	var pin: String = pin_hint() if hammer == null else _pot_word(hammer as Brew) if hammer is Brew else NamesKo.HAMMER_ENDS.get(hammer.blow, NamesKo.HAMMER_NOW)
 	if head_room(pin) >= HEAD_GAP:
 		var missed: bool = hammer != null and (hammer.blow == Hammer.Blow.EARLY or hammer.blow == Hammer.Blow.LATE)
 		UiText.draw(self, head_word_at(pin), pin, InfoCard.keys() if hammer == null else UiText.DIM if missed else UiText.GOLD)
-	draw_rect(Rect2(p.position.x + PAD, p.position.y + PAD + HEADER - 1, p.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
+	draw_rect(Rect2(p.position.x + PAD, p.position.y + PAD + over_h() + HEADER - 1, p.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
 	draw_rect(Rect2(rule_rect()), Hud.SELECT_INNER)
 	for i: int in recipes.size():
 		if not in_view(i):
@@ -748,6 +818,28 @@ func _draw() -> void:
 		UiText.draw(self, Vector2i(p.end.x - PAD - 1 - UiText.width(down), line_y), down, UiText.GOLD)
 
 
+## The stations within reach, the open one bright on a gold line, and the keys that go on to the next.
+func _draw_benches(p: Rect2i) -> void:
+	if over_h() == 0:
+		return
+	var line: int = p.position.y + PAD + BENCHES_H - 2
+	draw_rect(Rect2(p.position.x + PAD, line, p.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
+	var keys: PackedStringArray = bench_keys()
+	var row: int = p.position.y + PAD + 3
+	UiText.draw(self, Vector2i(bench_rect(0).position.x - BENCH_KEY_GAP - UiText.width(keys[0]), row), keys[0], InfoCard.keys())
+	UiText.draw(self, Vector2i(p.end.x - _bench_tail(), row), keys[1], InfoCard.keys())
+	for i: int in benches.size():
+		var at: Rect2i = bench_rect(i)
+		var open: bool = benches[i].kind == station.kind
+		var icon: Texture2D = ItemIcons.texture_for(Crafting.station_icon(benches[i].kind))
+		if icon != null:
+			draw_texture(icon, Vector2(at.position) + Vector2(1, 1), Color(1, 1, 1, 1.0 if open else BENCH_OVER if i == _over_bench else BENCH_REST))
+		if open:
+			draw_rect(Rect2(at.position.x, line - 1, at.size.x, 2), Hud.SELECT)
+		elif fresh != null and fresh.count(benches[i].kind) > 0:
+			draw_rect(Rect2(at.end.x - BENCH_DOT, at.position.y + 1, BENCH_DOT, BENCH_DOT), UiText.GOLD)
+
+
 ## What the line under the rows says of those above and of those below ("" = none), and how many of them are new, as far as there is room for the words:
 ## those below first.
 func more_words() -> PackedStringArray:
@@ -774,13 +866,17 @@ func _new_mark(i: int) -> void:
 
 ## The hot row `i` (Hammer): light over the piece as bright as the metal, and under the row a mark running to the bright stretch where the blow
 ## counts. After a good blow the light goes out in sparks, after a poor one at once.
+## A pot (Brew) glows in its potion's colour, and once he has stirred a few (Config.STIR_SHOWN) by that alone: no frame, no bar.
 func _draw_hammer(i: int) -> void:
 	var row: Rect2i = row_rect(i)
 	var o: Vector2i = output_slot(i)
 	var c: Vector2 = Vector2(o) + Vector2(Hud.SLOT, Hud.SLOT) / 2.0
 	if hammer.blow == Hammer.Blow.NONE:
 		var hot: bool = Hammer.judge(hammer.ticks) == Hammer.Blow.HIT
-		draw_rect(Rect2(Vector2(o), Vector2(Hud.SLOT, Hud.SLOT)), Color(HOT, 0.55 * hammer.glow()))
+		var ink: Color = HOT if not hammer is Brew else pot_ink(hammer).lerp(Color.WHITE, 0.5 if hot else 0.0)
+		draw_rect(Rect2(Vector2(o), Vector2(Hud.SLOT, Hud.SLOT)), Color(ink, 0.55 * hammer.glow()))
+		if hammer is Brew and stirs >= Config.STIR_SHOWN:
+			return
 		_frame(row.grow(1), HOT if hot else MARK_NO.lerp(MARK_OK, hammer.glow()))
 		var px: float = float(row.size.x) / Config.HAMMER_TICKS
 		var bar: Rect2 = Rect2(row.position.x, row.end.y - HAMMER_BAR_H, row.size.x, HAMMER_BAR_H)
@@ -796,6 +892,15 @@ func _draw_hammer(i: int) -> void:
 	_frame(row.grow(1), Color(HOT, left))
 	for k: int in HAMMER_SPECKS:
 		MadeView.put(self, hammer_speck(k, c, left), Color(HOT if k % 3 == 0 else MARK_OK, minf(left * 2.0, 1.0)))
+
+
+## What a pot glows in: its potion's colour, as where a bottle of it breaks.
+static func pot_ink(pot: Hammer) -> Color:
+	return Glints3D.SPLASHES[maxi(Potions.effect_of(pot.recipe.output), 0)]
+
+
+func _pot_word(pot: Brew) -> String:
+	return NamesKo.stir_done(0 if pot.left else stirred) if pot.blow == Hammer.Blow.HIT else NamesKo.STIR_NOW if pot.bright() else NamesKo.STIR_WAIT
 
 
 ## The px speck `k` of a good blow on what lies round `c` is on with so much of its time `left` (1 to 0): out from the edge of the picture, and down.

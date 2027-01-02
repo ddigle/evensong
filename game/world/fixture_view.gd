@@ -82,6 +82,7 @@ const FABLE_FURNITURE: Dictionary[int, Texture2D] = {
 const ANVIL_TOP: Vector2i = Vector2i(6, 19)
 const ANVIL_TOP_MA: Vector2i = Vector2i(6, 12)  # of the lower one of the look of whole dots (Solids3D.OF_DOTS)
 const CIRCLE_TOP: Vector2i = Vector2i(8, 9)
+const ALCHEMY_TOP: Vector2i = Vector2i(7, 14)  # PROVISIONAL (by eye): of the pot on it
 const GRINDSTONE_TOP: Vector2i = Vector2i(5, 16)
 ## The chest with its lid thrown back (the same box, pixel for pixel): while this machine's player has its window open (show_chest_open).
 const FABLE_CHEST_OPEN: Texture2D = preload("res://art/fable/stations/storage_chest_open_f01.png")

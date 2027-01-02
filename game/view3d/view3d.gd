@@ -1590,6 +1590,8 @@ func _follow(delta: float) -> void:
 	_follow_ash()
 	fall.follow(world.data.boss_fight)
 	glints.follow(delta)
+	if main.hud != null:
+		glints.heat(main.hud.crafting, delta)
 	glints.cast(cards.folk(), cave != null)
 	var fight: Arena = main.arena_here()
 	var shots: CombatView = main.combat_view_here()

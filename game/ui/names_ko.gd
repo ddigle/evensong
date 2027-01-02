@@ -2594,6 +2594,7 @@ const REFUSALS: Dictionary[String, String] = {
 	Crafting.WHY_TIER_PAST: "제단이 이미 1단계입니다 · 다음은 성자의 성유물이 필요합니다",
 	Crafting.WHY_TIER_LOW1: "제단이 아직 1단계입니다 · 먼저 성자의 성유물이 필요합니다",
 	Crafting.WHY_TIER_PAST2: "제단이 이미 2단계입니다 · 다음은 가장 깊은 곳의 성유물이 필요합니다",
+	Crafting.WHY_TIER_NEVER: "이 월드의 제단은 3단계까지 오르지 않습니다",  # 임시
 	Crafting.WHY_ALTAR_CARRIED: "제단을 내려놓은 다음 올리세요", Crafting.WHY_VOW_HELD: "이미 걸었습니다",
 	# The fields.
 	Farming.WHY_NO_GROUND: "밭으로 만들 수 없는 땅입니다", Farming.WHY_TILLED: "이미 갈아 둔 땅입니다", Farming.WHY_DARK: "제단 빛 안에서만 됩니다",
@@ -2860,9 +2861,15 @@ static func hammer_then() -> String:
 	return "고친 뒤 가장 밝을 때 한 번 더 누르면 %d번은 닳지 않습니다." % Config.HAMMER_KEEPS
 
 
-## `how`: what became of it (taken_how), once it is on him or in its place.
+## `how`: what became of it (taken_how), once it is on him or in its place. The third dungeon's has its own word (Gear.first_third), PROVISIONAL as its name.
 static func first_silver(id: StringName, how: String = "") -> String:
-	return "첫 은 장비: %s" % item(id) + ("" if how.is_empty() else " · " + how)
+	return ("불을 이기는 장비: %s" if Gear.is_third(id) else "첫 은 장비: %s") % item(id) + ("" if how.is_empty() else " · " + how)
+
+
+## What the third dungeon's gear does about fire, said as the first of each part is made (Main._first_made).
+static func third_does(id: StringName) -> String:
+	return "이제 맞히면 곁의 불 하나가 꺼집니다." if not Gear.is_armor(id) else "이제 하던 일이 불에 끊기지 않습니다." if Gear.part_of(id) == Gear.PART_HAT \
+		else "이제 불을 밟아도 멈추지 않습니다."
 
 
 ## What he just made is on him, or in the place of his weapon (Main._take_up): in hand, or `slot` of the hotbar (from 0; -1: in hand).
@@ -2879,6 +2886,23 @@ static func taken_how(id: StringName, slot: int = -1) -> String:
 ## F at the grindstone with `id` in hand.
 static func honing(id: StringName) -> String:
 	return HONE.format({"keeps": Config.HAMMER_KEEPS, "item": item(id)})
+
+
+## The pot at the alchemy table (Brew): the card's row; the header's words while it heats, at its brightest and once it was stirred (stir_done); the note of the
+## herb. PROVISIONAL words.
+const STIR_THEN: String = "빛날 때 또 누르면 약초 아낌"
+const STIR_WAIT: String = "끓는 중"
+const STIR_NOW: String = "지금 저어!"
+const STIR_LEFT: String = "약초가 남았다!"
+
+
+## `stirred`: how many there are of the potions that leave a herb (0: it has).
+static func stir_done(stirred: int) -> String:
+	return STIR_LEFT if stirred == 0 else "잘 저었다! %d/%d" % [mini(stirred, Config.STIR_POTIONS), Config.STIR_POTIONS]
+
+
+static func herb_left(herb: StringName) -> String:
+	return "잘 저어 %s 하나 남았습니다." % josa(item(herb), "이", "가")
 
 
 static func hammered(id: StringName) -> String:

@@ -72,6 +72,8 @@ const STATION_OF: Dictionary[int, StringName] = {WorldData.PLACEABLE_ALCHEMY: AL
 ## M6-fix: the item whose icon heads each station's crafting panel (ui/crafting_panel.gd). M7a: the hand panel's is the log.
 const STATION_ICON: Dictionary[StringName, StringName] = {ALCHEMY: &"alchemy_table", WORKBENCH: &"workbench",
 	ANVIL: &"anvil", RELIC: &"relic_bench", HAND: &"log", CIRCLE: &"magic_circle"}
+## The order the stations stand in over an open window (stations_near): that in which a player comes to have them.
+const STATION_ORDER: Array[StringName] = [WORKBENCH, ANVIL, ALCHEMY, CIRCLE, RELIC]
 ## The class the ● §3.0 herbalist-only potions need.
 const HERB_CLASS: String = "herbalist"
 
@@ -112,6 +114,8 @@ const WHY_TIER_PAST: String = "the altar is past this relic's tier"
 ## The same with the altar at tier 1 and at tier 2: another relic is named as the next.
 const WHY_TIER_LOW1: String = "the altar is below this relic's tier, at tier 1"
 const WHY_TIER_PAST2: String = "the altar is past this relic's tier, at tier 2"
+## In this world the altar never goes as high as that relic raises it (WorldProgress.top_of): it was brought from another.
+const WHY_TIER_NEVER: String = "the altar of this world never goes that high"
 const WHY_ALTAR_CARRIED: String = "the altar is carried"
 
 
@@ -891,6 +895,24 @@ static func station_of_kind_near(data: WorldData, feet: Vector2, kind: StringNam
 	return _nearest(data, feet, kind)
 
 
+## Where station `at` stands, world px: the middle of its footprint's lower edge.
+static func foot_of(at: StationAt) -> Vector2:
+	return Vector2(at.rect.position * Config.TILE) + Vector2(at.rect.size * Config.TILE) * Vector2(0.5, 1.0)
+
+
+## docs/design/gear.md "곁의 제작대로": the stations a player with feet at `feet` can go on to from the window of `at`, one of each kind (the nearest, as the
+## host takes it for a CRAFT), in STATION_ORDER, `at` itself in its kind's place. None of the hand's window, which is no station's.
+static func stations_near(data: WorldData, feet: Vector2, at: StationAt) -> Array[StationAt]:
+	var out: Array[StationAt] = []
+	if at == null or at.kind == HAND:
+		return out
+	for kind: StringName in STATION_ORDER:
+		var there: StationAt = at if kind == at.kind else station_of_kind_near(data, feet, kind)
+		if there != null:
+			out.append(there)
+	return out
+
+
 ## The nearest station (of kind `kind`, &"" = any) within reach of feet `feet`; between two as near in tiles, the one nearer in px (so the one
 ## stood against: a station is never taken down, and one no tile opened would be lost), then the one whose
 ## footprint's top-left tile comes first row by row. M6-fix: every tile within reach of the feet tile is looked at
@@ -1436,6 +1458,8 @@ static func _upgrade_refusal(r: Recipe, progress: WorldProgress, surface: WorldD
 		return WHY_NO_ALTAR
 	if not progress.can_raise(surface):
 		return WHY_TIER_MAX
+	if r.from_tier() >= WorldProgress.top_of(surface):
+		return WHY_TIER_NEVER
 	if progress.altar_tier < r.from_tier():
 		return WHY_TIER_LOW if progress.altar_tier == 0 else WHY_TIER_LOW1
 	if progress.altar_tier > r.from_tier():

@@ -61,6 +61,8 @@ var ground: Node2D
 var above: Node2D
 ## What is drawn (tests read it): the pillars' looks.
 var looks: PackedInt32Array = PackedInt32Array()
+## How long each still had to flash at the last look (-1: none yet): longer now, it was struck since (Feel.pillar_hit). A guest's has the blow before he sees it.
+var _flashes: PackedInt32Array = PackedInt32Array()
 ## The syncs so far (the loops' clock), where each bolt was first seen, the bolts of the last sync, and the bursts of those that are gone.
 var ticks: int = 0
 var bolts_from: Dictionary[int, Vector2] = {}
@@ -150,6 +152,7 @@ func setup(p_fight: BossFight, p_entities: Node2D) -> void:
 		entities.add_child(n)
 		pillar_nodes.append(n)
 		looks.append(-1)
+		_flashes.append(-1)
 	sync()
 	boss.unseen()
 
@@ -159,6 +162,7 @@ func clear() -> void:
 		_free(n)
 	pillar_nodes.clear()
 	looks.clear()
+	_flashes.clear()
 	for r: Node2D in rises.values():
 		_free(r)
 	rises.clear()
@@ -209,6 +213,9 @@ func sync() -> void:
 			var g: Sprite2D = n.get_node(^"Glints") as Sprite2D
 			g.texture = null if look == 0 else own_glint(look)
 			g.self_modulate.a = PillarArt.GLINT_ALPHA
+		if _flashes[i] >= 0 and p.flash_ticks > _flashes[i]:
+			Feel.pillar_hit(n, p.centre(), not p.whole(), p.struck_by, p.struck_how)
+		_flashes[i] = p.flash_ticks
 		s.modulate = Player.HIT_FLASH if p.flash_ticks > 0 else Color.WHITE
 		var m: EffectMarks = n.get_node(^"Marks") as EffectMarks
 		var kinds: Array[int] = []

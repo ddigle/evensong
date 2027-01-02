@@ -2972,7 +2972,8 @@ func _step_order(here: bool) -> void:
 
 ## A number stands over the farmer's scarecrow since the last tick: he may have a word on it (StrawWord).
 func _step_straw(here: bool) -> void:
-	var straw: Straw = combat_views[Config.MAP_SURFACE].straw if combat_views.has(Config.MAP_SURFACE) else null
+	var view: CombatView = combat_view_here() if current_map == Config.MAP_SURFACE else null  # a session's is its own, and a guest's a new one each time he comes up
+	var straw: Straw = view.straw if view != null else null
 	if straw == null or straw.shown == _straw_shown:
 		return
 	_straw_shown = straw.shown
@@ -6150,11 +6151,14 @@ var _potion_asked: StringName = &""
 
 
 ## The row under the line, and by turns with it what the leader is to be beaten for, till he has been in his room (Errand.why; docs/design/life-first.md, ○):
-## nothing else says so before he is beaten, and a first-time reader of the first half hour asked it. Alone where the row has nothing to say.
+## nothing else says so before he is beaten, and a first-time reader of the first half hour asked it. Alone where the row has nothing to say; and not by the
+## dungeon's way in while he is short of potions: who goes down there is to have read of them.
 func _row_under(e: Errand) -> String:
 	var says: String = _row_of(e)
 	if not e.why or says.is_empty():
 		return NamesKo.HINT_WHY_LEADER if e.why else says
+	if e.way.is_empty() and not e.wants.is_empty():
+		return says
 	var turns: int = 2 if e.in_turn.is_empty() else 3
 	@warning_ignore("integer_division")
 	var now: bool = _ticks_run / HINT_TURN_TICKS % turns == 0
@@ -8681,7 +8685,8 @@ func toggle_hand() -> void:
 	open_crafting(Crafting.hand_station(current_map))
 
 
-func open_crafting(at: Crafting.StationAt) -> void:
+## `benches`: those he can go on to from there, as they were in the window that he came from (go_to_bench); none: what is within reach now.
+func open_crafting(at: Crafting.StationAt, benches: Array[Crafting.StationAt] = []) -> void:
 	if _praying_refuses("crafting"):
 		return  # M10a
 	if _in_session():  # the request names no station: the host takes the nearest of its kind, and what the panel counts is beside that one
@@ -8702,6 +8707,7 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	if hud.pinned != null and hud.pinned.station == at.kind:
 		hud.pin_station = at
 		hud.pin_chests = Crafting.stores(hud.pinned, hud.crafting.chests)
+	hud.crafting.benches = benches if not benches.is_empty() else Crafting.stations_near(current_world().data, player.sim_position, at)
 	hud.crafting.open_for(at, player.inventory, player.class_id())
 	if at.kind == Crafting.RELIC:
 		_day_open = _vow_day()
@@ -8709,10 +8715,32 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	if not hud.crafting.craft_requested.is_connected(craft_row):
 		hud.crafting.craft_requested.connect(craft_row)
 		hud.crafting.craft_many_requested.connect(craft_many)
+		hud.crafting.bench_requested.connect(go_to_bench)
 	hud.set_open(true)
 	player.ui_locked = true
 	print("EVENSONG_CRAFT open station=%s at=%d,%d recipes=%d chests=%d" % [at.kind, at.rect.position.x, at.rect.position.y,
 		hud.crafting.recipes.size(), hud.crafting.chests.size()])
+
+
+## docs/design/gear.md "곁의 제작대로": from the open window to that of `at`, another station within reach of where he stands, without leaving the first and
+## turning to the other. What the first was in the middle of ends as when it is closed.
+func go_to_bench(at: Crafting.StationAt) -> void:
+	if not crafting_open() or at == null or at.kind == hud.crafting.station.kind or not Crafting.still_at(current_world().data, player.sim_position, at):
+		return
+	var benches: Array[Crafting.StationAt] = hud.crafting.benches
+	hud.crafting.close()
+	open_crafting(at, benches)
+	if not crafting_open():
+		close_crafting()
+		return
+	Sfx.ui(&"open")
+
+
+## The next of them (`step` 1) or the one before (-1); past the last comes the first.
+func turn_bench(step: int) -> void:
+	var all: Array[Crafting.StationAt] = hud.crafting.benches
+	if crafting_open() and all.size() > 1:
+		go_to_bench(all[posmod(all.find_custom(func(b: Crafting.StationAt) -> bool: return b.kind == hud.crafting.station.kind) + step, all.size())])
 
 
 ## IMPL: how often the chests beside the kept recipe's station are looked up (what is in them is read live).
@@ -8727,11 +8755,16 @@ func craft_many(i: int) -> void:
 	if not crafting_open() or i < 0 or i >= hud.crafting.recipes.size():
 		return
 	var r: Crafting.Recipe = hud.crafting.recipes[i]
+	if _pot_of(r) != null and _pot_of(r).bright():
+		craft_row(i)  # it is stirred, and no more made
+		return
 	var exact: bool = Crafting.exact_inputs(player.inventory, r, hud.crafting.chests)
 	var asks: int = Crafting.batch(r, player.class_id(), player.inventory, world_progress(), hud.crafting.surface, hud.crafting.chests).times if _in_session() else 0
 	craft_row(i)
 	for n: int in asks - 1:
 		net.queue_op(craft_request(Crafting.index_of(r.id)))
+		if _pot_of(r) != null:
+			_pot_of(r).one_more()
 	if _in_session() or not Crafting.makes_many(r):
 		return
 	for n: int in Config.CRAFT_MANY - 1:
@@ -8760,6 +8793,7 @@ func close_crafting() -> void:
 func _check_crafting() -> void:
 	_watch_talents()
 	_await_blow()
+	_await_herb()
 	_watch_made()
 	_watch_chain()
 	_watch_up()
@@ -8802,8 +8836,12 @@ func _check_crafting() -> void:
 		return
 	hud.crafting.cool_rows()
 	if hud.crafting.hammer != null:
+		var pot: Brew = hud.crafting.hammer as Brew
+		var was: bool = pot != null and pot.bright()
 		if not hud.crafting.hammer.step():
 			hud.crafting.hammer = null
+		elif pot != null and pot.bright() and not was:
+			Sfx.ui(&"simmer")
 		hud.crafting.queue_redraw()
 
 
@@ -8816,11 +8854,17 @@ func craft_row(i: int) -> void:
 	var r: Crafting.Recipe = hud.crafting.recipes[i]
 	hud.crafting.selected = i
 	var surface: WorldData = world.data if world != null else null
-	if hud.crafting.hammer != null and hud.crafting.hammer.recipe == r:
-		_strike(hud.crafting.hammer)
-		return
-	hud.crafting.hammer = null  # another row pressed
-	var first: bool = not r.is_repair() and not r.enchants() and Gear.first_silver(player.inventory, r.output)
+	var pot: Brew = _pot_of(r)
+	if pot != null:
+		if pot.bright():
+			_stir(pot)
+			return
+	else:
+		if hud.crafting.hammer != null and hud.crafting.hammer.recipe == r and not hud.crafting.hammer is Brew:
+			_strike(hud.crafting.hammer)
+			return
+		hud.crafting.hammer = null  # another row pressed, or a pot that was stirred
+	var first: bool = not r.is_repair() and not r.enchants() and Gear.first_made(player.inventory, r.output)
 	if _in_session() and not r.vow.is_empty() and world_progress() != null and world_progress().vow_held == r.vow:
 		say_refused(Crafting.WHY_VOW_HELD, "recipe")  # his own to know: the host hears of the call alone
 		return
@@ -8840,6 +8884,7 @@ func craft_row(i: int) -> void:
 				else ItemStack.new(r.output, 1, r.out_grade)
 			hud.crafting.hammer = Hammer.new(r, piece)  # hot from the request on: the blow's comes as much later at the host
 		if goes:
+			_simmer(r)
 			_say_move(r)
 			_await_made(r, first)
 		if not steps.is_empty():
@@ -8851,6 +8896,8 @@ func craft_row(i: int) -> void:
 	var o: Crafting.Outcome = Crafting.craft(r, player.class_id(), player.inventory, world_progress(), surface, hud.crafting.chests)
 	if o.ok() and Hammer.heats(r):
 		hud.crafting.hammer = Hammer.new(r, o.piece)
+	elif o.ok():
+		_simmer(r)
 	if o.ok() and r.is_upgrade():
 		_altar_raised(r, o)
 	elif o.ok() and not r.call.is_empty():
@@ -8903,7 +8950,7 @@ var _made_at: Vector2 = Vector2.ZERO
 var _made_waits: int = 0
 
 
-## In a session: `r` was asked for, `first` the first silver. While one is waited for the next has no moment of its own.
+## In a session: `r` was asked for, `first` the first of its kind (Gear.first_made). While one is waited for the next has no moment of its own.
 func _await_made(r: Crafting.Recipe, first: bool) -> void:
 	var up: bool = _goes_up(r)
 	if _made_asked != null or not first and not _names_wait(r) and not up:
@@ -9073,18 +9120,19 @@ func _names_wait(r: Crafting.Recipe) -> bool:
 	return Vow.is_iron(r.output, player.class_id()) and vow.goes_by(r.output, player.class_id()).is_empty() and not r.is_repair() and not r.enchants()
 
 
-## `r` was made at a station that stands at `at`, `first` the first silver.
+## `r` was made at a station that stands at `at`, `first` the first of its kind (Gear.first_made).
 func _say_made(r: Crafting.Recipe, first: bool, at: Vector2) -> void:
 	if first:
-		_first_silver(r.output, at)
+		_first_made(r.output, at)
 	if _names_wait(r):
 		_names_said[r.output] = _today()
 		_look_for_next()
 		hud.note(NamesKo.FIRST_MADE.format({"asks": NamesKo.vow_asks(hud.next_deed, player.class_id())}), Config.NOTE_GOAL_MS)
 
 
-## IMPL: the bell comes this long after the blow (_first_silver).
+## IMPL: the bell comes this long after the blow (_first_made), and the third dungeon's lower one after that.
 const FIRST_BELL_SEC: float = 0.22
+const THIRD_BELL_SEC: float = 0.75
 
 
 ## The blow a session's host was asked to take, and the uses its piece's kind then has in all (_await_blow; null: none waits).
@@ -9122,6 +9170,74 @@ func _strike(h: Hammer) -> void:
 	_say_hammered(h.piece.id)
 
 
+## The pot of `r` that still simmers (Brew; null: none, or it was stirred).
+func _pot_of(r: Crafting.Recipe) -> Brew:
+	var pot: Brew = hud.crafting.hammer as Brew
+	return pot if pot != null and pot.recipe == r and pot.blow == Hammer.Blow.NONE else null
+
+
+## One of `r` was brewed, or asked of a session's host: into the pot that simmers, or a new one.
+func _simmer(r: Crafting.Recipe) -> void:
+	if not Brew.simmers(r):
+		return
+	if _pot_of(r) != null:
+		_pot_of(r).one_more()
+	else:
+		hud.crafting.hammer = Brew.new(r)
+
+
+## The herb that is to come out of the last pot a session's host was asked to take as stirred (Crafting.Recipe's; null: none waits), the fewest of it the bag had
+## since, and till when it is waited for.
+var _pot_asked: Crafting.Recipe = null
+var _pot_low: int = 0
+var _pot_waits: int = 0
+
+
+## A press on `pot` while it is brightest. In a session the host counts for itself and gives the herb (SessionHost._stir).
+func _stir(pot: Brew) -> void:
+	pot.strike()
+	var panel: CraftingPanel = hud.crafting
+	var herb: Crafting.Ingredient = pot.recipe.inputs[0]
+	var left: bool = Brew.leaves(pot.recipe, player.inventory, panel.stirred, pot.potions) if not _in_session() \
+		else panel.stirred + pot.potions >= Config.STIR_POTIONS and player.inventory.room_for(herb.item, herb.grade) > 0
+	print("EVENSONG_CRAFT stirred recipe=%s potions=%d tick=%d count=%d herb=%d" % [pot.recipe.id, pot.potions, pot.ticks, panel.stirred + pot.potions, int(left)])
+	Sfx.ui(&"stir", SfxScene.STIR_STEPS[mini(panel.stirred + pot.potions, SfxScene.STIR_STEPS.size()) - 1])
+	Feel.enchanted(player, _station_feet() - Vector2(0, FixtureView.ALCHEMY_TOP.x), FixtureView.ALCHEMY_TOP.y, CraftingPanel.pot_ink(pot))
+	panel.stirred = Brew.counted(panel.stirred, pot.potions, left)
+	pot.left = left
+	panel.stirs += 1
+	panel.queue_redraw()
+	if not _in_session():
+		if left:
+			_say_herb(herb.item)
+			panel.refresh()
+		return
+	net.queue_op(craft_request(Crafting.index_of(pot.recipe.id), true))
+	if left:
+		_pot_asked = pot.recipe
+		_pot_low = player.inventory.count_of(herb.item)
+		_pot_waits = _ticks_run + BLOW_WAIT_TICKS
+
+
+func _say_herb(herb: StringName) -> void:
+	hud.recount(&"stirred", NamesKo.herb_left(herb), true)
+
+
+## In a session: says of the herb once the bag has it: one more than the fewest there were, for what was brewed just before may still be coming off.
+func _await_herb() -> void:
+	if _pot_asked == null:
+		return
+	var herb: StringName = _pot_asked.inputs[0].item
+	var n: int = player.inventory.count_of(herb)
+	if n > _pot_low:
+		_pot_asked = null
+		_say_herb(herb)
+	elif _ticks_run >= _pot_waits or not _in_session():
+		_pot_asked = null
+		hud.crafting.stirred = Config.STIR_POTIONS - 1  # the host missed one of them: it counts fewer, and the next leaves it
+	_pot_low = mini(_pot_low, n)
+
+
 ## In place of what it said of the blow before, while that still stands: a set mended one piece after another filled all the notes there is room for.
 func _say_hammered(id: StringName) -> void:
 	hud.recount(&"hammered", NamesKo.hammered(id), true)
@@ -9140,8 +9256,7 @@ func _await_blow() -> void:
 
 ## Where the open panel's station stands (its bottom's middle).
 func _station_feet() -> Vector2:
-	var rect: Rect2i = hud.crafting.station.rect
-	return Vector2(rect.position * Config.TILE) + Vector2(rect.size * Config.TILE) * Vector2(0.5, 1.0)
+	return Crafting.foot_of(hud.crafting.station)
 
 
 ## `r` makes, or made, a better piece than one of his with an element on it: that the circle can move it over (Crafting.move_to), which only stands on
@@ -9160,14 +9275,18 @@ func _move_words(item: StringName) -> String:
 	return NamesKo.move_note(move)
 
 
-## The first silver gear made (Gear.first_silver) at an anvil whose foot is at `at`: it rings, a bell after it, and sparks all about. View only.
-func _first_silver(item: StringName, at: Vector2) -> void:
-	print("EVENSONG_CRAFT first silver item=%s" % item)
+## The first silver gear made (Gear.first_silver) at an anvil whose foot is at `at`: it rings, a bell after it, and sparks all about. The first of the third
+## dungeon's for a part of him (first_third) too, with a second bell and what it does about fire. View only.
+func _first_made(item: StringName, at: Vector2) -> void:
+	print("EVENSONG_CRAFT first %s item=%s" % ["third" if Gear.is_third(item) else "silver", item])
 	Sfx.ui(&"hammer_hit")
 	Sfx.later(FIRST_BELL_SEC, &"gear_first")
 	var top: Vector2i = FixtureView.anvil_top()
 	Feel.first_silver(player, at - Vector2(0, top.x), top.y)
 	hud.note(NamesKo.first_silver(item))
+	if Gear.is_third(item):
+		Sfx.later(THIRD_BELL_SEC, &"gear_third")
+		hud.note(NamesKo.third_does(item), Config.NOTE_GOAL_MS)
 
 
 ## The offline world's altar went up a tier by upgrade `r`: its light and picture, 2-3 (● R79) the land its craft `o` cleans, the surface's
@@ -9280,6 +9399,10 @@ func _crafting_input(event: InputEvent) -> void:
 		_walk_rows(-1, event)
 	elif event.is_action_pressed(&"move_down", true):
 		_walk_rows(1, event)
+	elif event.is_action_pressed(&"move_left"):
+		turn_bench(-1)
+	elif event.is_action_pressed(&"move_right"):
+		turn_bench(1)
 	elif event.is_action_pressed(&"toggle_inventory") or event.is_action_pressed(&"ui_cancel") \
 			or event.is_action_pressed(&"craft_hand") or _interacts(event):  # before Enter, which any may be bound to
 		close_crafting()

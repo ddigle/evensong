@@ -97,7 +97,8 @@ func _check_seen() -> void:
 	var rows: Array[Array] = [[friend, &"sword_t1", BenchWork.Did.MADE, ["craft_anvil"], 1], [friend, &"sword_t1", BenchWork.Did.STRUCK, ["hammer_hit"], 2],
 		[friend, &"armor_t2", BenchWork.Did.FIRST, ["craft_anvil", "hammer_hit"], Feel.FIRST_ORDER.size()], [friend, &"planks", BenchWork.Did.MADE, ["craft_wood"], 0],
 		[me, &"sword_t1", BenchWork.Did.MADE, [], 0], [me, &"sword_t1", BenchWork.Did.STRUCK, [], 0], [me, &"armor_t2", BenchWork.Did.FIRST, [], 0],
-		[friend, &"sword_t1_ice", BenchWork.Did.MADE, ["craft_relic"], 0], [me, &"sword_t1_ice", BenchWork.Did.MADE, [], 0]]
+		[friend, &"sword_t1_ice", BenchWork.Did.MADE, ["craft_relic"], 0], [me, &"sword_t1_ice", BenchWork.Did.MADE, [], 0],
+		[friend, &"potion_poison_common", BenchWork.Did.STIRRED_POISON, ["stir"], 0], [me, &"potion_poison_common", BenchWork.Did.STIRRED_POISON, [], 0]]
 	for row: Array in rows:
 		forget()
 		feel.played.clear()
@@ -116,7 +117,7 @@ func _check_seen() -> void:
 		sounds.sort()
 		check_eq(str(sounds), str(row[3]), what + ": heard once, as it is")
 		check_eq(feel.played.get(&"forged", 0), row[4], what + ": its embers")
-		check_eq(feel.played.get(&"enchanted", 0), int(who == friend and Crafting.recipe(id).station == Crafting.CIRCLE), what + ": its light over the circle")
+		check_eq(feel.played.get(&"enchanted", 0), int(who == friend and (Crafting.recipe(id).station == Crafting.CIRCLE or did >= BenchWork.Did.STIRRED)), what + ": its light over the circle, or the pot")
 	# His gear gave out: where he stands.
 	for who: Player in [friend, me] as Array[Player]:
 		forget()

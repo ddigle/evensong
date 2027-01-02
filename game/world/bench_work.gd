@@ -5,10 +5,10 @@ extends RefCounted
 ## it stands where the station does, `aim` is which sound is its own (HEARD) and `radius` what was done (Did). Nothing of it is kept, and alone there is none.
 
 ## BROKE is done at no station: a piece of gear he uses or wears gave out, where he stands (broke). From LIT on it is what was made at the circle (light_of): gold, or the
-## colour of the element that was put on. By number on the wire: at the end only.
-enum Did { NONE, MADE, STRUCK, FIRST, BROKE, LIT, FIRE, ICE, EARTH }
+## colour of the element that was put on. From STIRRED on a pot at the alchemy table (Brew), by its potion's effect. By number on the wire: at the end only.
+enum Did { NONE, MADE, STRUCK, FIRST, BROKE, LIT, FIRE, ICE, EARTH, STIRRED, STIRRED_BUFF, STIRRED_POISON }
 ## What each station sounds like: of Sfx.CRAFT_EVENTS, and a meal cooked at the workbench (Sfx.bag_event). By place on the wire: at the end only.
-const HEARD: Array[StringName] = [&"craft_alchemy", &"craft_wood", &"craft_anvil", &"craft_relic", &"craft_hand", &"craft_food", &"gear_break"]
+const HEARD: Array[StringName] = [&"craft_alchemy", &"craft_wood", &"craft_anvil", &"craft_relic", &"craft_hand", &"craft_food", &"gear_break", &"stir"]
 const ANVIL: StringName = &"craft_anvil"
 const BREAK: StringName = &"gear_break"
 ## PROVISIONAL (nobody has listened): so much quieter than his own work, in dB.
@@ -21,7 +21,7 @@ const GAP_TICKS: int = 60
 static func tell(a: Arena, p: Player, r: Crafting.Recipe, rect: Rect2i, did: Did) -> void:
 	if a == null or r == null or r.is_upgrade() or not r.call.is_empty():
 		return  # the altar and a boss called back have their own moment, for all
-	var sound: int = HEARD.find(&"craft_food" if r.station == Crafting.WORKBENCH and Potions.is_food(r.output) else Sfx.CRAFT_EVENTS.get(r.station, &""))
+	var sound: int = HEARD.find(&"stir" if did >= Did.STIRRED else &"craft_food" if r.station == Crafting.WORKBENCH and Potions.is_food(r.output) else Sfx.CRAFT_EVENTS.get(r.station, &""))
 	var foot: Vector2 = Vector2(rect.position * Config.TILE) + Vector2(rect.size * Config.TILE) * Vector2(0.5, 1.0) if rect.has_area() else p.sim_position
 	var at: int = place(p, rect)
 	if sound < 0 or did == Did.MADE and a.now - a.worked.get(at, a.now - GAP_TICKS) < GAP_TICKS:
@@ -76,6 +76,8 @@ static func show(host: CanvasItem, b: Arena.Burst) -> void:
 		Feel.other_broke(host, b.pos)
 	elif did >= Did.LIT and did <= Did.EARTH:
 		Feel.enchanted(host, b.pos - Vector2(0, FixtureView.CIRCLE_TOP.x), FixtureView.CIRCLE_TOP.y, MadeView.GOLD if did == Did.LIT else Feel.SPARK_ELEMENT[did - Did.FIRE])
+	elif did >= Did.STIRRED and did <= Did.STIRRED_POISON:
+		Feel.enchanted(host, b.pos - Vector2(0, FixtureView.ALCHEMY_TOP.x), FixtureView.ALCHEMY_TOP.y, Glints3D.SPLASHES[did - Did.STIRRED])
 	elif HEARD[b.aim] == ANVIL:
 		var top: Vector2i = FixtureView.anvil_top()
 		Feel.forged(host, b.pos - Vector2(0, top.x), top.y, did)
