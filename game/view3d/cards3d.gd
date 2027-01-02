@@ -1348,7 +1348,7 @@ func _thin_names(delta: float) -> void:
 	for c: Card in _named:
 		var h: Heretic = c.node
 		var its: Rect2 = _name_place(c, -h.bar_up)
-		h.trick_name.step_aside(its, him, delta)
+		h.trick_name.step_aside(its, him, maxf(letter, 1.0), delta)
 		its = _name_place(c, -h.bar_up)
 		h.trick_name.make_way(his.any(func(r: Rect2) -> bool: return r.intersects(its)), delta)
 

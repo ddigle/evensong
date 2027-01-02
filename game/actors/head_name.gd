@@ -98,19 +98,22 @@ func make_way(over_him: bool, delta: float) -> void:
 
 
 ## The same of the local player's own place `him`: it goes to that side of him on which its bearer is (`its`: where it is now, px of the same picture), and back once it
-## has been out of his way for a while. No `him`: it is in nobody's way.
-func step_aside(its: Rect2, him: Rect2, delta: float) -> void:
+## has been out of his way for a while; at once where it would go over him. No `him`: it is in nobody's way. One to be struck (Hud.WARN_INK) is told over his own head.
+## It comes to stand on whole dots of the letters, `letter` to a px.
+func step_aside(its: Rect2, him: Rect2, letter: float, delta: float) -> void:
 	_in_way += delta
 	its.position.x -= position.x
-	if him.has_area() and its.intersects(him):
+	if _ink == Hud.WARN_INK:
+		_in_way = INF
+	elif him.has_area() and its.intersects(him):
 		var right: float = him.end.x + 1.0 - its.position.x
 		var left: float = him.position.x - 1.0 - its.end.x
 		_to = right if right - CHANGES * signf(_to) < -left else left
 		_in_way = 0.0
 	if _in_way >= STAYS_S:
 		_to = 0.0
-	_by = move_toward(_by, _to, STEPS * delta)
-	position.x = roundf(_by)
+	_by = _to if _by * _to < 0.0 else move_toward(_by, _to, STEPS * delta)
+	position.x = roundf(_by * letter) / letter
 
 
 ## So solid it is over him, once it has been read.

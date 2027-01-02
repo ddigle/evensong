@@ -596,8 +596,8 @@ func _check_aside(main: Main, view: View3D, it: Heretic, foe: HereticSim) -> voi
 	_solid(main, view, it, foe, Vector2(6, 20), 1.0, UiText.INK)
 	_solid(main, view, it, foe, Vector2(-2, 20), 1.0, UiText.INK)
 	check(it.trick_name.position.x > 0.0, "a few px past him it does not change sides")
-	_solid(main, view, it, foe, Vector2(-14, 20), 1.0, UiText.INK)
-	check(it.trick_name.position.x < 0.0, "well past him it does")
+	_solid(main, view, it, foe, Vector2(-14, 20), 1.0 / 60.0, UiText.INK)
+	check(it.trick_name.position.x < 0.0 and not view.cards._hero_place(view.cards._of[main.player]).intersects(Cards3D._name_place(view.cards._of[it], -it.bar_up)), "well past him it does, and never lies on him on its way")
 	_solid(main, view, it, foe, Vector2(90, 20), 0.3, UiText.INK)
 	check(it.trick_name.position.x < 0.0, "only just off him it still stands aside")
 	_solid(main, view, it, foe, Vector2(90, 20), 0.3, UiText.INK)
@@ -605,6 +605,9 @@ func _check_aside(main: Main, view: View3D, it: Heretic, foe: HereticSim) -> voi
 	check_eq(it.trick_name.position.x, 0.0, "then it goes back over its bearer's head")
 	_solid(main, view, it, foe, Vector2(3, 20), 0.1, UiText.INK)
 	check(it.trick_name.position.x > 0.0 and it.trick_name.position.x <= HeadName.STEPS * 0.1 + 1.0, "it does not jump there (%.0f)" % it.trick_name.position.x)
+	_solid(main, view, it, foe, Vector2(3, 20), 1.0, UiText.INK)
+	_solid(main, view, it, foe, Vector2(3, 20), 1.0, Hud.WARN_INK)
+	check_eq(it.trick_name.position.x, 0.0, "one to be struck is told right over his own head")
 
 
 ## Where that name would be had it not stepped aside.
