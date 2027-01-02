@@ -1,9 +1,9 @@
 extends "res://tests/base_test.gd"
-## docs/design/combat.md "시프": his twin blades (Config.THIEF_GEAR), from the plain ones to the silver. They are in the item table of a game with
+## docs/design/combat.md "시프": his twin blades (Config.THIEF_GEAR), from the plain ones to the third dungeon's. They are in the item table of a game with
 ## --test-thief only (ItemDB.set_trial): nothing else sees them, every other item and recipe keeps its number, and no file is written meanwhile.
 
 const C := preload("res://tests/test_combat.gd")
-const PLAIN: Array[StringName] = [&"dagger", &"dagger_t1", &"dagger_t2"]
+const PLAIN: Array[StringName] = [&"dagger", &"dagger_t1", &"dagger_t2", &"dagger_t3"]
 
 var _nodes: Array[Node] = []
 
@@ -35,7 +35,7 @@ func _check_table() -> void:
 		ItemDB.set_trial(true)
 		var now: Array[StringName] = ItemDB.ids()
 		check(now.slice(0, before.size()) == before, "every other item keeps its number")
-		check_eq(now.size() - before.size(), PLAIN.size() + 2 * Element.ALL.size(), "three of them, and the better two with each element")
+		check_eq(now.size() - before.size(), PLAIN.size() + 3 * Element.ALL.size(), "four of them, and the better three with each element")
 		check(now.size() <= NetProtocol.ITEMS_MAX, "in one byte still (%d)" % now.size())
 		ItemDB.set_trial(false)
 		check(ItemDB.ids() == before and not ItemDB.has(&"dagger_t2_fire") and not ItemDB.trial(), "put away")
@@ -48,19 +48,20 @@ func _check_rows() -> void:
 	ItemDB.set_trial(true)
 	var now: Array = Crafting.recipes().map(_told)
 	check(now.slice(0, before.size()) == before, "every other recipe keeps its place")
-	check_eq(now.size() - before.size(), 2 + 2 + 2 * Element.ALL.size() + Element.ALL.size() + 1, "two made, two mended, six enchanted, three moved from the iron one to the silver, and the gleam of its name")
-	for id: StringName in [&"dagger_t1", &"dagger_t2"] as Array[StringName]:
+	check_eq(now.size() - before.size(), 3 + 3 + 3 * Element.ALL.size() + Element.ALL.size() + 2,
+		"two made and one forged, three mended, nine enchanted, three moved from the iron one to the silver, and the gleam of the last two's name")
+	for id: StringName in [&"dagger_t1", &"dagger_t2", &"dagger_t3"] as Array[StringName]:
 		var sword: String = Config.THIEF_GEAR[id]
 		for pattern: String in ["%s", "repair_%s", "%s_fire", "%s_ice", "%s_earth"]:
 			var his: Crafting.Recipe = Crafting.recipe(StringName(pattern % id))
 			var its: Crafting.Recipe = Crafting.recipe(StringName(pattern % sword))
-			check(his != null and _told(his) == str(_told(its)).replace(sword, id), "%s: as the sword's (%s)" % [pattern % id, _told(his) if his != null else "none"])
+			check(his != null and _told(his) == str(_told(its)).replace("sword", "dagger"), "%s: as the sword's (%s)" % [pattern % id, _told(his) if his != null else "none"])
 	ItemDB.set_trial(false)
 	check(Crafting.recipes().map(_told) == before, "put away with them")
 
 
 static func _told(r: Crafting.Recipe) -> String:
-	return "%s %s %d %s %s %s" % [r.id, r.output, r.out_count, r.station, r.repair, r.inputs.map(func(i: Crafting.Ingredient) -> Array: return [i.items(), i.count, i.stays])]
+	return "%s %s %d %s %s %s %s" % [r.id, r.output, r.out_count, r.station, r.repair, r.forges, r.inputs.map(func(i: Crafting.Ingredient) -> Array: return [i.items(), i.count, i.stays])]
 
 
 ## No file is written while they are in the table, whoever asks: what comes to the table next would be read in their place.
@@ -85,15 +86,16 @@ func _check_likeness() -> void:
 		var his: ItemDB.ItemDef = ItemDB.get_def(id)
 		var its: ItemDB.ItemDef = ItemDB.get_def(Config.THIEF_GEAR[id])
 		check([his.kind, his.stack_max, his.action, his.durability, his.tier] == [its.kind, its.stack_max, its.action, its.durability, its.tier], "%s is made as %s" % [id, its.id])
-		check(Gear.base(id) == Config.THIEF_WEAPON and Gear.is_silver(id) == Gear.is_silver(its.id), "%s: his blades" % id)
+		check(Gear.base(id) == Config.THIEF_WEAPON and Gear.is_silver(id) == Gear.is_silver(its.id) and Gear.is_third(id) == Gear.is_third(its.id), "%s: his blades" % id)
 		check(Shop.pays_for(id) == Shop.pays_for(its.id) and Shop.lane_of(id) == Shop.lane_of(its.id), "%s: the merchant pays as much" % id)
 		check_eq(Gear.attack_damage(ItemStack.new(id, 1, 0), 100), Gear.attack_damage(ItemStack.new(its.id, 1, 0), 100), "%s cuts so much better" % id)
 	check(Gear.base(&"dagger_t2_fire") == Config.THIEF_WEAPON and Element.plain(&"dagger_t2_fire") == &"dagger_t2" and Gear.attack_damage(ItemStack.new(&"dagger_t2_fire", 1, 0), 100) == 200,
 		"with an element the same")
-	check(Combat.class_weapon(Thief.ID) == Config.THIEF_WEAPON and Vow.silver(Thief.ID) == &"dagger_t2", "his weapon, and what a deed names")
+	check(Combat.class_weapon(Thief.ID) == Config.THIEF_WEAPON and Vow.silver(Thief.ID) == &"dagger_t2" and Vow.third(Thief.ID) == &"dagger_t3", "his weapon, and what a deed names")
 
 
-## From the ore to the silver, as he would: the iron ones, better than what he starts with, worn and mended, then the silver, then fire on them.
+## From the ore to the last, as he would: the iron ones, better than what he starts with, worn and mended, then the silver, then fire on them, then those
+## forged again where they lie.
 func _check_way() -> void:
 	var p: Player = Player.new()
 	_nodes.append(p)
@@ -125,6 +127,12 @@ func _check_way() -> void:
 	_make(&"dagger_t2_fire", inv)
 	check(inv.selected_stack().id == &"dagger_t2_fire" and Element.working(inv.selected_stack()) == &"fire", "fire on them, in his hand still")
 	check_eq(Skills.class_damage(p, 100), 200, "and his skills go by the silver")
+	inv.add(&"ingot_third", 4)
+	inv.add(Element.crystal(&"earth"), 4)
+	best = Thief.damage(inv.selected_stack(), 0)
+	_make(&"dagger_t3", inv)
+	check(inv.selected_stack().id == &"dagger_t3_fire" and inv.count_of(&"dagger_t2_fire") == 0 and Element.working(inv.selected_stack()) == &"fire", "forged again in his hand, the fire on them still")
+	check(Thief.damage(inv.selected_stack(), 0) > best and Skills.class_damage(p, 100) == 250, "deeper again (%d after %d)" % [Thief.damage(inv.selected_stack(), 0), best])
 	var sword: ItemStack = ItemStack.new(&"sword_t2", 1, 0)
 	inv.slots[inv.slots.find(null)] = sword
 	check(not Gear.betters(inv, sword, Thief.ID) and not Thief.blades(p, sword.id) and Combat.attack_of(p, sword.id).damage == 14, "a sword is no blade of his")
@@ -162,6 +170,8 @@ func _check_games() -> void:
 			check(main.player.inventory.selected_stack().id == &"dagger" and main.saves == null and not main.save_writes, "his blades in hand, nothing open to be saved")
 			Main.ready_kit(main.player, "silver")
 			check_eq(main.player.inventory.selected_stack().id, &"dagger_t2", "the silver kit has his")
+			Main.ready_kit(main.player, "third")
+			check_eq(main.player.inventory.selected_stack().id, &"dagger_t3", "and the third dungeon's")
 		tree.root.remove_child(main)
 		main.free()
 	check(ItemDB.trial(), "setup: the trial was last")

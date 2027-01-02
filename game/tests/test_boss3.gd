@@ -91,7 +91,7 @@ func _check_tables() -> void:
 		check_eq(BossSim.like(a), a, "%s is of its own kind" % BossSim.ATTACK_NAMES[a])
 	for who: StringName in BossSim.WHO:
 		check(BossSim.who_on(BossSim.map_of(who)) == who and BossSim.table_of(who).has("hp_base"), "%s has a map and numbers" % who)
-	check(WorldProgress.call_of(BossSim.DEMON).is_empty(), "nobody can call it back yet")
+		check(Config.CALL_CRYSTALS.has(WorldProgress.call_of(who)) and WorldProgress.map_of_call(WorldProgress.call_of(who)) == BossSim.map_of(who), "%s has a call" % who)
 
 
 ## In the room the third dungeon keeps for it, by the same rules as the others': the same twice, its pillars apart, nothing of it in the way of who comes in.
@@ -236,6 +236,15 @@ func _check_crush() -> void:
 	B.run_world(a, party, 1)
 	check(lost(p) == BossSim.attack_int(CRUSH, "damage") and lost(out) == 0, "then whoever is in it, not a step outside")
 	check(a.fires.is_empty(), "and no fire")
+	# R84, as in a pool: the floor he set burning shields nobody from his blow. A bomb's fire does for a moment.
+	for demons: bool in [true, false]:
+		B.run_world(a, party, 60)
+		whole(p)
+		attack(a, CRUSH, p, party, BossSim.attack_int(CRUSH, "telegraph") - 2)
+		a._lay_fire(p.sim_position, 4, 60, 10.0, 30, demons)
+		B.run_world(a, party, 2)
+		check_eq(lost(p), 4 + (BossSim.attack_int(CRUSH, "damage") if demons else 0), "in %s fire as it lands" % ("his" if demons else "a bomb's"))
+		a.fires.clear()
 	check(WayOut._clear(a, p.sim_position) > 0.0, "once it has struck the dash has nothing to leave")
 	B.run_world(a, party, 60)
 	attack(a, CRUSH, p, party, 10)

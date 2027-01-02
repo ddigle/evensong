@@ -757,13 +757,31 @@ const FABLE_ENTRANCE2_SEALED: Texture2D = preload("res://art/fable/dungeon2/entr
 const FABLE_ENTRANCE2_SEAL: String = "res://art/fable/dungeon2/entrance2_sealed_f01_emissive.png"
 const FABLE_ENTRANCE2_OPEN: Texture2D = preload("res://art/fable/dungeon2/entrance2_open_f01.png")
 const ENTRANCE2_DEBRIS: Texture2D = preload("res://art/fable/dungeon2/entrance2_debris_f01.png")
-## The ways in that are sealed first, by the map they lead to. The third's is drawn with the second's pictures until it has its own.
+## The ways in that are sealed first, by the map they lead to.
 const SEALED_WAYS: Dictionary[int, int] = {Config.MAP_DUNGEON2: WorldData.PLACEABLE_ENTRANCE2, Config.MAP_DUNGEON3: WorldData.PLACEABLE_ENTRANCE3}
 
 
 ## 2-3: the second entrance's whole picture, sealed or open (placed by arch_origin: 48x48, opaque bottom row ARCH_BOTTOM_ROW).
 static func entrance2_texture(open: bool) -> Texture2D:
 	return FABLE_ENTRANCE2_OPEN if open else FABLE_ENTRANCE2_SEALED
+
+
+## The third's (○ docs/design/foes.md 8, "갈라진 땅"): black columns that broke up through the meadow and lean together over the dark, on the same canvas and place.
+## They go with that dungeon's art (no part of the repository): without them it has the second's.
+const WAY3: String = "res://art/deep/way3"
+const WAY3_STATES: Array[StringName] = [&"sealed", &"open", &"clean"]
+
+
+static func has_way3() -> bool:
+	return ResourceLoader.exists(WAY3 + "_open.png")
+
+
+## What stands over the way down to `map`, and what lies round it (`under`).
+static func way_texture(map: int, open: bool, clean: bool, under: bool = false) -> Texture2D:
+	if map == Config.MAP_DUNGEON3 and has_way3():
+		return load("%s_%s%s.png" % [WAY3, WAY3_STATES[2 if clean else int(open)], "_under" if under else ""]) as Texture2D
+	var t: Texture2D = ENTRANCE2_DEBRIS if under else entrance2_texture(open)
+	return cleansed(t) if clean else t
 
 
 ## R84 (사람이 정함: the spread stopped but the entrance looked the same): once the corrupted saint is dead (WorldProgress.boss2_dead) the open
@@ -835,14 +853,13 @@ func _add_entrance2(rect: Rect2i, map: int) -> void:
 	var n: Node2D = _node(rect.position, String(entrance2_name(data, map)), foot)
 	n.set_meta(&"entrance2_rect", rect)
 	var origin: Vector2i = arch_origin(rect, rect.end.y * Config.TILE - 1)
-	var arch: Texture2D = entrance2_texture(open)
-	_sprite(n, cleansed(arch) if clean else arch, Vector2(origin), foot, Config.LIGHT_LAYER_WORLD).name = &"Arch"
+	_sprite(n, way_texture(map, open, clean), Vector2(origin), foot, Config.LIGHT_LAYER_WORLD).name = &"Arch"
 	if not open:
-		var seal: Sprite2D = _sprite(n, HereticArt.glow(FABLE_ENTRANCE2_SEALED.resource_path, FABLE_ENTRANCE2_SEAL), Vector2(origin), foot,
-			Config.LIGHT_LAYER_WORLD)
+		var lit: Texture2D = load(WAY3 + "_seal.png") as Texture2D if map == Config.MAP_DUNGEON3 and has_way3() else HereticArt.glow(FABLE_ENTRANCE2_SEALED.resource_path, FABLE_ENTRANCE2_SEAL)
+		var seal: Sprite2D = _sprite(n, lit, Vector2(origin), foot, Config.LIGHT_LAYER_WORLD)
 		seal.name = &"Seal"
 		seal.material = unshaded_material()
-	var d: Sprite2D = _sprite(decals, cleansed(ENTRANCE2_DEBRIS) if clean else ENTRANCE2_DEBRIS, Vector2(origin - DEBRIS_AT),
+	var d: Sprite2D = _sprite(decals, way_texture(map, open, clean, true), Vector2(origin - DEBRIS_AT),
 		Vector2.ZERO, Config.LIGHT_LAYER_WORLD)
 	d.name = StringName("Entrance%dDebris_%d_%d" % [map, rect.position.x, rect.position.y])
 	debris[rect.position] = d

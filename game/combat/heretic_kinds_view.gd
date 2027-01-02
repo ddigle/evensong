@@ -78,7 +78,9 @@ var foes: Dictionary[int, Heretic] = {}
 var fire_lights: Dictionary[int, Node2D] = {}
 ## R75: the splashes showing where spits ended -> the `_clock` they started at.
 var splashes: Dictionary[Node2D, int] = {}
-## The bursts of Arena.BurstKind.GULP (and GUARDED) whose splash has begun, by id.
+## The bursts that have neither a ring nor a strip (CombatView): the splash of a spit, bits off a shield, embers off an anvil (_sync_gulps).
+const NO_RINGS: Array[int] = [Arena.BurstKind.GULP, Arena.BurstKind.GUARDED, Arena.BurstKind.WORKED]
+## Those of NO_RINGS whose own picture has begun, by id.
 var gulps: Dictionary[int, bool] = {}
 ## Where a spit was last seen to end in a bloated one's belly (Config.SPIT_BURSTS_BLOATED; INF: nowhere yet): Main says once what that was.
 var belly_at: Vector2 = Vector2.INF
@@ -399,6 +401,10 @@ func _sync_gulps(unseen: bool) -> void:
 			now[b.id] = true
 			if not gulps.has(b.id) and not unseen:
 				_splash("Gulp_%d" % b.id, b.pos)
+		elif b.kind == Arena.BurstKind.WORKED:
+			now[b.id] = true
+			if not gulps.has(b.id) and not unseen:
+				BenchWork.show(entities, b)
 		elif b.kind == Arena.BurstKind.GUARDED:  # bits fly off the horned one's shield, as off a priest's that holds
 			now[b.id] = true
 			if not gulps.has(b.id) and not unseen:

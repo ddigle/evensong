@@ -265,7 +265,10 @@ func _see_flying(a: Arena, view: CombatView) -> void:
 		_trails(_flies(Vector3i(Flies.SPIT, b.id, 0), b.pos + MapCam.now.on_map(aside * Vector2(1.0, 0.0)), SPITS + int(b.pos.distance_to(b.origin) / SPIT_STEP_PX) % SPIT_FRAMES,
 			Config.SHOT_DRAW_LIFT_PX - aside.y), Trail.SLIME, b.dir, b.pos - b.origin)
 	if a.boss != null and a.boss.saintly():
-		_clots(a.boss, view.boss_view.thrown if view != null and view.boss_view != null else {} as Dictionary[int, Vector3])
+		var hands: Dictionary[int, Vector3] = {}
+		if view != null and view.boss_view != null:
+			hands = view.boss_view.thrown
+		_clots(a.boss, hands)
 	elif a.boss != null:
 		var bolts: BossFightView = view.boss_view if view != null else null
 		for b: BossFight.Bolt in a.boss.bolts:
@@ -318,18 +321,22 @@ func _left_at(id: int, by: int, thrown: bool) -> Vector3:
 	return _left[id]
 
 
-## What the corrupted saint throws, on its way onto its circle (SaintView.blob_at). `hands`: BossFightView.thrown.
+## What the corrupted saint throws, on its way onto its circle (SaintView.blob_at), or the demon: fire, the leader's (borrowed till it has its own).
+## `hands`: BossFightView.thrown.
 func _clots(f: BossFight, hands: Dictionary[int, Vector3]) -> void:
+	var fire: bool = f.id == BossSim.DEMON
 	for c: BossFight.Circle in f.circles:
 		var from: Vector3 = hands.get(c.id, Vector3.INF)
 		var now: Vector3 = SaintView.blob_at(c, from)
 		if now == Vector3.INF:
 			continue
-		var one: Arrow = _flies(Vector3i(Flies.CLOT, c.id, 0), Vector2(now.x, now.y), CLOTS + c.age / CLOT_TICKS % CLOT_FRAMES, now.z + CLOT_HALF)
+		var one: Arrow = _flies(Vector3i(Flies.CLOT, c.id, 0), Vector2(now.x, now.y), (BALLS + c.age / CLOT_TICKS % BALL_FRAMES) if fire else (CLOTS + c.age / CLOT_TICKS % CLOT_FRAMES), now.z + CLOT_HALF)
 		if one == null:
 			return
 		var step: Vector3 = SaintView.blob_at(c, from, 1) - now
-		one.trail = Trail.CLOT
+		one.trail = Trail.FLAME if fire else Trail.CLOT
+		if fire:
+			one.charm = BLAZES
 		one.angle = (Ground3D.on_screen(MapCam.now.in_picture(Vector2(step.x, step.y))) - Vector2(0.0, step.z)).angle()
 		one.flown = SaintView.blob_ticks(c, from) * CLOT_DRAGS
 

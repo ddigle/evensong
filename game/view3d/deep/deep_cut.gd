@@ -129,6 +129,11 @@ func edge(x: int, y: int, side: Facing) -> Vector2:
 	return h
 
 
+## How far the walls stand before their own planes.
+func before() -> float:
+	return DeepThird.FRONT if plan.third else 0.0
+
+
 ## Picture `r` on a wall round (`s`, `up`), on whole dots, `deep` slices of it a dot apart.
 func stamp(side: Facing, plane: float, r: Rect2, s: float, up: float, out: float, deep: int, tint: Color) -> void:
 	for k: int in deep:
@@ -136,7 +141,7 @@ func stamp(side: Facing, plane: float, r: Rect2, s: float, up: float, out: float
 		var b: float = a + r.size.x * DOT
 		var low: float = (roundi(up / DOT) - int(r.size.y) / 2) * DOT
 		var top: float = low + r.size.y * DOT
-		var o: float = out + k * DOT
+		var o: float = before() + out + k * DOT
 		var t: Color = tint * (1.0 if k == deep - 1 else 0.55)
 		cards.quad(on(side, plane, a, low, o), on(side, plane, b, low, o), on(side, plane, b, top, o), on(side, plane, a, top, o), OUT[side],
 			uv(r.position.x, r.end.y), uv(r.end.x, r.end.y), uv(r.end.x, r.position.y), uv(r.position.x, r.position.y), t, t, t, t, false)

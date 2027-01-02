@@ -104,6 +104,7 @@ class Shot:
 	var element: StringName = &""
 	## What is cut into it (Talents.with_blow).
 	var rune: int = Talents.NONE
+	var quells: bool = false  # Gear.quells of it
 
 
 ## M6a: a thrown potion in flight (the herbalist's skill, items/potions.gd): lobbed over bodies along the
@@ -177,8 +178,9 @@ class Hit:
 ## a corruption pool cleared (POOL_CLEAN, `radius` the pool's), a bloated one bursting (BODY_BURST, `radius` its burst's), a root dug out by
 ## the miner's pickaxe (ROOT_DUG, on the root). GULP: a root swallows its spit (Gulp; at its mouth).
 ## BREATH: the saint's breath lands in its one great circle (Breath.great_on, `radius` its reach).
+## WORKED is no fight's: what one of a session does at a station, told to the others (BenchWork).
 enum BurstKind { TAUNT, SLAM, HEAL, OATH, HOLY, RAIN, ROCKS, CRUSH, HEAVY, SWEEP, CAPTURE, SHIELD_BREAK, FIRE_OUT, DAZE, POOL_CLEAN,
-	BODY_BURST, ROOT_DUG, GULP, BREATH, GUARDED }
+	BODY_BURST, ROOT_DUG, GULP, BREATH, GUARDED, WORKED }
 
 
 class Burst:
@@ -228,6 +230,8 @@ class Fire:
 	## Talents.WIDE: how many ticks it has lost to that, and whether the clients heard of it (_tell_dry).
 	var dried: int = 0
 	var told_dry: bool = false
+	## A third dungeon's weapon took its part of it (_quell): none does again, and what is left burns low.
+	var quelled: bool = false
 
 	func rising() -> bool:
 		return rise > 0 and age <= rise
@@ -462,6 +466,7 @@ var striking_rune: int = Talents.NONE
 ## The heretics and leaders the last arc or circle met (no creature): what a class's meter fills by.
 var foes_met: int = 0
 var bursts: Array[Burst] = []
+var worked: Dictionary[int, int] = {}  # a station, or who works by hand (BenchWork.place) -> the tick it was last told of
 ## M9b: the strikes waiting to land and the healing zones.
 var strikes: Array[Strike] = []
 ## The choice skills (slot 3) at work.
@@ -2377,9 +2382,9 @@ func creature_in_circle(at: Vector2, radius: float, c: CreatureSim) -> bool:
 ## breaking). `owner_slot` (M4b): the attacker's session slot, for the shot events.
 ## M10a: a zealous player's damage is raised (Prayer.zeal_damage), its shot keeps the raised damage.
 ## R89: `element` = the one that works on the weapon (Element.working): each thing it lands on takes Element.blow of the damage. `rune`: what is cut into it
-## (Talents.working), of a player with the rules on (Player.talents).
+## (Talents.working), of a player with the rules on (Player.talents). `quells`: Gear.quells of it.
 func player_attack(p: Player, item: StringName, aim: int, players: Array[Player] = [], owner_slot: int = 255,
-		damage: int = -1, element: StringName = &"", rune: int = Talents.NONE) -> Array[EditLog.WorldEdit]:
+		damage: int = -1, element: StringName = &"", rune: int = Talents.NONE, quells: bool = false) -> Array[EditLog.WorldEdit]:
 	var edits: Array[EditLog.WorldEdit] = []
 	var a: Combat.Attack = Combat.attack_of(p, item)
 	if a == null:
@@ -2422,6 +2427,8 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 			foes_met += boss.melee(p, dir, a.reach, a.arc_deg, Element.blow(dmg, element, Element.Foe.BOSS), BossFight.miner_blow(p, item))  # M12a: the boss, the pillars (the miner's pick)
 			edits.append_array(boss.take_edits())
 		var met: bool = foes_met > 0 or not beasts.is_empty()
+		if met and quells:
+			_quell(p)
 		if thief:
 			Thief.swung(p, met)
 		elif met and third.met(p.get_instance_id(), p.strokes.of_three()):
@@ -2448,6 +2455,7 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 	s.of_three = p.strokes.of_three()
 	s.element = element
 	s.rune = rune
+	s.quells = quells
 	if rune == Talents.FANGS:
 		p.talents.spend()
 	s.plain = plain
@@ -3286,6 +3294,7 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		var h: HereticSim = heretic_at(s.pos, s.through, true)
 		if h != null:
 			hit_heretic(h, Element.blow(s.damage, s.element, Element.Foe.HERETIC), s.owner_id)
+			_quell_from(s, players)
 			if not Skills.ALL.has(s.item):
 				knock_heretic(h, s.dir, s.dir)  # 2-1b: a weapon's arrow or bolt, not a skill's
 				if _third(s, h.get_instance_id(), h.pos):
@@ -3296,6 +3305,7 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		if cr != null:
 			var deals: int = Element.blow(s.plain if cr.rare() and s.plain > 0 else s.damage, s.element, Element.foe_of(cr))
 			hit_creature(cr, arrow_on(cr, deals) if s.kind == Combat.Kind.ARROW else deals, s.owner_id)
+			_quell_from(s, players)
 			if not Skills.ALL.has(s.item):
 				knock_creature(cr, s.dir, s.dir, s.owner_id)  # 2-1b
 				if not cr.rare() and _third(s, cr.get_instance_id(), cr.pos):
@@ -3304,6 +3314,7 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 			return edits
 		if boss != null and boss.shot_hits(s.pos):
 			boss.hit(Element.blow(s.damage, s.element, Element.Foe.BOSS), s.owner_id)  # M12a
+			_quell_from(s, players)
 			if not Skills.ALL.has(s.item) and s.through == 0:
 				third.met(s.owner_id, s.of_three)
 			_stop(s, "boss")
@@ -4999,6 +5010,38 @@ func douse_on(cells: Array[Vector2i], owner: int = 0) -> int:
 	return _put_out(func(fire: Fire) -> bool: return Purify.pool_on(Vector3(fire.pos.x, fire.pos.y, fire.radius), cells), owner)
 
 
+## A plain blow of `p` with a third dungeon's weapon met somebody: one fire by his own feet burns Config.QUELL_TICKS less, and is out if it had no more.
+func _quell(p: Player) -> void:
+	var best: Fire = null
+	var least: float = INF
+	for fire: Fire in fires:
+		var far: float = fire.pos.distance_to(p.sim_position)
+		if not fire.quelled and far < least and far <= Config.QUELL_PX + fire.radius and Combat.ground_clear(data, p.sim_position, fire.pos):
+			best = fire
+			least = far
+	if best == null:
+		return
+	count("fires_quelled")
+	if best.ticks - best.age <= Config.QUELL_TICKS:
+		_put_out(func(fire: Fire) -> bool: return fire == best, p.get_instance_id())
+		return
+	best.quelled = true
+	best.ticks -= Config.QUELL_TICKS
+	add_burst(BurstKind.FIRE_OUT, best.pos, best.radius, 0, p.get_instance_id())
+	if logging:
+		shot_events.append(NetProtocol.ground_of(best, NetProtocol.Ground.FIRE))  # a client counts a fire's ticks itself: told again, with those left to it
+
+
+## The same of what he shot, as it lands: by his feet, wherever he is now, and once for one that flies on.
+func _quell_from(s: Shot, players: Array[Player]) -> void:
+	if not s.quells:
+		return
+	s.quells = false
+	for p: Player in players:
+		if p.get_instance_id() == s.owner_id and p.vitals.alive():
+			_quell(p)
+
+
 func _put_out(goes: Callable, owner: int) -> int:
 	var left: Array[Fire] = []
 	for fire: Fire in fires:
@@ -5096,6 +5139,7 @@ func _step_bolts(list: Array[BossFight.Bolt], players: Array[Player]) -> Array[B
 ## too (`key`: what its hits count as). R79: `pool` = a corruption pool's pulse (Player.take_hit: the silver armour's wearer does not flinch).
 ## A pool's pulse gives nobody invulnerability (● R84), so a second pool lying over the first waits here (for everyone, silver or not) as long
 ## as invulnerability would have lasted: pools over each other hurt and hold no faster than one, and any other blow still lands in between.
+## So does the floor the demon sets burning (Fire.demon; ○ 총괄): who stands in it is open to his blows. A bomb's, a heretic's still shields for a moment.
 ## Audit 1211: nothing between = Combat.ground_clear (a middle left at feet flush on a wall's line, or a player standing there, still counts).
 func _burn(fire: Fire, players: Array[Player], key: String = "fire_hits", pool: bool = false) -> void:
 	for p: Player in players:
@@ -5103,11 +5147,12 @@ func _burn(fire: Fire, players: Array[Player], key: String = "fire_hits", pool: 
 			continue
 		var pid: int = p.get_instance_id()
 		var steady: bool = pool and p.gear_on and Gear.steady(p.inventory)
-		if pool and _pool_next.get(pid, 0) > _pool_clock:
+		if (pool or fire.demon) and _pool_next.get(pid, 0) > _pool_clock:
 			continue
-		var ev: int = p.take_hit(fire.damage, true, pool, Element.Hit.NONE, fire.pos if key == "burst_hits" else Vector2.INF)
-		if pool and ev & PlayerSim.HURT:
+		var ev: int = p.take_hit(fire.damage, true, pool, Element.Hit.FIRE if key == "fire_hits" else Element.Hit.NONE, fire.pos if key == "burst_hits" else Vector2.INF)
+		if (pool or fire.demon) and ev & PlayerSim.HURT:
 			_pool_next[pid] = _pool_clock + Config.HURT_INVULN_TICKS
+			p.vitals.invuln_ticks = 0
 			if steady:
 				count("steady_hits")
 		if ev & PlayerSim.HURT:
@@ -5125,9 +5170,10 @@ func _burns_at(fire: Fire, feet: Vector2) -> bool:
 	return feet.distance_to(fire.pos) <= fire.radius and (Config.HERETIC_ENTERS_LIGHT or not in_light(feet)) and Combat.ground_clear(data, fire.pos, feet)
 
 
-## Whether `p` stands in a fire or a pool that will hurt him and have him reel (a pool has not who is steady, Gear.steady).
+## Whether `p` stands in a fire or a pool that will hurt him and break off his blow (a pool not of who is steady, Gear.steady; a fire not under the hat of
+## Gear.stands_fire).
 func burns(p: Player) -> bool:
-	return fires.any(func(f: Fire) -> bool: return _burns_at(f, p.sim_position)) or not (p.gear_on and Gear.steady(p.inventory)) \
+	return not (p.gear_on and Gear.stands_fire(p.inventory, true)) and fires.any(func(f: Fire) -> bool: return _burns_at(f, p.sim_position)) or not (p.gear_on and Gear.steady(p.inventory)) \
 			and pools.any(func(f: Fire) -> bool: return not f.rising() and _burns_at(f, p.sim_position))
 
 

@@ -760,6 +760,14 @@ func _show_map(to: int) -> void:
 		ring.show_for(null)
 
 
+## The view of the fight on the map that is shown, whoever runs it: alone, as a session's host or as its guest. (combat_views has only the first.)
+func combat_view_here() -> CombatView:
+	if net != null and net.role == NetSession.Role.CLIENT:  # (who plays on alone after his host has gone still has a client, and no fight in it)
+		var his: Variant = net.client.combat_view if net.client != null else null
+		return his if is_instance_valid(his) else null
+	return _combat_view_of(current_map)
+
+
 ## perf [2]: the CombatView that draws map `id` on this machine (offline Main's, a host's SessionHost's; a client's mirror is never hidden), or null.
 func _combat_view_of(id: int) -> CombatView:
 	var raw: Variant = null
@@ -1620,14 +1628,13 @@ func _vow_again() -> bool:
 ## asked for the plain call, as by the bench's row (craft_row), and his word that it was paid takes the vow (_call_paid).
 func _press_again() -> void:
 	var r: Crafting.Recipe = Crafting.recipe(vow.again)
-	var price: int = call_price(vow.again)
-	var money: int = Shop.money_in(player.inventory)
-	if money < price:
-		say_refused_text(NamesKo.AGAIN_SHORT.format({"price": price, "have": money}))
+	var due: Crafting.Ingredient = Crafting.as_paid(r, player.inventory).inputs[0]
+	if Crafting.have_input(player.inventory, due) < due.count:
+		say_refused_text(NamesKo.AGAIN_SHORT.format({"price": due.count, "crystals": Config.CALL_CRYSTALS[r.call], "have": Shop.money_in(player.inventory)}))
 		return
 	if _again_sure == 0:
 		_again_sure = Config.TOMB_SURE_TICKS
-		_again_says = (NamesKo.AGAIN_JOIN if boss_fight().called else NamesKo.AGAIN_OFFER).format({"asks": NamesKo.vow_asks(r.vow, player.class_id()), "price": price})
+		_again_says = (NamesKo.AGAIN_JOIN if boss_fight().called else NamesKo.AGAIN_OFFER).format({"asks": NamesKo.vow_asks(r.vow, player.class_id()), "price": NamesKo.call_cost(r, player.inventory)})
 		hud.note(_again_says, Config.NOTE_GOAL_MS)
 		return
 	if _again_sure > Config.TOMB_SURE_TICKS - Tomb.SURE_FROM_TICKS:
@@ -1654,7 +1661,7 @@ func _press_again() -> void:
 func _boss_called(r: Crafting.Recipe, o: Crafting.Outcome) -> void:
 	print("EVENSONG_CRAFT called recipe=%s first=%s" % [r.id, o.first])
 	_on_told(NetProtocol.Note.CALL_STANDS if o.first else NetProtocol.Note.CALL_PAID, Walls.NO_CELL, 0,
-		Config.MAP_DUNGEON2 if r.call == Config.CALL_SAINT else Config.MAP_DUNGEON)
+		WorldProgress.map_of_call(r.call))
 	_take_vow(r)
 
 
@@ -1932,7 +1939,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 				return PackedStringArray([f, NamesKo.PROMPT_TOMB_EMPTY[1 if _tomb_offer > 0 else 0]])
 			return PackedStringArray([f, NamesKo.PROMPT_TOMB[1 if _tomb_sure > 0 else 0]])
 		FKey.Does.AGAIN:
-			return PackedStringArray([f, NamesKo.PROMPT_AGAIN[0 if _again_sure == 0 else 2 if boss_fight().called else 1].format({"row": NamesKo.VOW_ROWS[vow.again], "price": call_price(vow.again)})])
+			return PackedStringArray([f, NamesKo.PROMPT_AGAIN[0 if _again_sure == 0 else 2 if boss_fight().called else 1].format({"row": NamesKo.VOW_ROWS[vow.again], "price": NamesKo.call_cost(Crafting.recipe(vow.again), player.inventory)})])
 		FKey.Does.PICK_UP:
 			cell = FKey.take_cell(p, cell)  # R82 (night-1)
 			var on: int = d.get_value(WorldData.Layer.PLACEABLE, cell)
@@ -2646,7 +2653,7 @@ var _belly_noted: bool = false
 func _note_belly() -> void:
 	if _belly_noted or current_map != Config.MAP_DUNGEON2 or arena_here() == null:
 		return
-	var v: CombatView = _combat_view_of(current_map) if net == null or net.client == null else net.client.combat_view
+	var v: CombatView = combat_view_here()
 	if v == null or v.kinds_view == null or v.kinds_view.belly_at == Vector2.INF:
 		return
 	if Breath.in_view(arena_here(), player, v.kinds_view.belly_at):
@@ -3706,7 +3713,7 @@ func _note_daylight(was: int, now: int) -> void:
 		return
 	if was < 0:
 		if net != null and net.role == NetSession.Role.CLIENT and now != DayClock.Phase.DAY:
-			hud.note(NamesKo.DUSK_SAFE)
+			hud.note(NamesKo.DUSK_SAFE if current_map == Config.MAP_SURFACE else NamesKo.DUSK_SAFE_BELOW)
 			match now:
 				DayClock.Phase.DUSK:
 					hud.warn(NamesKo.DUSK_FIRST)
@@ -3721,7 +3728,7 @@ func _note_daylight(was: int, now: int) -> void:
 	if now == DayClock.Phase.DUSK:
 		# once a run too: a session's client keeps no world age (world_ticks stays 0 there), so it would say it every evening
 		if world_ticks < DayClock.cycle() and not _first_dusk_said:
-			hud.note(NamesKo.DUSK_SAFE)
+			hud.note(NamesKo.DUSK_SAFE if current_map == Config.MAP_SURFACE else NamesKo.DUSK_SAFE_BELOW)
 			hud.warn(NamesKo.DUSK_FIRST)  # the newest stands on top
 		else:
 			hud.warn(NamesKo.TOWER_BELL if Belfry.stands(world_progress()) and current_map != Config.MAP_SURFACE else NamesKo.DUSK)
@@ -3994,7 +4001,7 @@ func _attack(p: Player, item: StringName) -> void:
 		damage = Thief.damage(stack, p.skills.resource)
 		wears = Thief.second(p.skills)  # two of his blades are one blow of another's
 	var edits: Array[EditLog.WorldEdit] = a.player_attack(p, item, p.action_aim, players_on(current_map), 255, damage,
-		Element.working(stack) if p.gear_on else &"", Talents.working(stack) if p.gear_on else Talents.NONE)
+		Element.working(stack) if p.gear_on else &"", Talents.working(stack) if p.gear_on else Talents.NONE, p.gear_on and wears and Gear.quells(stack))
 	if p.gear_on and wears and stack != null and stack.max_durability() > 0:
 		var was_broken: bool = stack.broken()
 		Gear.wear_weapon(p.inventory, p.action_slot, item)
@@ -4409,7 +4416,7 @@ func _may_ask_call(r: Crafting.Recipe) -> bool:
 func _call_paid(map: int) -> void:
 	var r: Crafting.Recipe = _call_asked
 	_call_asked = null
-	if r != null and (r.call == Config.CALL_SAINT) == (map == Config.MAP_DUNGEON2):
+	if r != null and WorldProgress.map_of_call(r.call) == map:
 		_take_vow(r)
 
 
@@ -4764,7 +4771,7 @@ func _vow_line(r: FightRecord, boss: int) -> String:
 
 ## The called boss of dungeon `map` fell in a session: a vow still held on it was taken by one who was not at the fight (_vow_won has the others').
 func _vow_unfought(map: int) -> void:
-	if vow.world == _vow_world() and Vow.boss_of(vow.taken) == (Config.CALL_SAINT if map == Config.MAP_DUNGEON2 else Config.CALL_LEADER):
+	if vow.world == _vow_world() and Vow.boss_of(vow.taken) == WorldProgress.call_on(map):
 		_vow_broken("absent", null)
 
 
@@ -5834,7 +5841,7 @@ var _named_elite: int = -1
 
 func _update_trick_names() -> void:
 	var a: Arena = arena_here()
-	var v: CombatView = _combat_view_of(current_map) if net.client == null else net.client.combat_view
+	var v: CombatView = combat_view_here()
 	if a == null or v == null or not is_instance_valid(v):
 		return
 	var praying: HereticSim = HereticKindsView.at_prayer(a)
@@ -5845,7 +5852,7 @@ func _update_trick_names() -> void:
 	for h: HereticSim in a.heretics:
 		if not a.tricks_on or praying != null:
 			break  # a priest at prayer alone is named: his flock stands close about him
-		if not h.elite or not h.alive() or (h.devout if net.client == null else h.torch) and not Snuffer.is_he(a, h):  # a procession's priest prays, he has no trick to tell (a guest is told of his torch only)
+		if not h.elite or not h.alive() or (h.torch if net.role == NetSession.Role.CLIENT else h.devout) and not Snuffer.is_he(a, h):  # a procession's priest prays, he has no trick to tell (a guest is told of his torch only)
 			continue
 		var off: float = h.pos.distance_to(player.sim_position)
 		if off > maxf(Config.HEAD_NAME_RANGE_PX, h.first_strike_px() + Config.TILE):
@@ -5859,7 +5866,7 @@ func _update_trick_names() -> void:
 	for h: HereticSim in a.heretics:
 		var node: Heretic = v.heretics.get(h.id, null)
 		if h == praying and node != null:
-			var tells: bool = a.tricks_on and h.elite and not (h.devout if net.client == null else h.torch)
+			var tells: bool = a.tricks_on and h.elite and not (h.torch if net.role == NetSession.Role.CLIENT else h.devout)
 			node.show_trick(NamesKo.SNUFFER if Snuffer.is_he(a, h) else NamesKo.at_prayer(NamesKo.trick(h) if tells else ""), true, Hud.WARN_INK)
 		elif node != null and (h.elite or node.trick_name != null):
 			node.show_trick(NamesKo.SNUFFER if Snuffer.is_he(a, h) else NamesKo.trick(h), h.id == best)
@@ -6135,10 +6142,25 @@ var _tower_calls: StringName = &""
 var _potion_asked: StringName = &""
 
 
-## The row under the line: what `e` says of the thing the line asks for. Up on the surface with no foe about, what the village has for him today comes before
+## The row under the line, and by turns with it what the leader is to be beaten for, till he has been in his room (Errand.why; docs/design/life-first.md, ○):
+## nothing else says so before he is beaten, and a first-time reader of the first half hour asked it. Alone where the row has nothing to say.
+func _row_under(e: Errand) -> String:
+	var says: String = _row_of(e)
+	if not e.why or says.is_empty():
+		return NamesKo.HINT_WHY_LEADER if e.why else says
+	var turns: int = 2 if e.in_turn.is_empty() else 3
+	@warning_ignore("integer_division")
+	var now: bool = _ticks_run / HINT_TURN_TICKS % turns == 0
+	var other: String = says if now else NamesKo.HINT_WHY_LEADER
+	if UiText.width(other) > UiText.width(e.in_turn):
+		e.in_turn = other
+	return NamesKo.HINT_WHY_LEADER if now else says
+
+
+## What `e` says of the thing the line asks for. Up on the surface with no foe about, what the village has for him today comes before
 ## mere advice (Errand.advises), till he has heard of it there (docs/design/life-first.md, ○): the line itself never leads to the village. By the dungeon's
 ## way in the advice comes first again: what he goes down with is settled there.
-func _row_under(e: Errand) -> String:
+func _row_of(e: Errand) -> String:
 	var says: String = _errand_hint(e)
 	var own: String = _aside(false) if says.is_empty() and e.aside else says
 	if not e.up or not e.advises() or e.way.is_empty() and not says.is_empty():
@@ -6195,7 +6217,7 @@ func _after_silver(up: bool) -> String:
 			return NamesKo.hint_talent(kind)
 		if not _named_by_vow():
 			name_row = _name_row(false)
-			if not name_row.is_empty() and Shop.money_in(player.inventory) >= call_price(_next_silver()):
+			if not name_row.is_empty() and (Shop.money_in(player.inventory) >= call_price(_next_silver()) or _crystals_due(_next_silver()) > 0):
 				return name_row
 	elif player.data.map_id != Config.MAP_DUNGEON2:
 		return ""
@@ -6226,7 +6248,15 @@ func _name_row(named: bool) -> String:
 	var price: int = call_price(next)
 	if not Config.VOWS.has(next) or price > 0 and not world_progress().call_refusal(Vow.boss_of(next), player.class_id()).is_empty():
 		return ""
-	return NamesKo.hint_name(NamesKo.item(Vow.silver(player.class_id())), price, Shop.money_in(player.inventory), named)
+	return NamesKo.hint_name(NamesKo.item(Vow.silver(player.class_id())), price, Shop.money_in(player.inventory), named, _crystals_due(next))
+
+
+## How many crystals he would pay for vow `id`'s call, short of its money (0: none are paid, or he has not so many).
+func _crystals_due(id: StringName) -> int:
+	if call_price(id) == 0:
+		return 0
+	var due: Crafting.Ingredient = Crafting.as_paid(Crafting.recipe(id), player.inventory).inputs[0]
+	return due.count if due.item != ItemDB.MONEY else 0
 
 
 ## The last of all the row has to say (after _tower_says), to who has a name by a vow and the whole suit of silver: the next he has not got, till he has them all. Not
@@ -6698,6 +6728,7 @@ static func leader_step(inv: Inventory, there: bool, errand: Errand) -> String:
 			errand.tells = NamesKo.hint_herbs() if errand.wants.is_empty() else NamesKo.hint_herbs_too()
 			if errand.wants.is_empty():
 				return NamesKo.next_herbs(inv.count_of(Config.HERBALIST_MATERIAL_ITEM), errand.herbs)
+		errand.why = errand.up and not there and not errand.met
 	return NamesKo.next_leader(errand.way if errand != null else "", errand.deep if errand != null else "")
 
 
@@ -6871,7 +6902,8 @@ func _watch_leader() -> void:
 	if not _earth_told and not hud.fighting and f != null and f.room != null and (f.sim == null or not f.sim.awake()) \
 			and f.room.floor_px().grow(Config.VOW_TELL_TILES * Config.TILE).has_point(player.sim_position) and wants_earth(player.inventory, player.class_id()):
 		_earth_told = true
-		hud.note(NamesKo.LEADER_EARTH, Config.NOTE_GOAL_MS)
+		_stations_gone()  # whether a circle stands
+		hud.note(NamesKo.leader_earth(_circle_stands or player.inventory.count_of(CIRCLE_ROW) > 0), Config.NOTE_GOAL_MS)
 	if player.vitals.alive():
 		if f != null and f.room != null and f.sim != null and f.sim.awake() and f.room.holds(player.sim_position):
 			if _ticks_run > _leader_until:
@@ -7027,8 +7059,10 @@ class Errand:
 	var brews: bool = false  # herbs for a healing potion in the bag: not a word of selling them
 	var silver: StringName = &""  # the piece of silver he never had of yet (silver_wanted)
 	var silver_in: Dictionary[StringName, Array] = {}  # the chests his silver may lie in (chests_by_station; none in a session)
+	var met: bool = false  # he has been in the leader's room with him up (Main._leader_met)
+	var why: bool = false  # the row says by turns what the leader is to be beaten for (Main._row_under)
 	var aside: bool = false  # under this line the row may speak of what it does not ask for, if it has nothing else to say (Main._aside)
-	## While the merchant's potions are out, or once he has them (`ready`): how he who has no armour comes by it (coat_way; "": he has some, or nothing
+	## While the merchant's potions are out, or once he has them (`ready`): the row on how he who has no armour comes by it (coat_row; "": he has some, or nothing
 	## towards it).
 	var coat: String = ""
 	var ready: bool = false  # to the leader, and nothing of the merchant's asked for: he is up, with his potions
@@ -7067,14 +7101,14 @@ class Errand:
 	func hint() -> String:
 		var potion: bool = wants == &"potion_healing"
 		if wants.is_empty() and ready and not coat.is_empty():
-			return NamesKo.HINT_COAT.format({"how": coat})
+			return coat
 		if wants.is_empty() or not up and not fell.has(wants):
 			return ""
 		if sold_out():
 			if fell.has(wants):
 				return NamesKo.HINT_FELL.format({"where": fell[wants]})
 			if potion and not coat.is_empty():
-				return NamesKo.HINT_COAT.format({"how": coat})
+				return coat
 			return NamesKo.HINT_POTIONS_OUT if potion else NamesKo.HINT_OUT if others else NamesKo.hint_back_in(back_in)
 		if not up:
 			return ""
@@ -7125,6 +7159,7 @@ func _errand() -> Errand:
 	var e: Errand = Errand.new()
 	e.up = player.data.map_id == Config.MAP_SURFACE
 	e.sent = _sent_down
+	e.met = _leader_met
 	e.herbs = herbs_for(player.class_id())
 	e.herbs_had = _herbs_had
 	e.shop = world_shop()  # a guest down there: as it was when he left
@@ -7189,7 +7224,8 @@ func _errand_hint(e: Errand) -> String:
 
 func _look_for_coat(e: Errand) -> void:
 	_count_money(e, &"armor_t1")
-	e.coat = coat_way(player.inventory, _station_chests, e.shop != null and e.shop.left_of(&"armor_t1") > 0, e.money, e.goods)
+	var iron: String = NamesKo.ORE_IRON_MINER if player.class_id() == Mining.MINER_CLASS else NamesKo.ORE_IRON if _digger_about() else NamesKo.ORE_SHOP
+	e.coat = coat_row(player.inventory, _station_chests, e.shop != null and e.shop.left_of(&"armor_t1") > 0, e.money, e.goods, iron)
 
 
 ## Into `e`: his money, and if it does not pay for `item`, what would bring more.
@@ -7210,9 +7246,10 @@ func _count_money(e: Errand, item: StringName) -> void:
 
 
 ## How who has no armour comes by the iron one with what he has now, the nearest way first: the anvil, the merchant (`sold`: he has it), what the bag brings, or
-## what of it is short yet ("": he wears or carries some, or has nothing at all towards it). An ore counts as its ingot, the same anvil smelts it.
+## what of it is short yet ("": he wears or carries some, or has nothing at all towards it). An ore counts as its ingot, the same anvil smelts it; it is the
+## ore that is named, and where it comes from (iron: `iron_from`), as on the line for a station: of an ingot nobody knew whether it is bought, dug or made.
 ## docs/design/life-days.md, ○: of five bots that had not beaten the leader four had none on the third day, while the row told them to go without.
-static func coat_way(inv: Inventory, stores: Dictionary[StringName, Array], sold: bool, money: int, goods: int) -> String:
+static func coat_row(inv: Inventory, stores: Dictionary[StringName, Array], sold: bool, money: int, goods: int, iron_from: String = NamesKo.ORE_SHOP) -> String:
 	var top: int = Gear.part_of(&"armor_t1")
 	if Gear.all_of(inv).any(func(s: ItemStack) -> bool: return s != null and Gear.part_of(s.id) == top):
 		return ""
@@ -7223,12 +7260,13 @@ static func coat_way(inv: Inventory, stores: Dictionary[StringName, Array], sold
 		var have: int = count_with(stores, &"armor_t1", inv, ing) + count_with(stores, ing.item, inv, ore)
 		any = any or have > 0
 		if have < ing.count and short.is_empty():
-			short = NamesKo.HOW_MORE.format({"of": NamesKo.ingredient(ing), "have": have, "need": ing.count})
+			var from: String = iron_from if ing.item == &"ingot_iron" else NamesKo.ORE_ANYONE if Mining.has_pick(inv) else NamesKo.ORE_SHOP
+			short = NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, &"armor_t1", NamesKo.ingredient(ore), have, ing.count, from)
 	if short.is_empty():
-		return NamesKo.HOW_ANVIL
+		return NamesKo.HINT_COAT.format({"how": NamesKo.HOW_ANVIL})
 	var price: int = Shop.price_of(&"armor_t1")
 	if sold and money + goods >= price:
-		return NamesKo.ore_bought(&"armor_t1") if money >= price else NamesKo.HOW_BAG.format({"n": goods})
+		return NamesKo.HINT_COAT.format({"how": NamesKo.ore_bought(&"armor_t1") if money >= price else NamesKo.HOW_BAG.format({"n": goods})})
 	return short if any else ""
 
 

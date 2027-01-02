@@ -32,6 +32,7 @@ const HALF: float = 0.62 / 2.0
 ## So many tiles of floor the arch over the stairs can hide.
 const BEHIND: int = 3
 const MATERIALS: Array[StringName] = [&"rock", &"cut", &"dim", &"sheet", &"small", &"things", &"flames", &"halos", &"paint", &"dust", &"teeth"]
+const STANDING: Array[StringName] = [&"stands", &"stands_cut"]  ## the third dungeon's pillars' (DeepHall)
 ## Step of the ray that looks for the rock under the mouse (units).
 const RAY: float = 0.05
 ## So many tiles of rock dug or built while nobody was there (take): each brings the land of SHAPE (221 tiles) with it, and all of a dungeon's is 4,800.
@@ -89,7 +90,7 @@ static func made(d: WorldData, lair: BossRoom.Layout, buried: DeepPlan.Buried, r
 
 
 static func relief_of(d: WorldData) -> Image:
-	return DeepLook.new(Config.look_of(d.map_id) == Config.MAP_DUNGEON2).own("relief").get_image()
+	return DeepLook.new(DeepLook.which_of(d.map_id)).own("relief").get_image()
 
 
 ## Where the boss of `d` is. A session's guest who is not down there has no fight but still knows the place.
@@ -104,10 +105,13 @@ func begin(p_work: DeepWork) -> void:
 	work = p_work
 	plan = work.plan
 	data = plan.data
-	look = DeepLook.new(plan.second)
+	look = DeepLook.new(plan.look())
 	_to_do = [_people, _pictures]
 	for k: StringName in MATERIALS:
 		_to_do.append(func() -> void: _mats[k] = _material(k))
+	if plan.third:
+		for k: StringName in STANDING:
+			_to_do.append(func() -> void: _mats[k] = _material(k))
 	for l: DeepLot in work.fresh:
 		_to_do.append(_show_lot.bind(l))
 	_to_do.append_array([_show_rest, _under_all, _stairs] as Array[Callable])
@@ -163,6 +167,11 @@ func take(p_cave: CaveView) -> bool:
 	return true
 
 
+## Where the floor shows the lava (ground.gdshader's `ask`), for what lies on it.
+func shores() -> Texture2D:
+	return _ask
+
+
 func _pictures() -> void:
 	_ask = ImageTexture.create_from_image(work.ask)
 	_more = ImageTexture.create_from_image(work.more)
@@ -176,14 +185,23 @@ func _material(k: StringName) -> ShaderMaterial:
 			return _gated(_over_land(look.rock()))
 		&"cut":
 			return _gated(_over_land(look.cut()))
+		&"stands":
+			return _over_land(look.standing())
+		&"stands_cut":
+			return _over_land(look.standing(look.cut()))
 		&"dim":
 			return DeepLook.material("shade", {&"tone": look.color(DeepLook.FOOT_SHADE)})
 		&"sheet":
-			return look.floor_of(_ask, _more, Vector2(data.size))
+			var floor_: ShaderMaterial = look.floor_of(_ask, _more, Vector2(data.size))
+			if plan.third and plan.boss_room >= 0:
+				var room: Rect2i = plan.rooms[plan.boss_room]
+				var middle: Vector2 = Vector2(room.position) + Vector2(room.size) * 0.5
+				floor_.set_shader_parameter(&"hall", Vector3(middle.x, middle.y, minf(room.size.x, room.size.y) * 0.5 - 1.2))
+			return floor_
 		&"small":
 			return look.small(_more, Vector2(data.size))
 		&"things":
-			return DeepLook.material("things", {&"atlas": DeepLook.picture("things"), &"carved": DeepLook.picture("things_n")})
+			return DeepLook.material("things", {&"atlas": look.things(), &"carved": look.things("_n")})
 		&"teeth":
 			return DeepLook.material("far", {&"sheet": look.own("far")})
 	return DeepLook.material(k.trim_suffix("s"))  # flame, halo, paint, dust
@@ -314,7 +332,7 @@ func _sparkle() -> void:
 		for c: Vector2i in plan.lamps:
 			near = minf(near, Vector2(at.x - c.x - 0.5, at.z - c.y - 1.5).length())
 		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, cam.yaw) * Basis(Vector3.RIGHT, -deg_to_rad(cam.tilt)), at))
-		mm.set_instance_color(i, GLINTS[ore])
+		mm.set_instance_color(i, DeepThird.GLINT if plan.third and ore == Walls.ORE_THIRD else GLINTS[ore])
 		mm.set_instance_custom_data(i, Color(DeepPlan.hash01(a, b), clampf(1.0 - near / GLINT_LIT, 0.0, 1.0), DeepPlan.hash01(a + 1, b)))
 
 
@@ -397,7 +415,7 @@ func shine(at: Vector3, hero: Vector3, folk: Array[Vector3], things: Array[Vecto
 			windows.append(Vector4(p.x, p.z, HALF * 2.0, DeepThings.H))
 	var many: int = windows.size()
 	windows.resize(WINDOWS)  # the rest is not read
-	for k: StringName in [&"rock", &"things", &"cut", &"day", &"shaft"] as Array[StringName]:
+	for k: StringName in [&"rock", &"things", &"cut", &"day", &"shaft", &"stands", &"stands_cut"] as Array[StringName]:
 		if _mats.has(k):  # no stairs, no day
 			_mats[k].set_shader_parameter(&"folk", windows)
 			_mats[k].set_shader_parameter(&"many", many)
@@ -507,6 +525,12 @@ func body(solid: StringName) -> ArrayMesh:
 	var key: StringName = DeepThings.key_of(solid)
 	if key == &"":
 		return null
+	if not _bodies.has(key) and plan.third and String(key).begins_with("pillar"):
+		var bags: Array[DeepBag] = DeepHall.pillar(String(key).right(1).to_int())
+		_bodies[key] = bags[1].mesh(bags[0].mesh())
+		_bodies[key].surface_set_material(0, _mats[&"stands"])
+		if not bags[1].is_empty():
+			_bodies[key].surface_set_material(1, _mats[&"stands_cut"])
 	if not _bodies.has(key):
 		var lot: DeepLot = DeepLot.new(Vector2i.ZERO)
 		lot.put(key, Vector3.ZERO)

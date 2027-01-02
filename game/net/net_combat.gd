@@ -374,6 +374,7 @@ class GroundTrack:
 	var ticks: int = 0
 	## The tick it went early (put out, cleansed, cleared; -1 = it did not).
 	var end_tick: int = -1
+	var quelled: bool = false
 
 	func over(t: int) -> bool:
 		return t >= tick + ticks - 1 or (end_tick >= 0 and t >= end_tick)
@@ -388,6 +389,7 @@ class GroundTrack:
 		g.born = tick
 		g.age = t - tick + 1 + pool
 		g.ticks = ticks + pool
+		g.quelled = quelled
 		g.rise = Config.BREATH_RISE_TICKS if sub == NetProtocol.Ground.BREATH else 0
 		return g
 
@@ -694,7 +696,7 @@ var marks_seen: Dictionary[String, Dictionary] = {"stunned": {}, "slowed": {}, "
 var warded_seen: Dictionary[int, bool] = {}
 ## 2-4a: the bursts that end something drawn at t_fresh, or hurt when they show: at t_fresh whoever made them.
 const FRESH_BURSTS: Array[int] = [Arena.BurstKind.SHIELD_BREAK, Arena.BurstKind.FIRE_OUT, Arena.BurstKind.DAZE, Arena.BurstKind.POOL_CLEAN,
-	Arena.BurstKind.BODY_BURST, Arena.BurstKind.GULP, Arena.BurstKind.BREATH, Arena.BurstKind.GUARDED]
+	Arena.BurstKind.BODY_BURST, Arena.BurstKind.GULP, Arena.BurstKind.BREATH, Arena.BurstKind.GUARDED, Arena.BurstKind.WORKED]
 ## 2-4a: what the heretics threw and left, by id (their own ids, not the players' shots'): bolts and spits, bottles, burning ground and pools.
 var foe_shots: Dictionary[int, FoeShotTrack] = {}
 var bombs: Dictionary[int, BombTrack] = {}
@@ -1101,8 +1103,8 @@ func _shows(p: Player, id: StringName, seq: int) -> void:
 			b.pos = p.action_target
 		Skills.HEAL:
 			var to: Player = instance_from_id(p.action_skill_target) as Player
-			if to == null or not to.vitals.alive() or to.vitals.hp >= Config.PLAYER_HP_MAX:
-				return  # the host will hardly have it land
+			if to == null or not to.vitals.alive() or to.vitals.hp >= Config.PLAYER_HP_MAX or not p.action_skill_target in bodies.values():
+				return  # the host will hardly have it land (or he has gone from this map)
 			b.pos = to.sim_position
 			b.radius = Config.SKILL_HEAL_SHOW_RADIUS_PX
 			b.follow = bodies.find_key(p.action_skill_target)
@@ -1276,6 +1278,7 @@ func _on_foe_event(e: NetProtocol.ShotEvent) -> void:
 			g.pos = e.pos
 			g.radius = e.radius
 			g.ticks = e.ticks
+			g.quelled = e.sub == NetProtocol.Ground.FIRE and grounds.has(e.id) and e.ticks < grounds[e.id].ticks  # told again: a part of it was taken (Arena._quell)
 			grounds[e.id] = g
 			_note_pools()
 		NetProtocol.ShotEvent.Kind.GROUND_END:

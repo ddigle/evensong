@@ -336,7 +336,7 @@ const THIRD_HITS: Dictionary[StringName, Dictionary] = {
 ## stamina is good for two), and the first blade to meet somebody within THIEF_DASH_TICKS of the end of one adds THIEF_DASH_RUN.
 const THIEF_LOOK: String = "archer"
 const THIEF_WEAPON: StringName = &"dagger"
-const THIEF_GEAR: Dictionary[StringName, StringName] = {&"dagger": &"sword", &"dagger_t1": &"sword_t1", &"dagger_t2": &"sword_t2"}
+const THIEF_GEAR: Dictionary[StringName, StringName] = {&"dagger": &"sword", &"dagger_t1": &"sword_t1", &"dagger_t2": &"sword_t2", &"dagger_t3": &"sword_t3"}
 const THIEF_DAMAGE: int = 5
 const THIEF_REACH_PX: float = 22.0
 const THIEF_ARC_DEG: float = 110.0
@@ -1877,16 +1877,21 @@ const ALTAR_UPGRADE_RECIPES: Array = [["relic", ALTAR_UPGRADE, 1, [[BOSS_RELIC, 
 const ALTAR_UPGRADE2: StringName = &"altar_upgrade2"
 const ALTAR_UPGRADE_FROM: Dictionary[StringName, int] = {ALTAR_UPGRADE: 0, ALTAR_UPGRADE2: 1}
 const ALTAR_CLEANSE_TIER: int = 2
-## Calling a dead boss back (● docs/design/spine.md 4: 40 / 80 money, 4 of the stage's ore and a crystal, no relic; the rules docs/design/foes.md 3):
+## Calling a dead boss back (● docs/design/spine.md 4: 40 / 80 / 160 money, 4 of the stage's ore and a crystal, no relic; the rules docs/design/foes.md 3):
 ## relic bench rows without an item out, shown once that boss was killed. BOSS_CALL_REWARD: [item, count] rows for the one who paid.
 const CALL_LEADER: StringName = &"call_leader"
 const CALL_SAINT: StringName = &"call_saint"
+const CALL_DEMON: StringName = &"call_demon"
 ## A vow that broke, taken again by its boss's door (Vow.lies_open): so long after the boss fell, and no farther from a tile of the doorway.
 const VOW_AGAIN_TICKS: int = 120
 const VOW_AGAIN_TILES: float = 2.5
-const CALL_RECIPES: Array = [["relic", CALL_LEADER, 1, [[&"money", 40]]], ["relic", CALL_SAINT, 1, [[&"money", 80]]]]
+const CALL_RECIPES: Array = [["relic", CALL_LEADER, 1, [[&"money", 40]]], ["relic", CALL_SAINT, 1, [[&"money", 80]]], ["relic", CALL_DEMON, 1, [[&"money", 160]]]]
+## Who is short of that money pays so many crystals in its stead, whichever he has the most of first (Crafting.as_paid): ● 2027-01-02 the saint's 80 or 4; the
+## others' at the same 20 money a crystal (○ 총괄).
+const CALL_CRYSTALS: Dictionary[StringName, int] = {CALL_LEADER: 2, CALL_SAINT: 4, CALL_DEMON: 8}
 const BOSS_CALL_REWARD: Dictionary[StringName, Array] = {
-	CALL_LEADER: [[&"ore_iron", 4], [ANY_CRYSTAL, 1]], CALL_SAINT: [[&"ore_silver", 4], [ANY_CRYSTAL, 1]]}
+	CALL_LEADER: [[&"ore_iron", 4], [ANY_CRYSTAL, 1]], CALL_SAINT: [[&"ore_silver", 4], [ANY_CRYSTAL, 1]],
+	CALL_DEMON: [[&"ore_third", 4], [ANY_CRYSTAL, 1]]}
 ## The vows a boss may be called back with (Vow), at the price of the plain call: "boss", and what it asks: at most "blows" taken, at least "near" dashed
 ## through, at most "ticks" long, nothing drunk, eaten, thrown or poured ("dry"), no silver nor rare gear on him or in the bag ("iron"). VOW_CLASS: a
 ## class's own numbers, vow -> class -> the same keys. The ids are in the character files. PROVISIONAL, for an
@@ -2082,7 +2087,7 @@ const HERETIC_KINDS: Dictionary[StringName, Dictionary] = {
 	&"root": {"hp": 48, "damage": 10, "speed": 0.0, "sight_px": 152.0, "telegraph": 40, "cooldown": 100, "recover": 18,
 		"bolt_speed": 130.0, "bolt_range_px": 168.0, "elite_shots": 3, "elite_spread_deg": 16.0, "dig_damage": 40},
 	&"horned": {"hp": 50, "damage": 16, "speed": 38.0, "sight_px": 144.0, "telegraph": 36, "cooldown": 60, "recover": 14,
-		"attack_range_px": HERETIC_ATTACK_RANGE_PX, "slam_every": 3, "slam_damage": 26, "slam_telegraph": 50, "slam_recover": 90,
+		"attack_range_px": HERETIC_ATTACK_RANGE_PX, "slam_every": 2, "slam_damage": 26, "slam_telegraph": 50, "slam_recover": 90,
 		"slam_ahead_px": 16.0, "slam_radius_px": 26.0},
 	&"shadow": {"hp": 45, "damage": 16, "speed": 54.0, "sight_px": 160.0, "telegraph": 54, "gone": 36, "cooldown": 110, "recover": 30,
 		"vanish_range_px": 104.0, "behind_px": 12.0, "strike_radius_px": 24.0},
@@ -2094,8 +2099,9 @@ const HERETIC_KINDS: Dictionary[StringName, Dictionary] = {
 const CORRUPTED_ELITE_DROPS: Array = [[&"money", 20], [&"ore_silver", 1], [ANY_CRYSTAL, 1]]
 ## R89: a drop row's item that is one of the element crystals (Element.elite_crystal).
 const ANY_CRYSTAL: StringName = &"any_crystal"
-## PROVISIONAL (○ docs/design/foes.md 8): an elite's of the third dungeon.
-const THIRD_ELITE_DROPS: Array = [[&"money", 28], [&"ore_third", 1], [ANY_CRYSTAL, 1]]
+## PROVISIONAL (○ docs/design/foes.md 8): an elite's of the third dungeon. With its ore sold (4) all of an hour's elites are 2,325 money, under the 2,400 of
+## docs/design/spine.md (docs/design/balance.md, #1472; 28 was over it).
+const THIRD_ELITE_DROPS: Array = [[&"money", 26], [&"ore_third", 1], [ANY_CRYSTAL, 1]]
 ## PROVISIONAL (○ docs/design/foes.md 8, half): how much of a blow from in front the horned one's shield lets through.
 const GUARD_PCT: int = 50
 ## ● R124 (Talents, docs/design/gear-late.md "가"), the numbers PROVISIONAL: so many elites of a kind open its two; cutting one in takes so many silver ingots
@@ -2810,6 +2816,9 @@ const SILVER_TOOL_BASE: Dictionary[StringName, StringName] = {&"axe_t2": &"axe"}
 const SILVER_TOOL_RECIPES: Array = [["anvil", &"axe_t2", 1, [[&"ingot_silver", 4], [&"planks", 1]]]]
 const SILVER_AXE_LEFT_HITS: int = 2
 const HATS_SHOT: Array[StringName] = [&"hat_t2", &"hat_t3"]
+## ● 2027-01-02 (docs/design/gear-third.md 1): the third dungeon's ground burns. While it is not broken the coat of these keeps burning ground from stopping its
+## wearer's walk, the hat from breaking off what he does, a blow and a skill too (Gear.stands_fire). The damage and the moment of invulnerability stay.
+const FIRE_ARMOR: Array[StringName] = [&"armor_t3", &"hat_t3"]
 ## PROVISIONAL (docs/design/gear-third.md 2, 3; the names too): the third dungeon's gear, each forged anew of its silver piece (Crafting.Recipe.forges): that piece, so many
 ## bars of the third ore and so many crystals of any element. It does all that the silver did (Gear.is_silver), what is in it stays, and silver mends it. In tables of
 ## their own at the end of every list. Nobody sells any of it; the merchant buys the ore (SHOP_BUYS).
@@ -2833,6 +2842,10 @@ const GEAR_REPAIR_THIRD: Dictionary[StringName, StringName] = {
 	&"sickle_t3": &"ingot_silver", &"armor_t3": &"ingot_silver", &"hat_t3": &"ingot_silver",
 }
 const GEAR_REPAIR_THIRD_COST: int = 1
+## ● 2027-01-02 (docs/design/gear-third.md 1): a plain blow with the third dungeon's weapon that meets somebody takes QUELL_TICKS off one fire on the ground, the
+## nearest of those whose edge is within QUELL_PX (three tiles) of his own feet, once a fire (Arena._quell): a heretic's goes out, the demon's burns half as long.
+const QUELL_PX: float = 48.0
+const QUELL_TICKS: int = 4 * 60
 ## The hat that goes with an armour: a character from before the hats is given the one of its best armour, once (CharacterSave.give_hat), so its
 ## defence is what it was.
 const HAT_OF: Dictionary[StringName, StringName] = {&"armor_t1": &"hat_t1", &"armor_rare": &"hat_t2", &"armor_t2": &"hat_t2", &"armor_t3": &"hat_t3"}
