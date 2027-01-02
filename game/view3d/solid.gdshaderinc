@@ -1,7 +1,7 @@
 // What the solids' shaders share (solid, burning; after zone.gdshaderinc): pixel textures kept crisp at any size, the wind, and the holes for whoever stands behind.
 #include "window.gdshaderinc"
 global uniform vec3 hero;
-global uniform float gale;    // the wind over the ordinary (Weather)
+#include "gale.gdshaderinc"
 instance uniform float veils = 1.0;    // 0: too low to hide anyone, so no hole is made in it; 2: it stands by itself, and the hole is no larger than he is, and between them on its way (Cards3D._open_wide)
 instance uniform float thin = 1.0;    // a tree with an enemy behind it: how much of it is drawn
 instance uniform float tree_tall = 0.0;    // a tree: how high its model is (units); a stump, and a tree past the map's edge: -1; else 0
@@ -21,7 +21,7 @@ vec4 crisp(sampler2D tex, vec2 uv) {
 float sway(vec3 v, vec3 at, float give, float now) {
 	float t = now * 1.25 - at.x * 0.35 - at.z * 0.2 - v.x * 0.5;
 	float gust = 0.6 + 0.4 * sin(now * 0.31 - at.x * 0.06);
-	return give * gust * (sin(t) * (1.0 + 0.6 * gale) + 0.35 * sin(t * 2.7 + v.y) * (1.0 + gale) + gale * 1.2);
+	return give * gust * (sin(t) * (1.0 + 0.6 * gale) + 0.35 * sin(t * 2.7 + v.y) * (1.0 + gale)) + give * 1.2 * mix(gust * gale, bent(at.xz, now), windy());
 }
 
 float grain_at(vec2 frag) {

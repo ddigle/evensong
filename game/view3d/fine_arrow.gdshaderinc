@@ -42,6 +42,11 @@ varying flat vec2 middle;
 varying vec2 behind;    // px of the floor one sees it before
 varying flat vec4 own;
 varying flat vec2 stands;    // the px it stands on
+#ifdef BURNS
+#include "gale.gdshaderinc"
+const float WICK = 20.0;    // dots: Flames3D.FOOT
+varying flat float blown;    // how far the wind bends it: not a stick in the air (Flames3D.THROWN), nor a lamp's cup
+#endif
 
 void vertex() {
 	own = INSTANCE_CUSTOM;
@@ -66,6 +71,8 @@ void vertex() {
 	vec4 m = PROJECTION_MATRIX * VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0);
 	middle = floor((m.xy / m.w * 0.5 + 0.5) * VIEWPORT_SIZE);
 #ifdef BURNS
+	float by = floor(TIME * 10.5) / 10.5;    // as often as its pictures change
+	blown = (own.x > 7.5 && own.x < 15.5) || own.x > 79.5 ? 0.0 : windy() * bent(MODEL_MATRIX[3].xz, by) * (1.0 + 0.25 * sin(by * 7.0 + MODEL_MATRIX[3].x * 3.0));
 	if (own.w > 0.5) {
 		vec3 foot = MODEL_MATRIX[3].xyz - (vec3(look_turn.x, 0.0, look_turn.y) * own.z + vec3(0.0, own.w / sqrt(1.0 - look_sine * look_sine), 0.0)) / (dots * 16.0);
 		vec4 f = PROJECTION_MATRIX * VIEW_MATRIX * vec4(foot, 1.0);
@@ -88,6 +95,10 @@ void fragment() {
 	ivec2 d = ivec2(floor(FRAGCOORD.xy) - middle);
 #ifdef SPLASHES
 	d.x = own.z > 0.5 ? -1 - d.x : d.x;
+#endif
+#ifdef BURNS
+	float over_wick = max(WICK - float(d.y), 0.0) * blown;    // PROVISIONAL (by eye): each row of its dots is moved with the wind, the upper ones farther, and it is lower for it
+	d -= ivec2(floor(vec2(over_wick * (0.12 + 0.007 * (WICK - float(d.y))), over_wick * 0.12) + 0.5));
 #endif
 	bool off = min(d.x, d.y) < -cell / 2 || max(d.x, d.y) >= cell / 2;
 	vec4 c = off ? vec4(0.0) : texelFetch(fine, d + cell / 2 + ivec2(int(mod(own.x, COLUMNS)), int(own.x / COLUMNS)) * cell, 0);

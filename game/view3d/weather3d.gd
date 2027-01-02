@@ -13,6 +13,12 @@ const GUST_PIECES: int = 18
 ## A wind under this is the rain's own: no lines, no leaves along the ground.
 const BLOWS_AT: float = 0.4
 const LEAVES: int = 150
+## PROVISIONAL (by eye), where the picture is of whole dots: so many, about two in five of which are seen (speck.gdshader's `flocks`), as fast as a front (units in a
+## second), for so long, from so far round a place upwind of the picture's middle.
+const LEAVES_IN_FRONTS: int = 700
+const FRONT_SPEED: Vector2 = Vector2(5.0, 7.0)
+const FRONT_SEC: float = 3.0
+const FRONT_BOX: Vector3 = Vector3(14.0, 0.5, 12.0)
 const SPLASHES: int = 240  ## in full rain enough for some hundred wet steps a second: none is taken anew before its LASTS_FOOT (splash.gdshader) is over
 const MOST_DUE: float = 37.5  ## and of the rain's no more than so many in one picture
 const SPLASHES_A_SECOND: float = 430.0
@@ -158,22 +164,25 @@ static func many(n: int, m: ShaderMaterial, arr: Array) -> MultiMeshInstance3D:
 
 ## Leaves the wind drives along the ground (those that fall from the trees are View3D's).
 func _build_leaves() -> void:
-	leaves = View3D._specks(LEAVES, 4.5, 0.13, Color(0.78, 0.4, 0.13, 1.0), View3D.Bit.LEAF)
+	var fine: bool = MapCam.now.dotted
+	leaves = View3D._specks(LEAVES_IN_FRONTS if fine else LEAVES, FRONT_SEC if fine else 4.5, 0.13, Color(0.78, 0.4, 0.13, 1.0), View3D.Bit.BLOWN)
 	var m: ParticleProcessMaterial = leaves.process_material
 	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	m.emission_box_extents = Vector3(18.0, 0.5, 17.0)
-	m.direction = Vector3(1.0, 0.12, 0.0)
+	m.emission_box_extents = FRONT_BOX if fine else Vector3(18.0, 0.5, 17.0)
+	m.direction = Vector3(1.0, 0.04 if fine else 0.12, 0.0)
 	m.spread = 9.0
-	m.initial_velocity_min = 3.0
-	m.initial_velocity_max = 6.0
+	m.initial_velocity_min = FRONT_SPEED.x if fine else 3.0
+	m.initial_velocity_max = FRONT_SPEED.y if fine else 6.0
 	m.gravity = Vector3(0.0, -0.1, 0.0)
-	m.turbulence_enabled = true
+	m.turbulence_enabled = not fine  # it slows them, thirty times a second, till they hang in the air and the fronts run over them
 	m.turbulence_noise_strength = 0.7
 	m.turbulence_noise_scale = 2.0
 	m.turbulence_influence_min = 0.02
 	m.turbulence_influence_max = 0.09
 	leaves.visibility_aabb = AABB(Vector3(-45, -5, -30), Vector3(90, 14, 60))
 	leaves.emitting = false
+	if fine:
+		leaves.process_mode = Node.PROCESS_MODE_ALWAYS  # as the fronts, which no pause stops
 	add_child(leaves)
 	View3D.hold("driven leaves", m)
 
@@ -207,7 +216,7 @@ func follow(w: Weather, ground: Ground3D, look: Vector3, dark: float, delta: flo
 			if MapCam.now.dotted:
 				m.set_shader_parameter(&"thrifty", View3D.cheap())
 	var blows: float = clampf((w.wind - BLOWS_AT) / (1.0 - BLOWS_AT), 0.0, 1.0)
-	gusts.visible = blows > 0.0
+	gusts.visible = blows > 0.0 and not MapCam.now.dotted  # in whole dots a thin line over half of the picture was a scratch on it: there the leaves say it
 	leaves.emitting = blows > 0.0
 	if blows > 0.0:
 		_gust.set_shader_parameter(&"look", look)
