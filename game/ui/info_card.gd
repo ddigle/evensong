@@ -803,10 +803,11 @@ static func of_benefit(which: StringName, col: Collection) -> Content:
 	return c
 
 
-## The crafting panel with nothing to make yet.
+## The crafting panel with nothing to make yet: what is made there, and how its rows come.
 static func of_empty_station(kind: StringName) -> Content:
 	var c: Content = Content.new(NamesKo.station(kind), Crafting.station_icon(kind))
-	c.line("아직 아는 제작법이 없습니다.")
+	var does: String = NamesKo.station_does(kind)
+	c.line(does if not does.is_empty() else "아직 아는 제작법이 없습니다.")
 	c.line("재료를 손에 넣으면 나타납니다.", UiText.DIM)
 	return c
 
