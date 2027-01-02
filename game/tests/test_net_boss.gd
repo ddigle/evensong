@@ -594,8 +594,9 @@ func _check_world_codec() -> void:
 func _check_world_bosses(plain: PackedByteArray) -> void:
 	check_eq(Config.CLASSES.size(), 5, "five classes: a paying class past bit 4 is none (a new class: this test's bits move on purpose)")
 	check_eq(WorldProgress.class_bits(), 0x1F, "their bits")
-	check_eq([WorldProgress.boss_on(Config.MAP_SURFACE), WorldProgress.boss_on(Config.MAP_DUNGEON), WorldProgress.boss_on(Config.MAP_DUNGEON2), WorldProgress.boss_on(3)],
-		[-1, WorldProgress.BOSS_LEADER, WorldProgress.BOSS_SAINT, -1], "whose boss a map's is")
+	check_eq([WorldProgress.boss_on(Config.MAP_SURFACE), WorldProgress.boss_on(Config.MAP_DUNGEON), WorldProgress.boss_on(Config.MAP_DUNGEON2), WorldProgress.boss_on(Config.MAP_DUNGEON3)],
+		[-1, WorldProgress.BOSS_LEADER, WorldProgress.BOSS_SAINT, WorldProgress.BOSS_THIRD], "whose boss a map's is")
+	check_eq(BossSim.WHO.map(func(who: StringName) -> int: return WorldProgress.boss_on(BossSim.map_of(who))), range(WorldProgress.BOSSES), "each by its number")
 	var p: WorldProgress = WorldProgress.new()
 	p.boss3_defeated = true
 	var rev: int = p.revision
@@ -1005,8 +1006,8 @@ func _check_telegraphs_and_debris() -> void:
 	# The paladin client's killing blow.
 	var won: Dictionary[int, FightRecord] = {}
 	for who: NetSession in [r.s, pal.s, arch.s] as Array[NetSession]:
-		who.fight_won.connect(func(rec: FightRecord, saint: bool) -> void:
-			check(not saint and not won.has(who.get_instance_id()), "the leader's fight, told once")
+		who.fight_won.connect(func(rec: FightRecord, of: StringName) -> void:
+			check(of == BossSim.LEADER and not won.has(who.get_instance_id()), "the leader's fight, told once")
 			won[who.get_instance_id()] = rec)
 	f.sim.hp = 20
 	var pm: NetMember = hm(r, pal)
@@ -1601,8 +1602,8 @@ func _check_relics_at_a_leave() -> void:
 		t += 1
 	check(f.sim.alive() and impact_next(pm.player), "leave: one tick before the paladin's blow (%d ticks)" % t)
 	var told: Array[int] = [0, 0]
-	r.s.fight_won.connect(func(_rec: FightRecord, _saint: bool) -> void: told[0] += 1)
-	pal.s.fight_won.connect(func(_rec: FightRecord, _saint: bool) -> void: told[1] += 1)
+	r.s.fight_won.connect(func(_rec: FightRecord, _who: StringName) -> void: told[0] += 1)
+	pal.s.fight_won.connect(func(_rec: FightRecord, _who: StringName) -> void: told[1] += 1)
 	arch.ticking = false
 	r.host.on_peer_disconnected(arch.peer)
 	_tick(r, 1)
@@ -1645,8 +1646,8 @@ func _check_relics_at_travel() -> void:
 	_tick(r, 3)
 	check(hm(r, miner).player.vitals.life == Vitals.Life.DOWN, "travel: the miner lies there")
 	var told: Array[int] = [0, 0]
-	miner.s.fight_won.connect(func(_rec: FightRecord, _saint: bool) -> void: told[0] += 1)
-	arch.s.fight_won.connect(func(_rec: FightRecord, _saint: bool) -> void: told[1] += 1)
+	miner.s.fight_won.connect(func(_rec: FightRecord, _who: StringName) -> void: told[0] += 1)
+	arch.s.fight_won.connect(func(_rec: FightRecord, _who: StringName) -> void: told[1] += 1)
 	r.host.move_to_map(hm(r, arch), Config.MAP_SURFACE)
 	r.host.move_to_map(hm(r, cleric), Config.MAP_DUNGEON)
 	f.hit(50, r.s.local.player.get_instance_id())

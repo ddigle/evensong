@@ -121,7 +121,7 @@ func _look_for(arena: Arena, ground: Ground3D) -> void:
 					(f.cell.x + f.cell.y) % 2 != 0, near * tan(MapCam.now.angle))
 		return
 	if kind in [FLARE, BLAZE, GATHER]:
-		if arena.boss != null and not arena.boss.saint():
+		if arena.boss != null and not arena.boss.saintly():
 			_fire(arena.boss, view.boss_view if view != null else null, ground)
 		return
 	if kind == FALL:

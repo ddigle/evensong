@@ -221,6 +221,8 @@ class Fire:
 	var born: int = 0
 	## 2-3 (● R77): a pool of boss 2's fight (its scatter's, its called bloated ones'): counted for its cap, gone with the fight.
 	var saint: bool = false
+	## A fire of the demon's embers (BossFight._leave_fire): the same, among the fires.
+	var demon: bool = false
 	## The saint's breath (Breath): so many of its first ticks it only comes up and hurts nobody.
 	var rise: int = 0
 	## Talents.WIDE: how many ticks it has lost to that, and whether the clients heard of it (_tell_dry).
@@ -1074,7 +1076,7 @@ func _note_trails() -> void:
 	for h: HereticSim in heretics:
 		if h.trail == null:
 			h.trail = FoeTrail.new()
-		h.trail.note(h.pos)
+		h.trail.note(h.pos, h.facing)
 	for c: CreatureSim in hunted():
 		if c.trail == null:
 			c.trail = FoeTrail.new()
@@ -1955,7 +1957,7 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0, reels: bool = true, pi
 	casts.note(by, h)
 	if by != 0:
 		_noticed(h, by)
-	h.hurt_guarded = amount > 0 and not pierces and h.guards(_comes_from(h, by))
+	h.hurt_guarded = amount > 0 and not pierces and _guarded(h, by)
 	if h.hurt_guarded:
 		amount = maxi(amount * Config.GUARD_PCT / 100, 1)
 		add_burst(BurstKind.GUARDED, h.pos, float(Config.TILE), 0, by).aim = Combat.aim_code(Vector2(PlayerSim.facing_vector(h.facing)))
@@ -2008,6 +2010,16 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0, reels: bool = true, pi
 		h.state = HereticSim.State.HURT
 		h.state_ticks = 0
 	_sink(h)
+
+
+## Whether the horned one's shield takes the blow that lands on `h` now. A guest's blow by hand, to his side alone, as his screen has it too (FoeTrail): it turned
+## round after its attack in the time he had not seen yet, and a fifth of what he struck its back with was halved.
+func _guarded(h: HereticSim, by: int) -> bool:
+	var from: Vector2 = _comes_from(h, by)
+	if not h.guards(from):
+		return false
+	var p: Player = Creatures.player_of(by) if h.trail != null and striking in [HereticSim.Struck.BY_HAND, HereticSim.Struck.HAND_SKILL] else null
+	return p == null or not p.sees_late or h.guards(from, h.trail.looked())
 
 
 ## Where the blow that lands on `h` now comes from (INF: from nowhere, as a splash): the player `by` who strikes, the middle of a circle, the way a shot flies.
@@ -5245,17 +5257,50 @@ func _burst_bomb(f: Flask, at: Vector2) -> void:
 	shake(feet, HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px"), 0)
 
 
-## A firebomb's burning ground at `feet`.
-func _lay_fire(feet: Vector2, damage: int, ticks: int = 0) -> void:
+## The demon's embers landed at `at` (BossFight._leave_fire): a fire of its own size and time, never in the light. Returns whether it burns there.
+func lay_boss_fire(at: Vector2, radius: float, damage: int, ticks: int, interval: int) -> bool:
+	if not Config.HERETIC_ENTERS_LIGHT and in_light(at):
+		return false
+	_lay_fire(at, damage, ticks, radius, interval, true)
+	return true
+
+
+## How many of them burn now.
+func boss_fires() -> int:
+	return fires.reduce(func(n: int, fire: Fire) -> int: return n + int(fire.demon), 0)
+
+
+## They go out: all of them (the fight is over), or those with their middle within `px` of `at` (rubble came down there), which are seen going out. Returns how
+## many.
+func clear_boss_fires(at: Vector2 = Vector2.INF, px: float = 0.0) -> int:
+	var left: Array[Fire] = []
+	for fire: Fire in fires:
+		if not fire.demon or at != Vector2.INF and fire.pos.distance_to(at) > px:
+			left.append(fire)
+			continue
+		if at != Vector2.INF:
+			add_burst(BurstKind.FIRE_OUT, fire.pos, fire.radius)
+		if logging:
+			shot_events.append(NetProtocol.ground_end_of(fire, now))
+	var gone: int = fires.size() - left.size()
+	fires = left
+	if gone > 0:
+		_sync_pools()
+	return gone
+
+
+## A firebomb's burning ground at `feet`, or one of a size, an interval and a boss of its own (lay_boss_fire).
+func _lay_fire(feet: Vector2, damage: int, ticks: int = 0, radius: float = 0.0, interval: int = 0, demon: bool = false) -> void:
 	var k: StringName = HereticSim.FIREBOMB
 	var fire: Fire = Fire.new()
 	fire.id = _fx_id
 	_fx_id += 1
 	fire.pos = feet
-	fire.radius = HereticSim.kind_num(k, "fire_radius_px")
+	fire.radius = radius if radius > 0.0 else HereticSim.kind_num(k, "fire_radius_px")
 	fire.ticks = ticks if ticks > 0 else roundi(HereticSim.kind_num(k, "fire_ticks"))
-	fire.interval = roundi(HereticSim.kind_num(k, "fire_interval"))
+	fire.interval = interval if interval > 0 else roundi(HereticSim.kind_num(k, "fire_interval"))
 	fire.damage = damage
+	fire.demon = demon
 	fire.born = now
 	fires.append(fire)
 	_sync_pools()

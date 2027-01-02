@@ -50,9 +50,9 @@ func _machine(r: Rig, c: Client) -> void:
 	m.s.shrine_broken.connect(func(placeable: int, cell: Vector2i) -> void:
 		if placeable == WorldData.PLACEABLE_ASH_SHRINE_BROKEN and m.firsts.shrine_fell(cell, m.s.local.player.sim_position, m.s.world.data):
 			m.got.append(FirstDeed.SHRINES))
-	m.s.fight_won.connect(func(_rec: FightRecord, saint: bool) -> void:
+	m.s.fight_won.connect(func(_rec: FightRecord, who: StringName) -> void:
 		m.heard.append(WON)
-		if not saint and FirstDeed.won(m.s.bots.boss_here(), m.s.local.player.sim_position):
+		if who == BossSim.LEADER and FirstDeed.won(m.s.bots.boss_here(), m.s.local.player.sim_position):
 			m.got.append(FirstDeed.LEADER))
 	_all.append(m)
 

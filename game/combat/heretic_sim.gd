@@ -262,8 +262,8 @@ func deep() -> bool:
 
 ## Whether the horned one's shield is between it and what comes from `from` (px) now: the side it looks to is covered, whatever it does, but for a stun.
 ## Who strikes asks it with where his blow comes from as it lands (Arena.hit_heretic does for every blow there is).
-func guards(from: Vector2) -> bool:
-	return kind == HORNED and alive() and not stunned() and from.is_finite() and (from - pos).dot(Vector2(PlayerSim.facing_vector(facing))) > 0.0
+func guards(from: Vector2, looks: int = -1) -> bool:
+	return kind == HORNED and alive() and not stunned() and from.is_finite() and (from - pos).dot(Vector2(PlayerSim.facing_vector(facing if looks < 0 else looks))) > 0.0
 
 
 ## The horned one's attack is the heavy one (of its last, while it is at none): then attack_at is where it comes down.

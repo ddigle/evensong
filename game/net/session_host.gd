@@ -1353,7 +1353,8 @@ func _say_late(m: NetMember, why: String, slot: int = -1) -> void:
 
 ## What puts a player down (Player.felled_by), by its number in a FELLED note: only ever added to, at the end.
 const FELLED_WHYS: Array[StringName] = [&"knife", &"crossbow", &"flagellant", &"hound", &"root", &"fire_hits", &"pool_hits", &"burst_hits",
-	&"cleave", &"bolt", &"burn", &"scatter", &"cross", &"slam", &"debris", &"roof", &"horned", &"shadow", &"scorcher"]
+	&"cleave", &"bolt", &"burn", &"scatter", &"cross", &"slam", &"debris", &"roof", &"horned", &"shadow", &"scorcher",
+	&"embers", &"fan", &"crush"]
 
 
 ## By what, of the number in a FELLED note (&"": a later build's).
@@ -2403,7 +2404,7 @@ func _setup_combat() -> void:
 		views[map] = v
 	_apply_loaded_combat()  # M13b: a saved world's heretics, herd and boss, before the test flags (they go on top, like play)
 	var pillars_on: int = Config.MAP_DUNGEON2 if s.options.boss2 else Config.MAP_DUNGEON  # 2-4c: --test-pillar-hits is the saint's with --boss2
-	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2, Config.MAP_DUNGEON3]:
 		var fight: BossFight = boss_fight(map)
 		if fight == null:
 			continue
@@ -2661,7 +2662,7 @@ func _send_fights() -> void:
 static func _fights_on(a: Arena) -> Dictionary[int, FightRecord]:
 	var on: Dictionary[int, FightRecord] = {}
 	if a.boss != null and a.boss.called and a.boss.record != null and a.boss.sim.awake():
-		on[WorldProgress.BOSS_SAINT if a.boss.saint() else WorldProgress.BOSS_LEADER] = a.boss.record
+		on[a.boss.number()] = a.boss.record
 	if a.tomb != null and a.tomb.record != null and a.tomb.is_open(a):
 		on[FightRecord.TOMB] = a.tomb.record
 	return on
@@ -4481,6 +4482,7 @@ func _apply_loaded_combat() -> void:
 	WorldSave.apply_herd(herd_on(Config.MAP_SURFACE), s.loaded.herd)
 	WorldSave.apply_boss(boss_fight(), s.loaded.boss)
 	WorldSave.apply_boss(boss_fight(Config.MAP_DUNGEON2), s.loaded.boss2)  # 2-4c (a file from before it: asleep, its pillars whole)
+	WorldSave.apply_boss(boss_fight(Config.MAP_DUNGEON3), s.loaded.boss3)
 	for map: int in maps:
 		arenas[map].shot_events.clear()  # the emptying's events: nobody has joined yet
 
@@ -4521,7 +4523,7 @@ func live_world(name: String, ticks: int) -> WorldSave.Live:
 	if s.loaded != null and spread == null:
 		live.spread = s.loaded.spread  # --test-no-spread: the file's as it was
 	if s.loaded != null:
-		live.boss3 = s.loaded.boss3  # format-29: nothing here runs a third boss: the file's as it was
+		live.boss3 = s.loaded.boss3  # format-29: for a world without the third dungeon here
 	if arenas.has(Config.MAP_SURFACE):
 		live.procession = arenas[Config.MAP_SURFACE].procession.record()
 	return live  # 2-4c: the saint's BOS2 is its live fight (WorldSave.capture reads the second dungeon's arena)
@@ -4535,7 +4537,7 @@ func boss_fight(map: int = Config.MAP_DUNGEON) -> BossFight:
 
 ## 2-4c: the log tag of fight `f`'s lines ("boss" the leader's, "boss2" the saint's: offline Main's EVENSONG_BOSS / EVENSONG_BOSS2).
 static func _boss_tag(f: BossFight) -> String:
-	return "boss2" if f.saint() else "boss"
+	return "boss3" if f.id == BossSim.DEMON else "boss2" if f.saint() else "boss"
 
 
 ## After this tick's frames and arenas: every boss's log lines; a kill's relics (BossFight._give_relics put them into the host's
@@ -4554,7 +4556,7 @@ func _step_boss() -> void:
 			continue
 		_boss_kills_seen[map] = killed
 		if f.record != null and s.local != null and s.local.map_id == map:
-			s.fight_won.emit(f.record, f.saint())
+			s.fight_won.emit(f.record, f.id)
 		if f.call_won:
 			tell(NetProtocol.Note.CALL_WON, Walls.NO_CELL, 0, map, true)
 		for of: int in f.shares_left:

@@ -146,7 +146,7 @@ static var _cache: Dictionary[StringName, Texture2D] = {}
 ## Whose picture an item has that has none of its own yet.
 const BORROWED: Dictionary[StringName, StringName] = {&"ore_third": &"ore_silver", &"ingot_third": &"ingot_silver",
 	&"sword_t3": &"sword_t2", &"bow_t3": &"bow_t2", &"holy_light_t3": &"holy_light_t2", &"pickaxe_t3": &"pickaxe_t2", &"sickle_t3": &"sickle_t2",
-	&"armor_t3": &"armor_t2", &"hat_t3": &"hat_t2"}
+	&"armor_t3": &"armor_t2", &"hat_t3": &"hat_t2", &"demon_relic": &"saint_relic"}
 ## PLACEHOLDER: what is borrowed of silver has that metal red, or nobody could tell the two apart in a bag: its greys by this colour.
 const RED: Color = Color(0.98, 0.47, 0.42)
 const GREY_MOST: float = 0.3  # of saturation
