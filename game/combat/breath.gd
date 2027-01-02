@@ -4,16 +4,20 @@ extends RefCounted
 ## boils (Arena.Fire.rising: a circle fills up, as before any blow) and lies under pools for a while. Cleansed floor lies still for good, so the way to it can
 ## be opened; its death ends it. Nobody in a fight or on the ground is breathed on, and each sees one come up beside him before one can come up under him.
 ## Stepped by its arena while someone is on the map (WorldRules.setup_arena). A guest has none: he is told of the pools as of any other (Ground.BREATH).
-## Nothing is saved. Its places come from the world's seed, never from the arena's own stream.
+## Nothing is saved. Its places come from the world's seed, never from the arena's own stream. On some days it is one great circle (great_on, Arena.Fire.great).
 
 ## Once one is due, how often it looks whether there is a place for it.
 const LOOK_TICKS: int = 30
+## So many ticks before it looks it marks where everybody is: who has come GOES_PX or more since then walks (greats).
+const MARK_TICKS: int = 8
+const GOES_PX: float = 4.0
 
 ## Ticks to the next (0 and less: due).
 var wait: int = Config.BREATH_FIRST_TICKS
 var drawn: int = 0
 ## Who has seen one (by the player's instance id).
 var _saw: Dictionary[int, bool] = {}
+var _was_at: Dictionary[int, Vector2] = {}
 
 
 func step(a: Arena, players: Array[Player]) -> void:
@@ -23,18 +27,26 @@ func step(a: Arena, players: Array[Player]) -> void:
 	if WorldProgress.boss2_dead(a.data) or a.ambush != null and a.ambush.under_way() or a.tomb != null and a.tomb.fought(a, players):
 		return
 	wait -= 1
+	if posmod(wait, LOOK_TICKS) == MARK_TICKS:
+		_was_at.clear()
+		for p: Player in players:
+			_was_at[p.get_instance_id()] = p.sim_position
 	if wait > 0 or -wait % LOOK_TICKS != 0:
 		return
-	var at: Array[Vector2] = places(a, players)
+	var great: bool = a.mixed_on and great_on(a.data.world_seed, WorldProgress.of(a.data))
+	var at: Array[Vector2] = greats(a, players) if great else places(a, players)
 	if at.is_empty():
 		return
 	for spot: Vector2 in at:
-		a.add_pool(spot, Config.BREATH_POOL_PX, Config.BREATH_LIES_TICKS, Config.BREATH_INTERVAL_TICKS, Config.BREATH_DAMAGE, false, Config.BREATH_RISE_TICKS)
+		if great:
+			a.add_pool(spot, Config.BREATH_GREAT_PX, 0, Config.BREATH_INTERVAL_TICKS, Config.BREATH_GREAT_DAMAGE, false, Config.BREATH_RISE_TICKS)
+		else:
+			a.add_pool(spot, Config.BREATH_POOL_PX, Config.BREATH_LIES_TICKS, Config.BREATH_INTERVAL_TICKS, Config.BREATH_DAMAGE, false, Config.BREATH_RISE_TICKS)
 	for p: Player in players:
 		if at.any(func(spot: Vector2) -> bool: return in_view(a, p, spot)):
 			_saw[p.get_instance_id()] = true
 	drawn += 1
-	wait = Config.BREATH_EVERY_TICKS
+	wait = Config.BREATH_GREAT_EVERY_TICKS if great else Config.BREATH_EVERY_TICKS
 
 
 ## Where pools would come up now, round each player who is up and in no fight (none: nowhere).
@@ -66,6 +78,71 @@ func places(a: Arena, players: Array[Player]) -> Array[Vector2]:
 			out.append(spot)
 			n += 1
 	return out
+
+
+## Whether it comes up in one great circle today, in the world of `world_seed` and `p`: two days of it, then two of the small ones, so that the days of the
+## roaming pack (Roamers.drives_on), which go by twos, fall on both. Which two is the seed's.
+static func great_on(world_seed: int, p: WorldProgress) -> bool:
+	return p != null and p.day > 0 and posmod(p.day + hash([world_seed, "breath"]), 4) < 2
+
+
+## The middles of the great circles that would come up now, one for each player who is up and in no fight, but for who sees another's already. Who has seen none
+## yet since he came down has it beside him, and so has he with nowhere to go from one he would stand in.
+func greats(a: Arena, players: Array[Player]) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for p: Player in players:
+		if not p.vitals.alive() or in_fight(a, p) or out.any(func(o: Vector2) -> bool: return in_view(a, p, o)):
+			continue
+		var beside: Vector2 = Vector2.INF
+		for spot: Vector2 in _tainted_round(a, p):
+			var far: float = p.sim_position.distance_to(spot)
+			var under: bool = far >= Config.BREATH_GREAT_NEAR_PX and far <= Config.BREATH_GREAT_FAR_PX and _saw.has(p.get_instance_id())
+			if not under and (beside != Vector2.INF or far <= Config.BREATH_GREAT_PX + Config.TILE) or not _is_fair(a, spot, players):
+				continue
+			if under:
+				beside = spot
+				break
+			beside = spot
+		if beside != Vector2.INF:
+			out.append(beside)
+	return out
+
+
+## Whether everybody can get out of a great circle round `spot`: nobody lies in it or has seen none yet, each who stands in it has his way, and whoever walks is not
+## in it if he only goes on as he does until it is full (one ahead of him struck nearly all who did not heed it).
+func _is_fair(a: Arena, spot: Vector2, players: Array[Player]) -> bool:
+	var near: float = Config.BREATH_GREAT_PX + Config.TILE
+	for p: Player in players:
+		if p.vitals.alive() and goes_to(p).distance_to(spot) <= near and goes_to(p) != p.sim_position:
+			return false
+		if p.vitals.life == Vitals.Life.DEAD or p.sim_position.distance_to(spot) > near:
+			continue
+		if not p.vitals.alive() or not _saw.has(p.get_instance_id()) or in_fight(a, p) or not way_off(a, spot, p.sim_position):
+			return false
+	return true
+
+
+## Where `p` is when a circle that begins now is full, if he goes on as he went since the last mark; where he stands, if he does not walk.
+func goes_to(p: Player) -> Vector2:
+	var went: Vector2 = p.sim_position - _was_at.get(p.get_instance_id(), p.sim_position)
+	if went.length() < GOES_PX:
+		return p.sim_position
+	return p.sim_position + went.normalized() * Config.WALK_SPEED * Config.BREATH_RISE_TICKS / Config.NET_TICK_RATE
+
+
+## Whether the straight way from `feet` off the middle `spot` of a great circle is open to beyond its rim, no longer than from NEAR on, and leads to nobody.
+static func way_off(a: Arena, spot: Vector2, feet: Vector2) -> bool:
+	var far: float = feet.distance_to(spot)
+	if far < Config.BREATH_GREAT_NEAR_PX:
+		return false
+	var way: Vector2 = spot.direction_to(feet)
+	var px: float = far
+	while px < Config.BREATH_GREAT_PX + Config.BREATH_GREAT_ROOM_PX:
+		px += Config.TILE / 4.0
+		if not Movement.can_stand(a.data, spot + way * px):
+			return false
+	var there: Vector2 = spot + way * (Config.BREATH_GREAT_PX + Config.BREATH_GREAT_ROOM_PX)
+	return not a.heretics.any(func(h: HereticSim) -> bool: return h.alive() and h.pos.distance_to(there) <= Config.BREATH_GREAT_FOES_PX)
 
 
 ## Whether an enemy that is up and about is near `p`.
