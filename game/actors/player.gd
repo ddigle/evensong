@@ -164,7 +164,7 @@ var state_held: StringName = &""
 ## before the drink ends).
 var _shown_item: StringName = &""
 var _his_weapon: StringName = &""  # a friend's of his class, as it was last in his hand: which of its kinds it is
-var _held_before: StringName = &""  # and before that, at rest: the key that drinks brings the bottle there for as long as he drinks (seen_id)
+var told_drinks: bool = false  # and that he drinks or eats with it (PlayerState.drinks): a cast plays the same action
 ## Whether its action is a skill's (NetCombat.casts; view only: what it holds is not what is heard), and whether the swing met something when it began.
 var shown_casts: bool = false
 var shown_land: int = -1  # and then on about which of its ticks that lands
@@ -558,11 +558,9 @@ func landing_tick() -> int:
 	return _lands_at(item) if not item.is_empty() else Config.ACTION_FRAME_TICKS * 2
 
 
-## Whether he drinks or eats, as far as this machine knows: of a friend only what is in his hand, so one who may cast (Takes3D) is said to if the bottle came
-## there with it, and not if he had it in his hand before.
+## Whether he drinks or eats; of a friend that is told.
 func sips() -> bool:
-	return action_anim == Config.DRINK_ANIM and Potions.is_drink(heard_item()) \
-		and not (held_from_state and _shown_item == _held_before and Takes3D.may_cast(class_id()))
+	return action_anim == Config.DRINK_ANIM and Potions.is_drink(heard_item()) and (told_drinks or not held_from_state)
 
 
 ## Whether his weapon is out of his hands for as long as what he does lasts: he throws, drinks or eats.
@@ -1934,7 +1932,6 @@ func show_state(pos: Vector2, p_facing: int, p_walking: bool, tick: bool = false
 	action_anim = p_action if RigData.is_action(p_action) else -1
 	action_tick = p_action_tick if action_anim >= 0 else 0
 	if action_anim < 0:
-		_held_before = state_held
 		plays_nothing()
 	if not state_held.is_empty() and Gear.base(state_held) == Combat.class_weapon(class_id()):
 		_his_weapon = state_held
@@ -2045,7 +2042,7 @@ func _sync_view() -> void:
 			_let_go()
 		var shows: int = _shown_tick()
 		var f: int = shows / Config.ACTION_FRAME_TICKS
-		character.hands_lit = not Potions.is_drink(_shown_item if held_from_state else action_item)
+		character.hands_lit = not sips()
 		if _plays.is_empty() or character.tall != null:
 			character.drinks = character.tall != null and sips()
 			character.eats = character.drinks and Potions.is_food(heard_item())
