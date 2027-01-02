@@ -29,6 +29,7 @@ func run() -> Array[String]:
 	_check_rare_armour()
 	_check_deeds()
 	_check_second_tier()
+	_check_third_tier()
 	_check_everybodys()
 	_check_settled()
 	_check_tried()
@@ -79,7 +80,7 @@ static func fill(c: Collection, n: int) -> void:
 
 func _check_table() -> void:
 	var rows: Array = Config.COLLECTION_ENTRIES
-	check_eq(rows.size(), 35, "35 entries")
+	check_eq(rows.size(), 45, "35 entries, and the ten of a world with the third way down")
 	check(rows.size() <= Collection.TEST_ROWS_AT and Collection.TEST_ROWS_AT < Collection.ROWS, "the table stays below the rows of a class being tried")
 	var ids: Array[StringName] = []
 	var units: Dictionary[String, int] = {}
@@ -108,12 +109,13 @@ func _check_table() -> void:
 					"%s: a class's or everybody's, a count, its words" % id)
 			_:
 				fail("%s: an unknown rule" % id)
-	check_eq(units, {"creature": 5, "resource": 7, "achievement": 23} as Dictionary[String, int], "● the units 생물, 자원, 업적")
+	check_eq(units, {"creature": 5, "resource": 8, "achievement": 32} as Dictionary[String, int], "● the units 생물, 자원, 업적")
 	check_eq(ids, [&"hunt_hare", &"hunt_deer", &"take_lamp_fox", &"take_silver_stag", &"take_ash_owl", &"first_hide_fine", &"first_rare_essence",
 		&"hunted_ten", &"paladin_purify", &"paladin_taunt", &"paladin_elite", &"miner_dig", &"miner_iron", &"miner_slam", &"cleric_heal", &"cleric_pray",
 		&"cleric_burst", &"herbalist_gather", &"herbalist_brew", &"herbalist_throw", &"crops_reaped", &"elite_down", &"shrine_broken",
 		&"favours_done", &"star_found", &"dishes_made", &"called_down", &"paladin_cleanse", &"paladin_corrupted", &"miner_pillar", &"miner_root",
-		&"cleric_douse", &"cleric_deep_heal", &"herbalist_reap", &"herbalist_poison"] as Array[StringName], "the table")
+		&"cleric_douse", &"cleric_deep_heal", &"herbalist_reap", &"herbalist_poison", &"paladin_third", &"paladin_third_elite", &"archer_third", &"archer_third_elite",
+		&"miner_third", &"miner_third_elite", &"cleric_third", &"cleric_third_elite", &"herbalist_third", &"herbalist_third_elite"] as Array[StringName], "the table")
 	for id: String in Config.CLASSES:
 		var first: int = Array(Collection.page_rows(id)).filter(func(i: int) -> bool: return Collection.row_at(i)["tier"] == 1).size()
 		check_eq(first, 3, "docs/design/life.md 1: the %s's page has three for the first tier" % id)
@@ -883,6 +885,52 @@ func _check_second_tier() -> void:
 	for id: StringName in [&"take_silver_stag", &"take_ash_owl"] as Array[StringName]:
 		check(Collection.shut(Collection.row_of(id), 0) and not Collection.shut(Collection.row_of(id), 1), "%s: a creature that does not come yet" % id)
 	check(not Collection.shut(Collection.row_of(&"take_lamp_fox"), 0) and not Collection.shut(Collection.row_of(&"hunt_deer"), 0), "the others do")
+
+
+## The third tier's rows: two more on each class's page where there is a third way down, and not a trace of them where there is none.
+func _check_third_tier() -> void:
+	for third: bool in [false, true]:
+		var d: WorldData = open_world()
+		if third:
+			d.put_placeable(Rect2i(2, 2, 2, 2), WorldData.PLACEABLE_ENTRANCE3)
+		var c: Collection = d.collection
+		c.look_at(d)
+		check_eq([c.third, c.there_are()], [third, 45 if third else 35], "a third way down %s: so many entries" % third)
+		for id: String in [""] + Array(Config.CLASSES):
+			check_eq(c.rows_on(id).size(), 10 if id.is_empty() else 7 if third else 5, "a third way down %s: page %s" % [third, id])
+		# The captures count from the altar's second tier on, and the page's first three do as ever.
+		c.note_capture(&"lamp_fox", 1)
+		check_eq([c.progress_of(&"first_rare_essence"), c.progress_of(&"archer_third")], [1, 0], "a capture before the second tier")
+		c.note_capture(&"lamp_fox", 2)
+		check_eq([c.progress_of(&"first_rare_essence"), c.progress_of(&"archer_third")], [2, int(third)], "a third way down %s: and after it" % third)
+		# What is done below counts below.
+		for map: int in [Config.MAP_DUNGEON2, Config.MAP_DUNGEON3]:
+			for row: Dictionary in Config.COLLECTION_ENTRIES:
+				if row.get("at", -1) == Config.MAP_DUNGEON3:
+					var page: String = row["page"]
+					var what: StringName = row["what"]
+					c.did(page, what, 2, 0, map, 2)
+		for id: StringName in [&"paladin_third", &"paladin_third_elite", &"archer_third_elite", &"miner_third", &"cleric_third", &"herbalist_third"] as Array[StringName]:
+			check_eq(c.progress_of(id), 2 if third else 0, "a third way down %s: %s, counted there alone" % [third, id])
+		c.did("miner", &"dig", 298, 0, Config.MAP_DUNGEON3, 2)
+		check_eq([c.has(&"miner_third"), c.page_count("miner")], [third, int(third)], "a third way down %s: registered, on his page" % third)
+	# A swing of his pickaxe down there is one of them.
+	var below: WorldData = cave(2, 0)
+	below.map_id = Config.MAP_DUNGEON3
+	var col: Collection = Collection.new()
+	below.collection = col
+	col.third = true
+	for k: int in 8:
+		for e: EditLog.WorldEdit in Mining.strike(below, Arena.spawn_feet(Vector2i(5, 6)), "miner", Inventory.new(), Vector2i(5, 5)).edits:
+			EditLog.apply_to_data(below, e)
+	check(col.progress_of(&"miner_third") > 0 and col.progress_of(&"miner_third") == col.progress_of(&"miner_dig"), "what he mined there")
+	# The cards: shut until the altar is there, the captures' with from when.
+	for id: StringName in [&"miner_third", &"archer_third"] as Array[StringName]:
+		var row: Dictionary = Collection.row_of(id)
+		check(Collection.shut(row, 1) and not Collection.shut(row, 2), "%s: shut until tier 2" % id)
+		check(InfoCard.of_entry(row, col, 1).says(NamesKo.entry_shut(row)) and InfoCard.of_entry(row, col, 2).says(NamesKo.entry_how(row)), "%s: its card" % id)
+	check(NamesKo.entry_shut(Collection.row_of(&"archer_third")).contains("2단계"), "the captures': from when")
+	check(CollectionPanel.has_heading("miner") and not CollectionPanel.has_heading("miner", true), "no room for the heading over two rows of cells")
 
 
 ## Everybody's page: whoever does it, and what the world itself shows was done.

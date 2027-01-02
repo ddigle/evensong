@@ -1519,6 +1519,8 @@ func _keep_collection(data: WorldData) -> void:
 		collection = data.collection if data.collection != null else Collection.new()
 		collection.take_fresh()  # what came with the welcome's snapshot is no news; the message after it tells what is
 		collection.counts_here = false
+	if data.map_id == Config.MAP_SURFACE:
+		collection.look_at(data)
 	data.collection = collection
 
 
@@ -1592,7 +1594,7 @@ func on_world_rows(payload: PackedByteArray) -> void:
 	var at: int = collection.count()
 	var fresh: Array[StringName] = collection.take_fresh()
 	if not fresh.is_empty():
-		s.log_event("collection", "entries=%s count=%d/%d kills=%d" % [",".join(fresh), at, Collection.total(), c.kills])
+		s.log_event("collection", "entries=%s count=%d/%d kills=%d" % [",".join(fresh), at, collection.there_are(), c.kills])
 	_tell_collection()
 	_fill_choice()
 	if s.local != null and rows_msgs > 1:

@@ -163,6 +163,10 @@ const ENTRIES: Dictionary[StringName, String] = {
 	&"star_found": "별똥별", &"dishes_made": "음식 셋", &"called_down": "다시 부른 보스",
 	&"paladin_cleanse": "정화 열두 번", &"paladin_corrupted": "타락한 정예 셋", &"miner_pillar": "기둥 셋", &"miner_root": "뿌리 열",
 	&"cleric_douse": "불과 웅덩이 서른", &"cleric_deep_heal": "깊은 곳의 치유", &"herbalist_reap": "작물 마흔 칸", &"herbalist_poison": "독에 쓰러진 열",
+	# 임시, as the third dungeon's name (BELOW)
+	&"paladin_third": "갈라진 땅의 도발", &"archer_third": "포획 열 번", &"miner_third": "갈라진 땅 삼백 칸", &"cleric_third": "갈라진 땅의 치유",
+	&"herbalist_third": "갈라진 땅의 투척", &"paladin_third_elite": "갈라진 땅의 정예", &"archer_third_elite": "갈라진 땅의 정예",
+	&"miner_third_elite": "갈라진 땅의 정예", &"cleric_third_elite": "갈라진 땅의 정예", &"herbalist_third_elite": "갈라진 땅의 정예",
 	&"thief_run": "연계 다섯 번", &"thief_behind": "파고들기 서른", &"thief_finish": "마무리 열",
 }
 const PAGE_ALL: String = "공용"
@@ -207,11 +211,22 @@ const ENTRY_HOW: Dictionary[String, String] = {
 const ENTRY_SHUT: String = "아직 열리지 않은 곳의 일입니다"
 ## And of a creature that comes from an altar tier on. PROVISIONAL words.
 const ENTRY_NOT_YET: String = "제단이 {tier}단계가 되면 들에 나타납니다"
+const ENTRY_AFTER: String = "제단이 {tier}단계가 된 뒤부터 셉니다"
 ## By what is done, or a row's own by its id.
 const DEEDS: Dictionary[StringName, String] = {
 	&"paladin_corrupted": "타락한 던전에서 {paladin}이 때리거나 도발한 정예 {need}명이 쓰러집니다. 누가 쓰러뜨려도 됩니다.",
 	&"cleric_deep_heal": "타락한 던전에서 {cleric}가 치유와 축복으로 체력을 {need} 되돌립니다.",
 	&"herbalist_reap": "{herbalist}가 밭에서 익은 작물을 {need}칸 거둡니다.",
+	&"paladin_third": "갈라진 땅에서 {paladin}이 적 {need}명을 도발합니다. 같은 적은 한 번만 셉니다.",
+	&"archer_third": "제단이 {after}단계가 된 뒤에 {archer}가 올가미로 희귀 생물을 {need}번 잡습니다. 같은 종류도 됩니다.",
+	&"miner_third": "갈라진 땅에서 {miner}가 바위와 광석을 {need}칸 캡니다.",
+	&"cleric_third": "갈라진 땅에서 {cleric}가 치유와 축복으로 체력을 {need} 되돌립니다.",
+	&"herbalist_third": "갈라진 땅에서 {herbalist}가 던진 약제로 적이나 동료를 {need}번 맞힙니다. 적은 저마다 한 번만, 동료는 맞을 때마다 셉니다.",
+	&"paladin_third_elite": "갈라진 땅에서 {paladin}이 때리거나 도발한 정예 {need}명이 쓰러집니다. 누가 쓰러뜨려도 됩니다.",
+	&"archer_third_elite": "갈라진 땅에서 {archer}가 맞힌 정예 {need}명이 쓰러집니다. 누가 쓰러뜨려도 됩니다.",
+	&"miner_third_elite": "갈라진 땅에서 {miner}가 때린 정예 {need}명이 쓰러집니다. 누가 쓰러뜨려도 됩니다.",
+	&"cleric_third_elite": "갈라진 땅에서 {cleric}가 때린 정예 {need}명이 쓰러집니다. 누가 쓰러뜨려도 됩니다.",
+	&"herbalist_third_elite": "갈라진 땅에서 {herbalist}가 때린 정예 {need}명이 쓰러집니다. 누가 쓰러뜨려도 됩니다.",
 	&"cleanse": "{paladin}이 오염된 땅이나 웅덩이를 {need}번 정화합니다. 한 번에 넓게 해도 한 번입니다. 월드에 오염이 더 없으면 다 한 것으로 칩니다.",
 	&"pillar": "{miner}가 보스 방의 금 간 기둥을 {need}개 무너뜨립니다.",
 	&"root": "타락한 던전에서 {miner}가 뿌리 아가리 {need}마리를 곡괭이로 파냅니다. 같은 것은 한 번만 셉니다.",
@@ -451,12 +466,12 @@ static func entry(id: StringName) -> String:
 const SOLD_OUT: String = "다 팔렸습니다"
 
 
-## The note of entries `ids`, new in the collection, which has `at` with them: of several the first by name, "컬렉션 5/84 · 첫 정예 외 둘". The numbers
+## The note of entries `ids`, new in the collection, which has `at` of `of` with them: of several the first by name, "컬렉션 5/84 · 첫 정예 외 둘". The numbers
 ## stand by the collection's name: behind the entry's they read as so many of that beast.
-static func entries_new(ids: Array[StringName], at: int) -> String:
+static func entries_new(ids: Array[StringName], at: int, of: int) -> String:
 	var more: int = ids.size() - 1
 	var what: String = entry(ids[0]) + (" 외 " + (PEOPLE[more - 1] if more <= PEOPLE.size() else str(more)) if more > 0 else "")
-	return "컬렉션 %d/%d · %s" % [at, Collection.total(), what]
+	return "컬렉션 %d/%d · %s" % [at, of, what]
 
 
 ## 2-3: how the collection entry of Config row `row` is registered.
@@ -465,6 +480,7 @@ static func entry_how(row: Dictionary) -> String:
 	var text: String = DEEDS.get(row["id"], DEEDS.get(row["what"], "")) if how == "deed" else ENTRY_HOW.get(how, "")
 	var f: Dictionary = facts()
 	f["need"] = row["count"]
+	f["after"] = row.get("after", 0)
 	return text.format(f)
 
 
@@ -1533,6 +1549,8 @@ static func beast_came(kind: StringName) -> String:
 
 static func entry_shut(row: Dictionary) -> String:
 	var what: StringName = row["what"]
+	if row.has("after"):
+		return ENTRY_AFTER.format({"tier": row["after"]})
 	return ENTRY_NOT_YET.format({"tier": Creatures.tier_of(what)}) if row["unit"] == "creature" else ENTRY_SHUT
 
 
