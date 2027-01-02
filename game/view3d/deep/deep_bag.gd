@@ -70,10 +70,10 @@ func is_empty() -> bool:
 	return at.is_empty()
 
 
-## The mesh of it; null: nothing was laid.
-func mesh() -> ArrayMesh:
+## The mesh of it, or one more surface of `m`; null: nothing was laid.
+func mesh(m: ArrayMesh = null) -> ArrayMesh:
 	if at.is_empty():
-		return null
+		return m
 	var a: Array = []
 	a.resize(Mesh.ARRAY_MAX)
 	a[Mesh.ARRAY_VERTEX] = at
@@ -83,6 +83,6 @@ func mesh() -> ArrayMesh:
 	a[Mesh.ARRAY_COLOR] = tint
 	if not index.is_empty():
 		a[Mesh.ARRAY_INDEX] = index
-	var m: ArrayMesh = ArrayMesh.new()
+	m = ArrayMesh.new() if m == null else m
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 	return m

@@ -117,7 +117,7 @@ func _check_heavy() -> void:
 	for i: int in 4:
 		p.vitals.hp = Config.PLAYER_HP_MAX
 		blows.append(_till_blow(a, h, p))
-	check_eq(blows, [16, 26, 16, 16] as Array[int], "the second of every three is the heavy one")
+	check_eq(blows, [26, 16, 26, 16] as Array[int], "its first, and every other after it, is the heavy one")
 	# It stands long after, and looks where it looked.
 	var heavy: HereticSim = a.spawn_heretic(C.feet(Vector2i(8, 10)), HereticSim.HORNED)
 	heavy.state = HereticSim.State.ATTACK
@@ -127,7 +127,6 @@ func _check_heavy() -> void:
 	var b: Arena = K.kind_arena(d)
 	var q: Player = _player(d, C.feet(Vector2i(20, 10)))
 	var s: HereticSim = b.spawn_heretic(q.sim_position + Vector2(18, 0), HereticSim.HORNED)
-	s.swings = 1
 	var all: Array[Player] = [q]
 	for i: int in 200:
 		b.step(all)
@@ -148,7 +147,6 @@ func _check_one_heavy_at_a_time() -> void:
 	var p: Player = _player(d, C.feet(Vector2i(20, 10)))
 	for side: int in [-1, 1]:
 		var h: HereticSim = a.spawn_heretic(p.sim_position + Vector2(18 * side, 0), HereticSim.HORNED)
-		h.swings = 1
 	var both: int = 0
 	var any: int = 0
 	for i: int in 900:
@@ -298,7 +296,6 @@ func _check_elites() -> void:
 			var a: Arena = K.kind_arena(d)
 			var p: Player = _player(d, C.feet(Vector2i(20, 10)))
 			var h: HereticSim = a.spawn_heretic(p.sim_position + Vector2(18, 0), kind, elite)
-			h.swings = 1
 			var blows: int = 0
 			var stops: bool = false
 			for i: int in 400:
@@ -329,8 +326,8 @@ func _check_drops() -> void:
 		var got: Dictionary[StringName, int] = {}
 		for e: EditLog.WorldEdit in a.step([] as Array[Player]):
 			got[e.drop.item] = e.drop.count
-		var right: bool = got.has(&"money") and got[&"money"] == 28 and got.has(&"ore_third") and got[&"ore_third"] == 1 and got.size() == 3
-		check(right, "an elite %s leaves 28 coins, an ore and a crystal: %s" % [kind, got])
+		var right: bool = got.has(&"money") and got[&"money"] == 26 and got.has(&"ore_third") and got[&"ore_third"] == 1 and got.size() == 3
+		check(right, "an elite %s leaves 26 coins, an ore and a crystal: %s" % [kind, got])
 
 
 ## The picture warns of each where it comes down, filling up to the tick it does.
