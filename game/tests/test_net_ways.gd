@@ -7,8 +7,54 @@ func run() -> Array[String]:
 	var was: MapCam = MapCam.now
 	MapCam.now = MapCam.new(30.0, 28.0, 1.0, 1.0, 0.6, MapCam.SHARE).turned_by(1)
 	await _check_ways()
+	await _check_turned_dashes()
 	MapCam.now = was
 	return failures
+
+
+## A guest whose keys come and go round his Space: his dash turns the same on his machine and on the host's, however long the way and however unevenly his frames come
+## (`bunch`: that many ticks' at once), and nothing of it is set right.
+func _check_turned_dashes() -> void:
+	for row: Array in [[0, 1], [3, 1], [8, 1], [3, 4], [5, 10]]:
+		var bunch: int = row[1]
+		var r: Rig = _rig(HERB)
+		r.delay = row[0]
+		await await_frames(1)
+		var c: Client = _join(r, 101, "paladin", Arena.spawn_feet(south_of_altar(r, 6)))
+		var m: NetMember = hm(r, c)
+		var home: Vector2 = m.player.sim_position
+		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+		rng.seed = 7
+		var turned: int = 0
+		var most: int = 0
+		var p: Prediction = c.s.client.prediction
+		var wrong: int = 0
+		for dash: int in 30:
+			m.player.teleport(home)
+			m.player.vitals.stamina = Config.STAMINA_MAX
+			c.action = null
+			_tick(r, 50 + 2 * r.delay + bunch)
+			var was: int = p.corrections + p.facing_corrections + p.vitals_corrections  # of putting him back there
+			var began: Vector2i = Vector2i.ZERO
+			for t: int in Config.DASH_TICKS + 4:
+				var way: Vector2i = Aim.SECTOR_OFFSETS[rng.randi() % 8]
+				c.action = _aim(way, c.s.local.player.sim_position, false)
+				c.action.dir = way if rng.randf() < 0.8 else Vector2i.ZERO
+				c.action.dash = t == 0
+				_tick(r)
+				for u: Array in r.up:
+					var due: int = u[0]
+					u[0] = ceili(due / float(bunch)) * bunch
+				var v: Vitals = c.s.local.player.vitals
+				began = v.dash_dir if t == 0 else began
+				most = maxi(most, v.dash_turns)
+				turned += int(t == Config.DASH_TURN_TICKS and v.dash_dir != began)
+			c.action = null
+			_tick(r, 20 + 2 * r.delay + bunch)
+			wrong += p.corrections + p.facing_corrections + p.vitals_corrections - was
+			check(c.s.local.player.sim_position.distance_to(m.player.sim_position) < 0.01, "%s, dash %d: he ends where the host has him" % [row, dash])
+		check(turned > 15 and most == Vitals.DASH_TURNS, "%s: they did turn (%d of 30, at most %d times)" % [row, turned, most])
+		check_eq(wrong, 0, "%s: nothing to set right" % [row])
 
 
 ## The mouse on the way `to` from `at`, and a press there or not.

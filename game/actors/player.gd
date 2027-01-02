@@ -1941,8 +1941,7 @@ func set_world(p_data: WorldData, feet: Vector2) -> void:
 	action_tick = 0
 	walking = false
 	facing = RigData.Dir.SOUTH
-	vitals.dash_ticks = 0
-	vitals.dash_dir = Vector2i.ZERO
+	vitals.end_dash()
 	channel_tick = 0  # M5b: another map ends a purification channel
 	clear_input_buffer()  # 2-1b: a press held for the old map starts nothing on this one
 	strokes = Strokes.new()
