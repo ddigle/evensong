@@ -713,11 +713,10 @@ func _check_main_many() -> void:
 	key.pressed = true
 	main._crafting_input(key)
 	check_eq(inv.count_of(ore.item), 3 * ore.count, "Enter: one")
-	var f: InputEventAction = InputEventAction.new()
-	f.action = &"interact"
-	f.pressed = true
-	main._crafting_input(f)
-	check_eq(inv.count_of(ore.item), 2 * ore.count, "F: one")
+	key.physical_keycode = KEY_SPACE
+	main._crafting_input(key)
+	check_eq(inv.count_of(ore.item), 2 * ore.count, "Space: one")
+	key.physical_keycode = KEY_ENTER
 	key.shift_pressed = true
 	main._crafting_input(key)
 	check_eq(inv.count_of(ore.item), 0, "Shift+Enter: the two left")

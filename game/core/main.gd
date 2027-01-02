@@ -51,7 +51,7 @@ extends Node2D
 ## M6a (offline; in a session crafting, drinking, throwing and effects stay off until M6b, M3a / M4a style):
 ## Tab next to a station (the alchemy table, items/crafting.gd, Config.STATION_REACH_TILES) opens the crafting
 ## panel (ui/crafting_panel.gd) with the inventory and makes the player stand (Player.ui_locked); W / S or the
-## arrows pick a row, F or Enter (or a click) crafts it, Tab or Esc closes it; walking away, going down or
+## arrows pick a row, Space or Enter (or a click) crafts it, F, Tab or Esc closes it; walking away, going down or
 ## another map closes it too. Away from a station Tab shows the inventory as before. The alchemy table is
 ## placed like a torch (--give=alchemy_table, WorldItems.place with the bodies around). A potion's effect frame
 ## (Player.action_impact with a potion) drinks it (Potions.apply), a throw's release frame lets the bottle go
@@ -8849,9 +8849,11 @@ func _crafting_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"move_down"):
 		hud.crafting.move_selection(1)
 	elif event.is_action_pressed(&"toggle_inventory") or event.is_action_pressed(&"ui_cancel") \
-			or event.is_action_pressed(&"craft_hand"):  # before Enter, which either may be bound to
+			or event.is_action_pressed(&"craft_hand") or _interacts(event):  # before Enter, which any may be bound to
 		close_crafting()
-	elif (event.is_action_pressed(&"interact") and not event is InputEventMouseButton) or _is_enter(event):  # a click counts where it lands
+	elif _is_space(event) and _hunted():
+		close_crafting()  # he means to dash, and the window has him stand: nothing is spent by it, and the next press dashes
+	elif _is_enter(event) or _is_space(event):
 		hud.hover_at(Hud.NOWHERE)  # the card is the row's, and why not if it is refused
 		if event is InputEventWithModifiers and (event as InputEventWithModifiers).shift_pressed:
 			craft_many(hud.crafting.selected)
@@ -8870,6 +8872,24 @@ func _crafting_input(event: InputEvent) -> void:
 static func _interacts(event: InputEvent) -> bool:
 	var click: InputEventMouseButton = event as InputEventMouseButton
 	return event.is_action_pressed(&"interact") and (click == null or click.button_index != MOUSE_BUTTON_LEFT)
+
+
+## The space bar makes too, for the left hand (GameSettings.space_free).
+static func _is_space(event: InputEvent) -> bool:
+	return GameSettings.is_space(event) and event.is_pressed() and not event.is_echo() and GameSettings.space_free()
+
+
+## Whether a foe is after somebody near the local player (Meal.foes_by). A guest is not told whom one is after: there any that is near.
+func _hunted() -> bool:
+	if not _in_session():
+		var a: Arena = arenas.get(current_map)
+		return Meal.foes_by(player, a)
+	var b: BossFight = boss_fight()
+	return _foe_near() or b != null and b.sim != null and b.sim.awake()
+
+
+func _foe_near() -> bool:
+	return heretics_on(current_map).any(func(at: Vector2) -> bool: return at.distance_to(player.sim_position) <= Config.MEAL_FOE_TILES * Config.TILE)
 
 
 static func _is_enter(event: InputEvent) -> bool:
@@ -9255,8 +9275,7 @@ func _await_suit() -> void:
 	elif chest_open() and _in_session():
 		var why: String = Suit.refusal(player)
 		if why.is_empty():  # a guest is not told whom a foe is after
-			var near: bool = heretics_on(current_map).any(func(at: Vector2) -> bool: return at.distance_to(player.sim_position) <= Config.MEAL_FOE_TILES * Config.TILE)
-			why = Suit.WHY_FOES if near else Suit.WHY_NOTHING
+			why = Suit.WHY_FOES if _foe_near() else Suit.WHY_NOTHING
 		_say_at_chest(why)
 
 
