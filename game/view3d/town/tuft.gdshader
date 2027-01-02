@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode ambient_light_disabled, cull_disabled, specular_disabled;
 #include "cam.gdshaderinc"
+#include "res://view3d/gale.gdshaderinc"
 #include "told.gdshaderinc"
 uniform vec3 sky_a = vec3(0.0);
 uniform vec3 sky_b = vec3(0.0);
@@ -15,7 +16,7 @@ void vertex() {
 	q = INSTANCE_CUSTOM;
 	vec3 o = MODEL_MATRIX[3].xyz;
 	float up = VERTEX.y;
-	VERTEX.x += up * up * 0.22 * sin(town_clock * 1.9 - o.x * 0.9 + q.y * 2.0);
+	VERTEX.x += up * up * 0.22 * (sin(town_clock * 1.9 - o.x * 0.9 + q.y * 2.0) + 2.0 * windy() * bent(o.xz, TIME));
 	NORMAL = vec3(0.0, 1.0, 0.0);
 }
 void fragment() {

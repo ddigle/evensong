@@ -80,7 +80,7 @@ void vertex() {
 	VERTEX.y -= 0.65 * north * smoothstep(3.4, 4.8, by_look(at.xz - FEET.xz).y);    // past the village's north edge: the brush that is a blur at the picture's foot stands lower
 	float phase = at.x * 0.36 + at.z * 0.2 + fract(sin(dot(at.xz, vec2(12.99, 78.23))) * 43758.5) * 0.9;
 	float gust = 0.72 + 0.28 * sin(town_clock * 0.61 - at.x * 0.16 - at.z * 0.05);    // one breath that runs over the meadow from left to right
-	float push = sin(town_clock * 2.244 - phase) * 0.5 * gust + sin(town_clock * 5.1 + phase * 7.0) * 0.08 * (1.0 + 2.0 * gale) + 1.5 * bent(at.xz, TIME);
+	float push = sin(town_clock * 2.244 - phase) * 0.5 * gust + sin(town_clock * 5.1 + phase * 7.0) * 0.08 * (1.0 + 2.0 * gale * windy()) + 1.5 * windy() * bent(at.xz, TIME);
 	VERTEX.x += sway * own.x * push * pow(top, 1.4) / size.x * sign(MODEL_MATRIX[0].x);    // dots; mirrored cards bend the same way
 	if (own.y > 0.05) {
 		vec3 from = at - MAIN_CAM_INV_VIEW_MATRIX[3].xyz;

@@ -29,7 +29,7 @@ const BURSTS: Dictionary[int, Array] = {
 	Arena.BurstKind.ROCKS: [&"rocks_land"], Arena.BurstKind.CRUSH: [&"crush"], Arena.BurstKind.HEAVY: [&"heavy"],
 	Arena.BurstKind.SWEEP: [&"sweep"], Arena.BurstKind.SHIELD_BREAK: [&"shield_break"], Arena.BurstKind.FIRE_OUT: [&"fire_out"],
 	Arena.BurstKind.DAZE: [&"daze"], Arena.BurstKind.POOL_CLEAN: [&"pool_clear", &"pool_clear_big"],
-	Arena.BurstKind.BODY_BURST: [&"burst"], Arena.BurstKind.ROOT_DUG: [&"root_dug"],
+	Arena.BurstKind.BODY_BURST: [&"burst"], Arena.BurstKind.ROOT_DUG: [&"root_dug"], Arena.BurstKind.BREATH: [&"burst"],
 }
 ## Strip -> [what of it is on the ground, a strip of its own; how far along the aim the blow lands (px, as drawn)]. CombatView shows that one on the
 ## ground layer, under everybody and never turned, and sorts the burst itself by where it lands (a blow struck north is behind the striker). The split

@@ -72,7 +72,7 @@ void vertex() {
 	middle = floor((m.xy / m.w * 0.5 + 0.5) * VIEWPORT_SIZE);
 #ifdef BURNS
 	float by = floor(TIME * 10.5) / 10.5;    // as often as its pictures change
-	blown = (own.x > 7.5 && own.x < 15.5) || own.x > 79.5 ? 0.0 : bent(MODEL_MATRIX[3].xz, by) * (1.0 + 0.25 * sin(by * 7.0 + MODEL_MATRIX[3].x * 3.0));
+	blown = (own.x > 7.5 && own.x < 15.5) || own.x > 79.5 ? 0.0 : windy() * bent(MODEL_MATRIX[3].xz, by) * (1.0 + 0.25 * sin(by * 7.0 + MODEL_MATRIX[3].x * 3.0));
 	if (own.w > 0.5) {
 		vec3 foot = MODEL_MATRIX[3].xyz - (vec3(look_turn.x, 0.0, look_turn.y) * own.z + vec3(0.0, own.w / sqrt(1.0 - look_sine * look_sine), 0.0)) / (dots * 16.0);
 		vec4 f = PROJECTION_MATRIX * VIEW_MATRIX * vec4(foot, 1.0);

@@ -14,8 +14,9 @@ const UP: Dictionary[String, Array] = {"no_circle": [IRON, {&"crystal_ice": 1}, 
 	"one": [IRON, {&"crystal_ice": 1}, true], "buy": [IRON, {&"crystal_ice": 1, &"money": 34}, true], "both": [IRON, {&"crystal_ice": 2}, true],
 	"move": [IRON, {&"pickaxe_t1_ice": 1, &"pickaxe_t2": 1}, true]}
 const BELOW: Dictionary[String, Array] = {"weapon": [IRON, {&"ore_silver": 1}, true], "armour": [IRON, {&"pickaxe_t2": 1, &"ore_silver": 3}, true],
-	"hat": [IRON, {&"pickaxe_t2": 1, &"armor_t2": 1, &"ore_silver": 2}, true], "both": [SILVER, {&"crystal_ice": 2}, true], "elites": [SUIT, {}, true]}
-const AFTER: Dictionary[String, Array] = {"armour": [IRON, {&"pickaxe_t2": 1, &"ore_silver": 4}, true], "both": [SILVER, {&"crystal_ice": 2}, true],
+	"suit": [IRON, {&"pickaxe_t2": 1, &"ore_silver": 6}, true], "hat": [IRON, {&"pickaxe_t2": 1, &"armor_t2": 1, &"ore_silver": 2}, true], "both": [SILVER, {&"crystal_ice": 2}, true], "elites": [SUIT, {}, true]}
+const AFTER: Dictionary[String, Array] = {"short": [IRON, {&"pickaxe_t2": 1, &"ore_silver": 3}, true], "armour": [IRON, {&"pickaxe_t2": 1, &"ore_silver": 4}, true],
+	"suit": [IRON, {&"pickaxe_t2": 1, &"ore_silver": 6}, true], "both": [SILVER, {&"crystal_ice": 2}, true],
 	"save": [SUIT, {&"money": 14}, true], "name": [SUIT, {&"money": 50}, true], "talent": [SUIT, {&"money": 50, &"crystal_fire": 2, &"ingot_silver": 1}, true]}
 const SUIT: Dictionary = {&"pickaxe_t2_ice": 1, &"armor_t2": 1, &"hat_t2": 1}
 ## The elites felled by then.

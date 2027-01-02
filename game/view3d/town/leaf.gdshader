@@ -98,7 +98,7 @@ void vertex() {
 	UV = (r.xy + vec2(p.x * fl + 0.5, 0.5 - p.y) * r.zw) / sheet;
 	vec2 o = p * r.zw / 32.0 * vec2(MODEL_MATRIX[0].x, MODEL_MATRIX[1].y);
 	float ph = fract(at.x * 7.31 + at.y * 3.17);
-	float w = sin(town_clock * 2.244 - at.x * 0.36 + ph * 1.6) + 0.3 * sin(town_clock * 5.1 + ph * 6.28) * (1.0 + gale) + 2.5 * bent(at.xz, TIME);
+	float w = sin(town_clock * 2.244 - at.x * 0.36 + ph * 1.6) + 0.3 * sin(town_clock * 5.1 + ph * 6.28) * (1.0 + gale * windy()) + 2.5 * windy() * bent(at.xz, TIME);
 	off = COLOR;
 	cu = INSTANCE_CUSTOM;
 	wp = at + INV_VIEW_MATRIX[0].xyz * (o.x + w * sway) + INV_VIEW_MATRIX[1].xyz * o.y;

@@ -20,7 +20,7 @@ void vertex() {
 	vec2 veil_q = house_veil(MODEL_MATRIX, VERTEX); fore = max(fore, house_gone(c + vec3(0.0, UV2.x, 0.0), CAMERA_POSITION_WORLD, veil_q.x, veil_q.y));
 	c.y += UV2.x + age * (2.5 + 0.4 * luck);
 	c.x += (0.25 + 0.75 * age) * (0.75 + 0.25 * luck) * age + 0.30 * sin(town_clock * 0.5 + age * 6.0) * age + 0.16 * (luck - 0.5);
-	c.xy += gale * age * vec2(1.3 + 0.5 * front_at(c.xz, TIME), -0.5);    // PROVISIONAL (by eye)
+	c.xy += windy() * gale * age * vec2(1.3 + 0.5 * front_at(c.xz, TIME), -0.5);    // PROVISIONAL (by eye)
 	wide = mix(0.30, 1.20, pow(age, 0.7)) * (0.8 + 0.4 * luck) * (1.0 + 0.2 * soot);
 	vec2 q = vec2(UV.x * 2.0 - 1.0, 1.0 - UV.y * 2.0) * 0.5 * wide;
 	vec3 w = c + INV_VIEW_MATRIX[0].xyz * q.x + INV_VIEW_MATRIX[1].xyz * q.y;

@@ -132,6 +132,17 @@ func _check_sack(a: Arena, view: CombatView, ground: Ground3D, look: MapCam) -> 
 		if not heaps.broken.is_empty():
 			far.append((heaps.broken[0].origin - ground.at(slam.pos)).slide(Vector3.UP).length() * Config.TILE)
 	check(not look.dotted or far[0] > 15.0 and far[0] < far[1] and far[1] < far[2] and far[2] < slam.radius, "out to its circle and no farther (%s)" % [far])
+	a.boss.flashes.clear()
+	var like: Array[float] = []
+	var breath: Arena.Burst = a.add_burst(Arena.BurstKind.BREATH, slam.pos, slam.radius)
+	for age: int in [0, 4, Config.SKILL_BURST_TICKS - 1]:
+		breath.age = age
+		heaps.follow(a, ground)
+		if not heaps.broken.is_empty():
+			like.append((heaps.broken[0].origin - ground.at(slam.pos)).slide(Vector3.UP).length() * Config.TILE)
+	check(Burst3D.has(Arena.BurstKind.BREATH) == look.dotted and like.size() == far.size() and range(far.size()).all(func(i: int) -> bool: return absf(like[i] - far[i]) < 0.1),
+		"its breath's great circle lands as that does (%s)" % [like])
+	a.bursts.erase(breath)
 	heaps.get_parent().remove_child(heaps)
 	heaps.free()
 	a.boss = null
