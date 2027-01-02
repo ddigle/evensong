@@ -16,6 +16,7 @@ func run() -> Array[String]:
 		check(DeepFloor.RELICS.has(number), "picture %d of the buried room is something here" % number)
 	_check_last_dug()
 	_check_before()
+	_check_heaps()
 	_check_by_fire()
 	_check_faces()
 	for map: int in MAPS:
@@ -1003,6 +1004,61 @@ func _check_before() -> void:
 					wrong[near] += int(shown < 0.5 if near else shown > 0.01)
 		check(n[true] > 200 and n[false] > 200, "map %d: rock before a room and rock that is before none (%s)" % [map, n])
 		check_eq(wrong, {true: 0, false: 0} as Dictionary[bool, int], "map %d: the one that stays in the dark, and the other that does not" % map)
+
+
+## Ore in rock that shows who looks none of its faces lies in a heap on the edge one sees, with the ground turned: where the floor is to its north, and where it is to its west.
+func _check_heaps() -> void:
+	var eye: Vector3 = MapCam.MA.back()
+	for map: int in [MAPS[0], MAPS[1], Config.MAP_DUNGEON3] as Array[int]:
+		var data: WorldData = _dungeon(map, 8)
+		var plan: DeepPlan = DeepPlan.new(data, null, DeepPlan.Buried.new())
+		if plan.third:
+			continue    # among its columns they lie otherwise: test_deep_third.gd
+		plan.turned = true
+		var shape: DeepShape = DeepShape.new(plan, Image.create_empty(256, 256, false, Image.FORMAT_RGBA8))
+		shape.measure()
+		var all: Rect2i = Rect2i(Vector2i.ZERO, plan.size)
+		shape.swell(all)
+		shape.lay(all, false)
+		var heaps: Vector2i = Vector2i.ZERO    # with the floor to the north of them, to the west
+		var few: int = 0
+		var askew: int = 0
+		var off: int = 0
+		var hidden: int = 0
+		var elsewhere: int = 0
+		for y: int in plan.size.y:
+			for x: int in plan.size.x:
+				if plan.ore(x, y) == 0:
+					continue
+				var cut: DeepCut = DeepCut.new(plan, shape)
+				DeepVeins.new(cut).on_top(x, y, shape.tops(x, y))
+				var lumps: Array[PackedVector3Array] = []
+				for i: int in range(0, cut.cards.at.size(), 4):
+					var q: PackedVector3Array = cut.cards.at.slice(i, i + 4)
+					if absf(q[0].y - q[1].y) < 0.001 and absf(q[2].x - q[1].x) + absf(q[2].z - q[1].z) < 0.001:
+						lumps.append(q)
+				var back: bool = plan.rock(x + 1, y) and plan.rock(x, y + 1)
+				if not back or plan.rock(x - 1, y) and plan.rock(x, y - 1):
+					elsewhere += int(lumps.size() > (3 if plan.rock(x, y + 1) and not plan.rock(x, y - 1) else 2))
+					continue
+				heaps += Vector2i(0, 1) if plan.rock(x, y - 1) else Vector2i(1, 0)
+				few += int(lumps.size() < 3)
+				var seen: int = 0
+				for q: PackedVector3Array in lumps:
+					var foot: Vector3 = (q[0] + q[1]) / 2.0
+					var top: Vector3 = (q[2] + q[3]) / 2.0
+					var at: Vector2 = Vector2(foot.x - x, foot.z - y)
+					askew += int(absf((q[1] - q[0]).dot(eye)) > 0.001)
+					off += int(minf(at.x, at.y) < 0.0 or maxf(at.x, at.y) > 1.0 or (at.x if plan.rock(x, y - 1) else at.y) > 0.5 or absf(plan.high_at(Vector2(foot.x, foot.z)) - foot.y) > 0.3)
+					var clear: bool = true
+					for i: int in range(1, 30):
+						var on: Vector3 = top + eye * i * 0.15
+						clear = clear and plan.high_at(Vector2(on.x, on.z)) < on.y
+					seen += int(clear)
+				hidden += int(seen < 2)
+		check(heaps.x > 0 and heaps.y > 0, "map %d: ore that turns its back, to the north and to the west (%s)" % [map, heaps])
+		check_eq([few, askew, off, hidden] as Array[int], [0, 0, 0, 0] as Array[int], "map %d: heaps of fewer than three, lumps that do not face who looks, that lie off the rock or its edge, heaps behind rock" % map)
+		check_eq(elsewhere, 0, "map %d: and nowhere else" % map)
 
 
 ## How deep in the rock the land's picture has a place of the map (0: a floor .. 1), as the shader reads it.
