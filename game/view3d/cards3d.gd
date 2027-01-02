@@ -203,6 +203,7 @@ class Card:
 	var slope: Basis = Basis.IDENTITY
 	var slope_at: Vector2 = Vector2.INF
 	var turns: Vector2 = Vector2.ZERO  # card.gdshader's
+	var laid: float = 0.0  # too
 
 
 var ground: Ground3D
@@ -1159,6 +1160,10 @@ func _shade(c: Card, at: Vector2, much: float, delta: float) -> void:
 	if c.node is BossView:  # its picture's own was a black disc here; the tint that says it is exposed stays
 		(c.node as BossView).shadow.visible = (c.node as BossView).exposed
 	var now: Array = [b.texture, b.region_rect, b.frame, b.global_transform.x.x, b.global_position - c.node.global_position] if not c.tall else c.step
+	var laid_: float = c.figure.lies() if c.tall else 0.0
+	if laid_ != c.laid:
+		c.laid = laid_
+		c.mesh.set_instance_shader_parameter(&"laid", laid_)
 	if c.tall:
 		c.feet = c.figure.feet()
 		if c.feet == FootShade3D.UNKNOWN:
@@ -1171,7 +1176,7 @@ func _shade(c: Card, at: Vector2, much: float, delta: float) -> void:
 		elif c.step.is_empty():
 			return
 	var to: Vector4 = Vector4(c.feet.x, -c.feet.z, c.feet.y, 1.0 if c.feet.y > 0.0 else 0.0)
-	if c.feet.z > FootShade3D.AIR_PX and not FootShade3D.fallen(c.node):
+	if c.feet.z > FootShade3D.AIR_PX and c.laid == 0.0 and not FootShade3D.fallen(c.node):
 		to = Vector4(c.feet.x, 0.0, c.feet.y * FootShade3D.AIR_WIDER, FootShade3D.AIR)
 	c.shade = to if c.shade.x == INF else c.shade.lerp(to, 1.0 - exp(-delta * FootShade3D.FOLLOW))
 	var turns: Vector2 = Vector2(c.shade.x / c.box.size.x, 1.0)  # the node's foot is in the middle of its cell
@@ -1182,7 +1187,7 @@ func _shade(c: Card, at: Vector2, much: float, delta: float) -> void:
 	if on.distance_squared_to(c.slope_at) > FootShade3D.SLOPE_PX * FootShade3D.SLOPE_PX:
 		c.slope_at = on
 		c.slope = ground.lies(on, FootShade3D.SLOPE_PX) * Basis(Vector3.UP, MapCam.now.yaw)  # wide along the picture, not along the map
-	shades.put(_foot(c, on), c.slope, c.shade.z * Ground3D.PX, c.shade.w * much)
+	shades.put(_foot(c, on), c.slope, c.shade.z * Ground3D.PX, c.shade.w * much, c.figure.deep() * Ground3D.PX if c.laid > 0.0 else 0.0)
 
 
 ## card.gdshader that marks its px in the stencil with a 2, for card_behind.gdshader and what lies on the ground (a sign's dark leaves a 1 there, warn_under.gdshader): the cards of the sheet alone (the folk's, and what else is drawn there). To mark
