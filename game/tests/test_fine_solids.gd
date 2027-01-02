@@ -9,9 +9,9 @@ const PAIRS: Dictionary[String, String] = {"res://art/hd2d/props.png": "res://ar
 ## The models whose stones are painted anew for that size (hd2d-props/src/rough.py).
 const PAINTED: Array[StringName] = [&"entrance", &"entrance2_sealed", &"entrance2_open", &"entrance2_clean", &"ash_shrine", &"ash_shrine_cracked", &"ash_shrine_broken"]
 ## The models with pictures of their own in the fine sheet (hd2d-props/src/dots.py).
-const DRAWN: Array[StringName] = [&"relic_bench", &"magic_circle"]
-## Those with a model of its own for that look (hd2d-props/src/benches.py).
-const REMADE: Array[StringName] = [&"workbench", &"anvil"]
+const DRAWN: Array[StringName] = [&"relic_bench_ma", &"magic_circle"]
+## Those with a model of its own for that look (hd2d-props/src/benches.py, goldsmith.py).
+const REMADE: Array[StringName] = [&"workbench", &"anvil", &"relic_bench"]
 
 
 func run() -> Array[String]:
