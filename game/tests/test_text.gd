@@ -1044,6 +1044,10 @@ func _check_notes(hud: Hud) -> void:
 		check(hud.down_help().contains(GameSettings.action_label(&"dash")) and not hud.down_help() in [NamesKo.DOWN_ALONE, NamesKo.DOWN_DASH.format({"dash": GameSettings.action_label(&"dash")})],
 			"to the %s: what is never struck by it (%s)" % [by, hud.down_help()])
 		widest = maxi(widest, UiText.width(hud.down_help()))
+	for by: StringName in NamesKo.DOWN_WAYS:
+		hud.player.felled_by = by
+		check_eq(hud.down_help(), NamesKo.DOWN_WAYS[by].format({"dash": GameSettings.action_label(&"dash")}), "to %s without a dash: its own words" % by)
+		widest = maxi(widest, UiText.width(hud.down_help()))
 	hud.player.felled_by = &"burst_hits"
 	check_eq(hud.down_help(), NamesKo.DOWN_ALONE, "to one that burst: nothing that would not have helped")
 	hud.raising = 0.5

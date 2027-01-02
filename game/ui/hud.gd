@@ -3302,7 +3302,7 @@ func stamina_color() -> Color:
 ## What the fallen player is told under their bars.
 func down_help() -> String:
 	if down_alone and raising <= 0.0 and player != null and player.vitals.revive_ticks <= 0 and (player.missed_the_dash() or NamesKo.DOWN_HOW.has(player.felled_by)):
-		var how: String = NamesKo.DOWN_HOW.get(player.felled_by, NamesKo.DOWN_DASH)
+		var how: String = NamesKo.DOWN_HOW.get(player.felled_by, NamesKo.DOWN_WAYS.get(player.felled_by, NamesKo.DOWN_DASH))
 		return how.format({"dash": GameSettings.action_label(&"dash")})
 	return NamesKo.down_line(down_alone, raising > 0.0, player != null and player.vitals.revive_ticks > 0)
 
