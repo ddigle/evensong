@@ -66,7 +66,9 @@ static func _plain() -> StandardMaterial3D:
 ## One frame of `night` at tick `ticks` of its day.
 func follow(night: FireflyNight, ticks: int) -> void:
 	visible = night.is_seen(ticks)
+	_lamp.visible = visible  # itself: what it gives to who stands there is asked of it (View3D.falls)
 	if not visible:
+		_rang = -1
 		return
 	var there: float = much(night, ticks)
 	var midst: Vector2 = Vector2.ZERO
@@ -77,10 +79,16 @@ func follow(night: FireflyNight, ticks: int) -> void:
 		_flies.multimesh.set_instance_color(i, Color(HUE, there))
 	_lamp.position = _ground.at(midst, 14.0)
 	_lamp.light_energy = ENERGY * there
-	var nth: int = mini(floori((ticks - night.ring_from - FireflyNight.SPIN_TICKS) / float(FireflyNight.EACH_TICKS)), STEPS.size() - 1) if night.ring_from >= 0 else -1
+	var nth: int = rung(night, ticks)
 	if nth > _rang:
 		Sfx.play(&"lamp_lit", night.middle(night.leg) + Vector2(WildGrowth.RING[nth]) * Config.TILE, STEPS[nth])
 	_rang = nth
+
+
+## Which mushroom of the ring came up last (-1: none yet).
+static func rung(night: FireflyNight, ticks: int) -> int:
+	var on: int = ticks - night.ring_from - FireflyNight.SPIN_TICKS
+	return mini(on / FireflyNight.EACH_TICKS, STEPS.size() - 1) if night.ring_from >= 0 and on >= 0 else -1
 
 
 ## How much of them is there (0..1).

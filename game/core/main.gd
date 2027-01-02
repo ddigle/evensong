@@ -3858,7 +3858,7 @@ func _note_fireflies() -> void:
 	print("EVENSONG_FIREFLIES day=%d at=%s" % [fireflies.day, fireflies.spots])
 
 
-## What is said of them: nothing once he sees them, or has come to them.
+## What is said of them: nothing while he is near enough to see them, nor once he has come to them.
 func _fireflies_words() -> String:
 	if not fireflies.waits() or current_map != Config.MAP_SURFACE or player == null:
 		return ""
@@ -11191,6 +11191,7 @@ func put_test_fireflies(n: int) -> void:
 		print("EVENSONG_TEST_FIREFLIES surface only")
 		return
 	var p: WorldProgress = world_progress()
+	p.tales.erase(FireflyNight.KEY)
 	p.day = maxi(p.day, FireflyNight.FROM_DAY)
 	while not FireflyNight.comes(land.data, p.day) and p.day < 1000:
 		p.day += 1

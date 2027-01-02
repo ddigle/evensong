@@ -2,8 +2,8 @@ class_name FireflyNight
 extends RefCounted
 ## The night the fireflies lead him (docs/design/life-hours.md, ○): from day FROM_DAY on, on a clear night on which no heretics walk, they gather on the first
 ## open grass out of the light. Who comes near sends them on, in a string, to a second place and to a third; there they go round in a ring, and under them the mushrooms
-## come up one by one, as in the ring of a morning in fog (WildGrowth.ring), which is how one comes to be. Once a world: a night he does not follow them is
-## none, and they come again on the next such night.
+## come up one by one, as in the ring of a morning in fog (WildGrowth.ring), which is how one comes to be. Once a world: a night he does not follow them to
+## the end is none, and they come again on the next such night.
 ## The places follow from the seed, the day and the map. Only that it was followed is kept (WorldProgress.tales by KEY, as Belfry's: the file keeps names it does
 ## not know). How far they are is not: a game loaded that night has them at the first place again. Alone only: in a session nobody steps it (Main.step_day).
 
@@ -145,6 +145,7 @@ func step(data: WorldData, p_day: int, ticks: int, feet: Array[Vector2]) -> Arra
 			return out
 		if nth >= WildGrowth.RING.size():
 			gone = ticks
+			data.progress.tales[KEY] = 1
 			return out
 		var c: Vector2i = spots[-1] + WildGrowth.RING[nth]
 		if WildGrowth.spot_ok(data, c, Terrain.GRASS, SafeZone.for_world(data)):
@@ -153,13 +154,12 @@ func step(data: WorldData, p_day: int, ticks: int, feet: Array[Vector2]) -> Arra
 	if ticks >= UNTIL:
 		gone = ticks
 		return out
-	var last: bool = leg == PLACES - 1
+	var last: bool = leg == PLACES - 1  # at the first place they are all there first, at the others the last of the string
 	var near: float = RING_NEAR_PX if last else NEAR_PX
-	if ticks < since + fly_ticks() + (STRING_TICKS if leg > 0 else 0) or not feet.any(func(at: Vector2) -> bool: return at.distance_to(middle(leg)) <= near):
+	if ticks < since + fly_ticks() + (STRING_TICKS if leg > 0 else FADE_TICKS) or not feet.any(func(at: Vector2) -> bool: return at.distance_to(middle(leg)) <= near):
 		return out
 	if last:
 		ring_from = ticks
-		data.progress.tales[KEY] = 1
 	else:
 		leg += 1
 		since = ticks

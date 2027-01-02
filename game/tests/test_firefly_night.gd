@@ -73,6 +73,7 @@ func _check_followed() -> void:
 	var grown: Array[Vector2i] = []
 	var jump: float = 0.0
 	var was: Array[Vector3] = []
+	var heard: Array[int] = [-1]
 	for c: Vector2i in n.spots.duplicate():
 		for i: int in 900:
 			ticks += 1
@@ -81,6 +82,9 @@ func _check_followed() -> void:
 				EditLog.apply_to_data(d, e)
 				grown.append(e.cell - n.spots[-1])
 				check_eq(e.value, WildGrowth.ring_value(d, day), "of one kind")
+			if Fireflies3D.rung(n, ticks) != heard[-1]:
+				heard.append(Fireflies3D.rung(n, ticks))
+				check_eq(heard[-1], grown.size() - 1, "each is heard as it comes up")
 			var now: Array[Vector3] = []
 			for fly: int in Fireflies3D.MOST:
 				now.append(Fireflies3D.place(n, ticks, fly))
@@ -88,6 +92,7 @@ func _check_followed() -> void:
 					jump = maxf(jump, now[fly].distance_to(was[fly]))
 			was = now
 	check_eq(grown, WildGrowth.RING, "a whole ring, one after the other")
+	check_eq(heard, range(-1, WildGrowth.RING.size()), "and nothing else is")
 	check(jump < 6.0, "none of them ever jumps: %.1f px in a tick" % jump)
 	check(n.gone >= 0 and not n.is_seen(ticks), "then they are gone")
 	check_eq(d.progress.tale(FireflyNight.KEY), 1, "it is kept")
@@ -100,10 +105,13 @@ func _check_left() -> void:
 	var n: FireflyNight = FireflyNight.new()
 	n.step(d, d.progress.day, AT, [])
 	var near: Vector2 = n.middle(0)
-	n.step(d, d.progress.day, AT + 1, [near + Vector2(FireflyNight.NEAR_PX + 1.0, 0.0)])
+	var ticks: int = AT + FireflyNight.FADE_TICKS
+	n.step(d, d.progress.day, ticks - 1, [near])
+	check(n.waits(), "they are not all there yet")
+	n.step(d, d.progress.day, ticks, [near + Vector2(FireflyNight.NEAR_PX + 1.0, 0.0)])
 	check(n.waits(), "he is not near enough")
-	n.step(d, d.progress.day, AT + 2, [near])
-	n.step(d, d.progress.day, AT + 3, [n.middle(1)])
+	n.step(d, d.progress.day, ticks + 1, [near])
+	n.step(d, d.progress.day, ticks + 2, [n.middle(1)])
 	check_eq(n.leg, 1, "they are on their way, whoever is there before them")
 	n.step(d, d.progress.day, FireflyNight.UNTIL, [])
 	check(n.gone >= 0 and not n.is_seen(FireflyNight.UNTIL + FireflyNight.FADE_TICKS), "gone by the dawn")
@@ -126,4 +134,16 @@ func _check_main() -> void:
 	main._note_fireflies()
 	check(main.hud.keeps(main._fireflies_words), "the word waits for its turn")
 	check_eq(main._fireflies_told, main.fireflies.day, "once a night")
+	# the last place, in the game itself: he stands by it, and it is all there when they are gone
+	var land: WorldData = main.world.data
+	main.put_test_fireflies(2)
+	var middle: Vector2i = main.fireflies.spots[2]
+	main.player.teleport(main.fireflies.middle(2))
+	for i: int in 3000:
+		if main.fireflies.gone >= 0:
+			break
+		check(land.progress.tale(FireflyNight.KEY) == 0, "not kept till it is done")
+		main.step_day()
+	check(WildGrowth.RING.all(func(off: Vector2i) -> bool: return land.get_value(WorldData.Layer.VEGETATION, middle + off) == WildGrowth.ring_value(land, land.progress.day)), "the ring stands")
+	check_eq(land.progress.tale(FireflyNight.KEY), 1, "and is kept")
 	Village.new_kind = Village.Kind.NONE

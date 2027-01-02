@@ -37,9 +37,9 @@ static func grew(e: EditLog.WorldEdit, was: int) -> bool:
 	return before == null or before.kind == Farming.KIND_NONE or before.kind == after.kind and before.stage < after.stage
 
 
-## Whether a mushroom came up on a free tile by it.
+## Whether a mushroom came up on a free tile by it. Only where the picture is in whole dots: elsewhere it is a solid, and Cards3D.stretch is for cards.
 static func came_up(e: EditLog.WorldEdit, was: int) -> bool:
-	return e.layer == WorldData.Layer.VEGETATION and was == 0 and e.value > 0 and e.value <= WorldItems.GATHERABLES.size() \
+	return MapCam.now.dotted and e.layer == WorldData.Layer.VEGETATION and was == 0 and e.value > 0 and e.value <= WorldItems.GATHERABLES.size() \
 		and WildGrowth.family(WorldItems.gatherable_for(e.value)) == &"mushroom"
 
 
