@@ -1,6 +1,6 @@
 class_name CloseAim
 extends RefCounted
-## With the mouse on a foe whom a melee blow reaches, it goes from his feet to the foe's. Else it goes from his chest to the mouse (Combat.aim_origin), and of a foe
+## With the mouse on a foe (or NEAR_PX beside him) whom a melee blow reaches, it goes from his feet to the foe's. Else it goes from his chest to the mouse (Combat.aim_origin), and of a foe
 ## right before him that is up to 40 degrees past him, with the mouse on his head or his feet: he was struck, but he who struck looked aside of him, and so did the
 ## stroke. For who aims only: the blow's aim code is sent as ever. The bow, the staff, what works on the ground and the controller are as they were.
 
@@ -9,6 +9,9 @@ enum Way {OFF, FOE, MARK}
 const WORDS: Dictionary[String, Way] = {"off": Way.OFF, "foe": Way.FOE, "mark": Way.MARK}
 ## PROVISIONAL: as long as this (ticks) the tip takes for a turn of 45 degrees.
 const TURN_TICKS: float = 6.0
+## PROVISIONAL (○ 2027-01-03, combat.md): the mouse so near (px) beside a foe is on him too, if it is on nobody. Of a hand that shakes by 4 px on a head one blow in six went
+## more than 45 degrees aside of him, with this three in a hundred.
+const NEAR_PX: float = 4.0
 
 static var way: Way = Way.FOE
 
@@ -20,7 +23,7 @@ static func of(p: Player, at: Vector2, slot: int, to_mouse: int) -> int:
 	if way == Way.OFF or reach <= 0.0 or Pad.on and p.test_aim == null or not p.arena_provider.is_valid():
 		return to_mouse
 	var a: Arena = p.arena_provider.call()
-	var feet: Vector2 = Skills.foe_at(a, at, p.sim_position, reach)
+	var feet: Vector2 = Skills.foe_at(a, at, p.sim_position, reach, 0.0 if Skills.foe_at(a, at) != Vector2.INF else NEAR_PX)
 	if feet == Vector2.INF or feet.distance_to(p.sim_position) < Combat.ON_ORIGIN_PX:
 		return to_mouse
 	if slot < 0:
