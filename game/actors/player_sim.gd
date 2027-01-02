@@ -210,6 +210,10 @@ func step(data: WorldData, dir: Vector2i, look: int, anim: int, cell: Vector2i, 
 			action_tick = 0
 			events |= ENDED
 	if vit.dash_ticks > 0:
+		if turns_dash(dir):
+			vit.dash_turns += 1
+			vit.dash_dir = dir
+			facing = look if look >= 0 else Movement.facing_for(dir, facing)
 		_dash_move(data, delta)
 		return events
 	var staggered: bool = vit.hurt_ticks > 0
@@ -276,6 +280,14 @@ func step(data: WorldData, dir: Vector2i, look: int, anim: int, cell: Vector2i, 
 	return events
 
 
+## Whether the way `dir`, held now, turns the dash that lasts: within DASH_TURN_TICKS of its start, and once. The second key of a diagonal comes a tick or two after the
+## first, so one eighth more is the end of the same turn; never a second corner, whatever keys go up and down.
+func turns_dash(dir: Vector2i) -> bool:
+	if dir == Vector2i.ZERO or dir == vit.dash_dir or vit.dash_ticks < Config.DASH_TICKS - Config.DASH_TURN_TICKS:
+		return false
+	return vit.dash_turns == 0 or vit.dash_turns < Vitals.DASH_TURNS and absf(Vector2(dir).angle_to(Vector2(vit.dash_dir))) < deg_to_rad(50.0)
+
+
 ## One dash tick: Config.DASH_SPEED along dash_dir with walking's collision (Movement.step). M4b: the
 ## direction is cleared when the dash ends (it is only read while one lasts), so the vitals come back to
 ## rest (Vitals.at_rest) and a state batch stops carrying them.
@@ -283,7 +295,7 @@ func _dash_move(data: WorldData, delta: float) -> void:
 	pos = Movement.step(data, pos, vit.dash_dir, delta, Config.DASH_SPEED)
 	vit.dash_ticks -= 1
 	if vit.dash_ticks == 0:
-		vit.dash_dir = Vector2i.ZERO
+		vit.end_dash()
 	walking = true
 
 
@@ -306,8 +318,7 @@ func hurt(amount: int, steady: bool = false, pool: bool = false) -> int:
 	action = -1
 	action_tick = 0
 	channel_tick = 0  # M5b: a hit breaks the purification channel
-	vit.dash_ticks = 0
-	vit.dash_dir = Vector2i.ZERO
+	vit.end_dash()
 	walking = false
 	if vit.hp == 0:
 		_go_down()
@@ -372,8 +383,7 @@ func _poison_hit(amount: int) -> int:
 		return POISON_TICK
 	action = -1
 	action_tick = 0
-	vit.dash_ticks = 0
-	vit.dash_dir = Vector2i.ZERO
+	vit.end_dash()
 	walking = false
 	_go_down()
 	return POISON_TICK | DOWNED
