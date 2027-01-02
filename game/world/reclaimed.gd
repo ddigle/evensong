@@ -18,8 +18,12 @@ const GREW: StringName = &"reclaimed"
 const AT: String = "reclaimed_at_"
 
 
-## By shrine `c` something came up (into `sprung`), and by which of them it did.
+## By shrine `c` something came up (into `sprung`), and by which of them it did. Before ALL_TIER the last alone: theirs comes after the fields' own, one of which
+## may have come up by another.
 static func note_grew(sprung: Dictionary[StringName, int], data: WorldData, c: Vector2i) -> void:
+	if WorldProgress.tier_of(data) < ALL_TIER:
+		for other: Vector2i in grew_by(sprung, data):
+			sprung.erase(StringName(AT + str(other.y * data.size.x + other.x)))
 	sprung[StringName(AT + str(c.y * data.size.x + c.x))] = 1
 
 

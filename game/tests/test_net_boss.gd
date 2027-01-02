@@ -621,9 +621,9 @@ func _check_world_bosses(plain: PackedByteArray) -> void:
 			var bad: PackedByteArray = plain.duplicate()
 			bad[at] = call
 			var read: NetProtocol.WorldState = NetProtocol.decode_world(bad)
-			check_eq(read.ok, call < 8 and i != WorldProgress.BOSS_THIRD, "boss %d's first byte %d: its call and where its relic is; a bit more, or a relic of the third's, is refused" % [i, call])
+			check_eq(read.ok, call < 8, "boss %d's first byte %d: its call and where its relic is; a bit more is refused" % [i, call])
 			if read.ok:
-				check_eq([read.called, WorldProgress.relic_at(read.relics, WorldProgress.RELICS[i]), WorldProgress.relic_at(read.relics, WorldProgress.RELICS[1 - i])],
+				check_eq([read.called, WorldProgress.relic_at(read.relics, WorldProgress.RELICS[i]), WorldProgress.relic_at(read.relics, WorldProgress.RELICS[(i + 1) % WorldProgress.BOSSES])],
 					[(call & 1) << i, call >> 1, 0], "boss %d's %d read as that, and nothing of the other's" % [i, call])
 				check_eq(NetProtocol.encode_world(null, 0, hour, read.called, 0, 0, read.relics)[at], call, "and written as that")
 		for bit: int in [Config.CLASSES.size(), 8, 15]:

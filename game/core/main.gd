@@ -5904,6 +5904,7 @@ func _guide_tick() -> void:
 	_note_belly()
 	_watch_leader()
 	hud.altar_tier = world_progress().altar_tier if world_progress() != null else 0
+	hud.altar_top = WorldProgress.top_of(_altar_ground())
 	_update_next_step()
 	HereticKindsView.watch_feet = player.sim_position if player.vitals.alive() else Vector2.INF  # R84: the fire under the feet
 	if player.vitals.life == Vitals.Life.DOWN:
@@ -9148,6 +9149,9 @@ func _on_altar_raised(tier: int, cleansed: int) -> void:
 	if cleansed > 0:
 		hud.note(NamesKo.altar_cleansed(cleansed))
 	hud.note(NamesKo.altar_raised(tier))
+	for i: int in WorldProgress.RELICS.size():
+		if WorldProgress.RELIC_FROM[i] < tier and NamesKo.RELIC_GOT.has(WorldProgress.RELICS[i]):
+			hud.unsay(NamesKo.RELIC_GOT[WorldProgress.RELICS[i]])  # that it is to be raised
 	if tier >= WorldProgress.top_of(world.data):
 		hud.note(NamesKo.ALTAR_TOP, Config.ALTAR_TOP_NOTE_MS)  # R83 (dungeon2-10): the slice's last goal, said once (the top tier is reached once)
 	_note_opened(tier)

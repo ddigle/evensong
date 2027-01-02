@@ -123,6 +123,11 @@ func _check_guest() -> void:
 	check(Morning.look(d, [], {&"wild": 1}).reclaimed.is_empty(), "and not on another morning")
 	var every: Array[Vector2i] = [at]
 	every.append_array(Reclaimed.grounds(d).filter(func(c: Vector2i) -> bool: return c != at))
+	var fields: Dictionary[StringName, int] = {Reclaimed.GREW: 4}
+	Reclaimed.note_grew(fields, d, every[1])
+	Reclaimed.note_grew(fields, d, at)
+	check_eq(Morning.look(d, [], fields).reclaimed, [at] as Array[Vector2i], "one of the fields' own by another came first: of that one he hears nothing, as the host")
+	d.progress.altar_tier = Reclaimed.ALL_TIER
 	var all: Dictionary[StringName, int] = sprung.duplicate()
 	for c: Vector2i in every.slice(1):
 		Reclaimed.note_grew(all, d, c)

@@ -188,7 +188,10 @@ func _check_stage(main: Main) -> void:
 func _raised(main: Main, tier: int = Config.ENTRANCE3_TIER) -> PackedStringArray:
 	main.hud._note_texts.clear()
 	main.hud._note_until.clear()
+	var had: String = NamesKo.RELIC_GOT[WorldProgress.RELICS[tier - 1]]
+	main.hud.note(had, Config.NOTE_GOAL_MS)
 	main._on_altar_raised(tier, 0)
+	check(not main.hud._note_texts.has(had), "raised to %d: its relic asks for it no more" % tier)
 	return main.hud._note_texts
 
 

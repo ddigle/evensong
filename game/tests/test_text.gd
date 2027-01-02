@@ -870,6 +870,15 @@ func _check_hud() -> void:
 	hud._watch_relics({}, {Config.SAINT_RELIC: 1})
 	check_eq(hud._note_texts, PackedStringArray([NamesKo.RELIC_GOT[Config.SAINT_RELIC]]), "the saint's: the goal alone where the bench stands")
 	hud.relic_bench = stood
+	# A world whose altar never gets so far: one brought from another world asks for nothing.
+	hud._note_texts.clear()
+	hud._note_until.clear()
+	hud._relic_told.clear()
+	hud.altar_tier = 2
+	for top: int in [2, 3] as Array[int]:
+		hud.altar_top = top
+		hud._watch_relics({}, {Config.DEMON_RELIC: 1})
+		check_eq(hud._note_texts.has(NamesKo.RELIC_GOT[Config.DEMON_RELIC]), top == 3, "the third relic, in a world whose last tier is %d" % top)
 	# An altar past that tier already: a spare relic asks for nothing.
 	hud._note_texts.clear()
 	hud._note_until.clear()
