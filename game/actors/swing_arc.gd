@@ -23,12 +23,13 @@ const CUT: StringName = &"cut"
 const SIDE: StringName = &"side"
 const THRUST: StringName = &"thrust"
 const FALL: StringName = &"fall"
-## Measured on the pictures of 2027-01-01 (the third of that day: every cut ends at his own left, ●), by weapon and blow, and by the way he looks in the picture
-## (Aim.Sector): where the tool's end is as the blow lands, dots to the right of his feet and up. For other pictures measure them again, and the bands end there.
+## Measured on the pictures of 2027-01-01 (the third of that day: every cut ends at his own left, ●), the sword's on those of the day after, by weapon and blow, and
+## by the way he looks in the picture (Aim.Sector): where the tool's end is as the blow lands, dots to the right of his feet and up. For other pictures measure them
+## again, and the bands end there.
 const TIPS: Dictionary[StringName, Dictionary] = {
 	&"sword": {
-		CUT: [Vector2(60, -1), Vector2(56, 2), Vector2(44, -9), Vector2(52, 3), Vector2(-56, -2), Vector2(-56, 4), Vector2(-38, 5), Vector2(-48, -2)],
-		SIDE: [Vector2(-46, -1), Vector2(-62, 7), Vector2(-68, 46), Vector2(-64, 86), Vector2(-36, 110), Vector2(58, 75), Vector2(72, 42), Vector2(62, 11)],
+		CUT: [Vector2(60, -1), Vector2(56, 2), Vector2(44, -9), Vector2(52, 3), Vector2(-56, -2), Vector2(-56, 4), Vector2(-47, 4), Vector2(-52, -8)],
+		SIDE: [Vector2(-58, 0), Vector2(-62, 7), Vector2(-68, 46), Vector2(-64, 86), Vector2(-42, 108), Vector2(72, 68), Vector2(72, 42), Vector2(57, 6)],
 		THRUST: [Vector2(82, 48), Vector2(68, 4), Vector2(-2, -24), Vector2(-66, 6), Vector2(-78, 53), Vector2(-66, 84), Vector2(14, 96), Vector2(60, 102)],
 	},
 	&"sickle": {
