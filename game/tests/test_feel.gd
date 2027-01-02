@@ -4,6 +4,7 @@ extends "res://tests/base_test.gd"
 
 const C := preload("res://tests/test_combat.gd")
 const T := preload("res://tests/test_tall.gd")
+const B := preload("res://tests/test_boss.gd")
 const AT: Vector2 = Vector2(400, 400)
 
 var _feel: Feel
@@ -28,6 +29,7 @@ func run() -> Array[String]:
 	_check_rocks()
 	_check_held()
 	_check_guarded()
+	_check_pillar()
 	_check_struck()
 	_check_metal()
 	_check_rumble()
@@ -1349,3 +1351,73 @@ func _bits() -> Array[Node]:
 
 static func _whole(id: StringName) -> ItemStack:
 	return ItemStack.new(id, 1, 0, Gear.max_durability(id)) if not id.is_empty() else null
+
+
+## The miner's blow on the boss's pillar: a star and two bits of stone whoever struck it, and where it was the local player's own by hand what any blow of his gives
+## him (his pose holds, the ground shakes, a kill's where it breaks). Another's blow on it, a friend's and what was told before the first look give his hand nothing.
+func _check_pillar() -> void:
+	var cell: Vector2i = Vector2i(17, 12)
+	var a: Arena = B.fight_on(B.open_dungeon(), B.test_room([cell] as Array[Vector2i]))
+	var f: BossFight = a.boss
+	var root: Node2D = add_node(Node2D.new()) as Node2D
+	var cam: PlayerCamera = add_node(PlayerCamera.new()) as PlayerCamera
+	var most: int = BossFight.Pillar.hits_per_state() * 3
+	for row: Array in [["miner", 0, 24.0, true, &"pickaxe_t1", HereticSim.Struck.BY_HAND], ["miner", 0, 24.0, true, Skills.HEAVY_STRIKE, HereticSim.Struck.HAND_SKILL],
+			["miner", 60, 24.0, false, &"pickaxe_t1", 0], ["miner", 0, 200.0, false, &"pickaxe_t1", 0], ["paladin", 0, 24.0, false, &"sword_t1", 0]]:
+		var who: String = row[0]
+		var far: float = row[2]
+		var own: bool = row[3]
+		var with: StringName = row[4]
+		var what: String = "%s, %s, %d ticks after, %d px" % [who, with, row[1], far]
+		var p: Player = Player.new()
+		p.local_input = false
+		p.setup(a.data, who, f.pillars[0].centre() + Vector2(0, far))
+		root.add_child(p)
+		cam.target = p
+		f.pillars[0].hits = 1
+		f.pillars[0].falling = -1
+		f.pillars[0].flash_ticks = 3  # struck before he came
+		var view: BossFightView = BossFightView.new()
+		_clear()
+		_feel.played.clear()
+		view.setup(f, root)
+		check(not _feel.played.has(&"pillar_hit"), "%s: what was struck before he looked is nothing" % what)
+		f.pillars[0].flash_ticks = 0
+		view.sync()
+		for n: int in [1, 2, most - 2]:
+			p._hold = 0
+			p._hold_to = -1
+			p._land_age = row[1]
+			p.action_item = with
+			_feel.played.clear()
+			_feel._frame = -1
+			_clear()
+			cam.trauma = 0.0
+			cam.raised = 0.0
+			f.pillars[0].hits = most - 1 if n > 2 else n
+			f.blow(0, 7, true)
+			view.sync()
+			view.sync()
+			var broke: bool = not f.pillars[0].whole()
+			check_eq(broke, n > 2, "%s: blow %d, whether it breaks" % [what, n])
+			check_eq([_feel.played.get(&"pillar_hit", 0), _feel.played.get(&"own_pillar", 0)], [1, int(own)], "%s: blow %d, told once" % [what, n])
+			check_eq(_feel.get_children().filter(func(s: Node) -> bool: return s is Feel.Spark).size(), 1, "%s: a star" % what)
+			var weighs: Array = Config.BLOW_WEIGHTS[row[5]]
+			var shake: float = weighs[1 if broke else 0]
+			check_eq(p._hold, weighs[3] if own else 0, "%s: blow %d, ticks his pose holds" % [what, n])
+			check(is_equal_approx(cam.felt(), shake * PlayerCamera.shake_share if own else 0.0), "%s: blow %d, the ground (%s)" % [what, n, cam.felt()])
+			f.pillars[0].flash_ticks = 0
+			view.sync()
+		_feel.played.clear()
+		f.pillars[0].falling = -1
+		f.blow(0, 7, false)
+		view.sync()
+		check(not _feel.played.has(&"pillar_hit"), "%s: a blow that is no miner's" % what)
+		view.clear()
+		p.get_parent().remove_child(p)
+		p.free()
+	_clear()
+	for n: Node in [cam, root] as Array[Node]:
+		_owned_nodes.erase(n)
+		n.get_parent().remove_child(n)
+		n.free()
