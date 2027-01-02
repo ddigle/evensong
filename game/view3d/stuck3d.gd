@@ -318,18 +318,22 @@ func _left_at(id: int, by: int, thrown: bool) -> Vector3:
 	return _left[id]
 
 
-## What the corrupted saint throws, on its way onto its circle (SaintView.blob_at). `hands`: BossFightView.thrown.
+## What the corrupted saint throws, on its way onto its circle (SaintView.blob_at), or the demon: fire, the leader's (borrowed till it has its own).
+## `hands`: BossFightView.thrown.
 func _clots(f: BossFight, hands: Dictionary[int, Vector3]) -> void:
+	var fire: bool = f.id == BossSim.DEMON
 	for c: BossFight.Circle in f.circles:
 		var from: Vector3 = hands.get(c.id, Vector3.INF)
 		var now: Vector3 = SaintView.blob_at(c, from)
 		if now == Vector3.INF:
 			continue
-		var one: Arrow = _flies(Vector3i(Flies.CLOT, c.id, 0), Vector2(now.x, now.y), CLOTS + c.age / CLOT_TICKS % CLOT_FRAMES, now.z + CLOT_HALF)
+		var one: Arrow = _flies(Vector3i(Flies.CLOT, c.id, 0), Vector2(now.x, now.y), (BALLS + c.age / CLOT_TICKS % BALL_FRAMES) if fire else (CLOTS + c.age / CLOT_TICKS % CLOT_FRAMES), now.z + CLOT_HALF)
 		if one == null:
 			return
 		var step: Vector3 = SaintView.blob_at(c, from, 1) - now
-		one.trail = Trail.CLOT
+		one.trail = Trail.FLAME if fire else Trail.CLOT
+		if fire:
+			one.charm = BLAZES
 		one.angle = (Ground3D.on_screen(MapCam.now.in_picture(Vector2(step.x, step.y))) - Vector2(0.0, step.z)).angle()
 		one.flown = SaintView.blob_ticks(c, from) * CLOT_DRAGS
 
