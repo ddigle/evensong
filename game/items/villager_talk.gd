@@ -121,6 +121,11 @@ class Visit:
 	var night_told_on: int = -1
 	## Whether he may be asked if he lit them (LampNight.his): in a session another may have.
 	var night_his: bool = true
+	## Whether he was by as the one who put them out fell (the host says: Main._on_told).
+	var night_felled: bool = true
+	## What he did himself, as long as this machine runs: where he set lamp posts up, and whose last favour he did (_may_hear).
+	var lamps_put: Array[Vector2i] = []
+	var ended: Dictionary[StringName, bool] = {}
 	## The side deer cross the fields from tomorrow (DeerHerd.side_of; -1: none do): the innkeeper has a word for it, or the farmer until she lives here.
 	var deer_tomorrow: int = -1
 	var _deer_told: int = -1
@@ -294,7 +299,7 @@ class Visit:
 	## The remark `id` makes now ("": none): tonight's dance first, once that day; else the first of those true now that he has not heard, else the one he heard
 	## longest ago.
 	func remark(id: StringName, p: WorldProgress, phase: int, sky: int = Weather.Kind.CLEAR) -> String:
-		var fits: PackedStringArray = VillagerTalk.lines_for(id, phase, p, data, sky, feast)
+		var fits: PackedStringArray = PackedStringArray(Array(VillagerTalk.lines_for(id, phase, p, data, sky, feast)).filter(_may_hear))
 		if fits.is_empty():
 			return ""
 		var line: String = _freshest(fits)
@@ -307,6 +312,13 @@ class Visit:
 					break
 		hears(line)
 		return NamesKo.villager_line(line)
+
+
+	## Whether `line` is for him: in a session one that speaks of what the hearer did himself is for who did. What this machine does not know of he did not do.
+	func _may_hear(line: String) -> bool:
+		if among_others and line == NamesKo.ROAD_BY_HIM:
+			return data != null and PilgrimRoad.posts(data).any(func(p: PilgrimRoad.Post) -> bool: return lamps_put.has(p.lamp))
+		return not among_others or line != NamesKo.POSTS_BY_HIM or ended.has(&"smith")
 
 
 	## The clock stands at tick `now` of the day. Whether one of them has just thought of what it wants: once, as LATE_AT goes by (`late`: who).
@@ -601,7 +613,14 @@ class Visit:
 		return NamesKo.LAMPS_PROMISE_ALL if among_others else NamesKo.LAMPS_PROMISE
 
 
-	## A session's guest, now and then: `p` is his copy of the progress. The host has told him since that they go out: whoever he meets first says so to him too.
+	## They go out from the next such evening on, and he stood there as the last lamp was lit.
+	func promise() -> void:
+		lamps_promised = true
+		_lamps_go = 1
+
+
+	## In a session, now and then while he is up here: they go out by now, and did not as he last looked (a guest: as the host has told him; the host: he was
+	## below as a friend lit the last lamp). Whoever he meets first says so to him too.
 	func hears_of_lamps(p: WorldProgress) -> void:
 		var go: int = 1 if p.tale(LampHelp.KEY) >= LampHelp.AFTER else 0
 		if go == 1 and _lamps_go == 0:
@@ -622,7 +641,7 @@ class Visit:
 	func tells_of_night(p: WorldProgress) -> String:
 		if night_end == LampNight.End.NONE or _day(p) != night_told_on:
 			return ""
-		var line: String = _freshest(PackedStringArray(NamesKo.NIGHT_ENDED[night_end].filter(func(l: String) -> bool: return night_his or l != NamesKo.NIGHT_BY_HIM)))
+		var line: String = _freshest(PackedStringArray(NamesKo.NIGHT_ENDED[night_end].filter(func(l: String) -> bool: return (night_his or l != NamesKo.NIGHT_BY_HIM) and (night_felled or l != NamesKo.NIGHT_FELLED_BY_HIM))))
 		night_end = LampNight.End.NONE
 		hears(line)
 		return line
@@ -671,7 +690,7 @@ class Visit:
 		_mind_creatures(p)
 		_look(day)
 		var all: Array = NamesKo.VILLAGER_NOTICES.get(id, [])
-		var rows: Array = all.filter(func(row: Array) -> bool: return _seen.has(row[1]) and _lines.get(row[0], -1) != day)
+		var rows: Array = all.filter(func(row: Array) -> bool: return _seen.has(row[1]) and _lines.get(row[0], -1) != day and _may_hear(str(row[0])))
 		var named: String = renown.of_old(id, inv)
 		if not named.is_empty() and _lines.get(named, -1) != day:
 			rows.append([named, &""])

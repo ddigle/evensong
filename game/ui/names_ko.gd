@@ -1377,10 +1377,11 @@ const LAMPS_PROMISE: String = "늘 혼자 도셨지요. 다음부터는 저희�
 const LAMPS_PROMISE_ALL: String = "늘 여러분끼리 도셨지요. 다음부터는 저희도 하나씩 켤게요."
 ## The day after somebody put out lamps of the pilgrims' road (LampNight): what the first villager met says of it. PROVISIONAL words.
 const NIGHT_BY_HIM: String = "간밤에 순례길이 어두워졌다가 다시 환해지던데요. 켜고 오신 거죠?"  # a session: only to who lit one
+const NIGHT_FELLED_BY_HIM: String = "등불을 끄고 다니던 이단을 쓰러뜨리셨다면서요. 고맙습니다."  # a session: only to who was by
 const NIGHT_ENDED: Dictionary[LampNight.End, Array] = {
 	LampNight.End.RELIT: [NIGHT_BY_HIM, "밤에 꺼진 등불을 다 다시 켜셨다면서요. 덕분에 길이 환했어요."],
 	LampNight.End.DARK: ["간밤에 순례길 쪽이 캄캄했어요. 이단이 등불을 끄고 다녔나 봐요.", "순례길 등불이 밤새 꺼져 있었어요. 아침에 다시 켜진 걸 보니 마음이 놓이네요."],
-	LampNight.End.FELLED: ["등불을 끄고 다니던 이단을 쓰러뜨리셨다면서요. 고맙습니다.", "순례길 등불을 끄던 이단이 쓰러졌다고 들었어요. 애쓰셨어요."],
+	LampNight.End.FELLED: [NIGHT_FELLED_BY_HIM, "순례길 등불을 끄던 이단이 쓰러졌다고 들었어요. 애쓰셨어요."],
 }
 ## A star falls (FallingStar), `way` (px) from the player.
 const POT_TONIGHT: String = "오늘의 부탁을 모두 들어주었습니다 · 저녁에 제단 앞에 냄비가 걸립니다"
@@ -3092,6 +3093,9 @@ const VILLAGER_TALES: Dictionary[StringName, Dictionary] = {
 const _LIT: Array = [DayClock.Phase.DAY]
 const _LATE: Array = [DayClock.Phase.DUSK, DayClock.Phase.NIGHT, DayClock.Phase.DAWN]
 ## [the line, the deed of the players it is of (VillageDeeds; a creature by its kind)]. PROVISIONAL words, all of them.
+## The two that speak of what he did himself: in a session only to who did (VillagerTalk.Visit._may_hear).
+const ROAD_BY_HIM: String = "순례길에 등불 기둥을 세우셨더군요. 이제 손이 제법 여무셨습니다."
+const POSTS_BY_HIM: String = "그 등불 기둥은 어디에 세우셨습니까? 언제 한번 보러 가지요."
 const VILLAGER_NOTICES: Dictionary[StringName, Array] = {
 	&"farmer": [
 		["저녁이면 등불 여우가 제단 빛 안에 와 앉던데요. 꼬리가 등불처럼 환해요.", &"lamp_fox"],
@@ -3110,7 +3114,7 @@ const VILLAGER_NOTICES: Dictionary[StringName, Array] = {
 		["밭 곁의 토끼 보셨어요? 쓰다듬어 주면 한 바퀴를 뛰어요.", &"hare"],
 	],
 	&"smith": [
-		["순례길에 등불 기둥을 세우셨더군요. 이제 손이 제법 여무셨습니다.", &"road"],
+		[ROAD_BY_HIM, &"road"],
 		["밖에 지은 방 말입니다. 문을 꼭 닫아야 쉴 수 있습니다. 문단속부터 하세요.", &"shelter"],
 		["재 올빼미가 낮에는 옆에 가도 졸고 있더군요. 배짱이 좋습니다.", &"ash_owl"],
 	],
@@ -3210,7 +3214,7 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["무기는 떠나기 전에 한 번 더 보십시오. 싸우다 부러지면 늦습니다.", {}],
 		["칼을 넘길 때는 이름을 물어 두어야 합니다. 저는 한 번 그러지 못했습니다.", {"tale": VillageTales.BEGINS}],
 		["숫돌은 물을 아끼지 말아야 합니다. 마른 돌은 날을 태웁니다.", {"tale": VillageTales.GIVES + 2}],  # his comes a favour later (VillageTales.LATER)
-		["그 등불 기둥은 어디에 세우셨습니까? 언제 한번 보러 가지요.", {"tale": VillageTales.ENDS}],
+		[POSTS_BY_HIM, {"tale": VillageTales.ENDS}],
 		["지도자가 쓰러졌다는 소식에 망치가 다 가볍습니다.", {"leader": true, "saint": false}],
 		["저녁에 춤을 춘답니다. 저는 박자만 맞출 겁니다. 아마도요.", {"feast": true, "at": _LIT}],
 		["망치질보다 이게 더 숨이 찹니다.", {"feast": true, "at": _LATE}],

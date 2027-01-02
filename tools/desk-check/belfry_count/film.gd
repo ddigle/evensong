@@ -45,7 +45,7 @@ func _go() -> void:
 	_main.talk_to(&"miller")
 	await _wait(90)
 	_main.talk_to(&"miller")
-	await _wait(90)
+	await _wait(_mine(900, 90))
 	if _who == "host":
 		_place(_at(&"farmer"))
 	await _until(func() -> bool: return _main.player.position.distance_to(_at(&"farmer")) < 60.0)
@@ -53,20 +53,21 @@ func _go() -> void:
 	_main.talk_to(&"farmer")
 	await _wait(Main.TOWER_ROW_AFTER + 60)
 	await _shot("counts")
+	await _wait(_mine(900, 0))
 	if _who == "host":
 		_add(_guest(), &"planks", 6)
 	else:
 		await _until(func() -> bool: return _main.player.inventory.count_of(&"planks") == 6)
 		await _wait(30)
 		await _shot("planks_come")
-	await _wait(240)
+	await _wait(_mine(600, 60))
 	if _who == "host":
 		_add(_guest(), &"log", 1)
 	else:
 		await _until(func() -> bool: return _main.player.inventory.count_of(&"log") == 12)
 		await _wait(30)
 		await _shot("one_more_log")
-	await _wait(120)
+	await _wait(_mine(600, 30))
 	if _who == "host":
 		_main.talk_to(&"farmer")
 	await _until(func() -> bool: return Belfry.given(_p(), &"farmer"))
@@ -115,6 +116,11 @@ func _shot(what: String) -> void:
 		return
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("%s/%s_%d_%s.png" % [_out, _who, _n, what])
+
+
+## The host waits `host` ticks, the guest `guest`: in two windows the guest sets out late, and has to be there before the host goes on (총괄, filmed so).
+func _mine(host: int, guest: int) -> int:
+	return host if _who == "host" else guest
 
 
 func _until(ok: Callable) -> void:
