@@ -165,6 +165,8 @@ func _check_day_fights() -> void:
 	var stairs: Vector2 = DungeonGen.arrival_point(a.data)
 	for m: NetMember in r.s.members.values() as Array[NetMember]:
 		m.player.teleport(stairs)
+	check(a.roamers.first != null and a.roamers.first == WorldProgress.of(a.data), "the host gives the pack its world")
+	a.roamers.first.tales[Roamers.KEY] = 1  # they have been here before: nothing waits
 	a.roamers.wait = 1
 	a.elite_rest = 0
 	for t: int in 40 * 60:

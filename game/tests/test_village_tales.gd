@@ -493,7 +493,7 @@ func _check_table_card() -> void:
 			said.append(" ".join(row.map(func(seg: Array) -> String: return str(seg[0]))).strip_edges())
 		check(said.has(NamesKo.wanted_of(one.item, one.count, one.count)) and said.has(NamesKo.wanted_of(other.item, 1, other.count)), "the second has what the first leaves: %s" % [said])
 	for id: StringName in Config.VILLAGER_REQUESTS:
-		for row: Array in Config.VILLAGER_REQUESTS[id]:
+		for row: Array in VillagerTalk.every_row(id):
 			var most: int = row[3]
 			var each: int = row[4]
 			var item: StringName = row[0]

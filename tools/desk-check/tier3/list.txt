@@ -1,0 +1,1 @@
+script|film.gd|--third-dungeon --altar2 --test-altar-tier=2 --class=paladin --map=new --look=ma --seed=2 --weather=clear --test-no-spawns --test-no-creatures

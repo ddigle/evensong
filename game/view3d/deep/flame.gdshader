@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled;
 // All fires of a wide dungeon (DeepAir). UV = corner, UV2 = size, phase; COLOR.r = 0 a torch, .5 a candle, 1 the shrine's red.
+#include "res://view3d/by_look.gdshaderinc"
 uniform float hot = 1.35;
 varying flat float ph;
 varying flat float big;
@@ -15,8 +16,9 @@ void vertex() {
 	vec2 half_ = sort > 0.25 && sort < 0.75 ? vec2(4.0, 10.0) : vec2(11.0, 34.0) * big;
 	at = vec2((UV.x - 0.5) * 2.0 * half_.x, (1.0 - UV.y) * half_.y - 1.0);
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	w += vec3(at.x, at.y, 0.0) / 32.0;
-	w += normalize(CAMERA_POSITION_WORLD - w) * 0.06;
+	w += vec3(at.x * look_turn.x, at.y, at.x * look_turn.y) / 32.0;    // across the picture
+	// its right side goes back behind what stands along the map's row, as the shrine's bowls and candles do: by as much nearer as that
+	w += normalize(CAMERA_POSITION_WORLD - w) * (0.06 + max(-at.x * look_turn.y, 0.0) * 1.7 / 32.0);
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(w, 1.0);
 }
 void fragment() {
@@ -35,8 +37,9 @@ void fragment() {
 		float x = p.x + 2.2 * y * sin(t * 2.3 - y * 3.0) * big + 1.3 * (noise(vec2(p.y * 0.21 - t * 7.0, ph * 9.0)) - 0.5) * 3.0 * y;
 		float wide = big * 6.2 * (y < 0.22 ? sqrt(clamp(y / 0.22, 0.0, 1.0) * 0.6 + 0.4) : pow(max(1.0 - (y - 0.22) / 0.86, 0.0), 0.8));
 		float lick = noise(vec2(p.x * 0.30, p.y * 0.17 - t * 5.5) + ph * 20.0);
-		v = 1.0 - abs(x) / max(wide, 0.01) + (lick - 0.5) * (0.5 + 1.1 * y) - 0.30 * y * y;
-		if (p.y < 0.0 || y > 1.15) { v = 0.0; }
+		v = 1.0 - abs(x) / max(wide, 0.01) + (lick - 0.5) * (look_dots > 1.5 ? 0.35 + 0.75 * y : 0.5 + 1.1 * y) - 0.30 * y * y;
+		float foot = look_dots > 1.5 ? 0.08 * p.x * p.x / big : 0.0;    // as the rim of its bowl goes, seen from above
+		if (p.y < foot || y > 1.15) { v = 0.0; }
 		for (int i = 0; i < 3; i++) {    // sparks: single dots that rise and wander
 			float life = fract(t * 0.55 + float(i) * 0.37 + ph);
 			vec2 s = vec2((h1(vec2(float(i), floor(t * 0.55 + float(i) * 0.37 + ph))) - 0.5) * 9.0 + 2.5 * sin(life * 7.0 + float(i)), tall * 0.55 + life * 17.0 * big);

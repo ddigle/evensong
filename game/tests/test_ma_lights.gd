@@ -15,6 +15,7 @@ func run() -> Array[String]:
 	_check_bits()
 	_check_plates()
 	_check_call()
+	_check_hours()
 	for turned: bool in [true, false] as Array[bool]:
 		await _check_fires(turned)
 	Village.new_kind = kind
@@ -22,6 +23,33 @@ func run() -> Array[String]:
 	MapCam.use(MapCam.OLD)
 	TallSheet._known = kept
 	return failures
+
+
+## From the day to the night and back (Town3D.air_into; the scene's own hours are not in the repository): the sun's strength is the hour's, but how far its shadows are drawn is the
+## camera's, which told it before in the same frame: with the scene's 40 units none fell in MA's picture while the hour went on. And the crowns lose the sun's light only as
+## the moon's comes.
+func _check_hours() -> void:
+	var t: Town3D = Town3D.new()
+	t.air = {"from": [Vector3(-0.5, 0.8, 0.0), Vector3(-0.9, 0.4, 0.0), Vector3(-0.7, 0.6, 0.0)], "sun/light_energy": [2.0, 3.0, 1.0],
+		"sun/directional_shadow_max_distance": [40.0, 40.0, 40.0], "sun/directional_shadow_fade_start": [0.96, 0.96, 0.96]}
+	t.from = 1
+	t.to = 2
+	t.share = 0.5
+	for look: MapCam in [MapCam.OLD, MapCam.LAND, MapCam.MA] as Array[MapCam]:
+		MapCam.use(look)
+		var sun: DirectionalLight3D = DirectionalLight3D.new()
+		sun.directional_shadow_max_distance = 170.0
+		sun.directional_shadow_fade_start = 0.5
+		add_node(sun)
+		t.air_into(Environment.new(), sun, false)
+		check_eq(sun.light_energy, 2.0, "half way from the dusk to the night the sun is half as strong")
+		var far: Vector2 = Vector2(sun.directional_shadow_max_distance, sun.directional_shadow_fade_start)
+		check(far.is_equal_approx(Vector2(170.0, 0.5) if look == MapCam.MA else Vector2(40.0, 0.96)), "and its shadows reach as far as %s: %s" % ["before" if look == MapCam.MA else "the scene has it", far])
+	MapCam.use(MapCam.OLD)
+	t.free()
+	var leaf: String = (load("res://view3d/town/leaf.gdshader") as Shader).code
+	check(leaf.contains("* sunny * (1.0 - night);") and leaf.contains("* mass_c * night;") and leaf.contains(", dark, night);") and not leaf.contains("night > 0.0 ?"),
+		"a crown's two lights pass into each other")
 
 
 ## A square, or a picture of its own; what heals is seen beside him and not before his face.

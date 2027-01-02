@@ -15,6 +15,9 @@ const LIES: float = 16.0
 ## PROVISIONAL (by eye): the middle of the dark under who lies there, in parts of what is drawn of him from its top left, and how much of its breadth and height that has.
 const LAIN_MIDDLE: Vector2 = Vector2(0.5, 0.7)
 const LAIN: float = 1.0
+## PROVISIONAL (by eye): how thick he is who lies there (dots), and in so many pieces lain() tells of him.
+const THICK: float = 12.0
+const PIECES: int = 8
 
 var sheet: TallSheet
 var gait: TallGait = TallGait.new()
@@ -210,14 +213,48 @@ func body() -> Sprite2D:
 ## Where in the picture his body is (px from his place), a point for each SIEVE x SIEVE of its dots; empty: his sheet is still looked at.
 func seen() -> PackedVector2Array:
 	if _seen.is_empty() and sheet.solid != null and _body.visible:
-		var src: Rect2i = Rect2i(_body.region_rect)
-		for y: int in range(posmod(-src.position.y, TallSheet.SIEVE), src.size.y, TallSheet.SIEVE):
-			for x: int in range(posmod(-src.position.x, TallSheet.SIEVE), src.size.x, TallSheet.SIEVE):
-				var dot: Vector2 = Vector2(x + 0.5, y + 0.5)
-				if sheet.solid.get_bitv(Vector2i(sheet.in_solid * (Vector2(src.position) + dot))):
-					_seen.append(dot)
-		_seen = transform * Transform2D(0.0, _body.position) * _seen
+		_seen = transform * Transform2D(0.0, _body.position) * _dots(Rect2i(_body.region_rect))
 	return _seen
+
+
+## Those of his dots that are a body's in `src` of his sheet, from its top left.
+func _dots(src: Rect2i) -> PackedVector2Array:
+	var out: PackedVector2Array = []
+	for y: int in range(posmod(-src.position.y, TallSheet.SIEVE), src.size.y, TallSheet.SIEVE):
+		for x: int in range(posmod(-src.position.x, TallSheet.SIEVE), src.size.x, TallSheet.SIEVE):
+			var dot: Vector2 = Vector2(x + 0.5, y + 0.5)
+			if sheet.solid.get_bitv(Vector2i(sheet.in_solid * (Vector2(src.position) + dot))):
+				out.append(dot)
+	return out
+
+
+## The ground he will lie on once he is down, looking as he does now (px of the map, from his place): the far and the near edge of PIECES of him, from one end to the
+## other. Empty: there is no picture of it, or his sheet is still looked at.
+func lain() -> PackedVector2Array:
+	var out: PackedVector2Array = []
+	if sheet.solid == null or not sheet.moves.has(TallActs.DEATH):
+		return out
+	var m: TallSheet.Move = sheet.moves[TallActs.DEATH]
+	var i: int = sheet.row_in(m, _side) * m.frames + m.frames - 1
+	var l: StringName = m.body(TallSheet.NONE)
+	var src: Rect2 = m.src[l][i]
+	var from: Vector2 = m.at[l][i] - sheet.foot
+	var far: PackedFloat32Array = []
+	far.resize(PIECES)
+	far.fill(INF)
+	var near: PackedFloat32Array = []
+	near.resize(PIECES)
+	for d: Vector2 in _dots(Rect2i(src)):
+		var k: int = mini(int(d.x * PIECES / src.size.x), PIECES - 1)
+		near[k] = maxf(near[k], d.y) if far[k] != INF else d.y
+		far[k] = minf(far[k], d.y)
+	for k: int in PIECES:
+		if far[k] == INF:
+			continue
+		var x: float = (from.x + (k + 0.5) * src.size.x / PIECES) * (-1.0 if sheet.mirrors(m, _side) else 1.0)
+		for y: float in [minf(far[k] + THICK, near[k]), near[k]] as Array[float]:
+			out.append(MapCam.now.on_map(Vector2(x, (from.y + y) / MapCam.now.sine)) * DOT)
+	return out
 
 
 ## How much (0 .. 1) of the body of `other` his own hides who stands before him, `by` (px, in the picture) from his place.

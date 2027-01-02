@@ -4,6 +4,7 @@ extends "res://tests/base_test.gd"
 
 const C := preload("res://tests/test_combat.gd")
 const T := preload("res://tests/test_tall.gd")
+const B := preload("res://tests/test_boss.gd")
 const AT: Vector2 = Vector2(400, 400)
 
 var _feel: Feel
@@ -28,9 +29,11 @@ func run() -> Array[String]:
 	_check_rocks()
 	_check_held()
 	_check_guarded()
+	_check_pillar()
 	_check_struck()
 	_check_metal()
 	_check_rumble()
+	_check_last_blow()
 	for n: Node in [_feel, _foe, _other]:
 		n.get_parent().remove_child(n)
 		n.free()
@@ -1349,3 +1352,111 @@ func _bits() -> Array[Node]:
 
 static func _whole(id: StringName) -> ItemStack:
 	return ItemStack.new(id, 1, 0, Gear.max_durability(id)) if not id.is_empty() else null
+
+
+## The miner's blow on the boss's pillar: a star and two bits of stone whoever struck it, and where it was the local player's own by hand what any blow of his gives
+## him (his pose holds, the ground shakes, a kill's where it breaks). Another's blow on it, a friend's and what was told before the first look give his hand nothing.
+func _check_pillar() -> void:
+	var cell: Vector2i = Vector2i(17, 12)
+	var a: Arena = B.fight_on(B.open_dungeon(), B.test_room([cell] as Array[Vector2i]))
+	var f: BossFight = a.boss
+	var root: Node2D = add_node(Node2D.new()) as Node2D
+	var cam: PlayerCamera = add_node(PlayerCamera.new()) as PlayerCamera
+	var most: int = BossFight.Pillar.hits_per_state() * 3
+	for row: Array in [[HereticSim.Struck.BY_HAND, true], [HereticSim.Struck.HAND_SKILL, true], [HereticSim.Struck.AFAR_SKILL, true], [HereticSim.Struck.CAST, true],
+			[HereticSim.Struck.BY_HAND, false]]:
+		var how: HereticSim.Struck = row[0]
+		var own: bool = row[1]
+		var what: String = "%s %s" % ["his" if own else "a friend's", HereticSim.Struck.keys()[how]]
+		var p: Player = Player.new()
+		p.local_input = false
+		p.setup(a.data, "miner", f.pillars[0].centre() + Vector2(0, 24))
+		root.add_child(p)
+		cam.target = p
+		f.pillars[0].hits = 1
+		f.pillars[0].falling = -1
+		f.pillars[0].flash_ticks = 3  # struck before he came
+		var view: BossFightView = BossFightView.new()
+		_clear()
+		_feel.played.clear()
+		view.setup(f, root)
+		check(not _feel.played.has(&"pillar_hit"), "%s: what was struck before he looked is nothing" % what)
+		f.pillars[0].flash_ticks = 0
+		view.sync()
+		for n: int in [1, 2, most - 2]:
+			p._hold = 0
+			p._hold_to = -1
+			_feel.played.clear()
+			_feel._frame = -1
+			_clear()
+			cam.trauma = 0.0
+			cam.raised = 0.0
+			f.pillars[0].hits = most - 1 if n > 2 else n
+			a.striking = how
+			f.blow(0, p.get_instance_id() if own else 7, true)
+			a.striking = HereticSim.Struck.AFAR
+			view.sync()
+			view.sync()
+			var broke: bool = not f.pillars[0].whole()
+			check_eq(broke, n > 2, "%s: blow %d, whether it breaks" % [what, n])
+			check_eq(_feel.played.get(&"pillar_hit", 0), 1, "%s: blow %d, told once" % [what, n])
+			check_eq(_feel.get_children().filter(func(s: Node) -> bool: return s is Feel.Spark).size(), 1, "%s: a star" % what)
+			var weighs: Array = Config.BLOW_WEIGHTS[how]
+			var shake: float = weighs[1 if broke else 0]
+			check_eq(p._hold, weighs[3] if own else 0, "%s: blow %d, ticks his pose holds" % [what, n])
+			check(is_equal_approx(cam.felt(), shake * PlayerCamera.shake_share if own else 0.0), "%s: blow %d, the ground (%s)" % [what, n, cam.felt()])
+			f.pillars[0].flash_ticks = 0
+			view.sync()
+		_feel.played.clear()
+		f.pillars[0].falling = -1
+		f.blow(0, 7, false)
+		view.sync()
+		check(not _feel.played.has(&"pillar_hit"), "%s: a blow that is no miner's" % what)
+		view.clear()
+		p.get_parent().remove_child(p)
+		p.free()
+	_clear()
+	for n: Node in [cam, root] as Array[Node]:
+		_owned_nodes.erase(n)
+		n.get_parent().remove_child(n)
+		n.free()
+
+
+## The blow that ends a boss weighs in his hand what any blow of his does: his pose holds, the metal is heard. The ground shakes as it does for a boss's end, whoever
+## did it and however, and no harder for its being his.
+func _check_last_blow() -> void:
+	var p: Player = Player.new()
+	p.local_input = false
+	p.setup(C.open_world(Vector2i(60, 40)), "paladin", AT + Vector2(-20, 0))
+	p.inventory.slots.fill(null)
+	p.inventory.slots[0] = ItemStack.new(&"sword_t1", 1, 0)
+	p.inventory.select(0)
+	add_node(p)
+	var cam: PlayerCamera = add_node(PlayerCamera.new()) as PlayerCamera
+	cam.target = p
+	cam.global_position = AT
+	cam.force_update_scroll()
+	for how: HereticSim.Struck in Config.BLOW_WEIGHTS:
+		for killed: bool in [false, true]:
+			for by: int in [p.get_instance_id(), 7]:
+				_clear()
+				_feel._frame = -1
+				_feel._metal_frame = -Feel.METAL_SWING_FRAMES
+				_feel.played.clear()
+				p._hold = 0
+				p.action_item = &"sword_t1"
+				cam.trauma = 0.0
+				cam.raised = 0.0
+				Feel.foe_hit(_foe, AT, 30, killed, false, 20, 40, true, false, Element.Foe.BOSS, by, how)
+				var what: String = "%s %s, %s" % [HereticSim.Struck.keys()[how], "the last" if killed else "a blow", "his" if by != 7 else "a friend's"]
+				check_eq(p._hold, Config.BLOW_WEIGHTS[how][3] if by != 7 else 0, "%s: ticks his pose holds" % what)
+				check_eq(_feel.played.has(&"blow_iron"), by != 7 and how == HereticSim.Struck.BY_HAND, "%s: the iron is heard" % what)
+				if killed:
+					check_eq(cam.felt(), Config.SHAKE_BOSS_DEATH * PlayerCamera.shake_share, "%s: the ground shakes" % what)
+				else:
+					check(cam.felt() < Config.SHAKE_BOSS_DEATH * PlayerCamera.shake_share, "%s: no more than a blow's" % what)
+	_clear()
+	for n: Node in [cam, p] as Array[Node]:
+		_owned_nodes.erase(n)
+		n.get_parent().remove_child(n)
+		n.free()

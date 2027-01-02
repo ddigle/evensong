@@ -16,6 +16,8 @@ func run() -> Array[String]:
 		check(DeepFloor.RELICS.has(number), "picture %d of the buried room is something here" % number)
 	_check_last_dug()
 	_check_before()
+	_check_by_fire()
+	_check_faces()
 	for map: int in MAPS:
 		_check_climbs(map, false)
 		_check_climbs(map, true)
@@ -140,6 +142,172 @@ func _check_thin() -> void:
 		for u: Vector2 in lot.things.uv2:
 			whole += int(u.x > DeepLot.WHOLE.x / 2.0)
 		check_eq(whole, lot.things.uv2.size() if key in DeepLot.THIN else 0, "%s stays whole: %s" % [key, key in DeepLot.THIN])
+
+
+## What holds a fire is lit by it, most where the fire sits; nothing else is, and the shader's other marks are not touched.
+func _check_by_fire() -> void:
+	var kept: Dictionary = DeepPieces._all.duplicate()
+	var heights: Array[float] = [1.4, 1.1, 0.6, 0.0]
+	for key: StringName in [&"brazier", &"torch0", &"torch1", &"pots1", &"niche0"] as Array[StringName]:
+		for burns: bool in [true, false] as Array[bool]:
+			var piece: DeepPieces.Piece = DeepPieces.Piece.new()
+			for y: float in heights:
+				piece.at.append(Vector3(0.1, y, 0.2))
+				piece.normal.append(Vector3.UP)
+				piece.uv.append(Vector2.ZERO)
+				piece.uv2.append(Vector2(0.01, 0.4))
+				piece.tint.append(Color.WHITE)
+			if burns:
+				var fire: DeepPieces.Fire = DeepPieces.Fire.new()
+				fire.at = Vector3(0.0, 1.16, 0.3)
+				piece.fires.append(fire)
+			DeepPieces._all[StringName("things/" + key)] = piece
+			var lot: DeepLot = DeepLot.new(Vector2i.ZERO)
+			lot.things.uv2.append(Vector2(0.5, 0.5))  # of what was laid before it
+			lot.put(key, Vector3(3.0, 0.5, 4.0), true)
+			var lit: Array[float] = []
+			for u: Vector2 in lot.things.uv2.slice(1):
+				lit.append(u.y)
+			var of_fire: bool = burns and key not in [&"pots1", &"niche0"]
+			check_eq(lot.things.uv2[0], Vector2(0.5, 0.5), "%s: what was there before stays as it was" % key)
+			if not of_fire:
+				check(lit.all(func(v: float) -> bool: return is_equal_approx(v, 0.4)), "%s, a fire %s: as its picture has it (%s)" % [key, burns, lit])
+				continue
+			check(lit[0] >= lit[1] and lit[1] > lit[2] and lit[2] > lit[3] and lit[3] >= 2.0 and lit[0] < 4.0 and lit[1] > 2.7, "%s: the nearer the fire the more of its light, and within the shader's marks (%s)" % [key, lit])
+	DeepPieces._all.assign(kept)
+	check((load("res://view3d/deep/things.gdshader") as Shader).code.contains("HOT * pow(max(UV2.y - 2.0, 0.0), 2.0) * blink * step(1.5, look_dots)"), "its own fire's light is for whole dots alone")
+
+
+## With the ground turned what is round stands across the picture, seen where it stood and no farther back than that, its fire before it, mirrored too; the rest stands
+## along the map's row.
+func _check_faces() -> void:
+	var kept: Dictionary = DeepPieces._all.duplicate()
+	for key: StringName in [&"brazier", &"torch1", &"pots1", &"chain0"] as Array[StringName]:
+		var piece: DeepPieces.Piece = DeepPieces.Piece.new()
+		_card(piece, Rect2(-0.3, 0.0, 0.6, 1.4), 0.27)
+		_burn(piece, Vector3(0.1, 1.16, 0.29))
+		var shade: DeepPieces.Shade = DeepPieces.Shade.new()
+		shade.at = Vector3(0.0, 0.0, 0.27)
+		piece.shades.append(shade)
+		DeepPieces._all[StringName("things/" + key)] = piece
+		for mirrored: bool in [false, true] as Array[bool]:
+			for turned: bool in [false, true] as Array[bool]:
+				var lot: DeepLot = DeepLot.new(Vector2i.ZERO)
+				lot.turned = turned
+				lot.put(key, Vector3(5.0, 0.25, 7.0), mirrored)
+				var what: String = "%s, mirrored %s, turned %s" % [key, mirrored, turned]
+				_check_faced(lot, 0, Vector3(5.0, 0.95, 7.27), 0.3, float(turned and key != &"chain0"), mirrored, what)
+				_check_before_it(lot, 0, Vector3(5.0, 1.41, 7.27), 0.1, 0.3, turned and key != &"chain0", mirrored, what)
+				check(lot.shades[0].at.is_equal_approx(Vector3(5.0, 0.25, 7.27)), "%s: its shade lies on the floor (%s)" % [what, lot.shades[0].at])
+	# the shrine: the cloth down its front, a block of it, the idol, a skull, candles that stand before that and as wide again to the left, two more, a bowl
+	var shrine: DeepPieces.Piece = DeepPieces.Piece.new()
+	_card(shrine, Rect2(-0.3, 0.2, 0.6, 0.7), 0.33)
+	_card(shrine, Rect2(-1.0, 0.0, 2.0, 0.2), 0.60)
+	shrine.tint[6].a = 1.0
+	_card(shrine, Rect2(-0.7, 0.9, 1.4, 2.0), 0.06)
+	_card(shrine, Rect2(-0.8, 0.9, 0.6, 0.5), 0.14)
+	_card(shrine, Rect2(-1.0, 0.9, 0.6, 0.5), 0.10)
+	_card(shrine, Rect2(0.3, 0.9, 0.4, 0.5), 0.12)
+	_card(shrine, Rect2(0.4, 0.9, 0.6, 0.5), 0.12)
+	_card(shrine, Rect2(0.9, 1.0, 0.5, 0.5), 0.51)
+	_burn(shrine, Vector3(-0.6, 1.2, 0.12))
+	_burn(shrine, Vector3(1.15, 1.3, 0.53))
+	DeepPieces._all[&"things/shrine"] = shrine
+	for turned: bool in [false, true] as Array[bool]:
+		var lot: DeepLot = DeepLot.new(Vector2i.ZERO)
+		lot.turned = turned
+		lot.put(&"shrine", Vector3.ZERO)
+		var what: String = "the shrine, turned %s: " % turned
+		var all: float = float(turned)
+		_check_faced(lot, 0, Vector3(0.0, 0.55, 0.33), 0.3, 0.0, false, what + "its cloth")
+		_check_faced(lot, 6, Vector3(0.0, 0.1, 0.60), 1.0, 0.0, false, what + "its block")
+		_check_faced(lot, 12, Vector3(0.0, 1.9, 0.06), 0.7, all * 0.5, false, what + "its idol")
+		_check_faced(lot, 18, Vector3(-0.5, 1.15, 0.14), 0.3, all, false, what + "its skull", all * 0.3)
+		_check_faced(lot, 24, Vector3(-0.7, 1.15, 0.10), 0.3, all, false, what + "its candles", all * 0.3)
+		_check_faced(lot, 42, Vector3(1.15, 1.25, 0.51 - all * 0.21), 0.25, all, false, what + "its bowl, on the middle of its post", all * 0.3)
+		_check_before_it(lot, 0, Vector3(-0.7, 1.2, 0.10), 0.1, 0.3, turned, false, what + "its candles", all * 0.3)
+		_check_before_it(lot, 1, Vector3(1.15, 1.3, 0.51 - all * 0.21), 0.0, 0.25, turned, false, what + "its bowl", all * 0.3)
+	# broken: a heap of skulls, the idol that fell
+	var broken: DeepPieces.Piece = DeepPieces.Piece.new()
+	_card(broken, Rect2(-1.3, 0.0, 1.0, 0.8), 1.16)
+	_card(broken, Rect2(-0.6, 0.0, 1.6, 1.6), 0.52)
+	for i: int in range(6, 12):
+		broken.normal[i] = Vector3(0.974, -0.226, 0.0).normalized()
+	DeepPieces._all[&"things/shrine_broken"] = broken
+	var ruin: DeepLot = DeepLot.new(Vector2i.ZERO)
+	ruin.turned = true
+	ruin.put(&"shrine_broken", Vector3.ZERO)
+	_check_faced(ruin, 0, Vector3(-0.8, 0.4, 1.16), 0.5, 1.0, false, "the broken shrine's heap")
+	check(ruin.things.at.slice(6) == broken.at.slice(6) and ruin.things.normal.slice(6) == broken.normal.slice(6), "the idol that fell lies as it fell (%s)" % [ruin.things.at.slice(6)])
+	_check_body()
+	DeepPieces._all.assign(kept)
+	var flame: String = (load("res://view3d/deep/flame.gdshader") as Shader).code
+	check(flame.contains("max(-at.x * look_turn.y, 0.0) * 1.7 / 32.0"), "its right side, which goes back, is drawn nearer")
+	check((load("res://view3d/deep/things.gdshader") as Shader).code.contains("before * sign(before.x + before.z) * n.z"), "a carving's front is the side toward the camera")
+	check(flame.contains("vec3(at.x * look_turn.x, at.y, at.x * look_turn.y) / 32.0"), "a flame stands across the picture too")
+	check(flame.contains("look_dots > 1.5 ? 0.35 + 0.75 * y : 0.5 + 1.1 * y") and flame.contains("float foot = look_dots > 1.5 ?"), "a flame is as it was in the older look")
+	var p: DeepPlan = DeepPlan.new(_dungeon(MAPS[0], 3), null, DeepPlan.Buried.new())
+	for turned: bool in [false, true] as Array[bool]:
+		p.turned = turned
+		var lot: DeepLot = DeepLot.new(Vector2i.ZERO)
+		DeepThings.new(p, lot)
+		check_eq(lot.turned, turned, "a square of the map knows how it is looked at")
+
+
+## What Cards3D stands there of a shrine is turned as the lot is that has its fires.
+func _check_body() -> void:
+	for turned: bool in [false, true] as Array[bool]:
+		var deep: Deep3D = Deep3D.new()
+		deep.plan = DeepPlan.new(_dungeon(MAPS[0], 3), null, DeepPlan.Buried.new())
+		deep.plan.turned = turned
+		deep._mats[&"things"] = null
+		var its: PackedVector3Array = deep.body(&"shrine").surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var lot: DeepLot = DeepLot.new(Vector2i.ZERO)
+		lot.turned = turned
+		lot.put(&"shrine", Vector3.ZERO)
+		check(its == lot.things.at, "the shrine's body, turned %s" % turned)
+		deep.free()
+
+
+const TOWARD: Vector3 = Vector3(0.61237, 0.5, 0.61237)  ## the camera, which looks down by 30 degrees from the south-east
+
+
+func _card(piece: DeepPieces.Piece, r: Rect2, z: float) -> void:
+	for c: Vector2 in [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 1), Vector2(1, 0), Vector2(0, 0)] as Array[Vector2]:
+		piece.at.append(Vector3(r.position.x + c.x * r.size.x, r.position.y + c.y * r.size.y, z))
+		piece.normal.append(Vector3.RIGHT)
+		piece.uv.append(Vector2.ZERO)
+		piece.uv2.append(Vector2.ZERO)
+		piece.tint.append(Color(0.5, 0.5, 0.5, 0.0))
+
+
+func _burn(piece: DeepPieces.Piece, at: Vector3) -> void:
+	var fire: DeepPieces.Fire = DeepPieces.Fire.new()
+	fire.at = at
+	piece.fires.append(fire)
+
+
+## The picture whose corners begin at `from`: `half` wide to each side of `middle`, across the picture or along the row, and as seen from the camera there.
+func _check_faced(lot: DeepLot, from: int, middle: Vector3, half: float, faces: float, mirrored: bool, what: String, nearer: float = 0.0) -> void:
+	var along: Vector3 = Vector3(cos(faces * PI / 4.0), 0.0, -sin(faces * PI / 4.0)) * (-1.0 if mirrored else 1.0)
+	check(lot.things.normal[from].is_equal_approx(along), "%s: its carving goes with it (%s)" % [what, lot.things.normal[from]])
+	for i: int in range(from, from + 6):
+		var p: Vector3 = lot.things.at[i]
+		var right: float = half if [1, 2, 4].has(i - from) else -half
+		var flat: Vector3 = Vector3(middle.x, p.y, middle.z) + along * right
+		var off: float = (p.x - flat.x) / TOWARD.x
+		flat.y = p.y - off * TOWARD.y
+		check(p.distance_to(flat + TOWARD * off) < 0.001 and off > nearer - 0.001 and off < nearer + half * 1.2 and p.z > middle.z + nearer * TOWARD.z - 0.001, "%s: corner %d is seen where it is to be, nearer by %.3f (%s)" % [what, i, off, p])
+	var high: float = (lot.things.at[from + 1] - lot.things.at[from + 2]).y
+	check(is_equal_approx((lot.things.at[from + 1] - lot.things.at[from + 2]).length(), high), "%s: it stands upright" % what)
+
+
+## Fire `n` of it, `right` of the middle of a picture `half` wide to each side, is 0.02 before that, and as much nearer as the picture is there.
+func _check_before_it(lot: DeepLot, n: int, middle: Vector3, right: float, half: float, faces: bool, mirrored: bool, what: String, more: float = 0.0) -> void:
+	var way: float = -right if mirrored else right
+	var at: Vector3 = middle + (Vector3(1, 0, -1).normalized() * way + Vector3(1, 0, 1).normalized() * 0.02 if faces else Vector3(way, 0.0, 0.02))
+	var nearer: float = more + ((half + way) / 2.0 * 1.1547 if faces else 0.0)
+	check(lot.fires[n].at.distance_to(at + TOWARD * nearer) < 0.001, "%s: its fire is before it (%s, not %s)" % [what, lot.fires[n].at, at + TOWARD * nearer])
 
 
 func _check_files() -> void:

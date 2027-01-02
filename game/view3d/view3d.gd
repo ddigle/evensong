@@ -218,6 +218,7 @@ var star: Star3D  # null in a dungeon
 var ward: Ward3D
 var snare: Snare3D
 var shower: Array[Star3D] = []  # on the night many fall (StarShower)
+var fireflies: Fireflies3D  # those that lead him (FireflyNight)
 var road: Road3D  # as well
 var feast: Feast3D  # likewise
 var wild: Wild3D  # null in a dungeon
@@ -623,6 +624,9 @@ func _start() -> void:
 		feast = Feast3D.new()
 		add_child(feast)
 		feast.setup(ground, rite)
+		fireflies = Fireflies3D.new()
+		add_child(fireflies)
+		fireflies.setup(ground)
 		wild = Wild3D.new()
 		add_child(wild)
 		wild.setup(world.data, ground)
@@ -1728,6 +1732,7 @@ func _follow(delta: float) -> void:
 	if star != null:
 		star.follow(world.data, main.star, main.day_clock.ticks, middle)
 		_follow_shower(middle, view_px)
+		fireflies.follow(main.fireflies, main.day_clock.ticks)
 	if ward != null:
 		ward.follow(HereticKindsView.shown_arena())
 	if snare != null:

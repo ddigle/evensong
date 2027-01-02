@@ -51,7 +51,7 @@ func _check_rows() -> void:
 	var first: int = Crafting.index_of(&"ingot_third")
 	var rows: Array[Crafting.Recipe] = Crafting.recipes()
 	check(rows.slice(0, first).all(func(r: Crafting.Recipe) -> bool: return not String(r.id).contains("_t3") and not r.inputs.any(func(i: Crafting.Ingredient) -> bool: return String(i.item).contains("_third")))
-		and rows.slice(first).all(func(r: Crafting.Recipe) -> bool: return String(r.output).contains("_t3") or r.output == &"ingot_third" or r.call == Config.CALL_DEMON), "all of its rows after all there were: a CRAFT index keeps its meaning")
+		and rows.slice(first).all(func(r: Crafting.Recipe) -> bool: return String(r.output).contains("_t3") or r.output == &"ingot_third" or r.call == Config.CALL_DEMON or r.output == Config.ALTAR_UPGRADE3), "all of its rows after all there were: a CRAFT index keeps its meaning")
 	var forges: Array[Crafting.Recipe] = rows.filter(func(r: Crafting.Recipe) -> bool: return r.forges)
 	check_eq(forges.map(func(r: Crafting.Recipe) -> StringName: return r.output), _pieces(), "one for each piece")
 	for r: Crafting.Recipe in forges:

@@ -242,21 +242,21 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 	if me == null:
 		return Config.HITSTOP_TICKS
 	var far: float = me.sim_position.distance_to(feet)
-	if boss and killed and far <= Config.SHAKE_NEAR_PX:
-		PlayerCamera.add_trauma(Config.SHAKE_BOSS_DEATH)
-		if mine and not poison:
-			Rumble.feel(Rumble.Motor.MINE, Config.SHAKE_BOSS_DEATH)
-	elif mine:
+	var ends: bool = boss and killed and far <= Config.SHAKE_NEAR_PX
+	if ends:
+		PlayerCamera.add_trauma(Config.SHAKE_BOSS_DEATH)  # whoever did it; of his own blow the rest is as of any other
+	if mine:
 		var weighs: Array = Config.BLOW_WEIGHTS[own]
 		var kills: float = weighs[1]
-		var shakes: float = kills if killed else weighs[0]
+		var shakes: float = Config.SHAKE_BOSS_DEATH if ends else kills if killed else weighs[0]
 		var holds: int = weighs[3]
 		if not poison:
 			Rumble.feel(Rumble.Motor.MINE, shakes)
 		if holds > 0:
 			_live._count(&"own_hit")
 			_hold(me, holds)
-			PlayerCamera.add_trauma(shakes, kills)
+			if not ends:
+				PlayerCamera.add_trauma(shakes, kills)
 		else:
 			_live._count(&"own_far")
 			PlayerCamera.raise_trauma(shakes)
@@ -286,6 +286,36 @@ static func guarded(host: CanvasItem, at: Vector2, toward: Vector2) -> void:
 		return
 	_live._count(&"guarded")
 	_live._shards(at, toward)
+
+
+## A miner's blow bit the boss's pillar whose middle on the ground is `at` (`broke`: its last, and it leans; `by` and `how`: HereticSim's hurt_by and hurt_how): a star
+## and two bits of its stone off the side he stands on (a friend's, or a rock's: the near one). Where it was the local player's own it weighs what any blow of his does,
+## a kill's where it broke: it is the hardest thing he strikes, and told his hand less than a wall did.
+static func pillar_hit(host: CanvasItem, at: Vector2, broke: bool, by: int, how: HereticSim.Struck) -> void:
+	if not shown(host):
+		return
+	_live._count(&"pillar_hit")
+	var me: Player = local_player()
+	var own: int = own_blow(me, by, how)
+	var weighs: Array = Config.BLOW_WEIGHTS[how]
+	var holds: int = weighs[3]
+	var side: Vector2 = at.direction_to(me.sim_position) if own >= 0 and holds > 0 and me.sim_position != at else Vector2.DOWN
+	var foot: Vector2 = at + side * BARK_PX
+	_live._spark(foot - Vector2(0.0, FACE_UP), CHIP_STONE, 1.0, foot)
+	if _live._room():
+		for turn: float in METAL_BITS:
+			_live._bit(foot, int(FACE_UP), MapCam.now.in_picture(side).rotated(turn), CHIP_STONE)
+	if own < 0:
+		return
+	var kills: float = weighs[1]
+	var shakes: float = kills if broke else weighs[0]
+	Rumble.feel(Rumble.Motor.MINE, shakes)
+	if holds > 0:
+		_live._count(&"own_pillar")
+		_hold(me, holds)
+		PlayerCamera.add_trauma(shakes, kills)
+	else:
+		PlayerCamera.raise_trauma(shakes)
 
 
 ## The sound of a foe that lost HP and lives, by who struck it and how (`poison`: that did).
