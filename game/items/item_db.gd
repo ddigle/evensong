@@ -367,6 +367,7 @@ static func _build() -> void:
 	for third: StringName in Config.GEAR_REPAIR_THIRD:
 		for element: StringName in Element.ALL:
 			_add(_table[third].with_element(element))
+	_add(ItemDef.new(Config.DEMON_RELIC, Kind.RELIC, Config.STACK_RELIC))  # appended, the 160th: what the third dungeon's boss leaves
 
 
 ## The thief's blades (Config.THIEF_GEAR) stand at the end of the table in a game with --test-thief only (Main, by its own flags; the menu puts

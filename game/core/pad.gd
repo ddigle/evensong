@@ -28,6 +28,7 @@ const BUTTONS: Array[Array] = [
 ]
 ## The walk's label.
 const STICK: String = "스틱"
+const STICK_HALF: String = "스틱 반"
 ## Start, like Esc: the pause menu (never picked).
 const START: String = "b:6"
 ## PROVISIONAL (R89): in the crafting panel, keeps the framed recipe on the screen (Hud.pin_row); the way of WORDS' A and X: a window's own button.
@@ -49,6 +50,8 @@ const FIXED_IN: String = "가방: "
 const STICK_DEAD: float = 0.35
 const PRESS: float = 0.5
 const RELEASE: float = 0.3
+## PROVISIONAL: the left stick under this share of its way walks, and from there on it runs (Player.wants_stroll).
+const STROLL_UNDER: float = 0.7
 ## PROVISIONAL: how far (world px) a full tilt of the right stick aims (a thrown bottle flies Config.THROW_RANGE_PX), and the least (the stick
 ## at rest aims this far straight ahead).
 const AIM_FAR_PX: float = 112.0
@@ -165,6 +168,10 @@ static func move_dir(four: bool = false) -> Vector2i:
 	if _held_back or not on:
 		return Vector2i.ZERO
 	return dir4(left) if four else dir8(left)
+
+
+static func strolls() -> bool:
+	return on and not _held_back and left.length() >= STICK_DEAD and left.length() < STROLL_UNDER
 
 
 ## A stick as one of 8 directions (ZERO within STICK_DEAD).

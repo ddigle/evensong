@@ -193,6 +193,7 @@ class Action:
 	var use_pressed: bool = false
 	var use_held: bool = false
 	var far: bool = false  ## that press throws the torch in hand (Player.throws_far)
+	var strolls: bool = false  ## walks (Player.strolls)
 	## M2b: a request this tick (op and fields; PICKUP / DROP get the target tile when the frame is built).
 	var op: NetProtocol.InputFrame
 	## M4a: Space this tick, F held.

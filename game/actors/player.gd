@@ -150,6 +150,8 @@ var aim_cell: Vector2i = Vector2i.ZERO
 var aim_active: bool = false
 ## Offline (TorchThrow): Shift is down this tick, and the tile a click would throw the torch in his hand to (NOWHERE: it would not).
 var throws_far: bool = false
+## He means to walk, not to run: read with the keys each tick (wants_stroll).
+var strolls: bool = false
 var throw_cell: Vector2i = TorchThrow.NOWHERE
 var _click_far: bool = false  # as the click still waiting (_buffer_use) was made
 ## Test / screenshot aim: when set, the mouse is this far from the feet and the player always aims.
@@ -432,8 +434,10 @@ func _physics_process(delta: float) -> void:
 	begin_tick()
 	if local_input and data != null:
 		if controls:
-			throws_far = TorchThrow.wanted()
-			tick_controls(read_input(prayer_role == Prayer.Role.PRAYING), mouse_world(), mouse_aiming(), Input.is_action_just_pressed(&"use_item"),
+			var way: Vector2i = read_input(prayer_role == Prayer.Role.PRAYING)
+			strolls = wants_stroll()
+			throws_far = TorchThrow.wanted(way)
+			tick_controls(way, mouse_world(), mouse_aiming(), Input.is_action_just_pressed(&"use_item"),
 				Input.is_action_pressed(&"use_item"), delta, Input.is_action_just_pressed(&"dash"),
 				Input.is_action_pressed(&"interact"), Input.is_action_just_pressed(&"skill_1"), aim.read(self), Input.is_action_just_pressed(&"drink_heal"))
 		else:
@@ -802,6 +806,7 @@ func set_carrying_altar(on: bool) -> void:
 func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool, use_held: bool, dash: bool = false,
 		interact: bool = false, skill: bool = false, skill_slot: int = -1, drink: bool = false) -> NetProtocol.InputFrame:
 	var f: NetProtocol.InputFrame = NetProtocol.InputFrame.new(0, input)
+	f.strolls = strolls
 	drink = (drink or _drink_asked) and heal_key_on and potions_on
 	_drink_asked = false
 	var by_pad: bool = Pad.on and test_aim == null
@@ -1222,7 +1227,7 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 		if frame.cuts:
 			owe()
 		events = st.step(data, frame.dir, look, frame.anim, frame.cell, delta, frame.dash and not Thief.bound(self), frame.interact, frame.aim,
-			frame.channel, dash_cost(), frame.cuts)
+			frame.channel, dash_cost(), frame.cuts, frame.strolls)
 	if frame.op == NetProtocol.Op.AIM and events & PlayerSim.STARTED == 0:
 		st.turn_arrow(action_item, frame.aim)
 	load_sim(st)
@@ -1813,8 +1818,8 @@ const FELLED_TICKS: int = 3 * 60
 ## PROVISIONAL (docs/design/combat.md): who has not dashed in so many ticks before he fell is told that a dash goes through it (missed_the_dash).
 const DASH_KNOWN_TICKS: int = 10 * 60
 ## And what no dash through it helps against: the ground, which one walks out of; and what goes off all around its maker or along a line from it, where a dash
-## at it ends still inside (the saint's two and a body that bursts have words of their own: NamesKo.DOWN_HOW).
-const NO_DASH_HELPS: Array[StringName] = [&"", &"fire_hits", &"pool_hits", &"burst_hits", &"cross", &"slam"]
+## at it ends still inside (the saint's two, the demon's and a body that bursts have words of their own: NamesKo.DOWN_HOW).
+const NO_DASH_HELPS: Array[StringName] = [&"", &"fire_hits", &"pool_hits", &"burst_hits", &"cross", &"slam", &"fan", &"crush"]
 ## What took more than half of all he lost in the fight with a boss that he fell in, in WORST_BLOWS blows or more, where that is another thing than put him down (&"":
 ## nothing did, or he fell elsewhere), and in how many blows. Hud.worst_line. A guest does not know it.
 var worst: StringName = &""
@@ -2227,6 +2232,11 @@ static func _down(action: StringName, taps: bool) -> int:
 
 ## The move_* actions (WASD / arrows) as an 8-way input, else a controller's left stick: the way on the map that the picture shows going there (`four`: one
 ## of four ways, Pad.move_dir, for a prayer's answer, which a short tap on a slow picture is too: the arrow itself is the answer, not a way).
+## The walk's key is down, or the stick that walks is not pushed far.
+static func wants_stroll() -> bool:
+	return Input.is_action_pressed(&"walk") or Pad.strolls()
+
+
 static func read_input(four: bool = false) -> Vector2i:
 	var x: int = _down(&"move_right", four) - _down(&"move_left", four)
 	var y: int = _down(&"move_down", four) - _down(&"move_up", four)

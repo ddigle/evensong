@@ -249,7 +249,7 @@ static func _boss_sees_into(data: WorldData, map: int, boss: Rect2i, room: Rect2
 ## The same of somebody on tile `c` (BossFight.can_target; the ground as generated, no pillar in the way).
 static func _boss_sees(data: WorldData, map: int, boss: Rect2i, c: Vector2i) -> bool:
 	var home: Vector2 = Arena.spawn_feet(BossRoom.walk_of(boss).get_center())
-	var sight: float = Config.BOSS2["sight_px"] if map == Config.MAP_DUNGEON2 else Config.BOSS["sight_px"]
+	var sight: float = BossSim.table_of(BossSim.who_on(map))["sight_px"]
 	var feet: Vector2 = Arena.spawn_feet(c)
 	return feet.distance_to(home) <= sight and Combat.line_clear(data, Combat.body_point(home), Combat.body_point(feet))
 

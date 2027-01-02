@@ -264,7 +264,7 @@ func _see_flying(a: Arena, view: CombatView) -> void:
 		var aside: Vector2 = view.aside_of_bolt(b) if view != null else Vector2.ZERO
 		_trails(_flies(Vector3i(Flies.SPIT, b.id, 0), b.pos + MapCam.now.on_map(aside * Vector2(1.0, 0.0)), SPITS + int(b.pos.distance_to(b.origin) / SPIT_STEP_PX) % SPIT_FRAMES,
 			Config.SHOT_DRAW_LIFT_PX - aside.y), Trail.SLIME, b.dir, b.pos - b.origin)
-	if a.boss != null and a.boss.saint():
+	if a.boss != null and a.boss.saintly():
 		var hands: Dictionary[int, Vector3] = {}
 		if view != null and view.boss_view != null:
 			hands = view.boss_view.thrown

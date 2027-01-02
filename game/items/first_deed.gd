@@ -57,7 +57,7 @@ static func count(id: StringName, a: Arena) -> int:
 		CHAPEL:
 			return a.chapel.broken if a.chapel != null else -1
 		LEADER:
-			return a.boss.stat("killed") if a.boss != null and not a.boss.saint() else -1
+			return a.boss.stat("killed") if a.boss != null and a.boss.id == BossSim.LEADER else -1
 		PROCESSION:
 			return a.procession.beaten if a.procession != null else -1
 		SHRINES:

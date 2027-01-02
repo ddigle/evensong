@@ -12,14 +12,14 @@ func run() -> Array[String]:
 	tree.root.size = Config.WINDOW_SIZE
 	Village.new_kind = Village.Kind.RIVER
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
-	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--map=new", "--look=ma", "--test-no-spawns", "--test-no-creatures"]))
+	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--map=new", "--look=ma", "--test-no-spawns", "--test-no-creatures", "--third-dungeon"]))
 	add_node(main)
 	await await_frames(2)
 	main.player.local_input = false
 	var view: View3D = View3D.new(main)
 	main.add_child(view)
 	await await_frames(3)
-	for map: int in [Config.MAP_SURFACE, Config.MAP_DUNGEON, Config.MAP_DUNGEON2] as Array[int]:
+	for map: int in [Config.MAP_SURFACE, Config.MAP_DUNGEON, Config.MAP_DUNGEON2, Config.MAP_DUNGEON3] as Array[int]:
 		if map != main.current_map:
 			main.travel(map)
 			await await_frames(3)
