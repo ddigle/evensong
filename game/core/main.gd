@@ -9215,7 +9215,7 @@ func _stir(pot: Brew) -> void:
 		else panel.stirred + pot.potions >= Config.STIR_POTIONS and player.inventory.room_for(herb.item, herb.grade) > 0
 	print("EVENSONG_CRAFT stirred recipe=%s potions=%d tick=%d count=%d herb=%d" % [pot.recipe.id, pot.potions, pot.ticks, panel.stirred + pot.potions, int(left)])
 	Sfx.ui(&"stir", SfxScene.STIR_STEPS[mini(panel.stirred + pot.potions, SfxScene.STIR_STEPS.size()) - 1])
-	Feel.enchanted(player, _station_feet() - Vector2(0, FixtureView.ALCHEMY_TOP.x), FixtureView.ALCHEMY_TOP.y, CraftingPanel.pot_ink(pot))
+	Feel.enchanted(player, _station_feet() - Vector2(0, FixtureView.ALCHEMY_TOP.x), FixtureView.ALCHEMY_TOP.y, CraftingPanel.pot_ink(pot), Feel.STIR_MOST)
 	panel.stirred = Brew.counted(panel.stirred, pot.potions, left)
 	pot.left = left
 	panel.stirs += 1
