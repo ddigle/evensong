@@ -184,6 +184,16 @@ static func firm_against(inv: Inventory, how: Element.Hit, hands: bool) -> bool:
 	return hands and firm_hands(hat) or how == Element.Hit.SHOT and firm_shot(hat)
 
 
+## Whether piece `worn` is one that holds against burning ground (Config.FIRE_ARMOR, not broken).
+static func fire_piece(worn: ItemStack) -> bool:
+	return worn != null and not worn.broken() and Config.FIRE_ARMOR.has(Element.plain(worn.id))
+
+
+## Whether burning ground stops nothing of the wearer of `inv`: of who does something (`busy`, Player.busy) by his hat, of who walks by his coat.
+static func stands_fire(inv: Inventory, busy: bool) -> bool:
+	return inv != null and fire_piece(inv.piece(PART_HAT) if busy else inv.armor)
+
+
 ## The stamina a dash takes with `worn` on (● R116, Config.DASH_ARMOR; Config.DASH_STAMINA with none, another or a broken one).
 static func dash_cost(worn: ItemStack) -> int:
 	if worn == null or worn.broken():

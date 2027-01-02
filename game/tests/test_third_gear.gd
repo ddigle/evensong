@@ -2,6 +2,8 @@ extends "res://tests/base_test.gd"
 ## The third dungeon's gear (docs/design/gear-third.md): silver forged anew at the anvil with all that is in it, what it does as silver did and by how much more, that
 ## silver mends it, its cards, the host's craft, and that nobody who never held the third ore sees a row or a word of any of it.
 
+const C := preload("res://tests/test_combat.gd")
+const K := preload("res://tests/test_kinds.gd")
 const SessionHostScript := preload("res://net/session_host.gd")
 const WEAPONS: Dictionary[String, StringName] = {"paladin": &"sword", "archer": &"bow", "cleric": &"holy_light", "miner": &"pickaxe", "herbalist": &"sickle"}
 const WORD: String = "셋째"  # what all of it is called till it has its names
@@ -15,6 +17,7 @@ func run() -> Array[String]:
 	_check_which()
 	_check_numbers()
 	_check_as_silver()
+	_check_fire()
 	_check_unseen()
 	_check_cards()
 	_check_host()
@@ -158,6 +161,72 @@ func _check_as_silver() -> void:
 	inv.put_on(Gear.PART_HAT, ItemStack.new(&"hat_t3", 1, 0))
 	check(Gear.steady(inv) and Gear.firm_shot(inv.piece(Gear.PART_HAT)) and Gear.dash_cost(inv.armor) == Config.DASH_STAMINA, "the coat stands in a pool, the hat against what flies")
 	check(not Gear.first_silver(inv, &"sword_t2"), "who has it is past his first silver")
+
+
+## Burning ground under who wears `coat` and `hat` (&"": none, "-": broken): what it stops. [whether he walked on, whether his arrow flew, whether he
+## drank it up], and in `lost` the HP each took.
+func _burned(coat: String, hat: String, lost: Array[int], gear_on: bool = true) -> Array[bool]:
+	var out: Array[bool] = []
+	for what: String in ["walk", "shoot", "drink"]:
+		var a: Arena = K.kind_arena(C.open_world(Vector2i(40, 20)))
+		var at: Vector2 = C.feet(Vector2i(12, 10))
+		var p: Player = add_node(Player.new()) as Player
+		p.setup(a.data, "archer", at)
+		p.gear_on = gear_on
+		p.potions_on = true
+		p.inventory.clear()
+		for id: String in [coat, hat]:
+			if not id.is_empty():
+				p.inventory.put_on(Gear.part_of(StringName(id.trim_prefix("-"))), ItemStack.new(StringName(id.trim_prefix("-")), 1, 0, 0 if id.begins_with("-") else 100))
+		var held: StringName = &"potion_buff" if what == "drink" else &"bow"
+		p.inventory.add(held, 1)
+		p.inventory.select(0)
+		var did: Array[StringName] = []
+		p.action_impact.connect(func(i: StringName, _an: int, _t: Vector2i) -> void: did.append(i))
+		var stood: int = 0
+		for t: int in 45:
+			if t == 4:
+				a._lay_fire(p.sim_position, 4)
+			var from: Vector2 = p.sim_position
+			p.begin_tick()
+			p.step_frame(p.make_frame(Vector2i.RIGHT if what == "walk" else Vector2i.ZERO, p.sim_position + Vector2(60, 0), true, what != "walk" and t == 0, false), 1.0 / 60.0)
+			a.step([p] as Array[Player])
+			stood += 1 if t < 12 and p.sim_position == from else 0
+			if what == "walk" and t == 11:
+				break
+		lost.append(Config.PLAYER_HP_MAX - p.vitals.hp)
+		out.append(stood == 0 if what == "walk" else did.has(held))
+		p.free()
+	return out
+
+
+## ● 2027-01-02: the coat keeps who walks walking, the hat who does something doing it; each alone, and no less hurt. Silver and a broken one do neither.
+func _check_fire() -> void:
+	var goes_on: Dictionary[String, Array] = {" ": [false, false, false], "armor_t2 hat_t2": [false, false, true], "armor_t3 ": [true, false, false],
+		" hat_t3": [false, true, true], "armor_t3 hat_t3": [true, true, true], "-armor_t3 -hat_t3": [false, false, false]}
+	for worn: String in goes_on:
+		var lost: Array[int] = []
+		check_eq(str(_burned(worn.get_slice(" ", 0), worn.get_slice(" ", 1), lost)), str(goes_on[worn]), "'%s' in a fire: his walk, his shot, his drink go on" % worn)
+		check(lost.all(func(hp: int) -> bool: return hp > 0), "'%s': it burns him all the same (%s)" % [worn, lost])
+	check_eq(str(_burned("armor_t3", "hat_t3", [] as Array[int], false)), str([false, false, false]), "where nobody's armour counts: as bare")
+	var p: Player = add_node(Player.new()) as Player
+	p.setup(C.open_world(Vector2i(40, 20)), "archer", C.feet(Vector2i(12, 10)))
+	p.gear_on = true
+	p.inventory.wear(ItemStack.new(&"armor_t3", 1, 0))
+	p.inventory.put_on(Gear.PART_HAT, ItemStack.new(&"hat_t3", 1, 0))
+	check(p.take_hit(6, true, false, Element.Hit.BLOW) & PlayerSim.HURT != 0 and p.vitals.staggered(), "a knife staggers him as ever")
+	p.vitals.invuln_ticks = 0
+	p.vitals.hurt_ticks = 0
+	p.vitals.hp = 1
+	check(p.take_hit(6, true, false, Element.Hit.FIRE) & PlayerSim.DOWNED != 0, "the last of his HP a fire takes too")
+	p.free()
+	for id: StringName in Config.FIRE_ARMOR:
+		var silver: ItemStack = ItemStack.new(_of(id), 1, 0)
+		var third: ItemStack = ItemStack.new(id, 1, 0)
+		var says: PackedStringArray = [NamesKo.COMPARE_FIRE_COAT, NamesKo.COMPARE_FIRE_COAT_NOT] if id == &"armor_t3" else [NamesKo.COMPARE_FIRE_HAT, NamesKo.COMPARE_FIRE_HAT_NOT]
+		check(str(InfoCard.compare("", silver, third)).contains(says[0]) and str(InfoCard.compare("", third, silver)).contains(says[1]), "%s beside its silver: the card tells it" % id)
+	for says: String in [NamesKo.item(&"armor_t3") + NamesKo.FIRE_COAT_DOES, NamesKo.hat_note(&"hat_t3")]:
+		check(UiText.width(says) <= UiText.width(NamesKo.STEADY_ARMOR_NOTE), "a short note (%d px): %s" % [UiText.width(says), says])
 
 
 ## --third-dungeon's alone: who never held the ore sees no row, no count of new ones and no word of it, whatever else he has.

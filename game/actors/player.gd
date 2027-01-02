@@ -1395,7 +1395,7 @@ func load_sim(st: PlayerSim) -> void:
 ## armour takes its defence off (Gear.after_armor) and wears when the hit lands (Gear.wear_armor). M11b: the world's collection adds its
 ## defence, with or without armour on. 2-3 (● R79): `pool` = a corruption pool's pulse: who wears the silver armour takes it without flinching
 ## (Gear.steady before this hit's wear, PlayerSim.hurt's `steady`). R89: `how` it comes, for the armour's element (Element.guard). A hat holds against
-## some of them the same way (Gear.firm_against).
+## some of them the same way (Gear.firm_against), and the third dungeon's coat and hat against burning ground (Gear.stands_fire).
 ## `from`: struck_from.
 func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Element.Hit = Element.Hit.NONE, from: Vector2 = Vector2.INF) -> int:
 	if armored and skills_on and Thief.sheds(self, pool):  # armoured: a foe's, all of them
@@ -1403,7 +1403,8 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Eleme
 		return PlayerSim.SHED
 	var st: PlayerSim = to_sim()
 	var was_channel: bool = channel_tick > 0
-	var steady: bool = gear_on and (pool and Gear.steady(inventory) or Gear.firm_against(inventory, how, hands_busy())) \
+	var steady: bool = gear_on and (pool and Gear.steady(inventory) or Gear.firm_against(inventory, how, hands_busy())
+			or how == Element.Hit.FIRE and Gear.stands_fire(inventory, busy())) \
 			or was_channel and Collection.boon(self)
 	var saved: int = 0
 	var guard: StringName = &""
@@ -1456,6 +1457,11 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Eleme
 func hands_busy() -> bool:
 	return channel_tick > 0 or reviving or action_anim >= 0 \
 		and (action_anim == Config.DRINK_ANIM and Potions.is_drink(action_item) or Purify.is_holy_water(action_item))
+
+
+## Whether it does anything a hit can break off (it stands still for all of it: Config.ACTION_LOCKS_MOVEMENT).
+func busy() -> bool:
+	return action_anim >= 0 or channel_tick > 0 or reviving
 
 
 ## A blow passed them by (Arena.near_miss): in a dash, once a dash, some stamina comes back and it shows. Returns whether it counted.

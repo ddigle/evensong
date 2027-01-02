@@ -138,9 +138,9 @@ func _check_shots() -> void:
 			a.player_attack(p, item, Combat.aim_code(Vector2.RIGHT), party, 255, 1, &"", Talents.NONE, quells)
 			a._lay_fire(h.pos, 0, 6000)  # under whom he strikes: not his own feet
 			p.sim_position += Vector2(-60, 0)
-			a._lay_fire(p.sim_position + Vector2(0, 30), 0, 200)
-			a._lay_fire(p.sim_position + Vector2(0, 40), 0, 200)
-			a._lay_fire(p.sim_position + Vector2(0, 69), 0, 200)  # its edge 49 px off
+			a._lay_fire(p.sim_position + Vector2(0, 30), 0, 235)
+			a._lay_fire(p.sim_position + Vector2(0, 40), 0, 235)
+			a._lay_fire(p.sim_position + Vector2(0, 69), 0, 235)  # its edge 49 px off
 			var had: int = h.hp
 			for i: int in 90:
 				a.step(party)
