@@ -3708,7 +3708,7 @@ func _note_daylight(was: int, now: int) -> void:
 		return
 	if was < 0:
 		if net != null and net.role == NetSession.Role.CLIENT and now != DayClock.Phase.DAY:
-			hud.note(NamesKo.DUSK_SAFE)
+			hud.note(NamesKo.DUSK_SAFE if current_map == Config.MAP_SURFACE else NamesKo.DUSK_SAFE_BELOW)
 			match now:
 				DayClock.Phase.DUSK:
 					hud.warn(NamesKo.DUSK_FIRST)
@@ -3723,7 +3723,7 @@ func _note_daylight(was: int, now: int) -> void:
 	if now == DayClock.Phase.DUSK:
 		# once a run too: a session's client keeps no world age (world_ticks stays 0 there), so it would say it every evening
 		if world_ticks < DayClock.cycle() and not _first_dusk_said:
-			hud.note(NamesKo.DUSK_SAFE)
+			hud.note(NamesKo.DUSK_SAFE if current_map == Config.MAP_SURFACE else NamesKo.DUSK_SAFE_BELOW)
 			hud.warn(NamesKo.DUSK_FIRST)  # the newest stands on top
 		else:
 			hud.warn(NamesKo.TOWER_BELL if Belfry.stands(world_progress()) and current_map != Config.MAP_SURFACE else NamesKo.DUSK)
@@ -6116,10 +6116,25 @@ var _tower_calls: StringName = &""
 var _potion_asked: StringName = &""
 
 
-## The row under the line: what `e` says of the thing the line asks for. Up on the surface with no foe about, what the village has for him today comes before
+## The row under the line, and by turns with it what the leader is to be beaten for, till he has been in his room (Errand.why; docs/design/life-first.md, ○):
+## nothing else says so before he is beaten, and a first-time reader of the first half hour asked it. Alone where the row has nothing to say.
+func _row_under(e: Errand) -> String:
+	var says: String = _row_of(e)
+	if not e.why or says.is_empty():
+		return NamesKo.HINT_WHY_LEADER if e.why else says
+	var turns: int = 2 if e.in_turn.is_empty() else 3
+	@warning_ignore("integer_division")
+	var now: bool = _ticks_run / HINT_TURN_TICKS % turns == 0
+	var other: String = says if now else NamesKo.HINT_WHY_LEADER
+	if UiText.width(other) > UiText.width(e.in_turn):
+		e.in_turn = other
+	return NamesKo.HINT_WHY_LEADER if now else says
+
+
+## What `e` says of the thing the line asks for. Up on the surface with no foe about, what the village has for him today comes before
 ## mere advice (Errand.advises), till he has heard of it there (docs/design/life-first.md, ○): the line itself never leads to the village. By the dungeon's
 ## way in the advice comes first again: what he goes down with is settled there.
-func _row_under(e: Errand) -> String:
+func _row_of(e: Errand) -> String:
 	var says: String = _errand_hint(e)
 	var own: String = _aside(false) if says.is_empty() and e.aside else says
 	if not e.up or not e.advises() or e.way.is_empty() and not says.is_empty():
@@ -6679,6 +6694,7 @@ static func leader_step(inv: Inventory, there: bool, errand: Errand) -> String:
 			errand.tells = NamesKo.hint_herbs() if errand.wants.is_empty() else NamesKo.hint_herbs_too()
 			if errand.wants.is_empty():
 				return NamesKo.next_herbs(inv.count_of(Config.HERBALIST_MATERIAL_ITEM), errand.herbs)
+		errand.why = errand.up and not there and not errand.met
 	return NamesKo.next_leader(errand.way if errand != null else "", errand.deep if errand != null else "")
 
 
@@ -6852,7 +6868,8 @@ func _watch_leader() -> void:
 	if not _earth_told and not hud.fighting and f != null and f.room != null and (f.sim == null or not f.sim.awake()) \
 			and f.room.floor_px().grow(Config.VOW_TELL_TILES * Config.TILE).has_point(player.sim_position) and wants_earth(player.inventory, player.class_id()):
 		_earth_told = true
-		hud.note(NamesKo.LEADER_EARTH, Config.NOTE_GOAL_MS)
+		_stations_gone()  # whether a circle stands
+		hud.note(NamesKo.leader_earth(_circle_stands or player.inventory.count_of(CIRCLE_ROW) > 0), Config.NOTE_GOAL_MS)
 	if player.vitals.alive():
 		if f != null and f.room != null and f.sim != null and f.sim.awake() and f.room.holds(player.sim_position):
 			if _ticks_run > _leader_until:
@@ -7008,8 +7025,10 @@ class Errand:
 	var brews: bool = false  # herbs for a healing potion in the bag: not a word of selling them
 	var silver: StringName = &""  # the piece of silver he never had of yet (silver_wanted)
 	var silver_in: Dictionary[StringName, Array] = {}  # the chests his silver may lie in (chests_by_station; none in a session)
+	var met: bool = false  # he has been in the leader's room with him up (Main._leader_met)
+	var why: bool = false  # the row says by turns what the leader is to be beaten for (Main._row_under)
 	var aside: bool = false  # under this line the row may speak of what it does not ask for, if it has nothing else to say (Main._aside)
-	## While the merchant's potions are out, or once he has them (`ready`): how he who has no armour comes by it (coat_way; "": he has some, or nothing
+	## While the merchant's potions are out, or once he has them (`ready`): the row on how he who has no armour comes by it (coat_row; "": he has some, or nothing
 	## towards it).
 	var coat: String = ""
 	var ready: bool = false  # to the leader, and nothing of the merchant's asked for: he is up, with his potions
@@ -7048,14 +7067,14 @@ class Errand:
 	func hint() -> String:
 		var potion: bool = wants == &"potion_healing"
 		if wants.is_empty() and ready and not coat.is_empty():
-			return NamesKo.HINT_COAT.format({"how": coat})
+			return coat
 		if wants.is_empty() or not up and not fell.has(wants):
 			return ""
 		if sold_out():
 			if fell.has(wants):
 				return NamesKo.HINT_FELL.format({"where": fell[wants]})
 			if potion and not coat.is_empty():
-				return NamesKo.HINT_COAT.format({"how": coat})
+				return coat
 			return NamesKo.HINT_POTIONS_OUT if potion else NamesKo.HINT_OUT if others else NamesKo.hint_back_in(back_in)
 		if not up:
 			return ""
@@ -7106,6 +7125,7 @@ func _errand() -> Errand:
 	var e: Errand = Errand.new()
 	e.up = player.data.map_id == Config.MAP_SURFACE
 	e.sent = _sent_down
+	e.met = _leader_met
 	e.herbs = herbs_for(player.class_id())
 	e.herbs_had = _herbs_had
 	e.shop = world_shop()  # a guest down there: as it was when he left
@@ -7170,7 +7190,8 @@ func _errand_hint(e: Errand) -> String:
 
 func _look_for_coat(e: Errand) -> void:
 	_count_money(e, &"armor_t1")
-	e.coat = coat_way(player.inventory, _station_chests, e.shop != null and e.shop.left_of(&"armor_t1") > 0, e.money, e.goods)
+	var iron: String = NamesKo.ORE_IRON_MINER if player.class_id() == Mining.MINER_CLASS else NamesKo.ORE_IRON if _digger_about() else NamesKo.ORE_SHOP
+	e.coat = coat_row(player.inventory, _station_chests, e.shop != null and e.shop.left_of(&"armor_t1") > 0, e.money, e.goods, iron)
 
 
 ## Into `e`: his money, and if it does not pay for `item`, what would bring more.
@@ -7191,9 +7212,10 @@ func _count_money(e: Errand, item: StringName) -> void:
 
 
 ## How who has no armour comes by the iron one with what he has now, the nearest way first: the anvil, the merchant (`sold`: he has it), what the bag brings, or
-## what of it is short yet ("": he wears or carries some, or has nothing at all towards it). An ore counts as its ingot, the same anvil smelts it.
+## what of it is short yet ("": he wears or carries some, or has nothing at all towards it). An ore counts as its ingot, the same anvil smelts it; it is the
+## ore that is named, and where it comes from (iron: `iron_from`), as on the line for a station: of an ingot nobody knew whether it is bought, dug or made.
 ## docs/design/life-days.md, ○: of five bots that had not beaten the leader four had none on the third day, while the row told them to go without.
-static func coat_way(inv: Inventory, stores: Dictionary[StringName, Array], sold: bool, money: int, goods: int) -> String:
+static func coat_row(inv: Inventory, stores: Dictionary[StringName, Array], sold: bool, money: int, goods: int, iron_from: String = NamesKo.ORE_SHOP) -> String:
 	var top: int = Gear.part_of(&"armor_t1")
 	if Gear.all_of(inv).any(func(s: ItemStack) -> bool: return s != null and Gear.part_of(s.id) == top):
 		return ""
@@ -7204,12 +7226,13 @@ static func coat_way(inv: Inventory, stores: Dictionary[StringName, Array], sold
 		var have: int = count_with(stores, &"armor_t1", inv, ing) + count_with(stores, ing.item, inv, ore)
 		any = any or have > 0
 		if have < ing.count and short.is_empty():
-			short = NamesKo.HOW_MORE.format({"of": NamesKo.ingredient(ing), "have": have, "need": ing.count})
+			var from: String = iron_from if ing.item == &"ingot_iron" else NamesKo.ORE_ANYONE if Mining.has_pick(inv) else NamesKo.ORE_SHOP
+			short = NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, &"armor_t1", NamesKo.ingredient(ore), have, ing.count, from)
 	if short.is_empty():
-		return NamesKo.HOW_ANVIL
+		return NamesKo.HINT_COAT.format({"how": NamesKo.HOW_ANVIL})
 	var price: int = Shop.price_of(&"armor_t1")
 	if sold and money + goods >= price:
-		return NamesKo.ore_bought(&"armor_t1") if money >= price else NamesKo.HOW_BAG.format({"n": goods})
+		return NamesKo.HINT_COAT.format({"how": NamesKo.ore_bought(&"armor_t1") if money >= price else NamesKo.HOW_BAG.format({"n": goods})})
 	return short if any else ""
 
 

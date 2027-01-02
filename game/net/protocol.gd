@@ -4385,8 +4385,8 @@ static func encode_rows(col: Collection, rows: PackedInt32Array) -> PackedByteAr
 	return out
 
 
-## format-29: the collection message, or ok = false (its size, a row the table does not have, rows that do not ascend (so none twice), a
-## chosen skill its class has not).
+## format-29: the collection message, or ok = false (its size, rows that do not ascend (so none twice), a chosen skill its class has not). A row
+## this build's table does not have (a later build's, which only ever adds at the end) is passed over, and the rest is taken.
 static func decode_rows(bytes: PackedByteArray) -> RowsState:
 	var c: RowsState = RowsState.new()
 	if bytes.size() < ROWS_HEADER_SIZE or bytes.size() != ROWS_HEADER_SIZE + ROWS_ROW_SIZE * bytes.decode_u8(ROWS_COUNT_AT):
@@ -4400,9 +4400,11 @@ static func decode_rows(bytes: PackedByteArray) -> RowsState:
 	for k: int in bytes.decode_u8(ROWS_COUNT_AT):
 		var at: int = ROWS_HEADER_SIZE + ROWS_ROW_SIZE * k
 		var row: int = bytes.decode_u8(at) & ~ROW_REGISTERED
-		if row <= last or Collection.row_at(row).is_empty():
+		if row <= last:
 			return c
 		last = row
+		if Collection.row_at(row).is_empty():
+			continue
 		c.rows.append(row)
 		c.registered.append(1 if (bytes.decode_u8(at) & ROW_REGISTERED) != 0 else 0)
 		c.counts.append(bytes.decode_u16(at + 1))
