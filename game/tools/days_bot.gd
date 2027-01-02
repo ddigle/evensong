@@ -930,7 +930,9 @@ class Newcomer:
 		var sows: bool = at == FirstField.At.GIVEN
 		var its: Array[Vector2i] = VillageFavour._garden(data()).filter(func(c: Vector2i) -> bool:
 			var f: Farming.Field = Farming.field_at(data(), c)
-			return f == null or f.kind == Farming.KIND_NONE if sows else f != null and f.ripe())
+			if sows:  # not where he has put his anvil down (FirstField.plots)
+				return (f == null or f.kind == Farming.KIND_NONE) and data().get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_NONE
+			return f != null and f.ripe())
 		var to: Array[Array] = approaches(its, 1, reachable(Soak.SEARCH_MAX))
 		var hand: String = _hand(FirstField.SEED if sows else Farming.SICKLE)
 		if to.is_empty() or hand.is_empty():
