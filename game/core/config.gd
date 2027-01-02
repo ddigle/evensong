@@ -2139,6 +2139,7 @@ const HERETIC_MIX: Dictionary[String, Dictionary] = {
 	"surface_night": {&"knife": 3, &"crossbow": 2, &"firebomb": 2, &"flagellant": 2, &"priest": 1},
 	"dungeon": {&"knife": 4, &"crossbow": 2, &"firebomb": 1, &"flagellant": 2, &"priest": 1},
 	"dungeon2": {&"hound": 3, &"bloated": 3, &"root": 4},
+	"dungeon3": {&"hound": 1, &"bloated": 1},  # until its own three are there; no root: it has no corrupted ground
 }
 ## PROVISIONAL (● §9 R70 the elite: "체력이 많고 몸이 조금 크며 색이 다르다 … 보상이 더 크다", where: "정예는 지상에서는 밤에만, 던전에서는 깊은
 ## 곳에"; the numbers are ○): an elite has HERETIC_ELITE_HP_PCT percent of its kind's HP; a spawn is an elite at HERETIC_ELITE_PCT_NIGHT percent on
@@ -2574,6 +2575,26 @@ const HARDNESS_SILVER: int = 1
 const WALL_HITS_SILVER: int = 12
 ## ● R124 (사람이 정함): a silver pickaxe's blow brings down a wall that is left with so many hits or fewer (rock 6 -> 4 blows, silver ore 12 -> 10).
 const SILVER_PICK_LEFT_HITS: int = 2
+
+# --- PROVISIONAL, the third dungeon (○ docs/design/foes.md 4, 7 and 8; the order is the human's of 2027-01-02: its rules first, in borrowed pictures) -----
+
+## The altar tier that opens its way in (○ docs/design/life-third.md 1: the moment the altar goes up), and how far that lies from the second's (tiles).
+const ENTRANCE3_TIER: int = 2
+const ENTRANCE3_FROM_SECOND_TILES: int = 24
+## As large as the wide second one, with the same room for its boss; 14 veins are 40 tiles and more: a set each for four. Under an old surface as the
+## old second one: what a dungeon is laid out by is read from its size (DungeonSet.of).
+const WIDE_DUNGEON3_VEINS: Dictionary[StringName, int] = {&"third": 14, &"iron": 4, &"copper": 3}
+const DUNGEON3_VEINS: Dictionary[StringName, int] = {&"third": 10, &"iron": 3, &"copper": 2}
+## Its ore: anyone mines it, in as many hits as a wall can count (Walls.HITS_MAX); a silver pickaxe's 13.
+const HARDNESS_THIRD: int = 1
+const WALL_HITS_THIRD: int = 15
+## Lava (WorldData.PLACEABLE_LAVA): round pools, how many are tried for, the radii drawn from (tiles; 1.5 covers 9 of them, 2.3 21). None in the boss's room or so near the arrival (DungeonSet.patch_from), none so near the way to the boss (tiles), to another, and none that
+## cuts off a tile one could walk to.
+const LAVA_POOLS: int = 9
+const WIDE_LAVA_POOLS: int = 16
+const LAVA_RADII: Array[float] = [1.5, 1.5, 2.3]
+const LAVA_OFF_WAY_TILES: int = 2
+const LAVA_APART_TILES: int = 2
 
 # --- PROVISIONAL, 2-3 (boss 2, the corrupted saint: the second dungeon's kept room; offline first) -----------------------------------------
 # ● decided (R77, docs/gameplay-design.md §9): three attacks (the scattered corruption, the inverted cross, the kneeling slam), half damage while
@@ -3048,8 +3069,27 @@ const MAP_DUNGEON: int = 1
 const MAP_DUNGEON2: int = 2
 ## IMPL (M3b): how many maps a game has (map ids 0..MAP_COUNT - 1); the wire's decoders and a world file refuse any other map id. 2-4b: the
 ## second dungeon is one of them in sessions too (2-3 counted it apart for the offline game and the file).
-const MAP_COUNT: int = 3
-const MAP_NAMES: PackedStringArray = ["surface", "dungeon", "dungeon2"]
+const MAP_COUNT: int = 4
+const MAP_NAMES: PackedStringArray = ["surface", "dungeon", "dungeon2", "dungeon3"]
+## The third dungeon (○ docs/design/foes.md 8): only where the surface has its way in (WorldRules.has_third: --third-dungeon puts it down).
+const MAP_DUNGEON3: int = 3
+
+
+## Whose pictures, colours and light dungeon `map` has. The third borrows the second's until it has its own.
+static func look_of(map: int) -> int:
+	return MAP_DUNGEON2 if map == MAP_DUNGEON3 else map
+
+
+## The altar tier from which the way down to dungeon `map` is open.
+static func tier_to(map: int) -> int:
+	match map:
+		MAP_DUNGEON2:
+			return ENTRANCE2_TIER
+		MAP_DUNGEON3:
+			return ENTRANCE3_TIER
+	return 0
+
+
 ## IMPL (M3a): the dungeon's wall faces (measured from 04-env tiles_dungeon_v02): a wall tile's front
 ## face starts this many px below the wall tile's centre row and is FACE_HEIGHT_PX tall, so it covers
 ## the tile below the wall (blocked: collision = what is drawn) and 3 px of the next one.

@@ -120,6 +120,11 @@ static func boss2_dead(d: WorldData) -> bool:
 	return p != null and p.boss2_defeated
 
 
+static func boss3_dead(d: WorldData) -> bool:
+	var p: WorldProgress = of(d)
+	return p != null and p.boss3_defeated
+
+
 ## format-29: which of the BOSSES is map `map`'s (-1: that map has none).
 static func boss_on(map: int) -> int:
 	match map:

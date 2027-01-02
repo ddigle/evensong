@@ -5,7 +5,7 @@ extends MultiMeshInstance3D
 ## None in a boss's room, where the floor belongs to the warnings.
 
 ## One spot in every so many tiles each way. PROVISIONAL (by eye).
-const EVERY: Dictionary[int, int] = {Config.MAP_DUNGEON: 8, Config.MAP_DUNGEON2: 5}
+const EVERY: Dictionary[int, int] = {Config.MAP_DUNGEON: 8, Config.MAP_DUNGEON2: 5, Config.MAP_DUNGEON3: 5}
 const TRIES: int = 6
 ## A round lasts this long (s), a damp spot reaches this far (px). PROVISIONAL (by eye).
 const ROUND: Vector2 = Vector2(2.2, 6.5)

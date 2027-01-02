@@ -37,6 +37,7 @@ var boss_room: int = -1
 var stairs: Rect2i = Rect2i()
 var shrine: Rect2i = Rect2i()
 var pillars: Array[Vector2i] = []
+var lava: Dictionary[Vector2i, bool] = {}  # where pools of it lie (Lava3D)
 ## The shrine stands, and burns.
 var shrine_burns: bool = false
 ## The rock tiles whose lamps the generator hung up.
@@ -80,7 +81,7 @@ func _init(p_data: WorldData, lair: BossRoom.Layout, p_buried: Buried) -> void:
 	turned = MapCam.of(data).turns != 0
 	buried = p_buried
 	size = data.size
-	second = data.map_id == Config.MAP_DUNGEON2
+	second = Config.look_of(data.map_id) == Config.MAP_DUNGEON2
 	var built: Array = DungeonGen.build(data.world_seed, size, data.map_id)
 	var made: WorldData = built[0]
 	var plan: DungeonGen.Layout = built[1]
@@ -103,6 +104,8 @@ func _init(p_data: WorldData, lair: BossRoom.Layout, p_buried: Buried) -> void:
 			_made[y * size.x + x] = 0 if Walls.is_natural(made, c) else 2 if made.get_value(WorldData.Layer.CORRUPTION, c) != 0 else 1
 			if made.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_WALL_TORCH:
 				first_lamps.append(c)
+			elif made.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_LAVA:
+				lava[c] = true
 			if not second:
 				_decor_of(made, c)
 			take(c)
@@ -242,7 +245,7 @@ func sick(x: int, y: int) -> bool:
 ## The stairs, the shrine or a pillar stand on it.
 func held(x: int, y: int) -> bool:
 	var c: Vector2i = Vector2i(x, y)
-	return stairs.has_point(c) or shrine.has_point(c) or pillars.has(c)
+	return stairs.has_point(c) or shrine.has_point(c) or pillars.has(c) or lava.has(c)
 
 
 ## The lamp on rock (x, y) hangs over a floor.

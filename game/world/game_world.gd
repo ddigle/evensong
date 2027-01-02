@@ -68,6 +68,7 @@ var items: ItemView
 ## M3a: the dungeon's walls (null on the surface), the placeables other than the altar, ground decals.
 var cave: CaveView
 var fixtures: FixtureView
+var lava_view: LavaView  # the third dungeon's only
 var decals: Node2D
 ## M5a: the fields (watered soil over the ground, crops among the entities; world/field_view.gd).
 var fields: FieldView
@@ -150,7 +151,7 @@ func load_data(p_data: WorldData) -> void:
 			cave.begin(data)
 		else:
 			cave.setup(data)
-		lighting.set_dark_color(Config.DUNGEON2_DARK_COLOR if map_id == Config.MAP_DUNGEON2 else Config.DUNGEON_DARK_COLOR)
+		lighting.set_dark_color(Config.DUNGEON2_DARK_COLOR if Config.look_of(map_id) == Config.MAP_DUNGEON2 else Config.DUNGEON_DARK_COLOR)
 	else:
 		ground.setup(data)
 	view_ms = (Time.get_ticks_usec() - t1) / 1000.0
@@ -211,6 +212,11 @@ func load_data(p_data: WorldData) -> void:
 		fixtures.name = &"Fixtures"
 		add_child(fixtures)
 	fixtures.setup(data, entities, decals, lighting.torches, solids)
+	if lava_view == null and map_id == Config.MAP_DUNGEON3:
+		lava_view = LavaView.new()
+		decals.add_child(lava_view)
+	if lava_view != null:
+		lava_view.setup(data)
 	items.setup(data)  # after the fixtures, as apply_edit adds them: at the same y (logs on a stump's tile) the drop lies in front
 	lighting.setup(safe_zone, lighting.evening_on)
 	Opening.at("fixtures, items, light", map_id)
@@ -290,7 +296,7 @@ func altar_tier_changed() -> void:
 	lighting.altar_light.set_lit(lighting.evening_on)
 	overlay.queue_redraw()
 	if fixtures != null:
-		fixtures.refresh_entrance2()  # 2-3 (● R75): its seal breaks at the altar's tier 1
+		fixtures.refresh_entrance2()  # 2-3 (● R75): its seal breaks at the altar's tier 1 (the third's: Config.ENTRANCE3_TIER)
 	tier_changed.emit()
 
 
@@ -337,13 +343,12 @@ func is_in_safe_zone(pos: Vector2) -> bool:
 
 
 ## M3a: where a player arrives on this map from the other one (feet, px): south of the dungeon's exit
-## stairs, or south of the surface's entrance. 2-3: `from`: the map they come from (the second dungeon: its own entrance).
+## stairs, or south of the surface's entrance. 2-3: `from`: the map they come from (each dungeon: its own entrance).
 func arrival_point(from: int = Config.MAP_DUNGEON) -> Vector2:
 	if map_id != Config.MAP_SURFACE:
 		return DungeonGen.arrival_point(data)
-	if from == Config.MAP_DUNGEON2 and SurfaceGen.entrance2_rect(data).has_area():
-		return DungeonGen.arrival_below(SurfaceGen.entrance2_rect(data))
-	return DungeonGen.arrival_below(SurfaceGen.entrance_rect(data))
+	var way: Rect2i = SurfaceGen.way_to(data, from)
+	return DungeonGen.arrival_below(way if way.has_area() else SurfaceGen.entrance_rect(data))
 
 
 ## Feet position of spawn slot i (Config.SPAWN_SLOTS around the altar; 2-2c: the village's own on its plaza, Village.slot_offsets).

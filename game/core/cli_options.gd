@@ -60,7 +60,7 @@ extends RefCounted
 ##   --test-action-lineup[=<frame>]     the local class doing every body
 ##                                action (rows facing south and east) frozen at a frame (default middle)
 ## M3a (offline):
-##   --start-map=<surface|dungeon|dungeon2>  start on that map (a dungeon: at its arrival point; 2-3: dungeon2, the second one; offline)
+##   --start-map=<surface|dungeon|dungeon2|dungeon3>  start on that map (a dungeon: at its arrival point; dungeon3: --third-dungeon too; offline)
 ##   --bot=<script>               offline too: the bot drives the local player instead of the keys
 ## M4a (offline screenshot / test flags):
 ##   --test-at=<x>,<y>            put the local player on tile x,y of the start map (feet low in the tile)
@@ -222,6 +222,9 @@ extends RefCounted
 ##   --dungeon2                   start in front of the second dungeon's entrance, open (the altar at Config.ENTRANCE2_TIER;
 ##                                2-4b: a host too;
 ##                                --test-altar-tier=0 with it: sealed)
+##   --third-dungeon              the world gets the third dungeon and its way in, sealed until Config.ENTRANCE3_TIER (offline, a host; one that has
+##                                them keeps them without this). Until its boss is made no world has it else
+##   --dungeon3                   that, and start in front of its entrance, open
 ##   --test-room=<ambush|ambush2|buried|chapel|find:0..2|hauler|mark|procession|roof|runner|tomb>  offline: start with the iron gear on the middle of the first (second) dungeon's ambush room, which springs,
 ##                                or before the second one's tomb, or in sight of the first one's chapel, those in it gathered, or (with --time=night) where the procession comes by,
 ##                                or beside the last one of a fight, who runs for help, or in sight of the elite of the day (whether anybody asks for it or not),
@@ -452,8 +455,10 @@ var spread_fast: bool = false
 var test_no_spread: bool = false
 ## R81: --test-no-regen (WorldRules.setup_arena).
 var test_no_regen: bool = false
-## 2-3: --dungeon2 (Main._apply_test_options; 2-4b: a host's SessionHost.on_opened).
-var dungeon2: bool = false
+## 2-3: --dungeon2, --dungeon3 (Main._apply_test_options; 2-4b: a host's SessionHost.on_opened): before whose way in one starts (0: as ever).
+var before_way: int = 0
+## --third-dungeon (WorldRules.has_third).
+var third_dungeon: bool = false
 ## 2-3: --boss2 (with test_boss and test_boss_at: Main.put_test_boss).
 var boss2: bool = false
 ## R79: --boss2-gear (Config.READY_GEAR) and --altar2 (Main._start_altar2).
@@ -665,8 +670,11 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.start_map = Config.MAP_DUNGEON
 				elif value == "dungeon2":
 					o.start_map = Config.MAP_DUNGEON2
+				elif value == "dungeon3":
+					o.start_map = Config.MAP_DUNGEON3
+					o.third_dungeon = true
 				else:
-					o.errors.append("%s: map must be surface, dungeon or dungeon2" % raw)
+					o.errors.append("%s: map must be surface, dungeon, dungeon2 or dungeon3" % raw)
 			"bot":
 				var bot_error: String = "empty script" if value.strip_edges().is_empty() else NetBot.new().parse(value)
 				if not bot_error.is_empty():
@@ -763,7 +771,12 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 			"test-no-regen":
 				o.test_no_regen = true
 			"dungeon2":
-				o.dungeon2 = true
+				o.before_way = Config.MAP_DUNGEON2
+			"dungeon3":
+				o.before_way = Config.MAP_DUNGEON3
+				o.third_dungeon = true
+			"third-dungeon":
+				o.third_dungeon = true
 			"altar2":
 				o.altar2 = true
 				o.altar2_call = value == "call"

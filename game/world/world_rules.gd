@@ -10,8 +10,9 @@ extends RefCounted
 ## first spread, so neither moves it, CorruptionSpread.in_rare_zone, also while the surface's arena is not set up yet), the ash zones' small
 ## shrines when the surface has none, standing or broken (SurfaceGen.ash_shrine_edits: on the zones' middles as its seed generated them, no
 ## random numbers), and R75's second entrance when it has none (a new world, or one saved before them: by the map, not the file's version).
-## `saved`: the file opened (null: none), whose heretics and creatures the new pieces keep off. Returns the log lines.
-static func place_spread(w: GameWorld, world_seed: int, saved: WorldSave.Saved) -> PackedStringArray:
+## `third`: and the third dungeon's (has_third), after the second's. `saved`: the file opened (null: none), whose heretics and creatures the new pieces
+## keep off. Returns the log lines.
+static func place_spread(w: GameWorld, world_seed: int, saved: WorldSave.Saved, third: bool = false) -> PackedStringArray:
 	var lines: PackedStringArray = []
 	if w.data.rare_zone == null:
 		w.data.rare_zone = RareZone.place(w.data, world_seed)
@@ -28,7 +29,19 @@ static func place_spread(w: GameWorld, world_seed: int, saved: WorldSave.Saved) 
 			w.apply_edit(e)
 		lines.append("EVENSONG_MAP entrance2 placed at=%d,%d" % [way2.position.x, way2.position.y] if way2.has_area() \
 			else "EVENSONG_MAP entrance2 found no place")
+	if third and not SurfaceGen.entrance3_rect(w.data).has_area():
+		var way3: Rect2i = SurfaceGen.entrance3_spot(w.data, saved_surface_bodies(saved))
+		for e: EditLog.WorldEdit in SurfaceGen.entrance2_edits(way3, WorldData.PLACEABLE_ENTRANCE3):
+			w.apply_edit(e)
+		lines.append("EVENSONG_MAP entrance3 placed at=%d,%d" % [way3.position.x, way3.position.y] if way3.has_area() \
+			else "EVENSONG_MAP entrance3 found no place")
 	return lines
+
+
+## Whether the world whose surface is `surface` has the third dungeon: --third-dungeon puts it there (until its boss is made no other world gets one: with
+## its way in and no boss the last stage would have no end), and then it stays, flag or not.
+static func has_third(surface: WorldData, saved: WorldSave.Saved, flags: CliOptions) -> bool:
+	return flags.third_dungeon or saved != null and saved.maps.has(Config.MAP_DUNGEON3) or surface != null and SurfaceGen.entrance3_rect(surface).has_area()
 
 
 ## Puts the sealed tomb (Tomb) down in the second dungeon's world `w` if it has none yet (a new world, a file from before it), off whoever the file
@@ -108,7 +121,7 @@ static func setup_arena(a: Arena, day: DayClock, spread: CorruptionSpread, o: Cl
 	if a.map_id == Config.MAP_SURFACE:
 		a.procession = Procession.new()
 		a.snuffer = Snuffer.new()
-	if a.map_id != Config.MAP_DUNGEON2:
+	if a.map_id < Config.MAP_DUNGEON2:  # where there are altars
 		a.watch = ShrineWatch.new()
 	if a.map_id == Config.MAP_DUNGEON:
 		a.watch.floor = QuietRooms.altar(a.data.world_seed, a.data.size, a.map_id)

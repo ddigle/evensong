@@ -156,7 +156,7 @@ class Old:
 	static func blocks_line(data: WorldData, c: Vector2i) -> bool:
 		if not data.in_bounds(c):
 			return true
-		return data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_VILLAGE_WATER and is_blocked(data, c)
+		return data.get_value(WorldData.Layer.PLACEABLE, c) not in [WorldData.PLACEABLE_VILLAGE_WATER, WorldData.PLACEABLE_LAVA] and is_blocked(data, c)
 
 	static func line_clear(data: WorldData, a: Vector2, b: Vector2, ignore: Rect2i = Rect2i()) -> bool:
 		for c: Vector2i in cells_on_line(a, b):

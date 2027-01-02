@@ -416,14 +416,15 @@ func on_opened() -> void:
 	s.local.player.purify_on = true
 	s.local.player.capture_on = true  # M11c: its click runs through Capture.refusal here too, then the CAPTURE request (run_frame)
 	s.local.player.herd_provider = _local_herd
-	if (s.options.dungeon2 or s.options.boss2) and SurfaceGen.entrance2_rect(s.world.data).has_area():
+	var before: int = Config.MAP_DUNGEON2 if s.options.boss2 else s.options.before_way
+	if before > 0 and SurfaceGen.way_to(s.world.data, before).has_area():
 		# 2-4b: --dungeon2 as offline Main._apply_test_options: once the spread has put entrance 2 down, it opens (tier 1, unless
 		# --test-altar-tier) and the host stands in front of it. Before the arenas: their light reads the tier. 2-4c: --boss2 too (then
 		# down beside the saint's room: _put_at_saint).
 		if s.options.test_altar_tier < 0:
-			world_progress().altar_tier = maxi(world_progress().altar_tier, Config.ENTRANCE2_TIER)
+			world_progress().altar_tier = maxi(world_progress().altar_tier, Config.tier_to(before))
 			s.world.altar_tier_changed()
-		s.local.player.teleport(s.world.arrival_point(Config.MAP_DUNGEON2))
+		s.local.player.teleport(s.world.arrival_point(before))
 	_equip(s.local)
 	if s.character != null and s.character.class_id == s.local.class_id:
 		s.character.to_inventory(s.local.player.inventory)  # M13b: the host's own saved character (its start kit only when it was made)
@@ -2741,7 +2742,7 @@ func _setup_spread() -> void:
 	var w: GameWorld = s.world_of(Config.MAP_SURFACE)
 	if w == null or w.data == null or s.options.test_no_spread:
 		return
-	for line: String in WorldRules.place_spread(w, w.data.world_seed, s.loaded):
+	for line: String in WorldRules.place_spread(w, w.data.world_seed, s.loaded, s.world_of(Config.MAP_DUNGEON3) != null):
 		print(line)
 	var dw: GameWorld = s.world_of(Config.MAP_DUNGEON)
 	spread = WorldRules.make_spread(w.data, dw.data if dw != null else null, s.options.spread_fast)

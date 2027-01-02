@@ -1197,8 +1197,8 @@ func _check_art_seam() -> void:
 
 ## 2-4b: a session has three maps, the second dungeon too (v19); its host plays the solo world's second dungeon and writes it back.
 func _check_session() -> void:
-	check(Config.MAP_COUNT == 3 and NetProtocol.valid_map(Config.MAP_DUNGEON2) and not NetProtocol.valid_map(Config.MAP_COUNT)
-		and NetProtocol.VERSION == WIRE_VERSION, "a session has three maps")
+	check(Config.MAP_COUNT == 4 and NetProtocol.valid_map(Config.MAP_DUNGEON2) and NetProtocol.valid_map(Config.MAP_DUNGEON3) and not NetProtocol.valid_map(Config.MAP_COUNT)
+		and NetProtocol.VERSION == WIRE_VERSION, "a session has three maps, and the third dungeon where the host has it")
 	var below: WorldData = DungeonGen.generate2(Config.DEFAULT_SEED)
 	var maps: Dictionary[int, WorldData] = {Config.MAP_SURFACE: surface(Config.DEFAULT_SEED), Config.MAP_DUNGEON: DungeonGen.generate(Config.DEFAULT_SEED)}
 	var live: WorldSave.Live = SaveWorldTest.Rig.on_maps(maps, Config.DEFAULT_SEED).live()

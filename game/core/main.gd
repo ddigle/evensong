@@ -560,8 +560,10 @@ func _ready() -> void:
 			add_dungeon(session_flags.host)  # the host makes the dungeon; a client gets it from the host
 		if session_flags.host:
 			_add_dungeon2()  # 2-4b: the host has the second dungeon too, as offline
+			_add_dungeon3(session_flags)
 		else:
 			add_dungeon(false, Config.MAP_DUNGEON2)  # 2-4b: an empty world, filled by its map entry (as the first dungeon's)
+			add_dungeon(false, Config.MAP_DUNGEON3)  # the same, whether this host has one or not
 		for id: int in worlds:
 			net.worlds[id] = worlds[id]
 		net.character = character  # M13b: the host's own (its player), a client's (the sheet before its hello); null = a new one
@@ -600,6 +602,7 @@ func _ready() -> void:
 	Vow.wide = DungeonSet.under(world.data).wide
 	_look_through()
 	_add_dungeon2()
+	_add_dungeon3(flags)
 	setup_spread(flags.spread_fast)  # 2-3: before anyone stands on the surface (a shrine put down now) and before the arenas (they hit its shrines)
 	Opening.at("tomb, spread")
 	var start_class: String = character.class_id if character != null else flags.class_id
@@ -642,14 +645,25 @@ func _add_dungeon2() -> void:
 		print(tomb_line)
 
 
+## The third dungeon's, for a world that has one (WorldRules.has_third).
+func _add_dungeon3(flags: CliOptions) -> void:
+	if not WorldRules.has_third(world.data, loaded, flags):
+		return
+	add_dungeon(false, Config.MAP_DUNGEON3)
+	if loaded != null and loaded.maps.has(Config.MAP_DUNGEON3):
+		worlds[Config.MAP_DUNGEON3].load_data(loaded.maps[Config.MAP_DUNGEON3])
+	else:
+		worlds[Config.MAP_DUNGEON3].generate(world.data.world_seed)
+
+
 ## M3a: the dungeon's world (a second world.tscn, hidden until the local player goes down).
 ## `generate` false (M3b, a session client): no map yet; the session loads the host's dungeon into it.
-## 2-3: `map` Config.MAP_DUNGEON2: the second dungeon's.
+## 2-3: `map` Config.MAP_DUNGEON2, MAP_DUNGEON3: the second dungeon's, the third's.
 func add_dungeon(generate: bool = true, map: int = Config.MAP_DUNGEON) -> void:
 	if worlds.has(map):
 		return
 	var w: GameWorld = (load("res://scenes/world.tscn") as PackedScene).instantiate() as GameWorld
-	w.name = &"Dungeon2" if map == Config.MAP_DUNGEON2 else &"Dungeon"
+	w.name = &"Dungeon" if map == Config.MAP_DUNGEON else StringName("Dungeon%d" % map)
 	w.map_id = map
 	w.free_camera = false
 	w.auto_generate = generate
@@ -1039,15 +1053,13 @@ func spawn(local_class: String) -> void:
 
 
 ## R85 (사람이 정함): a saved character left up in a dungeon of this world starts at that dungeon's arrival point (travel: as if it had
-## just walked in), when the dungeon is open to it (the second: its seal broken). Else at the altar as before.
+## just walked in), when the dungeon is open to it (the second, the third: its seal broken). Else at the altar as before.
 ## A world made now has no place to come back to, whatever world of its name the character left before (one deleted in the menu).
 func _resume_place() -> void:
 	if loaded == null or character == null or world_name.is_empty() or character.place_world != world_name or player == null:
 		return
 	var to: int = character.place_map
-	if to != Config.MAP_DUNGEON and to != Config.MAP_DUNGEON2:
-		return
-	if to == Config.MAP_DUNGEON2 and not world.data.entrance2_open():
+	if to == Config.MAP_SURFACE or not worlds.has(to) or not world.data.open_to(to):
 		return
 	travel(to)
 	_waits_told = false
@@ -1508,7 +1520,7 @@ func pick_up() -> bool:
 			return true  # refused (and logged) for a map never received; F on a way is never a pick up
 		FKey.Does.SEALED:
 			say_refused(WorldItems.WHY_SEALED, "travel")  # 2-3 (● R75); as in a session (a note a press pushed the others out)
-			print("EVENSONG_MAP travel refused to=%s: sealed (altar tier %d)" % [Config.MAP_NAMES[Config.MAP_DUNGEON2],
+			print("EVENSONG_MAP travel refused to=%s: sealed (altar tier %d)" % [Config.MAP_NAMES[WorldItems.portal_destination(data, cell)],
 				WorldProgress.tier_of(data)])
 			return true
 		FKey.Does.SHOP:
@@ -1898,7 +1910,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 			var dry: bool = Vow.number(hud.held_vow, "dry", p.class_id()) > 0  # he means to go without
 			return PackedStringArray([f, NamesKo.way_prompt(to, Gear.to_repair(p.inventory), &"" if dry else hud.chest.loadout.out_of(p.inventory))])
 		FKey.Does.SEALED:
-			return PackedStringArray([f, "봉인됨 — 제단 %d단계" % Config.ENTRANCE2_TIER])  # 2-3 (● R75)
+			return PackedStringArray([f, "봉인됨 — 제단 %d단계" % Config.tier_to(WorldItems.portal_destination(d, cell))])  # 2-3 (● R75)
 		FKey.Does.SHOP:
 			return PackedStringArray([f, "상인"])
 		FKey.Does.CHEST:
@@ -3768,7 +3780,7 @@ func setup_spread(fast: bool = false) -> void:
 	var w: GameWorld = _live_world(Config.MAP_SURFACE)
 	if w == null or w.data == null or w.data.map_id != Config.MAP_SURFACE:
 		return
-	for line: String in WorldRules.place_spread(w, world_seed(), loaded):
+	for line: String in WorldRules.place_spread(w, world_seed(), loaded, worlds.has(Config.MAP_DUNGEON3)):
 		print(line)
 	var dw: GameWorld = _live_world(Config.MAP_DUNGEON)
 	spread = WorldRules.make_spread(w.data, dw.data if dw != null else null, fast)
@@ -3828,7 +3840,7 @@ func _note_spread(cells: Array[Vector2i]) -> void:
 	var zone: SafeZone = CorruptionSpread.guard_zone(w.data)  # the light its margin keeps from
 	var near_px: float = zone.radius + (Config.CROP_CORRUPTION_REACH_TILES + Config.SPREAD_NOTE_NEAR_TILES) * Config.TILE
 	for c: Vector2i in cells:
-		if w.data.get_value(WorldData.Layer.CORRUPTION, c) in [CorruptionSpread.ENTRANCE_ZONE, CorruptionSpread.ENTRANCE2_ZONE]:
+		if w.data.get_value(WorldData.Layer.CORRUPTION, c) in [CorruptionSpread.ENTRANCE_ZONE, CorruptionSpread.ENTRANCE2_ZONE, CorruptionSpread.ENTRANCE3_ZONE]:
 			continue
 		if zone.radius > 0.0 and ((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE).distance_to(zone.center) <= near_px:
 			_spread_noted = true
@@ -4017,7 +4029,7 @@ func world_progress() -> WorldProgress:
 func boss_fight() -> BossFight:
 	if _in_session():
 		return net.bots.boss_here() if current_map == Config.MAP_DUNGEON or current_map == Config.MAP_DUNGEON2 else null
-	var map: int = Config.MAP_DUNGEON2 if current_map == Config.MAP_DUNGEON2 else Config.MAP_DUNGEON
+	var map: int = Config.MAP_DUNGEON if current_map == Config.MAP_SURFACE else current_map
 	return arenas[map].boss if arenas.has(map) else null
 
 
@@ -10993,12 +11005,12 @@ func _apply_test_options(options: CliOptions) -> void:
 	day_clock.take_options(options)  # 2-3: --time=<hour>
 	if options.start_map != Config.MAP_SURFACE:
 		travel(options.start_map)
-	elif options.dungeon2 and SurfaceGen.entrance2_rect(world.data).has_area():
+	elif options.before_way > 0 and SurfaceGen.way_to(world.data, options.before_way).has_area():
 		if options.test_altar_tier < 0 and world_progress() != null:  # 2-3: --dungeon2
-			world_progress().altar_tier = maxi(world_progress().altar_tier, Config.ENTRANCE2_TIER)
+			world_progress().altar_tier = maxi(world_progress().altar_tier, Config.tier_to(options.before_way))
 			world.altar_tier_changed()
 			_sync_surface_arena()
-		player.teleport(world.arrival_point(Config.MAP_DUNGEON2))
+		player.teleport(world.arrival_point(options.before_way))
 		camera.follow()
 	elif options.altar2:
 		_start_altar2(options)
@@ -11116,7 +11128,7 @@ func _apply_test_options(options: CliOptions) -> void:
 		_fill_choice(player)
 	if options.test_resource >= 0:
 		player.skills.resource = clampi(options.test_resource, 0, Skills.resource_cap(player.class_id()))  # M9b
-	var below: int = Config.MAP_DUNGEON2 if current_map == Config.MAP_DUNGEON2 else Config.MAP_DUNGEON  # R75: --start-map=dungeon2
+	var below: int = Config.MAP_DUNGEON if current_map == Config.MAP_SURFACE else current_map  # R75: --start-map=dungeon2
 	if arenas.has(below):
 		WorldRules.put_test_heretics(arenas[below], options.test_dungeon_heretics, options)
 		combat_views[below].sync(players_on(below))

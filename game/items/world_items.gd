@@ -499,7 +499,7 @@ static func use_action(feet: Vector2, inv: Inventory, slot: int, c: Vector2i, ou
 ## M3a: whether tile `c` is a way between maps (the surface entrance or the dungeon's exit stairs).
 static func is_portal(data: WorldData, c: Vector2i) -> bool:
 	var p: int = data.get_value(WorldData.Layer.PLACEABLE, c)
-	return p == WorldData.PLACEABLE_ENTRANCE or p == WorldData.PLACEABLE_EXIT or p == WorldData.PLACEABLE_ENTRANCE2
+	return p == WorldData.PLACEABLE_ENTRANCE or p == WorldData.PLACEABLE_EXIT or p == WorldData.PLACEABLE_ENTRANCE2 or p == WorldData.PLACEABLE_ENTRANCE3
 
 
 ## M3b: the map the way on tile `c` leads to (the entrance down to the dungeon, the exit stairs up to
@@ -510,6 +510,8 @@ static func portal_destination(data: WorldData, c: Vector2i) -> int:
 			return Config.MAP_DUNGEON
 		WorldData.PLACEABLE_ENTRANCE2:
 			return Config.MAP_DUNGEON2  # 2-3 (2-4b: in sessions too)
+		WorldData.PLACEABLE_ENTRANCE3:
+			return Config.MAP_DUNGEON3
 		WorldData.PLACEABLE_EXIT:
 			return Config.MAP_SURFACE
 	return -1
@@ -528,8 +530,8 @@ static func travel(data: WorldData, feet: Vector2, c: Vector2i, out_why: Array[S
 	var to: int = portal_destination(data, c)
 	if to < 0:
 		out_why.append(WHY_NOT_PORTAL)
-	elif to == Config.MAP_DUNGEON2 and not data.entrance2_open():
-		out_why.append(WHY_SEALED)  # 2-3 (● R75): sealed until the altar's tier 1
+	elif not data.open_to(to):
+		out_why.append(WHY_SEALED)  # 2-3 (● R75): sealed until the altar's tier 1 (the third's: Config.ENTRANCE3_TIER)
 		return -1
 	return to
 
@@ -592,7 +594,7 @@ static func tile_refusal(data: WorldData, t: Vector2i, multi: bool) -> String:
 ## would keep the altar from ever coming back.
 static func reserved_feet(data: WorldData) -> Array[Vector2]:
 	var out: Array[Vector2] = []
-	for p: int in [WorldData.PLACEABLE_EXIT, WorldData.PLACEABLE_ENTRANCE, WorldData.PLACEABLE_ENTRANCE2]:
+	for p: int in [WorldData.PLACEABLE_EXIT, WorldData.PLACEABLE_ENTRANCE, WorldData.PLACEABLE_ENTRANCE2, WorldData.PLACEABLE_ENTRANCE3]:
 		for way: Rect2i in data.footprints(p):
 			out.append(DungeonGen.arrival_below(way))
 	if data.altar_rect.has_area():

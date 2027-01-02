@@ -1287,7 +1287,7 @@ class EnemyState:
 		var up: bool = state != HereticSim.State.DEAD
 		if trick and not elite or praying and not (up and (kind == HereticSim.PRIEST or elite)) or spent and kind != HereticSim.PRIEST \
 				or laden and not (up and kind == HereticSim.KNIFE and not elite) \
-				or keeper and not (up and not elite and not laden and map != Config.MAP_DUNGEON2) or held and not stunned:
+				or keeper and not (up and not elite and not laden and map < Config.MAP_DUNGEON2) or held and not stunned:
 			return false
 		if not does:
 			return true

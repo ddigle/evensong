@@ -867,7 +867,7 @@ func _check_main() -> void:
 	await await_frames(2)
 	main.spawn("herbalist")
 	var p: Player = main.player
-	if not check(p != null and p.farming_on and main.farming_on and main.farms.size() == Config.MAP_COUNT, "offline: farming on, a farm per map"):
+	if not check(p != null and p.farming_on and main.farming_on and main.farms.size() == Config.MAP_COUNT - 1, "offline: farming on, a farm per map (but the third dungeon's)"):
 		return
 	p.local_input = false
 	main.arenas[Config.MAP_SURFACE].spawning = false

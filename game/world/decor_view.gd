@@ -81,7 +81,7 @@ func setup(p_data: WorldData) -> void:
 		sprites[c].free()
 		_mark(c)
 	sprites.clear()
-	if data.map_id == Config.MAP_DUNGEON2:
+	if Config.look_of(data.map_id) == Config.MAP_DUNGEON2:
 		return
 	_buried = BuriedRoom.site(data)
 	_in_it = BuriedRoom.relics(data)

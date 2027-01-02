@@ -3434,7 +3434,7 @@ func cap() -> int:
 	match map_id:
 		Config.MAP_DUNGEON:
 			base = Config.HERETIC_CAP_DUNGEON
-		Config.MAP_DUNGEON2:
+		Config.MAP_DUNGEON2, Config.MAP_DUNGEON3:
 			base = Config.CORRUPTED_CAP  # 2-3
 	if night_now():
 		base *= Config.HERETIC_NIGHT_FACTOR  # 2-3: twice as many at night
@@ -3444,7 +3444,7 @@ func cap() -> int:
 ## 2-3: ticks between two spawn tries (Config.HERETIC_SPAWN_INTERVAL_TICKS; at night HERETIC_NIGHT_FACTOR times as often; oftener with more players:
 ## people_pct).
 func spawn_interval() -> int:
-	var base: int = Config.CORRUPTED_SPAWN_INTERVAL_TICKS if map_id == Config.MAP_DUNGEON2 else Config.HERETIC_SPAWN_INTERVAL_TICKS  # R75
+	var base: int = Config.CORRUPTED_SPAWN_INTERVAL_TICKS if map_id in [Config.MAP_DUNGEON2, Config.MAP_DUNGEON3] else Config.HERETIC_SPAWN_INTERVAL_TICKS  # R75
 	if night_now():
 		base /= Config.HERETIC_NIGHT_FACTOR
 	if map_id == Config.MAP_DUNGEON and not shrine_rect().has_area():
@@ -3479,7 +3479,7 @@ func try_spawn(players: Array[Player]) -> HereticSim:
 		var c: Vector2i = spawn_cells[rng.randi_range(0, spawn_cells.size() - 1)]
 		var feet: Vector2 = spawn_feet(c)
 		if stands_ok(feet, players) and _leads_away(c, players, within) and not kept_quiet(feet):  # the dear one last: it fills a room
-			return _spawn_corrupted(feet, c, players, within) if map_id == Config.MAP_DUNGEON2 else _spawn_rolled(feet, c, players)
+			return _spawn_corrupted(feet, c, players, within) if map_id in [Config.MAP_DUNGEON2, Config.MAP_DUNGEON3] else _spawn_rolled(feet, c, players)
 	count("spawn_misses")
 	return null
 
@@ -3639,6 +3639,8 @@ func mix_key() -> String:
 		return "dungeon"
 	if map_id == Config.MAP_DUNGEON2:
 		return "dungeon2"
+	if map_id == Config.MAP_DUNGEON3:
+		return "dungeon3"
 	return "surface_night" if night_now() else "surface_day"
 
 
@@ -3806,7 +3808,7 @@ static func dungeon_spawn_cells(p_data: WorldData) -> Array[Vector2i]:
 	if not exit.has_area():
 		return out
 	var dist: Dictionary[Vector2i, int] = arrival_distances(p_data)
-	var kept: Rect2i = DungeonGen.boss2_room(p_data.world_seed, p_data.size) if p_data.map_id == Config.MAP_DUNGEON2 else Rect2i()
+	var kept: Rect2i = DungeonGen.kept_room(p_data.world_seed, p_data.size, p_data.map_id)
 	var from: int = DungeonSet.of(p_data.size).spawn_from
 	for c: Vector2i in dist:
 		if dist[c] >= from and not kept.has_point(c) and terrain_can_stand(p_data, spawn_feet(c)):
