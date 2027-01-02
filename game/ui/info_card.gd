@@ -605,6 +605,9 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		c.blocks.append(change)
 	var steps: Array[Crafting.Recipe] = Crafting.steps(r, class_id, inv, progress, surface, chests)
 	var held_up: Array[Crafting.Ingredient] = Crafting.held_up_by(r, inv, chests)
+	var cut: ItemStack = Gear.to_enchant(inv, r.inputs[0].items(), r.rune) if r.rune > 0 else null
+	var which: bool = cut != null and Gear.two_to_enchant(inv, r.inputs[0].items(), r.rune)
+	var over: bool = cut != null and Talents.fits(cut.id, cut.rune)
 	var block: Array = []
 	for one: Crafting.Ingredient in r.inputs:
 		var i: Crafting.Ingredient = Crafting.input_of(one, batch.times) if sums and batch != null else one
@@ -612,7 +615,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		if have == 0 and not steps.is_empty() and Crafting.made_here(r, one) != null:
 			continue  # all of it is made first: its line below says how many
 		var color: Color = BAD if have < i.count and held_up.has(one) else UiText.INK
-		var says: PackedStringArray = _material(inv, i, chests)
+		var says: PackedStringArray = [NamesKo.cuts_into(cut, inv)] if which and over and one == r.inputs[0] else _material(inv, i, chests)
 		block.append([says[0], color])
 		if says.size() > 1:
 			c.blocks.append(block)
@@ -624,9 +627,8 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		c.line(text)
 	var why: String = Crafting.refusal(r, class_id, inv, progress, surface, chests)
 	if r.rune > 0:
-		var piece: ItemStack = Gear.to_enchant(inv, r.inputs[0].items(), r.rune)
-		if piece != null and Talents.fits(piece.id, piece.rune):
-			c.line(NamesKo.talent_goes(piece.rune), BAD)
+		if over:
+			c.line(NamesKo.talent_goes(cut.rune), BAD)
 	elif not r.classes.is_empty() and r.allows(class_id) and not r.gleams:
 		c.line(NamesKo.refusal(r.class_refusal(), "recipe"), UiText.DIM)
 	var held: Array = Vow.holding(r.vow, who) if not r.vow.is_empty() and who != null and why.is_empty() else []
@@ -666,7 +668,8 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	elif from.is_empty() and r.inputs.any(func(i: Crafting.Ingredient) -> bool: return i.item == Config.SAINT_RELIC and Crafting.have_input(inv, i) < i.count):
 		extras = [[NamesKo.SAINT_RELIC_FROM, UiText.DIM]]
 	elif r.rune > 0:
-		extras = [[NamesKo.TALENT_STAYS, UiText.DIM]]
+		extras = [["" if over or not which else NamesKo.CUTS_HELD if cut == inv.stack_at(inv.selected) else NamesKo.CUTS_HOLD, UiText.INK],
+			[NamesKo.TALENT_STAYS, UiText.DIM]]
 	if not extras.is_empty():
 		var at: int = c.blocks.size() - 1
 		for extra: Array in extras:

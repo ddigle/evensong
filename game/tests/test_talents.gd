@@ -29,6 +29,9 @@ func run() -> Array[String]:
 	_check_light_place()
 	_check_file()
 	_check_words()
+	_check_which()
+	_check_row()
+	_check_picks()
 	_check_host()
 	await _check_game()
 	await _check_room()
@@ -684,6 +687,102 @@ func _check_file() -> void:
 			check(got.character.talents.felled == want and not got.fitted.is_empty(), "talents %s: what reads of it, and a note" % [bad[0]])
 
 
+## Of two pieces it may be cut into the card says which one it is, or how to choose; over a talent, what goes stays and the material's name says it.
+func _check_which() -> void:
+	for r: Crafting.Recipe in Crafting.recipes().filter(func(v: Crafting.Recipe) -> bool: return v.rune > 0):
+		var owner: String = r.classes[0] if not r.classes.is_empty() else "archer"
+		var twin: int = 1 + (r.rune - 1) / 2 * 2 + r.rune % 2
+		for had: Array in [[0, 0], [twin, 0], [0, twin], [twin, twin], [r.rune, 0], [0, r.rune], [r.rune, twin], [twin, r.rune]]:
+			for hand: int in [3, 4, 6]:
+				var inv: Inventory = Inventory.new()
+				inv.add(&"ingot_silver", 99)
+				inv.add(&"crystal_fire", 99)
+				for i: int in 2:
+					var cut: int = had[i]
+					inv.slots[3 + i] = piece(Element.variant(r.output, &"earth"), cut, 40)
+				inv.note_seen(r.output)
+				inv.select(hand)
+				var on: ItemStack = Gear.to_enchant(inv, r.inputs[0].items(), r.rune)
+				var card: InfoCard.Content = InfoCard.of_recipe(r, owner, inv, null)
+				var label: String = "%s, %s, slot %d in hand" % [r.id, had, hand]
+				var two: bool = not had.has(r.rune)
+				var over: bool = on.rune > 0
+				var held: bool = on == inv.stack_at(hand)
+				check_eq(card.says(NamesKo.CUTS_HELD), two and not over and held, label + ": the one in hand")
+				check_eq(card.says(NamesKo.CUTS_HOLD), two and not over and not held, label + ": how to choose")
+				check_eq(card.says(NamesKo.talent_goes(twin)), over, label + ": what goes")
+				check_eq(card.says(NamesKo.CUTS_INTO[&"held" if held else &"bag"] % NamesKo.item(r.output)), two and over, label + ": and from which")
+				check(card.says(NamesKo.talent_does(r.rune)) and card.says(NamesKo.hint("talent")), label + ": what it does, and the key")
+				check(InfoCard.height_of(card, InfoCard.rows_of(card).size()) <= InfoCard.BESIDE_MAX_H, label + ": as tall as the others")
+		if Gear.is_armor(r.output):
+			var bag: Inventory = _bag([piece(r.output, twin, 40)] as Array[ItemStack])
+			bag.put_on(Gear.part_of(r.output), piece(r.output, twin, 40))
+			bag.note_seen(r.output)
+			bag.select(6)
+			check(InfoCard.of_recipe(r, owner, bag, null).says(NamesKo.CUTS_INTO[&"worn"] % NamesKo.item(r.output)), "%s: the one he wears" % r.id)
+
+
+## Which one it is cut into: the one in hand, the one he wears, then of those in the bag one without a talent before one whose talent would go; the picture
+## in the row is of that one, and the element's choice stays what it was.
+func _check_picks() -> void:
+	for first: int in [3, 4] as Array[int]:
+		var inv: Inventory = Inventory.new()
+		inv.add(&"ingot_silver", 1)
+		inv.add(&"crystal_fire", 2)
+		inv.slots[first] = piece(&"armor_t2_ice", Talents.WIDE, 50)
+		inv.slots[7 - first] = piece(&"armor_t2_earth", Talents.NONE, 30)
+		inv.note_seen(&"armor_t2")
+		var r: Crafting.Recipe = Crafting.recipe(&"talent_%d_armor_t2" % Talents.SCATTERED)
+		var ids: Array[StringName] = r.inputs[0].items()
+		inv.select(6)
+		check(Gear.to_enchant(inv, ids, r.rune) == inv.slots[7 - first], "%d: the one without a talent" % first)
+		check(Gear.to_enchant(inv, ids) == inv.slots[3], "%d: an element goes on the first, as before" % first)
+		check(InfoCard.of_recipe(r, "paladin", inv, null).says(NamesKo.CUTS_HOLD), "%d: nothing goes, the card says how to choose" % first)
+		var panel: CraftingPanel = CraftingPanel.new()
+		_nodes.append(panel)
+		panel.inventory = inv
+		check_eq(panel.parts_of(r, r.inputs[0], 0, &"")[0][0], &"armor_t2_earth", "%d: and it is the one in the row" % first)
+		inv.select(first)
+		check(Gear.to_enchant(inv, ids, r.rune) == inv.slots[first], "%d: the one in hand, whatever it has" % first)
+		inv.select(6)
+		inv.slots[7 - first].durability = 0
+		check(Gear.to_enchant(inv, ids, r.rune) == inv.slots[first], "%d: no broken one" % first)
+		inv.slots[7 - first].durability = 30
+		var plain: ItemStack = inv.slots[7 - first]
+		var cut: ItemStack = inv.slots[first]
+		inv.slots[first] = null
+		inv.put_on(Gear.PART_TOP, cut)
+		check(Gear.to_enchant(inv, ids, r.rune) == cut, "%d: the one he wears before the bag's" % first)
+		inv.put_on(Gear.PART_TOP, null)
+		inv.slots[first] = cut
+		check(Crafting.craft(r, "paladin", inv).ok() and plain.rune == r.rune and cut.rune == Talents.WIDE, "%d: made: both have one" % first)
+
+
+## The row under the next step's line that tells of an open talent: of his own silver only, and no more once one piece of it has one.
+func _check_row() -> void:
+	var t: Talents = Talents.new()
+	for kind: StringName in Talents.KINDS:
+		t.felled[kind] = Config.TALENT_ELITES
+	for class_id: String in Config.CLASSES:
+		var inv: Inventory = _bag([piece(Vow.silver(class_id), 0, 40)] as Array[ItemStack])
+		check_eq(Main.talent_to_cut(inv, t, class_id), Talents.kind_of(1), "%s: his silver weapon has none" % class_id)
+		inv.slots[0].rune = 2
+		check_eq(Main.talent_to_cut(inv, t, class_id), &"", "%s: it has one" % class_id)
+		for tool: StringName in [&"pickaxe_t2", &"sickle_t2", &"axe_t2", Element.variant(Vow.silver(class_id), &"fire")] as Array[StringName]:
+			inv.slots[5] = ItemStack.new(tool, 1, 0)
+			check_eq(Main.talent_to_cut(inv, t, class_id), &"", "%s: nor for a %s beside it" % [class_id, tool])
+		inv.slots[0].durability = 0
+		check_eq(Main.talent_to_cut(inv, t, class_id), &"", "%s: nor while the one with it is broken, his spare whole" % class_id)
+		var cut: ItemStack = inv.slots[0]
+		inv.slots[0] = null
+		check_eq(Main.talent_to_cut(inv, t, class_id), Talents.kind_of(1), "%s: the one with it lost or in a chest: of his spare again" % class_id)
+		inv.slots[5].durability = 0
+		check_eq(Main.talent_to_cut(inv, t, class_id), &"", "%s: a broken one takes none" % class_id)
+		inv.slots[0] = cut
+		inv.slots[6] = piece(&"armor_t2", 0, 40)
+		check_eq(Main.talent_to_cut(inv, t, class_id), Talents.kind_of(3), "%s: his armour has none" % class_id)
+
+
 func _check_words() -> void:
 	for kind: StringName in Talents.KINDS:
 		if not Talents.known(kind):
@@ -766,6 +865,14 @@ func _check_host() -> void:
 	inv.add(&"ingot_silver", 1)
 	inv.add(&"crystal_ice", 2)
 	check_eq(_ask_row(host, m, row), Crafting.WHY_MISSING, "no bow")
+	inv.clear()
+	inv.slots[0] = piece(&"bow_t2", Talents.FANGS, 40)
+	inv.slots[7] = piece(&"bow_t2", Talents.NONE, 30)
+	inv.add(&"ingot_silver", 1)
+	inv.add(&"crystal_ice", 2)
+	inv.select(5)
+	check_eq(_ask_row(host, m, row), "", "two bows, neither in hand")
+	check_eq([inv.slots[0].rune, inv.slots[7].rune], [Talents.FANGS, Talents.LEADER], "a guest's too: into the one without a talent, and none goes")
 
 
 var _seq: int = 0

@@ -482,6 +482,7 @@ func _ready() -> void:
 		hud.friend_marks.eye = picture.on_screen
 		hud.friend_marks.hung = picture.hung
 		hud.shrine_name.eye = picture.on_screen
+		hud.shrine_name.him = func() -> Vector2: return player.sim_position if is_instance_valid(player) else Vector2.INF
 		hud.shot_marks.eye = picture.on_screen
 		Opening.at("View3D made")
 	marker = TargetMarker.new()
@@ -1485,6 +1486,7 @@ func pick_up() -> bool:
 		return true
 	if does == FKey.Does.PICK_UP:
 		cell = FKey.take_cell(player, cell)  # R82 (night-1): nothing on the aimed tile, the loot under the feet (a session's: attach_local_op)
+	lamp_night.his = lamp_night.his or does == FKey.Does.LANTERN
 	if _in_session():
 		net.queue_op(request(NetProtocol.Op.PICKUP))
 		if does == FKey.Does.PICK_UP and hud != null:
@@ -5517,6 +5519,13 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 	if note == NetProtocol.Note.DEER_PASS:
 		_deer_at = WayMap.middle_of(cell)  # said when the rest has been read: _look_for_deer
 		return
+	if note == NetProtocol.Note.LAMPS_NIGHT:
+		if visit != null and NamesKo.NIGHT_ENDED.has(n):
+			visit.night_end = n as LampNight.End
+			visit.night_told_on = sky_day() + int(day_clock.ticks >= Config.DAY_TICKS)  # a guest's own clock may have a moment of that night left
+			visit.night_his = lamp_night.his
+		lamp_night.his = false
+		return
 	if hud == null or player == null:
 		return
 	if _in_session():
@@ -5938,7 +5947,7 @@ func _aside(silver: bool) -> String:
 func _after_silver(up: bool) -> String:
 	var name_row: String = ""
 	if up:
-		var kind: StringName = talent_to_cut(player.inventory, talents)
+		var kind: StringName = talent_to_cut(player.inventory, talents, player.class_id())
 		if not kind.is_empty():
 			return NamesKo.hint_talent(kind)
 		var next: StringName = _next_silver() if _relic_stands and not vow.names.any(func(id: StringName) -> bool: return Config.VOWS.has(id)) else &""
@@ -5963,12 +5972,18 @@ func _after_silver(up: bool) -> String:
 	return "" if hud.notes_or_will(count) else count  # the note of the first says the same: after it
 
 
-## The first kind whose talents are open to `t`'s character while the silver piece in bag `inv` they go into has none, and what one takes is there (&"": none).
-static func talent_to_cut(inv: Inventory, t: Talents) -> StringName:
+## The first kind whose talents are open to `t`'s character while no silver piece of `class_id`'s own in bag `inv` they go into has one, and what one takes is
+## there (&"": none). Of two such pieces one with a talent is enough, broken or not (it stays), till it is out of the bag; another class's silver tool is no
+## weapon of his (the anvil has no row for it).
+static func talent_to_cut(inv: Inventory, t: Talents, class_id: String) -> StringName:
 	if inv.count_of(&"ingot_silver") + inv.count_of(&"ore_silver") < Config.TALENT_INGOTS or Element.spare(inv, Config.TALENT_CRYSTALS).is_empty():
 		return &""
 	for rune: int in range(1, Talents.LAST + 1, 2):
-		if t.open(rune) and Gear.all_of(inv).any(func(s: ItemStack) -> bool: return s != null and Talents.fits(s.id, rune) and not s.broken() and s.rune == Talents.NONE):
+		if not t.open(rune):
+			continue
+		var of: Array[ItemStack] = Gear.all_of(inv).filter(func(s: ItemStack) -> bool: return s != null and Talents.fits(s.id, rune))
+		of = of.filter(func(s: ItemStack) -> bool: return Gear.is_armor(s.id) or Vow.is_silver(s.id, class_id))
+		if of.all(func(s: ItemStack) -> bool: return s.rune == Talents.NONE) and of.any(func(s: ItemStack) -> bool: return not s.broken()):
 			return Talents.kind_of(rune)
 	return &""
 
@@ -6966,7 +6981,7 @@ func _fell_with(ore: StringName, guest: bool) -> bool:
 
 
 ## loop 12-23: whether boss relic `relic`, which the bag does not hold, lies on the ground of a map this machine has (a session: the one it is
-## on), while the tier it raises is still to be raised. The first time it is seen there the HUD says so once.
+## on, and of the others what the host says: NetSession.relic_at), while the tier it raises is still to be raised. The first time it is seen there the HUD says so once.
 func _relic_lies(inv: Inventory, progress: WorldProgress, relic: StringName) -> bool:
 	var down: bool = progress != null and (progress.boss_defeated if relic == Config.BOSS_RELIC else progress.boss2_defeated)
 	if not down or progress.altar_tier >= NEXT_STEP_END_TIER or inv.count_of(relic) > 0:
@@ -6978,7 +6993,7 @@ func _relic_lies(inv: Inventory, progress: WorldProgress, relic: StringName) -> 
 					_relic_told[relic] = true
 					hud.note(NamesKo.RELIC_FELL, Config.NOTE_GOAL_MS)
 				return true
-	return false
+	return net.relic_at(relic) & WorldProgress.RELIC_LIES != 0
 
 
 ## The station kinds the first hour's steps ask for that stand nowhere in this world and are not in the bag: a character who made them in another
@@ -7092,7 +7107,7 @@ func _maps_known() -> Array[WorldData]:
 	return maps
 
 
-## Whether boss relic `relic`, which the bag does not hold, lies in a storage chest of a map this machine has, while the altar is below the tier
+## Whether boss relic `relic`, which the bag does not hold, lies in a storage chest of a map (as _relic_lies), while the altar is below the tier
 ## it raises. Without this the next step's line went blank for as long as the relic was put away.
 func _relic_stored(inv: Inventory, progress: WorldProgress, relic: StringName) -> bool:
 	var raises: int = NEXT_STEP_LAST_TIER if relic == Config.BOSS_RELIC else NEXT_STEP_END_TIER
@@ -7110,12 +7125,8 @@ func _relic_stored(inv: Inventory, progress: WorldProgress, relic: StringName) -
 
 
 func _in_a_chest(relic: StringName) -> bool:
-	for d: WorldData in _maps_known():
-		for chest: WorldData.Chest in d.chests.values():
-			for st: ItemStack in chest.slots:
-				if st != null and st.id == relic:
-					return true
-	return false
+	return net.relic_at(relic) & WorldProgress.RELIC_STORED != 0 \
+		or _maps_known().any(func(d: WorldData) -> bool: return WorldProgress.in_a_chest(d, relic))
 
 
 ## The way to the second entrance (tiles; as _note_entrance2 says it) from where the player stands, or for who is below from the altar. Looked up again as

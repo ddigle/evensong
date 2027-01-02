@@ -32,6 +32,12 @@ func _check_words() -> void:
 		visit.night_told_on = p.day
 		p.day += 1
 		check_eq(visit.tells_of_night(p), "", "a day later nobody speaks of it")
+	visit.night_his = false
+	for i: int in 3:
+		p.day += 1
+		visit.night_end = E.RELIT
+		visit.night_told_on = p.day
+		check_eq(visit.tells_of_night(p), NamesKo.NIGHT_ENDED[E.RELIT][1], "a session, another lit them: he is not asked whether it was he")
 
 
 ## The whole game, played alone: a night with a lamp put out and what becomes of it, and the morning after.
@@ -71,6 +77,17 @@ func _check_main() -> void:
 		check_eq([main.visit.night_end, main.visit.night_told_on], [row[1], main.world_progress().day], "%s: how it ended" % what)
 		check(PilgrimRoad.relit(main.world.data).is_empty(), "%s: the dawn lit what was dark" % what)
 		a.heretics.erase(him)
+	# In a session the host says how it ended; a guest's clock may have a moment of the night left.
+	for row: Array in [[0, E.FELLED, true, 0], [Config.DAY_TICKS + 100, E.RELIT, false, 1]]:
+		var at: int = row[0]
+		main.day_clock.set_ticks(at)
+		main.lamp_night.his = row[2]
+		var n: int = row[1]
+		main._on_told(NetProtocol.Note.LAMPS_NIGHT, Walls.NO_CELL, n, Config.MAP_SURFACE)
+		check_eq([main.visit.night_end, main.visit.night_his, main.visit.night_told_on - main.world_progress().day, main.lamp_night.his], [row[1], row[2], row[3], false], "told of the night at %d" % at)
+	main._on_told(NetProtocol.Note.LAMPS_NIGHT, Walls.NO_CELL, 77, Config.MAP_SURFACE)
+	check_eq(main.visit.night_end, E.RELIT, "an end this build has not: passed over")
+	main.visit.night_his = true
 	var id: StringName = main.folk.views[0].id
 	main.visit.night_end = E.RELIT
 	main.visit.night_told_on = main.world_progress().day

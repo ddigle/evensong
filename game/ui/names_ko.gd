@@ -1256,6 +1256,14 @@ const AT_STATION: String = "%s (%s)"  # the circle, which the first crystal brin
 const DOWN_ALONE: String = "곁에 아무도 없습니다"
 ## In its place for who fell to a blow without having dashed (Player.missed_the_dash): he has time to read it now. PROVISIONAL words.
 const DOWN_DASH: String = "{dash} 대시로 지나가면 맞지 않습니다"
+## But of what runs or flies along a line a dash at it, from farther than it takes him (40 px), ends on that line while it still only warns; and of what comes down on a
+## circle one across it ends inside, but from its middle. What is never struck, by what put him down (tests/test_down_way.gd counts every tick of each). The leader's bolts
+## are three lines: far from him a dash aside goes from one to the next. PROVISIONAL words.
+const DOWN_ASIDE: String = "바닥의 줄 옆으로 {dash} 대시하면 맞지 않습니다"
+const DOWN_OFF: String = "바닥의 줄 밖으로 {dash} 대시하면 맞지 않습니다"
+const DOWN_OUT: String = "바닥의 테 밖으로 {dash} 대시하면 맞지 않습니다"
+const DOWN_WAYS: Dictionary[StringName, String] = {&"crossbow": DOWN_ASIDE, &"flagellant": DOWN_ASIDE, &"hound": DOWN_ASIDE, &"root": DOWN_ASIDE,
+	&"bolt": DOWN_OFF, &"scatter": DOWN_OUT, &"debris": DOWN_OUT, &"roof": DOWN_OUT}
 ## By what put him down (Player.felled_by), whether he dashed or not: what is never struck. The saint's slam goes off once, when the circle round him is full: a dash out
 ## of it is in time in every tick of it, in the middle of a swing too; one through him is struck in most, and who swings cannot walk. So with his beams and a dash
 ## between two of them: at him or away from him it stays on the line. The leader's sweep is a fan before him that fills: out of it is in time whenever, and through him too
@@ -1367,8 +1375,9 @@ const LAMPS_TOGETHER: String = "오늘은 등을 켜는 날이에요. 저녁에 
 const LAMPS_PROMISE: String = "늘 혼자 도셨지요. 다음부터는 저희도 하나씩 켤게요."
 const LAMPS_PROMISE_ALL: String = "늘 여러분끼리 도셨지요. 다음부터는 저희도 하나씩 켤게요."
 ## The day after somebody put out lamps of the pilgrims' road (LampNight): what the first villager met says of it. PROVISIONAL words.
+const NIGHT_BY_HIM: String = "간밤에 순례길이 어두워졌다가 다시 환해지던데요. 켜고 오신 거죠?"  # a session: only to who lit one
 const NIGHT_ENDED: Dictionary[LampNight.End, Array] = {
-	LampNight.End.RELIT: ["간밤에 순례길이 어두워졌다가 다시 환해지던데요. 켜고 오신 거죠?", "밤에 꺼진 등불을 다 다시 켜셨다면서요. 덕분에 길이 환했어요."],
+	LampNight.End.RELIT: [NIGHT_BY_HIM, "밤에 꺼진 등불을 다 다시 켜셨다면서요. 덕분에 길이 환했어요."],
 	LampNight.End.DARK: ["간밤에 순례길 쪽이 캄캄했어요. 이단이 등불을 끄고 다녔나 봐요.", "순례길 등불이 밤새 꺼져 있었어요. 아침에 다시 켜진 걸 보니 마음이 놓이네요."],
 	LampNight.End.FELLED: ["등불을 끄고 다니던 이단을 쓰러뜨리셨다면서요. 고맙습니다.", "순례길 등불을 끄던 이단이 쓰러졌다고 들었어요. 애쓰셨어요."],
 }
@@ -1939,6 +1948,10 @@ const TALENT_STAYS: String = "부서져도 남습니다."
 const TALENT_ROW: String = "재능 · %s"
 const TALENT_ROW_W: int = 55
 const TALENT_GOES: String = "{name} 대신 새깁니다."
+## Which of two pieces it is cut into (Gear.to_enchant), as ENCHANTS_HELD and ENCHANTS_HOLD; over a talent that goes, the material's own name says it.
+const CUTS_HELD: String = "손에 쥔 것에 새깁니다."
+const CUTS_HOLD: String = "손에 쥐면 그것에 새깁니다."
+const CUTS_INTO: Dictionary[StringName, String] = {&"held": "손에 쥔 %s", &"worn": "입은 %s", &"bag": "가방의 %s"}
 const TALENT_COUNT_SHORT: String = "정예 {kind} {n}/{need}"  # while the row under the next step's line says what for
 const TALENT_TILL: String = " · 다 채우면 재능이 열립니다"
 const TALENT_COUNT: String = TALENT_COUNT_SHORT + TALENT_TILL
@@ -1962,6 +1975,11 @@ static func talent_does(rune: int, whole: bool = false) -> String:
 ## What is cut into `s`, for its card ("": nothing, or nothing this build knows).
 static func talent_of(s: ItemStack) -> String:
 	return TALENT_ROW % talent(s.rune) if Talents.fits(s.id, s.rune) else ""
+
+
+## The piece `s` of `inv` a talent is cut into, by where he has it.
+static func cuts_into(s: ItemStack, inv: Inventory) -> String:
+	return CUTS_INTO[&"held" if s == inv.stack_at(inv.selected) else &"worn" if Gear.wearing(inv).has(s) else &"bag"] % item(Element.plain(s.id))
 
 
 static func talent_goes(rune: int) -> String:
@@ -2119,6 +2137,7 @@ const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetP
 	NetProtocol.Note.PACK_DEN: PACK_DEN, NetProtocol.Note.DEN_QUIET: DEN_QUIET,
 	NetProtocol.Note.DEER_PASS: DEER_PASS, NetProtocol.Note.SHRINE_CRIES: SHRINE_CRIES,
 	NetProtocol.Note.AMBUSH_MORE: "",  # by what has become of the ring: AMBUSH_MORE
+	NetProtocol.Note.LAMPS_NIGHT: ROAD_RELIT,  # never shown: a villager says how it was (NIGHT_ENDED)
 	NetProtocol.Note.FELLED: "전투불능이 되었습니다"}  # never shown: down() says it
 ## Those of them that come at him or his place, with something still to be done about it (Hud.warn).
 const TOLD_WARNS: Array[int] = [NetProtocol.Note.AMBUSHED, NetProtocol.Note.TOMB_WARNED, NetProtocol.Note.TOMB_OPENED, NetProtocol.Note.RUNNER_RUNS,

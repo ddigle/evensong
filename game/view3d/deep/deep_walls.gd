@@ -107,14 +107,18 @@ func _side(x: int, y: int, side: DeepCut.Facing, tall: Vector2) -> void:
 	elif cut.hewn(x, y, side):
 		mason.wall(x, y, side, plane, s0, ARCH_ROWS * DeepCut.DOT if side == DeepCut.Facing.SOUTH and cut.over_stairs(x, y) else 0.0)
 	else:
-		for k: int in DeepShape.NET:
-			_raw(side, plane, s0, k, DeepCut.on(side, plane, s0 + k / 4.0, 0.0, 0.0), DeepCut.on(side, plane, s0 + (k + 1) / 4.0, 0.0, 0.0),
-				_upper(x, y, side, tall, k), _upper(x, y, side, tall, k + 1), bed, 1.0)
+		_broken(x, y, side, tall, plane, s0, bed)
 		if plan.ore(x, y) > 0:
 			var l: Vector2 = cut.edge(x, y, side)
 			veins.in_face(x, y, side, plane, s0, minf(l.x, l.y))
 	if side != DeepCut.Facing.NORTH:
 		_dark(u, v, side, plane, s0)
+
+
+func _broken(x: int, y: int, side: DeepCut.Facing, tall: Vector2, plane: float, s0: int, bed: bool) -> void:
+	for k: int in DeepShape.NET:
+		_raw(side, plane, s0, k, DeepCut.on(side, plane, s0 + k / 4.0, 0.0, 0.0), DeepCut.on(side, plane, s0 + (k + 1) / 4.0, 0.0, 0.0),
+			_upper(x, y, side, tall, k), _upper(x, y, side, tall, k + 1), bed, 1.0)
 
 
 ## Rock against rock: only where this one stands higher.
@@ -154,40 +158,53 @@ func _upper(x: int, y: int, side: DeepCut.Facing, tall: Vector2, k: int) -> Vect
 	return shape.top(tall, x, y, 0, k)
 
 
-## Broken rock between two lower and two upper points, in steps of ten dots, every point pushed a little.
+## In how many steps the broken rock goes from `low` to `high`: each column by itself. By the higher of a strip's two, the strips to either side of a column broke it at
+## other points, and between those the void showed in slits.
+static func steps_of(low: Vector3, high: Vector3) -> int:
+	return maxi(1, roundi((high.y - low.y) / RAW_STEP))
+
+
+## Broken rock between two lower and two upper points, in steps of ten dots, every point pushed a little. Where one column has fewer steps, its last point serves the rest.
 func _raw(side: DeepCut.Facing, plane: float, s0: int, k: int, l0: Vector3, l1: Vector3, h0: Vector3, h1: Vector3, bed: bool, shade: float) -> void:
 	var row: float = (DeepCut.BED_ROW if bed else DeepCut.RAW_ROW) + FACE_ROWS
 	var u: float = posmod((s0 * 4 + k) * 8 + int(DeepPlan.hash01(int(plane) + 9, side * 17) * 95) * 8, int(DeepCut.SIZE.x))
-	var n: int = maxi(1, roundi((maxf(h0.y, h1.y) - minf(l0.y, l1.y)) / RAW_STEP))
+	var na: int = steps_of(l0, h0)
+	var nb: int = steps_of(l1, h1)
 	var pa: Vector3 = l0
 	var pb: Vector3 = l1
 	var va: float = l0.y
 	var vb: float = l1.y
-	for i: int in range(1, n + 1):
-		var t: float = i / float(n)
-		var ta: float = lerpf(l0.y, h0.y, t)
-		var tb: float = lerpf(l1.y, h1.y, t)
-		var qa: Vector3 = l0.lerp(h0, t)
-		var qb: Vector3 = l1.lerp(h1, t)
-		if i < n:
+	for i: int in range(1, maxi(na, nb) + 1):
+		var qa: Vector3 = l0.lerp(h0, minf(i / float(na), 1.0))
+		var qb: Vector3 = l1.lerp(h1, minf(i / float(nb), 1.0))
+		var ta: float = qa.y
+		var tb: float = qb.y
+		if i < na:
 			qa += _bulge(side, s0 * 4 + k, i, plane)
+		if i < nb:
 			qb += _bulge(side, s0 * 4 + k + 1, i, plane)
-		var ca: Color = Color.WHITE * (shade * (0.62 + 0.38 * smoothstep(0.0, 0.8, va)))
-		var cb: Color = Color.WHITE * (shade * (0.62 + 0.38 * smoothstep(0.0, 0.8, ta)))
 		if ta > va + 0.002 or tb > vb + 0.002:
 			var out: Vector3 = DeepCut.OUT[side]
 			var m: Vector3 = (pb - pa).cross(qa - pa)
+			if qa == pa:
+				m = (pb - pa).cross(qb - pa)
 			m = m.normalized() if m.length() > 0.0001 else out
 			if m.dot(out) < 0.0:
 				m = -m
 			cut.solid.brim = Vector4(_brim(h0.y - va), _brim(h1.y - vb), _brim(h1.y - tb), _brim(h0.y - ta))
 			cut.solid.quad(pa, pb, qb, qa, (out + m * 0.45).normalized(), DeepCut.uv(u, row - _fold(va * 32.0)), DeepCut.uv(u + 8, row - _fold(vb * 32.0)),
-				DeepCut.uv(u + 8, row - _fold(tb * 32.0)), DeepCut.uv(u, row - _fold(ta * 32.0)), ca, ca, cb, cb, DeepCut.turned(side))
+				DeepCut.uv(u + 8, row - _fold(tb * 32.0)), DeepCut.uv(u, row - _fold(ta * 32.0)), _low(va, shade), _low(vb, shade), _low(tb, shade), _low(ta, shade),
+				DeepCut.turned(side))
 		pa = qa
 		pb = qb
 		va = ta
 		vb = tb
 	cut.solid.brim = Vector4.ZERO
+
+
+## Darker toward the floor.
+static func _low(up: float, shade: float) -> Color:
+	return Color.WHITE * (shade * (0.62 + 0.38 * smoothstep(0.0, 0.8, up)))
 
 
 ## 1 at the upper edge of a broken face, 0 from BRIM under it on.
