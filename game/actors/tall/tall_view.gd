@@ -171,6 +171,16 @@ func left() -> bool:
 	return TallSheet.looks_left(_side)
 
 
+## Whether he is seen from the side.
+func aside() -> bool:
+	return _side == Aim.Sector.EAST or _side == Aim.Sector.WEST
+
+
+## Whether he is seen from behind.
+func away() -> bool:
+	return _side == Aim.Sector.NORTH or _side == Aim.Sector.NORTH_EAST or _side == Aim.Sector.NORTH_WEST
+
+
 ## Whether what is seen is another way's picture turned round.
 func mirrored() -> bool:
 	return _mirrored

@@ -1362,7 +1362,7 @@ func _brand(c: Card, h: Heretic, at: Vector2, there: float) -> void:
 		c.brand = brand
 		c.mesh.set_instance_shader_parameter(&"brand", brand)
 	if much > 0.0:
-		embers.carry(h, _foot(c, at), there)
+		embers.carry(h, _foot(c, at), there, c.fore)
 
 
 ## Foe `c` before this machine's player, whose figure is `him` (null: he has none, or is not seen), is made see-through while he stands there and hides too much of him,
