@@ -39,6 +39,7 @@ instance uniform vec3 body : instance_index(7) = vec3(0.0);    // the light it h
 instance uniform vec3 brand : instance_index(8) = vec3(0.0);    // the red of the coal he carries at night (Embers3D): where on his picture (px of the cell), how much
 instance uniform vec2 turns : instance_index(10) = vec2(0.0);    // who stands on feet (Cards3D._shade): x where on the card their middle is (-0.5 .. 0.5), y 1; y -1: it throws no shadow in the sun
 global uniform vec3 town_sun;    // where the sun or the moon stands, on every map; the shorter, the less they turn to it (View3D._light)
+const float LOW = 12.0;    // dots: what lies still and is no higher than this, a fallen leaf, is not trodden down
 uniform bool many = false;    // a MultiMesh: each has its cell in its custom data, and for the cell's y (0) when it comes up, if it is new
 uniform float now = 0.0;    // Decor3D's clock
 uniform float fine_from = 1e6;    // from this px of the sheet on: the river village's own plants (FieldPlants) and the fine dead ones, in their own colours
@@ -110,7 +111,7 @@ void vertex() {
 		}
 		VERTEX.y *= still ? 1.0 : 1.0 - 0.85 * down_;    // PROVISIONAL (by eye)
 		VERTEX.x += clamp(lean, -1.0, 1.0) * VERTEX.y * (still ? 0.0 : fine ? 0.25 : 0.6);
-		VERTEX.y *= 1.0 - (fine ? 0.75 : 0.5) * low;
+		VERTEX.y *= still && INSTANCE_CUSTOM.w < LOW ? 1.0 : 1.0 - (fine ? 0.75 : 0.5) * low;
 		VERTEX.x *= fine ? 1.0 - 0.65 * max(low, down_) : 1.0;    // smaller, not flat: pressed flowers lay round his feet like plates
 	}
 	beside = 0.0;
@@ -190,6 +191,9 @@ void fragment() {
 		float lit = brink(c, up, down, fract(bare), ALIKE);
 		c = quarter(c, up, down, beside_it(p - ivec2(1, 0), ivec4(box)), beside_it(p + ivec2(1, 0), ivec4(box)), fract(bare), ALIKE);
 		c.rgb *= 1.0 + EDGE * lit;
+	}
+	if (many && box.x >= still_from && !IN_SHADOW_PASS) {
+		c = px_of(sheet, ivec2(floor(bare)), ivec4(box));    // a leaf two dots high was gone where two rows of it were mixed
 	}
 	if (many && !IN_SHADOW_PASS && c.a >= 0.5 && warned(ground_behind(spot, CAMERA_POSITION_WORLD, root, flat_origin, ground_depth)) > 0.4) {
 		discard;    // the grass leaves out the dots before a warning (Flat3D.signs)

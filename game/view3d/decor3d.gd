@@ -24,7 +24,7 @@ const RISE: float = 2.2  # PROVISIONAL (by eye): how fast the grass rises behind
 ## PROVISIONAL (by eye): over how long the plants of cleansed land (and the dead ones of land just taken) come up, each tile at a time of its own (seconds).
 const COMES_UP: float = 1.6
 const CELL: int = 16
-## Lies on the ground (DecorView.PATHS): leaves.
+## Lies on the ground (DecorView.PATHS): leaves. Where the picture is of whole dots they are LEAVES_FINE's.
 const LIES: Array[int] = [11]
 
 const TALL: String = "res://art/fable/decor_tall_f01.png"  # assets/concept/04-env/meadow/tall_grass.py
@@ -39,6 +39,12 @@ const DEAD_CELL: Vector2i = Vector2i(72, 56)
 const DEAD_ROWS: PackedInt32Array = [0, 0, 0, 1, 1, 2]  # by DEAD's kind
 const DEAD_IN_ROW: int = 8
 const DEAD_STILL: int = 2  # this row stands still in the wind: bone
+## What LIES, there: small ones (assets/concept/04-env/meadow/leaves_dots.py), strewn one by one, so that who stands among them has some before him and some behind. In the
+## floor's picture, whose px are four dots, a leaf was larger than a foot. Still as well: they are after DEAD_STILL's on the sheet.
+const LEAVES_FINE: String = "res://art/fable/decor_leaves_fine_f01.png"
+const LEAF_CELL: Vector2i = Vector2i(24, 24)
+const LEAVES_LIE: Vector2i = Vector2i(5, 8)  ## PROVISIONAL (by eye): so many at a place, at least and at most,
+const LEAVES_ROUND: float = 7.0  ## as far round its middle (px).
 ## The flowers a drift may be of (DecorView.PATHS): not the ones that look like an herb to pick or stand out from afar.
 const DRIFT_FLOWERS: Array[int] = [3, 4, 7, 8, 9, 10]
 const FERN: int = 12
@@ -96,6 +102,7 @@ var drifts: Dictionary[Vector2i, int] = {}  # by square: how many of its cards a
 static var _kinds: Dictionary[Texture2D, int] = {}
 static var _mat: ShaderMaterial
 static var _dead: Array[Rect2i] = []  # by row and place in it: where DEAD_FINE's are on the sheet
+static var _leaves: Array[Rect2i] = []  # and LEAVES_FINE's
 var _fine: bool = false  # FieldPlants grow here
 var _lit: Vector3 = Vector3.ZERO  # the altar's light they were grown by: its middle (world px) and radius
 
@@ -122,29 +129,29 @@ func setup(p_view: DecorView, p_ground: Ground3D, cards: Cards3D) -> void:
 		sheet.blit_rect(one, Rect2i(Vector2i.ZERO, one.get_size()), Vector2i(i * CELL, 0))
 		if not LIES.has(i):
 			_kinds[all[i]] = i
-	_mat = cards.material(ImageTexture.create_from_image(_with_dead(FieldPlants.after(sheet))), SWAY)
+	_mat = cards.material(ImageTexture.create_from_image(_with(_with(FieldPlants.after(sheet), DEAD_FINE, DEAD_CELL, _dead), LEAVES_FINE, LEAF_CELL, _leaves)), SWAY)
 	_mat.set_shader_parameter(&"many", true)
 	_mat.set_shader_parameter(&"still_from", float(_dead[DEAD_STILL * DEAD_IN_ROW].position.x))
 	_mat.set_shader_parameter(&"fine_from", float(sheet.get_width()))
 	_mat.set_shader_parameter(&"clumps_to", float(_dead[0].position.x))
 
 
-## `sheet` with DEAD_FINE's after what is on it, side by side from its upper edge down.
-static func _with_dead(sheet: Image) -> Image:
-	var all: Image = LightGen.to_rgba8((load(DEAD_FINE) as Texture2D).get_image())
+## `sheet` with `more`'s, of cells of `cell`, after what is on it, side by side from its upper edge down; `at` is told where.
+static func _with(sheet: Image, more: String, cell: Vector2i, at: Array[Rect2i]) -> Image:
+	var all: Image = LightGen.to_rgba8((load(more) as Texture2D).get_image())
 	var from: Array[Rect2i] = []
 	var wide: int = sheet.get_width()
-	_dead.clear()
-	for i: int in all.get_height() / DEAD_CELL.y * DEAD_IN_ROW:
-		var cell: Rect2i = Rect2i(Vector2i(i % DEAD_IN_ROW, i / DEAD_IN_ROW) * DEAD_CELL, DEAD_CELL)
-		var used: Rect2i = all.get_region(cell).get_used_rect()
-		from.append(Rect2i(cell.position + used.position, used.size))
-		_dead.append(Rect2i(Vector2i(wide, 0), used.size))
+	at.clear()
+	for i: int in all.get_height() / cell.y * DEAD_IN_ROW:
+		var one: Rect2i = Rect2i(Vector2i(i % DEAD_IN_ROW, i / DEAD_IN_ROW) * cell, cell)
+		var used: Rect2i = all.get_region(one).get_used_rect()
+		from.append(Rect2i(one.position + used.position, used.size))
+		at.append(Rect2i(Vector2i(wide, 0), used.size))
 		wide += used.size.x
-	var out: Image = Image.create_empty(wide, maxi(sheet.get_height(), DEAD_CELL.y), false, Image.FORMAT_RGBA8)
+	var out: Image = Image.create_empty(wide, maxi(sheet.get_height(), cell.y), false, Image.FORMAT_RGBA8)
 	out.blit_rect(sheet, Rect2i(Vector2i.ZERO, sheet.get_size()), Vector2i.ZERO)
 	for i: int in from.size():
-		out.blit_rect(all, from[i], _dead[i].position)
+		out.blit_rect(all, from[i], at[i].position)
 	return out
 
 
@@ -154,6 +161,27 @@ static func dead_cell(e: Vector3i, c: Vector2i) -> Rect2i:
 	if not MapCam.now.dotted or kind < 0:
 		return Rect2i()
 	return _dead[DEAD_ROWS[kind] * DEAD_IN_ROW + int(WangTable.hash01(c.x * 3 + e.y * 19, c.y * 23 + e.z) * DEAD_IN_ROW)]
+
+
+## The fallen leaves of tile `c`, round `middle` (px): of each where its foot is, and which of the sheet's it is.
+static func leaves_at(c: Vector2i, middle: Vector2) -> PackedVector3Array:
+	var out: PackedVector3Array = []
+	var many: int = LEAVES_LIE.x + int(WangTable.hash01(c.x * 7 + 5, c.y * 13 + 3) * (LEAVES_LIE.y - LEAVES_LIE.x + 1))
+	for i: int in many:
+		var round_: float = (i + 0.7 * WangTable.hash01(c.x * 31 + i, c.y * 17 + 1)) / many * TAU
+		var off: float = LEAVES_ROUND * sqrt(0.08 + 0.92 * WangTable.hash01(c.x * 19 + i, c.y * 23 + 2))
+		var at: Vector2 = middle + Vector2.from_angle(round_) * off
+		out.append(Vector3(at.x, at.y, int(WangTable.hash01(c.x * 11 + i * 3, c.y * 29 + 4) * _leaves.size())))
+	return out
+
+
+## Whether what `s` shows is up here, not in the floor's picture.
+static func stands(s: Sprite2D) -> bool:
+	return _kinds.has(s.texture) or MapCam.now.dotted and _lies(s)
+
+
+static func _lies(s: Sprite2D) -> bool:
+	return LIES.has(DecorView.textures().find(s.texture))
 
 
 ## Whether it is the meadow of `w`.
@@ -171,7 +199,7 @@ func come(p_ground: Ground3D) -> void:
 			_due.append(_job.k)
 		_job = null
 	for s: Sprite2D in view.sprites.values():
-		if _kinds.has(s.texture):
+		if stands(s):
 			s.visibility_layer = Flat3D.NOWHERE
 
 
@@ -343,9 +371,7 @@ func _row(j: Job) -> bool:
 			j.grown += 1
 			var dead: Rect2i = dead_cell(e, c)
 			if dead.has_area():
-				var dot: float = Ground3D.PX / MapCam.DOTS_PX
-				j.add(Vector3(dead.size.x * dot, dead.size.y * dot / cos(MapCam.now.angle), 1.0), ground.rest(Vector2(c * CELL) + Vector2(e.y, e.z)),
-					Color(dead.position.x, born, dead.size.x, dead.size.y))  # dot for dot: not foreshortened
+				_add_fine(j, dead, ground.rest(Vector2(c * CELL) + Vector2(e.y, e.z)), born)
 				continue
 			var tall: bool = e.x >= DecorView.PATHS.size()
 			var px: Vector2 = Vector2(CELL, CELL) if tall else DecorView.textures()[e.x].get_size()
@@ -353,10 +379,14 @@ func _row(j: Job) -> bool:
 		var s: Sprite2D = view.sprites.get(c, null)
 		if s == null:
 			continue
-		var stands: bool = _kinds.has(s.texture)
-		s.visibility_layer = Flat3D.NOWHERE if stands else 1
-		if stands and not Walls.is_built(view.data, c + Vector2i.UP):  # under a wall's face (Walls3D.foot_of) nothing shows
+		var up: bool = stands(s)
+		s.visibility_layer = Flat3D.NOWHERE if up else 1
+		if up and not Walls.is_built(view.data, c + Vector2i.UP):  # under a wall's face (Walls3D.foot_of) nothing shows
 			var size: Vector2 = s.texture.get_size()
+			if not _kinds.has(s.texture):
+				for one: Vector3 in leaves_at(c, s.position + size * 0.5):
+					_add_fine(j, _leaves[int(one.z)], ground.rest(Vector2(one.x, one.y)), born)
+				continue
 			if _fine:
 				if free:
 					_add_clump(j, FieldPlants.instead(_kinds[s.texture], c, trunk, healed), ground.rest(s.position + size * Vector2(0.5, 1.0)), born)
@@ -382,6 +412,12 @@ func _row(j: Job) -> bool:
 	if mm.instance_count > 0:
 		mm.buffer = j.cards
 	return true
+
+
+## What is at `at` on the sheet in the picture's own dots, on `foot`: dot for dot, not foreshortened.
+static func _add_fine(j: Job, at: Rect2i, foot: Vector3, born: float) -> void:
+	var dot: float = Ground3D.PX / MapCam.DOTS_PX
+	j.add(Vector3(at.size.x * dot, at.size.y * dot / cos(MapCam.now.angle), 1.0), foot, Color(at.position.x, born, at.size.x, at.size.y))
 
 
 static func _add_clump(j: Job, e: int, foot: Vector3, born: float) -> void:
