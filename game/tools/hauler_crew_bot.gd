@@ -4,7 +4,7 @@ extends "res://tools/hauler_bot.gd"
 ## --classes: who they are, all of them in every chase. --ahead: the last of them already waits half way along his way, or where it ends, and goes after him
 ## once he sees him, or once he has turned on somebody. A line a chase: won (caught) or not (gone=1: he got away; noway=1: that world has no way for him; else
 ## all of them are down); turnedat: where he first turned (% of his way); all_taken, falls: what all of them lost, and how often one fell. The rest of the line is
-## the first one's. Of fight_bot.gd's flags it heeds --hands, --gears, --seeds, --potions, --poison, --herbs, --react, --minds and --over. Who falls is out, as in party_bot.gd.
+## the first one's. Of fight_bot.gd's flags it heeds --hands, --gears, --seeds, --potions, --poison, --herbs, --react, --minds, --over, --closes, --leads, --taunts, --runes, --element and --guard. Who falls is out, as in party_bot.gd.
 
 const PartyBot = preload("res://tools/party_bot.gd")
 
@@ -71,8 +71,13 @@ func _chase(hand: String, gear: String, world_seed: int) -> PlayerBot.Fight:
 		if why.is_empty():
 			why = PlayerBot.dress(p, gear, {&"potion_healing": potions, &"potion_poison": poison if p.class_id() == Potions.HERB_CLASS else 0,
 				Config.HERBALIST_MATERIAL_ITEM: herbs if p.class_id() == Potions.HERB_CLASS else 0})
+		if why.is_empty():
+			why = _cut(p)
 	if why.is_empty():
 		why = set_up(a, main.player, world_seed)
+	if not why.is_empty():
+		_wrong("%s seed %d: %s" % [gear, world_seed, why])
+		return null
 	var falls: Array[int] = [0]
 	var bots: Array[Chaser] = []
 	for i: int in players.size():

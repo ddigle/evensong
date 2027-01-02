@@ -1,10 +1,10 @@
 extends "res://tools/fight_bot.gd"
 ## One player alone against the corrupted saint (Config.BOSS2) or, with --boss=leader, the heretics' leader in the first dungeon (Config.BOSS), to tune
 ## their HP: he starts beside it, it wakes, and the time counts from there.
-##   godot --headless --path game --script res://tools/boss2_bot.gd -- [--boss=saint|leader] [--hp=2100] [--water=3] [--max-seconds=600] (and fight_bot.gd's flags)
+##   godot --headless --path game --script res://tools/boss2_bot.gd -- [--boss=saint|leader] [--hp=2100] [--water=3] [--heeds=own] [--max-seconds=600] (and fight_bot.gd's flags)
 ## Its lines end with what is left of it, when (seconds) it was at half its health, the blows it took and how often it was left alone and healed (such a
 ## fight's time says nothing), what the vows on it ask (Config.VOWS): the blows he took and those he dashed through, as the vow counts them (since it woke last, and the one that felled him is not in), then what each of its attacks cost him (by=attack:blows/HP lost; others: the called ones, and what the arena counts, a
-## pool's pulses too) and the last that hurt him. --water: holy water.
+## pool's pulses too) and the last that hurt him, and what the screen says felled him (Player.felled_by). --water: holy water. --heeds=own: of its attacks an ordinary hand minds the blow it strikes itself (the saint's slam, the leader's cleave) every time, whatever --minds says; he still starts a swing before it as often as --cares lets him, and may be in one as it comes.
 ##
 ## Besides what every bot's player does he sees the warnings of the leader's own (circles, beams, fire bolts, the blow round itself, the pillars), keeps
 ## out of its pools, steps back while the saint stands on one so that it walks off it (or pours holy water there), and holds his blow while it is about to
@@ -12,11 +12,13 @@ extends "res://tools/fight_bot.gd"
 
 const NEAR_MELEE: float = 100.0  # a called one within this goes before the leader
 const NEAR_RANGED: float = 140.0
+const OWN_KEY: int = 8000000000000  # the blow it strikes itself (the slam, the cleave): its threats have this key and more
 const CLOSE_PX: float = 60.0  # who shoots minds the leader's own blow from here on
 
 var leader: bool = false
 var boss_hp: int = 0
 var water: int = Config.BOSS2_TEST_KIT[&"holy_water"]
+var heeds_own: bool = false
 
 
 func _init() -> void:
@@ -35,6 +37,9 @@ func own_flag(flag: String, value: String) -> bool:
 		"--water":
 			water = value.to_int()
 			return water >= 0
+		"--heeds":
+			heeds_own = value == "own"
+			return heeds_own
 		"--max-seconds":
 			max_seconds = value.to_int()
 			return max_seconds > 0
@@ -67,7 +72,9 @@ func set_up(a: Arena, p: Player, _world_seed: int) -> String:
 
 
 func player(main: Main, a: Arena, p: Player, hand: String, gear: String, world_seed: int) -> PlayerBot:
-	return BossPlayer.new(main, a, p, hand, gear, world_seed)
+	var b: BossPlayer = BossPlayer.new(main, a, p, hand, gear, world_seed)
+	b.heeds_own = heeds_own
+	return b
 
 
 func each_tick(a: Arena, bot: PlayerBot) -> void:
@@ -85,9 +92,9 @@ func each_tick(a: Arena, bot: PlayerBot) -> void:
 	b.fight.damage = f.stat("boss_damage")
 	b.name_blows()
 	var id: int = b.player().get_instance_id()
-	b.fight.note = "boss_hp=%d half_at=%.0f hits=%d resets=%d blows=%d near=%d by=%s last=%s" % [f.sim.hp, b.half_at, f.stat("boss_hits"), f.stat("resets"),
+	b.fight.note = "boss_hp=%d half_at=%.0f hits=%d resets=%d blows=%d near=%d by=%s last=%s felled=%s" % [f.sim.hp, b.half_at, f.stat("boss_hits"), f.stat("resets"),
 		f.record.of(id, FightRecord.Did.BLOWS) if f.record != null else 0, f.record.of(id, FightRecord.Did.NEAR) if f.record != null else 0,
-		",".join(b.blows.keys().map(func(k: String) -> String: return "%s:%d/%d" % [k, b.blows[k].x, b.blows[k].y])), b.last_blow]
+		",".join(b.blows.keys().map(func(k: String) -> String: return "%s:%d/%d" % [k, b.blows[k].x, b.blows[k].y])), b.last_blow, b.player().felled_by]
 
 
 func won(a: Arena) -> bool:
@@ -107,6 +114,8 @@ class BossPlayer:
 	var _f: BossFight
 	## The pillar the miner works on now (-1: none).
 	var _pillar: int = -1
+	## He minds the blow it strikes itself every time.
+	var heeds_own: bool = false
 	## The volley under way, or its bolts in the air: one decision to dash for all of them.
 	var _volley: int = 0
 
@@ -287,10 +296,13 @@ class BossPlayer:
 				out.append(_shot(_volley, 0, q.damage, q.pos, q.dir, q.left * q.speed * TICK, q.speed, false))
 		var blow: BossSim.Attack = _own_blow()
 		var left: int = BossSim.strike_tick(blow) - _f.sim.state_ticks
-		var key: int = 8000000000000 + _tick - _f.sim.state_ticks
+		var key: int = OWN_KEY + _tick - _f.sim.state_ticks
 		if _f.sim.state == BossSim.State.ATTACK and _f.sim.attack == blow and left >= 0 and _seen(key, _f.sim.pos):
 			out.append(_circle(key, left, 24.0, _f.sim.pos, BossSim.attack_num(blow, "radius_px") if _f.saint() else BossSim.attack_num(blow, "reach_px")))
 		return out
+
+	func _sure(t: Threat) -> bool:
+		return heeds_own and t.key >= OWN_KEY
 
 	# --- his skills and his water ------------------------------------------------------------------------------------
 
