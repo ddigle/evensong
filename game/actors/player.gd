@@ -228,6 +228,8 @@ var _buffer_use: int = 0
 var _buffer_use_slot: int = -1
 var _buffer_dash: int = 0
 var _buffer_drink: int = 0  # the drink key
+## PROVISIONAL (by feel): a click is kept for no more than what takes so long (_first_blow_waits): a tool's work and a drink 36 ticks, a sword's and a bow's blow 48.
+const FIRST_BLOW_TICKS: int = 40
 var _buffer_skill: int = 0
 var _buffer_skill_key: int = -1
 var _buffer_skill_slot: int = -1
@@ -791,7 +793,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		_keys_taken = -1
 	_hold_taken = use_held and (_press_taken or carrying_altar or (_hold_taken and not use_pressed))
 	use_pressed = use_pressed and not _press_taken
-	var mashes: bool = held_blow.mashes(use_pressed)
+	var mashes: bool = held_blow.mashes(use_pressed, inventory.selected != _buffer_use_slot)
 	var fight: Arena = arena_provider.call() if (input != Vector2i.ZERO or use_held or use_pressed or _buffer_use > 0 or skill or skill_slot >= 0 or _buffer_skill > 0) and arena_provider.is_valid() else null
 	held_blow.watch(fight, sim_position)
 	held_blow.walks(sim_position, input, vitals.alive() and not vitals.dashing() and not mid_action() and not vitals.staggered())
@@ -853,7 +855,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		skill_slot = _buffer_skill_key if skill_fires and _buffer_skill_key != BUFFER_KEY_1 else -1
 		_buffer_skill = 0 if skill_fires else maxi(_buffer_skill - 1, 1 if skill_waits or _skill_walks else 0)
 		# The dash wins a tick (PlayerSim), a skill key too: the click waits it out (a key refused starts nothing, so the click goes next).
-		var drink_waits: bool = _buffer_use == 1 and (_drink_waits() or owes)
+		var drink_waits: bool = _buffer_use == 1 and (_drink_waits() or _first_blow_waits() or owes)
 		if dash and _buffer_use == 1:
 			_buffer_use = 0
 			drink_waits = false
@@ -1661,6 +1663,14 @@ func ready_soon(slot: int) -> bool:
 func _drink_waits() -> bool:
 	var held: ItemStack = inventory.selected_stack()
 	return _drinks_by_hand() and (mid_action() and not swing_over() or vitals.staggered()) and Potions.drink_refusal(held.id, held.grade, vitals, meal).is_empty()
+
+
+## The same of a click with a weapon in hand while he still does something with another thing: who took up his sword with the axe in the tree and clicked once
+## struck nobody, as often as not ("바꾼 뒤의 첫 타"). After a skill, after the same weapon's blow and after one as long as a sword's it is kept as long as any press.
+func _first_blow_waits() -> bool:
+	var held: ItemStack = inventory.selected_stack()
+	return held != null and mid_action() and action_skill.is_empty() and action_item != held.id and Combat.attack_for(held.id) != null \
+			and action_ticks(action_anim) <= FIRST_BLOW_TICKS
 
 
 ## Whether what a click would use is drunk or eaten.

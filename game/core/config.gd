@@ -292,7 +292,8 @@ const NEAR_MISS_STUN_TICKS: int = 40
 const DASH_CANCEL_FROM_TICK: int = 0
 ## PROVISIONAL (2-1b input buffer, game-concept §14; not in the docs): a click, Space or a skill key pressed while it cannot start yet
 ## (an action playing, the dash's cooldown) is kept this many ticks and starts on the first tick it can. 0 = off. A skill's key and a click with a
-## drink in hand that only wait for the action playing are kept till it is over (Player._skill_waits); a dash drops them. A blow drops all that was
+## drink in hand that only wait for the action playing are kept till it is over (Player._skill_waits), and a click with a weapon taken up in the middle of
+## what he did with another thing (Player._first_blow_waits); a dash drops them. A blow drops all that was
 ## pressed before it; those two and Space pressed while he reels from it (HURT_TICKS) start when he stands. A skill's key also waits for a cooldown
 ## that is over less than this many ticks after he could begin (Player.ready_soon).
 const INPUT_BUFFER_TICKS: int = 12
