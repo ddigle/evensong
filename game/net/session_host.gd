@@ -1603,6 +1603,7 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	var before: Array[Array] = []
 	for chest: WorldData.Chest in chests:
 		before.append(Storage.copy_slots(chest))
+	var first: bool = not r.is_repair() and not r.enchants() and Gear.first_silver(p.inventory, r.output)  # as Main asks of his own
 	# Whether a name has its gleam (WorldProgress.name_gleams) is known to each machine of its own player alone: here it is the host's, and not asked.
 	var o: Crafting.Outcome = Crafting.craft(r, m.class_id, p.inventory, null if r.gleams else world_progress(), s.world.data, chests)
 	if not o.ok():
@@ -1620,6 +1621,8 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	m.hot = o.piece if Hammer.heats(r) else null  # another thing made: the last one's metal is left, as alone
 	m.hot_recipe = r
 	m.hot_at = s.tick
+	var heard: Arena = arenas.get(m.map_id, null)
+	BenchWork.tell(heard, p, r, at.rect if at != null else Rect2i(), BenchWork.Did.FIRST if first else BenchWork.Did.MADE)
 	m.count_done("craft")
 	m.inventory_dirty = true
 	_changed = true
@@ -1740,6 +1743,9 @@ func _strike(m: NetMember, frame: NetProtocol.InputFrame, r: Crafting.Recipe) ->
 	piece.tempered = Config.HAMMER_KEEPS
 	m.player.inventory.changed.emit()
 	m.count_done("hammer")
+	var at: Crafting.StationAt = Crafting.station_of_kind_near(m.player.data, m.player.sim_position, r.station)
+	var heard: Arena = arenas.get(m.map_id, null)
+	BenchWork.tell(heard, m.player, r, at.rect if at != null else Rect2i(), BenchWork.Did.STRUCK)
 	m.inventory_dirty = true
 	_changed = true
 	s.log_event("hammer", "slot=%d item=%s ticks=%d" % [m.slot, piece.id, since])

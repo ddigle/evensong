@@ -751,6 +751,8 @@ func _check_skills() -> void:
 	var none: Array[Player] = []
 	var view: CombatView = view_on(a, none)
 	for kind: int in Arena.BurstKind.values():
+		if kind == Arena.BurstKind.WORKED:
+			continue  # heard by its station (tests/test_bench_work.gd)
 		forget()
 		_sfx.clock_ms += 3000
 		a.add_burst(kind, Vector2(160, 160), 20.0)
