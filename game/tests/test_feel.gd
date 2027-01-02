@@ -5,6 +5,7 @@ extends "res://tests/base_test.gd"
 const C := preload("res://tests/test_combat.gd")
 const T := preload("res://tests/test_tall.gd")
 const B := preload("res://tests/test_boss.gd")
+const SpreadTest := preload("res://tests/test_spread.gd")
 const AT: Vector2 = Vector2(400, 400)
 
 var _feel: Feel
@@ -30,6 +31,7 @@ func run() -> Array[String]:
 	_check_held()
 	_check_guarded()
 	_check_pillar()
+	_check_shrine()
 	_check_struck()
 	_check_metal()
 	_check_rumble()
@@ -1352,6 +1354,96 @@ func _bits() -> Array[Node]:
 
 static func _whole(id: StringName) -> ItemStack:
 	return ItemStack.new(id, 1, 0, Gear.max_durability(id)) if not id.is_empty() else null
+
+
+## A blow on a shrine, the altar below or a small one above, answers him who struck as one on a foe does: a star, a number, his pose, the ground. A friend's shows him the
+## first two. Of one that is kept the number is grey. What he had not seen whole is no blow.
+func _check_shrine() -> void:
+	for small: bool in [true, false]:
+		var a: Arena = Arena.new()
+		var c: Vector2i = Vector2i.ZERO
+		var src: CorruptionSpread.Source = null
+		if small:
+			var sp: CorruptionSpread = SpreadTest.spread_on(5)
+			src = sp.sources[1]
+			a.setup(sp.data, 5)
+			a.spread = sp
+			c = src.rect.position
+		else:
+			a.setup(DungeonGen.generate(5, DungeonSet.OLD.sizes[Config.MAP_DUNGEON]), 5)
+			c = a.shrine_rect().position
+		var rect: Rect2i = src.rect if small else a.shrine_rect()
+		var full: int = Config.ASH_SHRINE_HP if small else Config.SHRINE_HP
+		var root: Node2D = add_node(Node2D.new()) as Node2D
+		var cam: PlayerCamera = add_node(PlayerCamera.new()) as PlayerCamera
+		var p: Player = Player.new()
+		p.local_input = false
+		p.setup(a.data, "paladin", FixtureView.foot_of(rect) + Vector2(0, 8))
+		root.add_child(p)
+		cam.target = p
+		var view: CombatView = add_node(CombatView.new()) as CombatView
+		for row: Array in [[HereticSim.Struck.BY_HAND, true, false], [HereticSim.Struck.HAND_SKILL, true, false], [HereticSim.Struck.AFAR, true, false], [HereticSim.Struck.BY_HAND, false, false],
+				[HereticSim.Struck.BY_HAND, true, true]]:
+			var how: HereticSim.Struck = row[0]
+			var own: bool = row[1]
+			var kept: bool = row[2]
+			var what: String = "%s, %s %s%s" % ["a small shrine" if small else "the altar", "his" if own else "a friend's", HereticSim.Struck.keys()[how], ", kept" if kept else ""]
+			var left: Array[int] = [full - 5, full - 5]
+			_put_shrine(a, src, left[0])
+			a.heretics.clear()
+			if kept:
+				a.spawn_heretic(FixtureView.foot_of(rect) + Vector2(0, 30)).keeper = true
+			check_eq(ShrineWard.keepers(a, c) > 0, kept, "%s: kept" % what)
+			view.setup(a, root)
+			_feel.played.clear()
+			_sync_shrines(view)
+			check(not _feel.played.has(&"foe_hit"), "%s: what it lost before he looked is no blow" % what)
+			for breaks: bool in [false, true]:
+				p._hold = 0
+				p._hold_to = -1
+				_feel.played.clear()
+				_feel._frame = -1
+				_clear()
+				cam.trauma = 0.0
+				cam.raised = 0.0
+				a.striking = how
+				var amount: int = full if breaks else 12
+				var by: int = p.get_instance_id() if own else 7
+				var edits: Array[EditLog.WorldEdit] = a.damage_ash_shrine(1, amount, by) if small else a.damage_shrine(amount, by)
+				a.striking = HereticSim.Struck.AFAR
+				check_eq(edits.is_empty(), not breaks, "%s: whether it breaks" % what)
+				_sync_shrines(view)
+				_sync_shrines(view)
+				var weighs: Array = Config.BLOW_WEIGHTS[how]
+				var shake: float = weighs[1 if breaks else 0]
+				var said: Array[Node] = _feel.get_children().filter(func(s: Node) -> bool: return s is Feel.Number)
+				check_eq(_feel.played.get(&"foe_hit", 0), 1, "%s: told once" % what)
+				if check_eq(said.size(), 1, "%s: a number" % what):
+					var n: Feel.Number = said[0] as Feel.Number
+					check_eq(n.amount, full - 5 - 12 if breaks else 12, "%s: what it lost" % what)
+					check_eq(n.tone, Feel.Tone.WARDED if kept and not breaks else Feel.Tone.FOE, "%s: its tone" % what)
+				check_eq(p._hold, weighs[3] if own else 0, "%s: ticks his pose holds" % what)
+				check(is_equal_approx(cam.felt(), shake * PlayerCamera.shake_share if own else 0.0), "%s: the ground (%s)" % [what, cam.felt()])
+			view.clear()
+		_clear()
+		for n: Node in [view, cam, root] as Array[Node]:
+			_owned_nodes.erase(n)
+			n.get_parent().remove_child(n)
+			n.free()
+
+
+func _put_shrine(a: Arena, src: CorruptionSpread.Source, hp: int) -> void:
+	if src == null:
+		a.shrine_hp = hp
+		a.shrine_flash = 0
+	else:
+		src.hp = hp
+		src.flash = 0
+
+
+func _sync_shrines(view: CombatView) -> void:
+	view._sync_shrine()
+	view._sync_ash_shrines()
 
 
 ## The miner's blow on the boss's pillar: a star and two bits of stone whoever struck it, and where it was the local player's own by hand what any blow of his gives
