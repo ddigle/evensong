@@ -3974,7 +3974,7 @@ func _attack(p: Player, item: StringName) -> void:
 		damage = Thief.damage(stack, p.skills.resource)
 		wears = Thief.second(p.skills)  # two of his blades are one blow of another's
 	var edits: Array[EditLog.WorldEdit] = a.player_attack(p, item, p.action_aim, players_on(current_map), 255, damage,
-		Element.working(stack) if p.gear_on else &"", Talents.working(stack) if p.gear_on else Talents.NONE)
+		Element.working(stack) if p.gear_on else &"", Talents.working(stack) if p.gear_on else Talents.NONE, p.gear_on and wears and Gear.quells(stack))
 	if p.gear_on and wears and stack != null and stack.max_durability() > 0:
 		var was_broken: bool = stack.broken()
 		Gear.wear_weapon(p.inventory, p.action_slot, item)
