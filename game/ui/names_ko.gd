@@ -1403,15 +1403,25 @@ const ROAD_STRETCH: String = "순례길 한 구간이 밝아졌습니다"
 ## R124: a lamp of it was put out, which way from him and how it burns again; and it does, by somebody's hand. PROVISIONAL words.
 const ROAD_OUT: String = "순례길의 등불이 꺼졌습니다 · {way} · 곁에서 {key}로 다시 켭니다"
 const ROAD_RELIT: String = "순례길의 등불을 다시 켰습니다"
-## What he tells: a line of his night's own first, then these in turn.
+## What he tells: a line of his night's own first (mostly all that is heard of him in a night), then these in turn. Who he is (● 01-02, a person): one who walks
+## till he finds an altar where all nine lamps burn. Each that comes is another, and has found it here.
 const PILGRIM_TALES: Array[String] = [
-	"누가 이 등불을 세웠습니까? 멀리서 보고 따라왔습니다.",
+	"등불을 보고 따라왔습니다. 아홉 등불이 모두 켜진 제단을 찾고 있었는데, 여기였군요.",
+	"등불 아홉을 아홉 사람이 지킨다지요. 어느 등불을 지키십니까?",
 	"발밑이 보이니 걸음이 빨라지더군요.",
 	"불빛이 하나일 때는 별인 줄 알았습니다. 셋이 되니 길이더군요.",
 	"등불 하나를 지나면 다음 등불이 보였습니다. 그래서 멈추지 않았습니다.",
 	"걷다 보면 등불보다 등불을 세운 사람이 궁금해집니다.",
+	"누가 이 등불을 세웠습니까? 멀리서 보고 따라왔습니다.",
 ]
 const PILGRIM_LINES: Array[String] = ["아침까지만 곁에 있겠습니다.", "제단 빛은 따뜻하군요.", "길에서는 말할 사람이 없어서요."]
+## The farmer on the day one is due, as long as none was led in yet.
+const PILGRIM_TONIGHT: String = "오늘 밤 순례자가 지나간대요. 아홉 등불이 모두 켜진 제단을 찾아 걷는 분이래요."
+## The altar's nine lamps (● 01-02, a person): the nine classes are an order, 아홉 등불, and each keeps one of them; the altar is where they come together. The
+## farmer's on one of the first evenings ({own}: the hearer's class), and what he answers to who asks on: who is missing has not come yet, and till then the
+## village keeps his lamp alight. Why they have not come is not settled, and no line may say it (a person's to tell).
+const ORDER_LAMP: String = "아홉 등불 교단에서 오셨지요? 제단의 저 아홉 가운데 하나가 {own}의 등불이라면서요."
+const ORDER_KEPT: String = "제단의 나머지 등불도 지킬 분이 있대요. 아직 안 오신 분의 것은 제가 기름을 채워 둡니다."
 ## The evening the village's lamps are lit by hand (LampEvening), PROVISIONAL words: F at one, as it begins and as each is lit, the last, and the farmer that day.
 const LIGHT_LAMP: String = "등 켜기"
 const LAMPS_OUT: String = "마을의 등을 켜는 저녁입니다 · 어두워지기 전에 모두 켜 주세요 {lit}/{all}"
@@ -3272,6 +3282,7 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["아직은 조용한 마을입니다. 제단이 밝아지면 사람들이 돌아올 거예요.", {"below": 1}],
 		["여관에 불이 켜지니 저녁 먹을 데가 생겼습니다. 다 덕분이에요.", {"tier": 1, "plot": &"inn"}],
 		["해가 지면 저는 제단 곁으로 갑니다. 거기까지는 이단이 못 들어오거든요.", {"at": _LATE, "home": true}],
+		[ORDER_LAMP, {"at": _LATE, "home": true}],  # the same hours as VillagerTalk.ORDER_WHEN
 		["밤에는 이단이 두 배로 늘어요. 먼 밭일은 내일 하세요.", {"at": _LATE}],
 		["지도자가 쓰러졌다지요. 오랜만에 푹 잤습니다.", {"leader": true, "saint": false}],
 		["성자까지 쉬게 해 주셨군요. 이제 먼 땅에도 풀이 나겠지요.", {"saint": true}],
@@ -3502,8 +3513,11 @@ static func crop_grows(ripe: int, wet: int) -> String:
 
 
 ## A remark's words with their numbers and names.
-static func villager_line(text: String) -> String:
-	return text.format(facts())
+## `own`: the class of who hears it ("": not known, the first).
+static func villager_line(text: String, own: String = "") -> String:
+	var f: Dictionary = facts()
+	f["own"] = class_name_of(own if not own.is_empty() else Config.CLASSES[0])
+	return text.format(f)
 
 
 static func tower_ask(id: StringName, r: VillagerTalk.Request) -> String:

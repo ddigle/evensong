@@ -2698,6 +2698,10 @@ func step_folk() -> void:
 		if visit != null:
 			visit.today = sky_day()
 			visit.among_others = _in_session()
+			visit.own_class = player.class_id()
+			visit.pilgrim_tonight = PilgrimRoad.comes(_road_day()) and day_clock.ticks < Config.DAY_TICKS and world_progress() != null and world_progress().road == 0 \
+				and not PilgrimRoad.posts(world.data).is_empty()  # not with the altar by the way down, where no road is left
+			visit.by_altar = folk.stands_by(&"farmer", world.data.altar_center_px(), ORDER_ALTAR_PX)
 			visit.hunts = player.class_id() == Config.HUNTER_CLASS
 			visit.hunter_about = _plays_here(Config.HUNTER_CLASS)
 			if _in_session():
@@ -2721,6 +2725,7 @@ func step_folk() -> void:
 	folk.light(lamp_evening.errands)
 	folk.step(day_clock.ticks, stand, player.sim_position if here else Vector2.INF)
 	_step_hello(here)
+	_step_order(here)
 	_step_straw(here)
 	_step_table(here)
 	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
@@ -2899,6 +2904,8 @@ func _step_hello(here: bool) -> void:
 	if tonight.is_empty():
 		tonight = visit.tells_of_promise()
 	if tonight.is_empty():
+		tonight = visit.tells_of_pilgrim(id, p)
+	if tonight.is_empty():
 		tonight = visit.tells_of_arms(id, p, player.inventory)
 	if tonight.is_empty():
 		tonight = visit.tells_of_new_rare(id, p)
@@ -2912,6 +2919,34 @@ func _step_hello(here: bool) -> void:
 			tonight = visit.remark(id, p, day_clock.phase(), weather().kind())
 	folk.hail(id, tonight)
 	print("EVENSONG_VILLAGE hello id=%s asks=%s" % [id, asks])
+
+
+## PROVISIONAL: the farmer says his word on the altar's nine lamps so near to it, to who is so near him (a hello's reach
+## to who has had none today: that goes first), once it has been still for so long (ticks): a first evening has its warning of the night, a favour's thanks
+## and what he gets ready.
+const ORDER_ALTAR_PX: float = 8.0 * Config.TILE  # his evening places are 3 to 6.6 off, his garden and the way from it 10 and more
+const ORDER_SEES_PX: float = 5.0 * Config.TILE  # he turns to who is this near (VillagerFolk.step)
+const ORDER_STILL_TICKS: int = 3 * 60
+const ORDER_PILGRIM_PX: float = 14.0 * Config.TILE  # the pilgrim, who speaks for himself, walks so far while the farmer's bubble stands
+var _order_still: int = 0
+
+
+## That word (VillagerTalk.Visit.order_due), on this machine only: while no note stands, nobody speaks and he is at nothing else; else on another evening.
+func _step_order(here: bool) -> void:
+	if visit == null or day_clock.phase() == DayClock.Phase.DAY or not visit.order_waits(world_progress()) \
+			or not visit.order_due(world_progress(), day_clock.phase(), weather().kind()):
+		_order_still = 0
+		return
+	var still: bool = here and hud != null and hud.quiet() and not player.carrying_altar and player.prayer_role == Prayer.Role.NONE and not _in_fight(player) \
+		and not hud.fighting and not SpeechBubble.anyone(world.entities) \
+		and not (is_instance_valid(pilgrim.view) and pilgrim.view.position.distance_to(player.sim_position) <= ORDER_PILGRIM_PX)
+	_order_still = _order_still + 1 if still else 0
+	var near: float = ORDER_SEES_PX if hello.has_met(&"farmer", visit.today) else VillagerHello.REACH_PX
+	if _order_still < ORDER_STILL_TICKS or not folk.can_say(&"farmer", player.sim_position, near):
+		return
+	_order_still = 0
+	folk.hail(&"farmer", visit.tells_of_order(&"farmer", world_progress(), day_clock.phase(), weather().kind()))
+	print("EVENSONG_VILLAGE order day=%d" % world_progress().day)
 
 
 ## A number stands over the farmer's scarecrow since the last tick: he may have a word on it (StrawWord).
