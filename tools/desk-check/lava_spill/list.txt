@@ -1,0 +1,1 @@
+script|film.gd|--look=ma --map=new --seed=3 --third-dungeon --class=paladin --test-no-spawns --test-no-creatures --no-save --weather=clear
