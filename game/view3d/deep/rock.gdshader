@@ -23,6 +23,9 @@ uniform float spill = 0.8;   // how far a lamp's light bends up over the edge on
 const vec3 FRONT = vec3(0.5, 0.35, 1.0);    // PROVISIONAL (judges): how much light of its own the rock before a room has on its slope, on its top, and on the crest between them
 const int BEFORE = 7;    // and how far before it, in steps of AWAY (tiles)
 const float AWAY = 1.3;
+#ifdef STANDS    // DeepLook.standing: a pillar, which flashes when it is hit
+instance uniform vec3 tint = vec3(1.0);
+#endif
 varying vec3 wn;
 varying vec3 at;
 void vertex() {
@@ -105,7 +108,11 @@ void fragment() {
 		}
 	}
 	if (over) { own = 0.10 * lift * near_; }
+#ifdef STANDS
+	vec3 k = COLOR.rgb * 2.0;    // DeepHall.HALF
+#else
 	vec3 k = COLOR.rgb;
+#endif
 	if (above) k = mix(k, k / vec3(0.62, 0.60, 0.62), smoothstep(1.012, 1.022, k.r / max(k.g, 1e-4)));
 	if (by > 0.0 && holed(by, c.rgb, at)) { discard; }
 	ALBEDO = c.rgb * k * hole_cut(by, c.rgb, at);
@@ -131,6 +138,9 @@ void fragment() {
 	ALBEDO *= show_;
 	EMISSION = ALBEDO * (own + (over ? m.rgb * air : vec3(0.0))) + night * (1.0 - show_);
 	EMISSION += c.rgb * k * lit * hole_cut(by, c.rgb, at);
+#ifdef STANDS
+	ALBEDO *= tint;
+#endif
 	NORMAL = normalize(mat3(VIEW_MATRIX) * way(d, wn, deep));
 }
 #include "res://view3d/deep/fire.gdshaderinc"

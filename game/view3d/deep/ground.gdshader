@@ -35,6 +35,7 @@ uniform vec3 glow : source_color;
 uniform float crust = 0.5;
 uniform float sea = 0.2;
 uniform float frays = 0.16;
+uniform vec3 hall = vec3(0.0);    // the boss's room: its middle and how far its rings go (tiles; 0: none)
 #endif
 global uniform vec3 hero;    // where she stands: mud and moss are darker than stone, near her they are lifted so that her feet are never on black
 varying vec3 wp;
@@ -108,6 +109,10 @@ void fragment() {
 	// damp, moss, ash
 #ifdef MELT
 	float damp = 0.0;
+	if (hall.z > 0.0) {    // whole columns in two rings round the middle were worn pale
+		float ring = length(mid - hall.xy) / hall.z;
+		c *= ring > 1.0 ? 1.0 : ring > 0.84 || ring > 0.30 && ring < 0.46 ? 2.8 : ring < 0.30 ? 0.7 : 1.0;
+	}
 #else
 	float damp = smoothstep(0.42, 0.50, A.a + (n.g - 0.5) * 0.22 - h * 0.05);
 	c *= mix(vec3(1.0), vec3(0.70, 0.72, 0.76), damp * (1.0 - pools * 0.0));

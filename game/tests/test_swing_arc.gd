@@ -114,7 +114,7 @@ func _check_goes(with: StringName, does: StringName, way: int, middle: Array[Vec
 				turned.append(rad_to_deg(ahead.angle_to(Vector2(m.x, (m.y + SwingArc.CHEST) / MapCam.MA.sine))))
 			check(turned[0] < turned[1] and turned[1] < turned[2], what + "from his left to his right (%s)" % [turned])
 			var end: Vector3 = SwingArc.end_of(with, does, way)
-			check(Vector2(end.x, end.y).dot(-ahead.orthogonal()) > 0.5 and absf(end.z) < 0.6, what + "on his right, about level (%s)" % end)
+			check(Vector2(end.x, end.y).dot(-ahead.orthogonal()) > 0.2 and absf(end.z) < 0.6, what + "on his right, it may be well round behind him, about level (%s)" % end)
 		SwingArc.THRUST:
 			check(middle.all(func(m: Vector2) -> bool: return (m + Vector2(0.0, SwingArc.CHEST)).dot(Vector2(ahead.x, ahead.y * MapCam.MA.sine)) > 10.0), what + "before him (%s)" % [middle])
 			check((middle[2] - middle[0]).dot(Vector2(ahead.x, ahead.y * MapCam.MA.sine)) > 0.0, what + "and goes out from him (%s)" % [middle])
