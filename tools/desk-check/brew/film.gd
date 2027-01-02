@@ -29,7 +29,8 @@ func _go() -> void:
 			var clear: bool = range(rect.size.x).all(func(x: int) -> bool: return data.get_value(WorldData.Layer.PLACEABLE, rect.position + Vector2i(x, 0)) == 0 \
 				and Movement.can_stand(data, Arena.spawn_feet(rect.position + Vector2i(x, 0))))
 			if at == null and clear and Movement.can_stand(data, Arena.spawn_feet(rect.position + Vector2i(1, 1))):
-				data.put_placeable(rect, WorldData.PLACEABLE_ALCHEMY)
+				for x: int in rect.size.x:  # as an edit: put into the data alone it is there and not drawn
+					_main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, rect.position + Vector2i(x, 0), WorldData.PLACEABLE_ALCHEMY))
 				_main.player.teleport(Arena.spawn_feet(rect.position + Vector2i(1, 1)))
 				at = Crafting.station_near(data, _main.player.sim_position)
 	var inv: Inventory = _main.player.inventory
