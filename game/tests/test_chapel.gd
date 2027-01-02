@@ -610,6 +610,21 @@ func _check_shrine_name(main: Main, a: Arena) -> void:
 		tag._process(0.0)
 		var plate: float = tag.position.y + HeadName.TOP_Y
 		check((plate >= float(main.hud.step_end()) and plate < 60.0) == (foot > 0.0), "its foot at %.0f: the name at %.0f, under the lines that end at %d" % [foot, plate, main.hud.step_end()])
+	tag.eye = func(p: Vector2, up: float = 0.0) -> Vector2: return p + Vector2(0.0, 100.0 - up * 3.0)
+	var behind: Array[Vector2] = [tag.middle - Vector2(0.0, 100.0), tag.middle + Vector2(200.0, 0.0)]
+	tag.him = func() -> Vector2: return behind[0]
+	tag.show_name("", false)
+	main._name_shrine()
+	tag._process(HeadName.READ_S * 0.9)
+	check_eq(tag.modulate.a, 1.0, "over his face, but not read yet: it stays")
+	for i: int in 30:
+		tag._process(1.0 / 60.0)
+	check_eq(tag.modulate.a, 0.0, "read, and over his face: it is gone")
+	tag.him = func() -> Vector2: return behind[1]
+	for i: int in 60:
+		tag._process(1.0 / 60.0)
+	check_eq(tag.modulate.a, 1.0, "he stepped aside: it is back")
+	tag.him = Callable()
 	MapCam.now = MapCam.OLD
 	a.data.put_placeable(shrine, WorldData.PLACEABLE_SHRINE_BROKEN)
 	main._name_shrine()

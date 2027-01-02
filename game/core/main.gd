@@ -482,6 +482,7 @@ func _ready() -> void:
 		hud.friend_marks.eye = picture.on_screen
 		hud.friend_marks.hung = picture.hung
 		hud.shrine_name.eye = picture.on_screen
+		hud.shrine_name.him = func() -> Vector2: return player.sim_position if is_instance_valid(player) else Vector2.INF
 		hud.shot_marks.eye = picture.on_screen
 		Opening.at("View3D made")
 	marker = TargetMarker.new()
