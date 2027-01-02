@@ -1326,6 +1326,10 @@ const HINT_MOVE: String = "마법진에서 {element} 원소를 {to} 옮깁니다
 const HINT_CIRCLE: String = "무기에 원소를 입힐 마법진 만들기 · {short}"
 const HINT_CIRCLE_ALL: String = "무기에 원소를 입힐 마법진 · 작업대에서 만들기"  # not "… 입힙니다 · 작업대에서": read as if the workbench did it
 const HOW_ANVIL: String = "모루에서"
+## His weapon is broken (Main.mend_way): where it is mended, or what that takes while he is short of it.
+const HINT_MEND: String = "{what} 부서졌습니다 · 모루에서 고치기"
+const HINT_MEND_NO_ANVIL: String = "{what} 부서졌습니다 · 모루를 만들어 고치기"
+const HINT_MEND_SHORT: String = "부서진 {item} 고치기 · {more}"
 const HOW_MORE: String = "{of} {have}/{need}"
 const HINT_OUT: String = "상인의 것은 다 팔렸습니다"  # there is another way to it
 const HINT_BACK_IN: String = "다 팔렸습니다 · " + BACK_IN
@@ -3016,6 +3020,14 @@ static func gear_broke(id: StringName, lost_element: bool, anvil: bool = true, s
 	if lost_element and not spare.is_empty() and UiText.width(says) > BROKE_W:
 		says = josa(gone, "과", "와") + " 원소가 부서졌습니다" + then
 	return says
+
+
+## The row under "what to do next" while the weapon `id` he fights with is broken. `more`: what the repair takes and he has not got enough of ("": he has).
+static func hint_mend(id: StringName, anvil: bool, more: String = "") -> String:
+	var name: String = item(Element.plain(id))
+	if anvil and not more.is_empty():
+		return HINT_MEND_SHORT.format({"item": name, "more": more})
+	return (HINT_MEND if anvil else HINT_MEND_NO_ANVIL).format({"what": josa(name, "이", "가")})
 
 
 ## Several at once: how many `broke`, how many are `low`, whether an element went with them.
