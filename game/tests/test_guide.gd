@@ -1512,8 +1512,12 @@ func _check_sent_down(main: Main) -> void:
 	bag.seen[weapon] = true
 	var leader: String = NamesKo.next_leader(main._way_down())
 	check_eq([line.call()[0], main._sent_down], [leader, true], "his weapon had: the leader")
+	_check_why(main, line)
+	var met: bool = main._leader_met
 	_check_both_told(main, line)
+	main._leader_met = true  # the row's other words alone
 	_check_aside(main, line)
+	main._leader_met = met
 	check(main.travel(Config.MAP_DUNGEON), "setup: down")
 	leader = NamesKo.next_leader("", main._way_to_leader())
 	var guests: String = NamesKo.next_leader()  # no fight here in this session made of a role alone: no side
@@ -1538,6 +1542,33 @@ func _check_sent_down(main: Main) -> void:
 
 ## A herbalist up there with the leader's line, short of potions and of herbs: the row says the one and then the other, a guest's as well; the potions had, the
 ## line is the herbs'.
+func _check_why(main: Main, line: Callable) -> void:
+	var bag: Inventory = main.player.inventory
+	var ran: int = main._ticks_run
+	var met: bool = main._leader_met
+	main._leader_met = false
+	var turns: Callable = func(n: int) -> Array:
+		var out: Array = []
+		for turn: int in n:
+			main._ticks_run = turn * Main.HINT_TURN_TICKS
+			out.append(str(line.call()[1]).left(6))
+		return out
+	var why: String = NamesKo.HINT_WHY_LEADER
+	check_eq(turns.call(3), [why.left(6), why.left(6), why.left(6)], "nothing else to say: what he is to be beaten for")
+	_without(bag, [&"potion_healing"])
+	main._ticks_run = 0
+	var said: Array = line.call()
+	check_eq([said[1], main.hud.next_hint_other.left(6)], [why, "물약은 셋쯤"], "short of potions: the two by turns, as wide as the wider")
+	check_eq(turns.call(4), [why.left(6), "물약은 셋쯤", why.left(6), "물약은 셋쯤"], "turn about")
+	check_eq(main.hud.next_hint_other, why, "the other of the two")
+	main._leader_met = true
+	check_eq(turns.call(3), ["물약은 셋쯤", "물약은 셋쯤", "물약은 셋쯤"], "been in his room with him up: no more of it")
+	main._leader_met = met
+	main._ticks_run = ran
+	bag.add(&"potion_healing", Main.LEADER_POTIONS)
+	clear_notes(main)
+
+
 func _check_both_told(main: Main, line: Callable) -> void:
 	var p: Player = main.player
 	var bag: Inventory = p.inventory
@@ -1554,6 +1585,8 @@ func _check_both_told(main: Main, line: Callable) -> void:
 	line.call()
 	check(not main._herbs_had, "three before he is sent to the leader: sold, he still is to hear of them")
 	bag.seen[weapon] = true
+	var met: bool = main._leader_met
+	main._leader_met = true  # the row's other words alone; not before, or he would be sent without a weapon
 	_without(bag, [Config.HERBALIST_MATERIAL_ITEM])
 	var leader: String = NamesKo.next_leader(main._way_down())
 	for role: NetSession.Role in [NetSession.Role.OFFLINE, NetSession.Role.HOST, NetSession.Role.CLIENT]:
@@ -1566,6 +1599,14 @@ func _check_both_told(main: Main, line: Callable) -> void:
 		main._ticks_run = 2 * Main.HINT_TURN_TICKS
 		check(str(first[0]) == leader and str(first[1]).begins_with("물약은 셋쯤"), "role %d: the potions first (%s)" % [role, first])
 		check_eq([then, line.call(role)], [[leader, NamesKo.hint_herbs_too()], first], "role %d: then the herbs, and the potions again" % role)
+		main._leader_met = false
+		var three: Array[String] = []
+		for turn: int in 3:
+			main._ticks_run = turn * Main.HINT_TURN_TICKS
+			three.append(str(line.call(role)[1]))
+			check(UiText.width(three[turn]) <= main.hud._next_step_width(), "turn %d has room" % turn)
+		check(three.has(NamesKo.HINT_WHY_LEADER) and three.has(str(first[1])) and three.has(str(then[1])), "role %d, not been to him: all three in their turns (%s)" % [role, three])
+		main._leader_met = true
 	bag.add(&"potion_healing", Main.LEADER_POTIONS)
 	check_eq([line.call(), line.call(NetSession.Role.CLIENT)], [[NamesKo.next_herbs(0, 3), NamesKo.hint_herbs()], [NamesKo.next_herbs(0, 3), NamesKo.hint_herbs()]], "three potions: the herbs")
 	bag.add(Config.HERBALIST_MATERIAL_ITEM, Main.LEADER_HERBS)
@@ -1612,6 +1653,7 @@ func _check_both_told(main: Main, line: Callable) -> void:
 	main._ticks_run = ran
 	bag.seen.assign(seen)
 	bag.slots = had
+	main._leader_met = met
 
 
 ## A table he has not got: so many turns of the row a day, on so many days, and after that no more.

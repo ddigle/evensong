@@ -1288,7 +1288,9 @@ const FIELD_PRAISE: String = "잘 키우셨네요! 이제 저보다 나으신데
 ## The first harvest: what each tile gave, which is why one sows again, and what the herbs are good for (by whether he has had an alchemy table).
 const FIELD_DONE: String = "첫 수확 · 한 칸에 씨앗 {seeds} 약초 {herbs} · {use}"
 const FIELD_USE: Array[String] = ["조제대를 만들면 물약이 됩니다", "조제대에서 물약이 됩니다"]
-## Under the leader's line while he has fewer than Main.LEADER_POTIONS: a word of advice, not a count (taken for a thing he must have; art.md).
+## Under the leader's line, by turns with the rest of the row, till he has been in the leader's room (Main.Errand.why). PROVISIONAL words.
+const HINT_WHY_LEADER: String = "지도자의 성유물로 제단의 빛을 넓힙니다"
+## Under it while he has fewer than Main.LEADER_POTIONS: a word of advice, not a count (taken for a thing he must have; art.md).
 const HINT_POTIONS: String = "물약은 셋쯤 챙기면 든든합니다 · {how}"
 const HOW_PRICE: String = "상인에게 {price}닢씩"
 ## The row for who is to brew (Main._brew_says): with the alchemy table up, with it in his bag, with none. PROVISIONAL words.
@@ -1328,7 +1330,14 @@ const HINT_FELL: String = "떨어뜨린 가방에 있습니다 · {where}"
 const LACKS_POTIONS: String = "회복 물약 셋이면 훨씬 오래 버팁니다 · 상인에게 {price}닢씩"
 const LACKS_HERBS: String = "{herb} {need}개면 {key} {mist}를 한 번 씁니다"
 const LACKS_ARMOR: String = "철 갑옷을 입으면 덜 아픕니다 · 모루나 상인에게서"
-const LEADER_EARTH: String = "땅을 입힌 무기는 지도자에게 더 셉니다 · 마법진에서 입힙니다"  # PROVISIONAL (FirstDeed's PR): once at his door
+const LEADER_EARTH: String = "땅 원소를 입힌 무기는 지도자에게 더 셉니다 · {how}"  # PROVISIONAL (FirstDeed's PR): once at his door
+const EARTH_HOW: Array[String] = ["마법진을 만들어 입힙니다", "마법진에서 입힙니다"]  # with none yet: who read the second looked for one in the dungeon
+
+
+static func leader_earth(circle: bool) -> String:
+	return LEADER_EARTH.format({"how": EARTH_HOW[1 if circle else 0]})
+
+
 const LACKS_DODGE: String = "땅의 표시가 다 차면 맞습니다 · 그 전에 {dash} 벗어나세요"
 ## Over his own head, the first time one lies under him (FirstDodge). PROVISIONAL words.
 const GET_OUT: String = "{key} 벗어나세요"
