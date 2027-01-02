@@ -11,9 +11,10 @@ const STONE: Vector2i = Vector2i(16, 16)
 const BOSS: Dictionary[StringName, int] = {&"bolt": BossSim.Attack.VOLLEY, &"burn": BossSim.Attack.BURN, &"scatter": BossSim.Attack.SCATTER}
 ## By what, how far he stands from who does it, or from the middle of its circle: where a dash at it is to hold, or is to fail.
 const ROWS: Array[Array] = [[&"knife", 24.0], [&"burn", 16.0], [&"crossbow", 80.0], [&"root", 80.0], [&"flagellant", 60.0], [&"hound", 16.0], [&"hound", 40.0],
-	[&"bolt", 64.0], [&"scatter", 20.0], [&"debris", 20.0], [&"roof", 16.0]]
+	[&"bolt", 64.0], [&"scatter", 20.0], [&"debris", 20.0], [&"roof", 16.0], [&"horned", 18.0], [&"shadow", 60.0]]
 
 var _warns: int = 0
+var _sorely: bool = false  # the horned one's heavy blow, an elite scorcher
 
 
 func run() -> Array[String]:
@@ -32,6 +33,7 @@ func run() -> Array[String]:
 		var way: Vector2i = Vector2i.RIGHT if words == NamesKo.DOWN_OUT else Vector2i.DOWN
 		check_eq(_unhurt(what, far, way), _warns, "%s, %d px, a dash %s: unhurt in every tick of its warning" % [what, int(far), "out" if way.x > 0 else "aside"])
 	_check_burst()
+	_check_third()
 	for what: StringName in NamesKo.DOWN_WAYS:
 		check(through_fails.has(what) and NamesKo.FELLED_BY.has(what) and not NamesKo.DOWN_HOW.has(what), "%s: a dash at it is struck somewhere, or it needs no words of its own" % what)
 	for what: StringName in NamesKo.FELLED_BY:
@@ -50,6 +52,18 @@ func _check_burst() -> void:
 		check_eq(_dashes_out(far, 0, all), all, "%d px: out by a dash in every tick of it" % int(far))
 		check(_burst(far, dead, false, 0), "%d px, struck down by his sword: the walk keys down all the while, and he is struck" % int(far))
 		check_eq(_dashes_out(far, dead, dead - 1), dead - 1, "%d px: out by a dash, in the middle of the swing" % int(far))
+
+
+## The horned one's heavy blow is passed as its other is (ROWS), and ends up behind it; out of the scorcher's line (NamesKo.DOWN_HOW) a dash aside is in time, out of
+## an elite's two one between them, while one along the line is struck.
+func _check_third() -> void:
+	_sorely = true
+	check(_struck(&"horned", 18.0, -1, Vector2i.ZERO), "the heavy blow: who stands is struck")
+	check_eq(_unhurt(&"horned", 18.0, Vector2i.LEFT), _warns, "the heavy blow, a dash through it: unhurt in every tick of its warning")
+	check_eq(_unhurt(&"scorcher", 72.0, Vector2i(1, 1)), _warns, "an elite's two lines, a dash between them: unhurt in every tick")
+	_sorely = false
+	check(_struck(&"scorcher", 72.0, -1, Vector2i.ZERO) and _struck(&"scorcher", 72.0, 40, Vector2i.RIGHT), "the line: who stands is struck, and who dashes along it")
+	check_eq(_unhurt(&"scorcher", 72.0, Vector2i.DOWN), _warns, "the line, a dash aside: unhurt in every tick")
 
 
 func _dashes_out(far: float, dead: int, ticks: int) -> int:
@@ -126,9 +140,15 @@ func _struck(what: StringName, far: float, at: int, way: Vector2i) -> bool:
 		p.sim_position = LooseRoof.middle(STONE) + Vector2(far, 0)
 		a.shake(p.sim_position, 24.0, 0)
 	else:
-		foe = a.spawn_heretic(p.sim_position - Vector2(far, 0), what)
+		foe = a.spawn_heretic(p.sim_position - Vector2(far, 0), what, _sorely and what == &"scorcher")
 		foe.target_id = p.get_instance_id()
 		a._start_attack(foe, p.sim_position - foe.pos)
+		if what == &"horned":
+			a._raise_slam(foe, _sorely)
+		elif what == &"shadow":
+			a._goes_behind(foe, p, a.behind_of(foe, p))
+		elif what == &"scorcher":
+			foe.attack_at = p.sim_position
 		_warns = foe.telegraph()
 	var placed: bool = not what in [&"burn", &"scatter"]
 	for t: int in _warns + 70:

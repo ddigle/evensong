@@ -36,7 +36,7 @@ static func spoiled(h: HereticSim, who: Player) -> bool:
 
 ## A blow of the player with node instance id `by` gets through to `h` in arena `a` (hit_heretic). True: it swallows its spit, and is over that already.
 static func takes(a: Arena, h: HereticSim, by: int) -> bool:
-	if not h.rooted() or not h.telegraphing() or not before(h, _from(a, h, by)):
+	if not h.rooted() or not h.telegraphing() or not before(h, comes_from(a, h, by)):
 		return false
 	if not full(h):
 		h.spoiled[by] = true
@@ -52,7 +52,7 @@ static func takes(a: Arena, h: HereticSim, by: int) -> bool:
 
 
 ## Where what strikes `h` now comes from (px; INF: from nowhere, or no player's: what another foe did in his name).
-static func _from(a: Arena, h: HereticSim, by: int) -> Vector2:
+static func comes_from(a: Arena, h: HereticSim, by: int) -> Vector2:
 	if by == 0:
 		return Vector2.INF
 	if a.striking_way != Vector2.ZERO:

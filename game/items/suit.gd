@@ -161,19 +161,21 @@ static func in_turn(chest: WorldData.Chest, inv: Inventory, class_id: String, la
 	const COAT: int = Gear.PART_TOP + 1
 	var on: ItemStack = worn(inv, class_id, COAT)
 	var coats: Dictionary[int, int] = {}  # by sort: the slot of the least worn
-	var cut: Array[int] = []  # the sorts with a talent that works, his own too
-	if on != null and Talents.working(on) != Talents.NONE:
+	var cut: Array[int] = []  # the sorts with a talent or a rune stone that works, his own too
+	if on != null and (Talents.working(on) != Talents.NONE or RuneStone.working(on) != RuneStone.NONE):
 		cut.append(_sort(on))
 	for i: int in chest.slots.size():
 		var s: ItemStack = chest.slots[i]
 		if s == null or place_of(s.id, class_id) != COAT or on != null and _sort(s) == _sort(on):
 			continue
-		if Talents.working(s) != Talents.NONE:
+		if Talents.working(s) != Talents.NONE or RuneStone.working(s) != RuneStone.NONE:
 			cut.append(_sort(s))
 		if not coats.has(_sort(s)) or s.durability > chest.slots[coats[_sort(s)]].durability:
 			coats[_sort(s)] = i
 	for sort: int in cut:
 		coats.erase(sort - sort % SORTS)
+		if sort % SORTS >= OF_STONE:
+			coats.erase(sort - sort % SORTS + sort % SORTS % OF_STONE)  # the same without the stone
 	if coats.size() < 2 and (coats.is_empty() or last == null or last.stands(chest, COAT)):
 		return null
 	var order: Array[int] = coats.keys()
@@ -202,12 +204,14 @@ static func in_turn(chest: WorldData.Chest, inv: Inventory, class_id: String, la
 	return out
 
 
-## Coats of one sort are as good as each other: the same item with the same talent cut into it. In the order they go round; a multiple of SORTS is a bare one.
-const SORTS: int = Talents.LAST + 1
+## Coats of one sort are as good as each other: the same item with the same talent cut into it and the same rune stone. In the order they go round; a multiple of SORTS is a bare one.
+const OF_STONE: int = Talents.LAST + 1
+const SORTS: int = OF_STONE * (ItemStack.STONE_MAX + 1)
 
 
 static func _sort(s: ItemStack) -> int:
-	return (Gear.tier(s.id) * ItemDB.ids().size() + ItemDB.ids().find(s.id)) * SORTS + (s.rune if Talents.fits(s.id, s.rune) else Talents.NONE)
+	return (Gear.tier(s.id) * ItemDB.ids().size() + ItemDB.ids().find(s.id)) * SORTS + (s.rune if Talents.fits(s.id, s.rune) else Talents.NONE) \
+		+ OF_STONE * (s.stone if RuneStone.fits(s.id, s.stone) else RuneStone.NONE)
 
 
 ## How well `s` goes with an iron coat, or with a better one: its tier first with iron (a vow may ask for nothing else), that it is whole first with any other.

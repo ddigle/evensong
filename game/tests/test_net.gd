@@ -446,6 +446,7 @@ func _check_sheet_codec() -> void:
 	var cells: CharacterSave.Sheet = rich_sheet()
 	cells.stacks[0].rune = ItemStack.RUNE_MAX
 	cells.stacks[0].element2 = ItemStack.ELEMENT2_MAX
+	cells.stacks[0].stone = ItemStack.STONE_MAX
 	cells.stacks[0].tempered = Config.HAMMER_KEEPS
 	cells.stacks[23].tempered = 2
 	cells.armor.rune = 4
@@ -455,17 +456,16 @@ func _check_sheet_codec() -> void:
 	var cells_back: CharacterSave.Sheet = cells_msg.to_sheet() if cells_msg.ok else null
 	var bare: CharacterSave.Sheet = rich_sheet()
 	bare.stacks[0].rune = 0
+	bare.stacks[0].stone = 0
 	bare.stacks[0].tempered = 0
 	var bare_bytes: PackedByteArray = NetProtocol.encode_sheet(bare)
-	check(cells_bytes.size() == good.size() and cells_bytes[10] == (ItemStack.RUNE_MAX | ItemStack.ELEMENT2_MAX << 4) and cells_bytes[11] == Config.HAMMER_KEEPS
+	check(cells_bytes.size() == good.size() and cells_bytes[10] == 255 and cells_bytes[11] == Config.HAMMER_KEEPS
 		and good[10] == 6 and good[11] == 4 and bare_bytes.size() == good.size() and bare_bytes[10] == 0 and bare_bytes[11] == 0,
 		"a piece's cells are two bytes after its durability (the rich character's bow: rune 6, 4 uses), 0 when it has none")
 	check(cells_back != null and Storage.same_stack(cells_back.stacks[0], cells.stacks[0]) and Storage.same_stack(cells_back.stacks[23], cells.stacks[23])
 		and Storage.same_stack(cells_back.armor, cells.armor) and cells_back.stacks[0].rune == ItemStack.RUNE_MAX and cells_back.stacks[0].element2 == ItemStack.ELEMENT2_MAX
 		and cells_back.stacks[0].tempered == Config.HAMMER_KEEPS and cells_back.armor.rune == 4 and not cells_back.stacks[1].marked(),
-		"a sheet carries rune 15, second element 3 and tempered uses, in the bag and on the worn piece (%s)" % cells_msg.why)
-	_check_sheet_refused(_patched(good, 10, 0x40), "inscription", "an inscription with bit 6 set")
-	_check_sheet_refused(_patched(good, 10, 0x80), "inscription", "an inscription with bit 7 set")
+		"a sheet carries rune 15, second element 3, rune stone 3 and tempered uses, in the bag and on the worn piece (%s)" % cells_msg.why)
 	_check_sheet_refused(_patched(good, 11, Config.HAMMER_KEEPS + 1), "tempered", "more tempered uses than the most")
 	_check_sheet_refused(_patched(good, money_at + 3 + 1, 5), "empty slot", "an empty slot with a count")
 	var sword_in_armour: CharacterSave.Sheet = rich_sheet()
@@ -605,7 +605,7 @@ func _check_worn_codec() -> void:
 	_check_sheet_refused(NetProtocol.encode_sheet(swapped), "bottom holds sword_t1, which is no armour", "a sword as a bottom")
 	swapped.worn[2] = ItemStack.new(&"stone_a", 3, ItemDB.Grade.NONE)
 	_check_sheet_refused(NetProtocol.encode_sheet(swapped), "bottom holds stone_a, which is no armour", "three stones as a bottom")
-	_check_sheet_refused(_patched(bytes, worn_at + NetProtocol.GEAR_SLOT_BYTES + 5, 0x40), "hat: ", "a hat's inscription with bit 6 set: the slot's own refusal, named by its part")
+	_check_sheet_refused(_patched(bytes, worn_at + NetProtocol.GEAR_SLOT_BYTES + 6, Config.HAMMER_KEEPS + 1), "hat: ", "a hat tempered too often: the slot's own refusal, named by its part")
 	# The inventory message: the same six slots and flags after the bag's.
 	var inv: Inventory = Inventory.new()
 	c.to_inventory(inv)
@@ -965,12 +965,20 @@ func _check_enemy_kinds_codec() -> void:
 		0xFF, "and every bit of it is one of those")
 	check_eq(HereticSim.KINDS.size(), Config.HERETIC_KINDS.size(), "KINDS has every kind")
 	var order: Array = Config.HERETIC_KINDS.keys()
-	var tails: Dictionary[StringName, int] = {&"crossbow": 2, &"flagellant": 2, &"hound": 2, &"root": 2, &"firebomb": 4}
+	var tails: Dictionary[StringName, int] = {&"crossbow": 2, &"flagellant": 2, &"hound": 2, &"root": 2, &"firebomb": 4, &"horned": 4, &"shadow": 4, &"scorcher": 4}
+	for i: int in HereticSim.KINDS.size():
+		check_eq(str(order[i]), str(HereticSim.KINDS[i]), "%s: its place in KINDS is its row's" % HereticSim.KINDS[i])
+	_check_codec_of(HereticSim.KINDS.slice(0, 6), tails)  # all of them at once are more than one batch holds (ENEMY_BATCH_MAX)
+	_check_codec_of(HereticSim.KINDS.slice(6), tails)
+	_check_enemy_kind_byte()
+	_check_kind_refusals()
+
+
+func _check_codec_of(kinds: Array[StringName], tails: Dictionary[StringName, int]) -> void:
 	var list: Array[NetProtocol.EnemyState] = []
 	var want: int = NetProtocol.ENEMY_HEADER
-	for i: int in HereticSim.KINDS.size():
-		var k: StringName = HereticSim.KINDS[i]
-		check_eq(str(order[i]), str(k), "%s: its place in KINDS is its row's" % k)
+	for i: int in kinds.size():
+		var k: StringName = kinds[i]
 		for elite: bool in [false, true]:
 			check(HereticSim.max_hp_of(k, elite) <= 255, "%s: its HP fits its byte" % k)
 			for state: int in [HereticSim.State.IDLE, HereticSim.State.ATTACK, HereticSim.State.DEAD]:
@@ -1015,8 +1023,10 @@ func _check_enemy_kinds_codec() -> void:
 	var more: PackedByteArray = bytes.duplicate()
 	more.append(0)
 	check(not NetProtocol.decode_enemies(more).ok, "a byte more is refused")
-	_check_enemy_kind_byte()
-	# The refusals that read the kind.
+
+
+## The refusals that read the kind.
+func _check_kind_refusals() -> void:
 	for k: StringName in HereticSim.KINDS:
 		for elite: bool in [false, true]:
 			var one: NetProtocol.EnemyState = NetProtocol.EnemyState.new()

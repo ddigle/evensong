@@ -28,8 +28,10 @@ const CORRUPTED_MANIFEST: String = CORRUPTED_DIR + "corrupted_f01.json"
 ## The attack sheet's name per kind (the manifest's anim names).
 const ATTACK_ANIM: Dictionary[StringName, String] = {
 	&"knife": "attack", &"crossbow": "attack", &"firebomb": "throw", &"flagellant": "windup", &"priest": "cast",
-	&"hound": "attack", &"bloated": "attack", &"root": "attack",
+	&"hound": "attack", &"bloated": "attack", &"root": "attack", &"horned": "attack", &"shadow": "attack", &"scorcher": "throw",
 }
+## PROVISIONAL: whose pictures the third dungeon's wear, in a colour of their own (Heretic.KIND_TINT), until each has its own.
+const LOOKS_AS: Dictionary[StringName, StringName] = {&"horned": &"knife", &"shadow": &"hound", &"scorcher": &"firebomb"}
 ## IMPL: ticks per frame of the looping pictures (a charge: about four times its walking speed; the flagellant's stun; the effects).
 const CHARGE_FRAME_TICKS: int = 3
 const STUN_FRAME_TICKS: int = 8
@@ -94,7 +96,8 @@ static func has_kind(kind: StringName) -> bool:
 ## The manifest's row for animation `anim` of kind `kind` ({} when there is none).
 static func anim_row(kind: StringName, anim: String) -> Dictionary:
 	var kinds: Dictionary = manifest().get("kinds", {})
-	var k: Dictionary = kinds.get(String(kind), kinds.get("knife", {}))
+	var other: StringName = LOOKS_AS.get(kind, &"knife")
+	var k: Dictionary = kinds.get(String(kind), kinds.get(String(other), {}))
 	var anims: Dictionary = k.get("anims", {})
 	var row: Dictionary = anims.get(anim, {})
 	return row

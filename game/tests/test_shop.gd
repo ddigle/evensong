@@ -15,10 +15,10 @@ extends "res://tests/base_test.gd"
 ## Written out here on purpose: the ● R11 대체 수단 column's entries whose item exists in the slice, in the panel's order
 ## (potions: 약초사 "상점 포션", 성직자 "상점 치유 포션"; 팔라딘 "상점의 성수"; 기술자 "기본 키트 (횃불 …)"; 광부 "상점의 저급 광석";
 ## 룬마스터 "상점 1티어 장비"). M11a: 아처 "상점의 일반 가죽·고기". M12c-fix: 광부 "상점의 저급 광석 소량" for iron too, at the end. ● R116: 마법사
-## "상인이 파는 원소 결정 몇 개", after it. ● R113 (docs/design/spine.md): silver ore, once the saint is dead.
+## "상인이 파는 원소 결정 몇 개", after it. ● R113 (docs/design/spine.md): silver ore, once the saint is dead. ● 2027-01-02: a rune stone, dear, one at a time, beside it.
 const SOLD: Array[StringName] = [&"potion_healing", &"potion_buff", &"holy_water", &"torch", &"ore_copper", &"sword_t1",
 	&"bow_t1", &"holy_light_t1", &"pickaxe_t1", &"sickle_t1", &"armor_t1", &"hide_worn", &"meat", &"ore_iron",
-	&"crystal_fire", &"crystal_ice", &"crystal_earth", &"ore_silver"]
+	&"crystal_fire", &"crystal_ice", &"crystal_earth", &"ore_silver", &"rune_steady"]
 const GEAR: Array[StringName] = [&"sword_t1", &"bow_t1", &"holy_light_t1", &"pickaxe_t1", &"sickle_t1", &"armor_t1"]
 ## M11b: repairs beyond the gear he sells (2-3: the six silver pieces'; the two hats').
 const RARE_REPAIRS: int = 9
@@ -106,6 +106,8 @@ func _check_tables() -> void:
 			check_eq(def.tier, 1, "%s is tier 1" % o2.item)
 		elif Element.CRYSTALS.has(o2.item):
 			check(o2.cap < Config.ELEMENT_CRYSTALS and 2 * o2.price <= Shop.price_of(&"holy_water"), "%s: a restock has less than an enchant takes, and holy water stays the dearest" % o2.item)
+		elif RuneStone.ITEMS.has(o2.item):
+			check(o2.cap == 1 and o2.price > holy_asks, "%s: one at a time, and the dearest of all" % o2.item)
 		elif Config.SHOP_AFTER_SAINT.has(o2.item):
 			check(o2.price < holy_asks, "%s: holy water stays the dearest" % o2.item)
 		elif o2.item != &"holy_water":

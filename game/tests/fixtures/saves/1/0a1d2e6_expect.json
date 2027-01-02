@@ -20,6 +20,6 @@
 	"bosses": {"1":{"hp":0,"pillars":[[0,false],[9,true],[3,false],[0,false]],"state":"dead"}},
 	"heretics": {"0":[],"1":[[714,266,40,null,null],[730,266,40,null,null]]},
 	"spread": null,
-	"fitted": {"world": ["surface: the shop's stock matched to this game's 18 offers (14 saved)"]},
+	"fitted": {"world": ["surface: the shop's stock matched to this game's 19 offers (14 saved)"]},
 	"made": {"did":["map 1 mined 2 cracked 1","map 1 heretics 2","map 1 boss dead true","tier 1","altar from 62,46 to 54,40","built stone_floor stone_floor stone_wall stone_wall door lantern workbench storage_chest","chest 0:wild_healing x5 (fine), 1:ingot_copper x3, 2:log x7, 3:pickaxe_t1 x1 [90/120]","fields tilled 3","trees 2","purified 4","deaths 1"],"tag":"0a1d2e6"}
 }

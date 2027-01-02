@@ -369,13 +369,13 @@ func _check_every_kind() -> void:
 						wrong["wind-up"] = "t%d: %s %d, drawn %s %d" % [t, h.describe(), h.state_ticks, s.describe(), s.state_ticks]
 					elif NetProtocol.enemy_tail(kind, h.state) == NetProtocol.ENEMY_TAIL_ANGLE and s.attack_dir.distance_to(h.attack_dir) > 0.001:
 						wrong["aim"] = "t%d: %s, drawn %s" % [t, h.attack_dir, s.attack_dir]
-					elif NetProtocol.enemy_tail(kind, h.state) == NetProtocol.ENEMY_TAIL_SPOT and s.attack_dir.dot(h.pos.direction_to(h.attack_at)) < 0.99:
+					elif NetProtocol.enemy_tail(kind, h.state) == NetProtocol.ENEMY_TAIL_SPOT and h.attack_at != Vector2.ZERO and kind != HereticSim.SHADOW and s.attack_dir.dot(h.pos.direction_to(h.attack_at)) < 0.99:
 						wrong["throw"] = "t%d: %s, drawn %s" % [t, h.pos.direction_to(h.attack_at), s.attack_dir]
-					elif kind == HereticSim.FIREBOMB and s.attack_at.distance_to(h.attack_at) > WIRE_PX:
+					elif NetProtocol.enemy_tail(kind, h.state) == NetProtocol.ENEMY_TAIL_SPOT and s.attack_at.distance_to(h.attack_at) > WIRE_PX:
 						wrong["spot"] = "t%d: %s, drawn %s" % [t, h.attack_at, s.attack_at]
 					if s.telegraph() != h.telegraph() or s.attack_len() != h.attack_len() or s.charging() != h.charging():
 						wrong["length"] = "t%d" % t
-					if h.charging() and s.pos.distance_to(h.pos) > WIRE_PX:
+					if (h.charging() or kind == HereticSim.SHADOW and h.state_ticks >= h.num_i("gone")) and s.pos.distance_to(h.pos) > WIRE_PX:
 						wrong["run"] = "t%d: %s, drawn %s" % [t, h.pos, s.pos]
 				elif s.state == HereticSim.State.ATTACK:
 					wrong["over"] = "t%d: %s, still drawn %d ticks in" % [t, h.describe(), s.state_ticks]

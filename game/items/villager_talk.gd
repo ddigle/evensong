@@ -25,6 +25,10 @@ const OLD_DAYS: int = 3
 const LATE_AT: int = 330 * 60
 const LATE_LEAST: int = 3
 const LATE_ITEMS: Array[StringName] = [&"log", &"planks", &"stone_a", &"torch", &"wild_buff", &"potion_healing", &"potion_buff"]
+## The farmer speaks of the altar's nine lamps (NamesKo.ORDER_LAMP) from dusk on, by the altar; by himself on one of a world's first evenings.
+## PROVISIONAL: how many.
+const ORDER_WHEN: Dictionary = {"at": [DayClock.Phase.DUSK, DayClock.Phase.NIGHT, DayClock.Phase.DAWN], "home": true}
+const ORDER_DAYS: int = 4
 const WHY_SERVED: String = "served today"
 ## Why a session's host refuses a HAND asked on another day than it is there.
 const WHY_OTHER_DAY: String = "asked on another day"
@@ -139,6 +143,15 @@ class Visit:
 	var _tower_told: int = 0
 	## Whether he told of the rare kinds the altar brought (tells_of_new_rare).
 	var _rare_told: bool = false
+	## The class he plays (Main.step_folk), for the line on the altar's nine lamps; whether he heard it, and has not asked on yet (tells_of_order).
+	var own_class: String = ""
+	var _order_told: bool = false
+	## The farmer stands by the altar he speaks of (Main.step_folk): at dusk he is a while in his garden yet, twenty tiles off.
+	var by_altar: bool = true
+	var _order_asks: bool = false
+	## A pilgrim is due tonight, and none was ever led in to this world's altar: the farmer says who that is.
+	var pilgrim_tonight: bool = false
+	var _pilgrim_told: int = -1
 	## Whether he is an archer, who alone takes the rare kinds, and whether another player is one: how the farmer's word on them ends (Main.step_folk).
 	var hunts: bool = true
 	var hunter_about: bool = false
@@ -311,11 +324,16 @@ class Visit:
 					line = other
 					break
 		hears(line)
-		return NamesKo.villager_line(line)
+		if line == NamesKo.ORDER_LAMP:
+			_order_told = true
+			_order_asks = true
+		return NamesKo.villager_line(line, own_class)
 
 
 	## Whether `line` is for him: in a session one that speaks of what the hearer did himself is for who did. What this machine does not know of he did not do.
 	func _may_hear(line: String) -> bool:
+		if line == NamesKo.ORDER_LAMP and not by_altar:
+			return false
 		if among_others and line == NamesKo.ROAD_BY_HIM:
 			return data != null and PilgrimRoad.posts(data).any(func(p: PilgrimRoad.Post) -> bool: return lamps_put.has(p.lamp))
 		return not among_others or line != NamesKo.POSTS_BY_HIM or ended.has(&"smith")
@@ -546,6 +564,10 @@ class Visit:
 		if out.text.is_empty():
 			out.text = tells_of_promise()
 		if out.text.is_empty():
+			out.text = tells_of_pilgrim(id, p)
+		if out.text.is_empty():
+			out.text = tells_of_order(id, p, phase, sky)
+		if out.text.is_empty():
 			out.text = tells_of_new_rare(id, p)
 		if out.text.is_empty():
 			out.text = tells_of_deer(id, p)
@@ -578,6 +600,39 @@ class Visit:
 		if lamps_together:
 			lamps_promised = false
 		return NamesKo.LAMPS_TOGETHER if lamps_together else NamesKo.LAMPS_TONIGHT
+
+
+	## What `id` says of who passes by tonight: the farmer, once that day, as he says hello or after his request ("": nothing).
+	func tells_of_pilgrim(id: StringName, p: WorldProgress) -> String:
+		if not pilgrim_tonight or id != IDS[0] or _pilgrim_told == _day(p):
+			return ""
+		_pilgrim_told = _day(p)
+		return NamesKo.PILGRIM_TONIGHT
+
+
+	## Whether the farmer has his word on the altar's nine lamps still to say, and it is the hour for it (ORDER_WHEN).
+	func order_due(p: WorldProgress, phase: int, sky: int) -> bool:
+		return order_waits(p) and VillagerTalk._holds(ORDER_WHEN, phase, p, data, sky)
+
+
+	func order_waits(p: WorldProgress) -> bool:
+		return not _order_told and by_altar and not feast and p != null and _day(p) <= ORDER_DAYS
+
+
+	## What `id` says of them: the farmer, whose the nine are, once, by himself (Main._step_order) or as he is spoken to; and whoever speaks to him after that,
+	## by the altar too, hears who keeps the lamps of those that are not here ("": nothing).
+	func tells_of_order(id: StringName, p: WorldProgress, phase: int, sky: int) -> String:
+		if id != IDS[0]:
+			return ""
+		if order_due(p, phase, sky):
+			_order_told = true
+			_order_asks = true
+			hears(NamesKo.ORDER_LAMP)
+			return NamesKo.villager_line(NamesKo.ORDER_LAMP, own_class)
+		if not _order_asks or not by_altar or feast or not VillagerTalk._holds(ORDER_WHEN, phase, p, data, sky):
+			return ""
+		_order_asks = false
+		return NamesKo.ORDER_KEPT
 
 
 	## What the village has for him on this day that nobody has told him of yet: LAMPS (at dusk though he knows, until they are lit), else who asks for something

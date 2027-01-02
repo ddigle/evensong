@@ -2533,6 +2533,7 @@ func _check_marks(bytes: PackedByteArray) -> void:
 	chest.slots[6].rune = 1
 	chest.slots[7] = ItemStack.new(&"bow_t1", 1, ItemDB.Grade.NONE)
 	chest.slots[7].element2 = 2
+	chest.slots[7].stone = 3
 	chest.slots[8] = ItemStack.new(&"pickaxe_t1", 1, ItemDB.Grade.NONE, 0)
 	chest.slots[8].tempered = 4  # a broken piece is still one that wears
 	var marked: PackedByteArray = b.capture()
@@ -2544,15 +2545,15 @@ func _check_marks(bytes: PackedByteArray) -> void:
 	for i: int in mini(back.size(), chest.slots.size()):
 		same = same and Storage.same_stack(back[i], chest.slots[i])
 	check(same and back[5].rune == 15 and back[5].element2 == 3 and back[5].tempered == Config.HAMMER_KEEPS and back[5].durability == 17 and back[6].rune == 1
-		and back[7].element2 == 2 and back[8].tempered == 4 and back[8].durability == 0 and not back[0].marked() and not back[3].marked(),
-		"rune 15, second element 3 and tempered uses come back, slot by slot (%s)" % [marked_in(back)])
+		and back[7].element2 == 2 and back[7].stone == 3 and back[8].tempered == 4 and back[8].durability == 0 and not back[0].marked() and not back[3].marked(),
+		"rune 15, second element 3, rune stone 3 and tempered uses come back, slot by slot (%s)" % [marked_in(back)])
 	check(m.hashes[Config.MAP_SURFACE] == surface.content_hash() and m.maps[Config.MAP_SURFACE].content_hash() == surface.content_hash()
 		and surface.content_hash() != hash_plain, "the saved hash is the live world's, and no longer the plain world's")
 	check_eq(differing(Rig.loaded(m).capture(), marked), PackedStringArray(), "saved again the same file")
 	var order2: PackedStringArray = []
 	var marked_sections: Dictionary[String, PackedByteArray] = sections_of(marked, order2)
 	check(as_old(marked_sections, 6).is_empty(), "no older format has room for them (as_old gives nothing)")
-	# Out of range in a file (a good checksum around it): more tempered uses than the most are cut, noted; a set bit 6 or 7 and either cell on an
+	# Out of range in a file (a good checksum around it): more tempered uses than the most are cut, noted; either cell on an
 	# item that does not wear refuse the map.
 	var raw: PackedByteArray = map_parts(marked_sections["MAP0"])["raw"]
 	var sword_at: int = chest_cell_at(raw, 0, 5)
@@ -2566,8 +2567,7 @@ func _check_marks(bytes: PackedByteArray) -> void:
 		var cut: ItemStack = over.maps[Config.MAP_SURFACE].chests[over.maps[Config.MAP_SURFACE].held_chests()[0]].slots[5]
 		check(over.fitted == PackedStringArray(["surface: 1 stacks' tempered uses cut to this game's most (%d)" % Config.HAMMER_KEEPS])
 			and cut.tempered == Config.HAMMER_KEEPS and cut.rune == 15, "cut to the most, noted, all else kept (%s)" % " ".join(over.fitted))
-	var hostile: Array[Array] = [["bit 6 of an inscription", sword_at + 5, 0x40, true], ["bit 7 of an inscription", sword_at + 5, 0x80, true],
-		["an inscription on stones", stone_at + 5, 1, false], ["tempered uses on stones", stone_at + 6, 1, false],
+	var hostile: Array[Array] = [["an inscription on stones", stone_at + 5, 1, false], ["a rune stone in stones", stone_at + 5, 0x40, false], ["tempered uses on stones", stone_at + 6, 1, false],
 		["an inscription in an empty slot", empty_at + 5, 1, false], ["tempered uses in an empty slot", empty_at + 6, 1, false]]
 	for row: Array in hostile:
 		var at: int = row[1]
@@ -2579,7 +2579,7 @@ func _check_marks(bytes: PackedByteArray) -> void:
 		# bytes: the helper mends the checksum and leaves the map's stored hash, which would refuse a map that decoded too.
 		check_eq(bad.error, "map surface does not decode", "%s: the map does not decode (the cell is refused, not the hash)" % row[0])
 	note("format-29: a chest's pieces keep rune 15, element 3 and %d tempered uses through a file; %d hostile cells refused, e.g. '%s'" % [Config.HAMMER_KEEPS,
-		hostile.size(), WorldSave.read(_surface_patched(marked_sections, order2, sword_at + 5, 0x40, true)).error])
+		hostile.size(), WorldSave.read(_surface_patched(marked_sections, order2, stone_at + 5, 1, false)).error])
 
 ## format-29 (review of commit 4): after its version gate the lift hands back lifted bytes or none, never the bytes as they came, and a map
 ## it cannot lift is refused (WorldSave._read_map). Were it to hand them back, bytes of this build's shape under an old version's number
@@ -2677,9 +2677,9 @@ func _check_lift_refusals(bytes: PackedByteArray) -> void:
 				"this build's surface under the number %d, %d slots a chest: refused whole (%s %s)" % [v, 255 if lying else slots, got.error, " ".join(got.fitted)])
 	# review (N1): that refusal leans on five facts of this build's tables, not on a rule of the lift: walked the old way, this build's
 	# bytes have to come out as something the strict decoder refuses. Each fact is pinned here, so that tuning one says so and the refusals
-	# above are looked at again: the shop has 18 offers (14 before his crystals, 17 before the silver ore; the refusals stayed as they were), a piece is tempered 10 times at the most (fewer than the offers), what wears does
+	# above are looked at again: the shop has 19 offers (14 before his crystals, 17 before the silver ore, 18 before the rune stone; the refusals stayed as they were), a piece is tempered 10 times at the most (fewer than the offers), what wears does
 	# not stack, item 0 neither wears nor has a grade, a boss site has eight pillars at the most.
-	check_eq(Shop.offers().size(), 18, "review: the shop's 18 offers")
+	check_eq(Shop.offers().size(), 19, "review: the shop's 19 offers")
 	check(Config.HAMMER_KEEPS == 10 and Config.HAMMER_KEEPS < Shop.offers().size(), "review: a piece is tempered 10 times at the most, fewer than the shop's offers (%d)" % Config.HAMMER_KEEPS)
 	var stacking: PackedStringArray = []
 	for i: int in ItemDB.count():

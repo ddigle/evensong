@@ -394,7 +394,7 @@ static func _fight(p: Player) -> Arena:
 ## Whom he can hurt on the map of `a`: the live heretics, the animals but the rare ones (the archer's), the leader.
 static func _foes(a: Arena, p: Player) -> Array[Object]:
 	var out: Array[Object] = []
-	out.append_array(a.heretics.filter(func(h: HereticSim) -> bool: return h.alive()))
+	out.append_array(a.heretics.filter(func(h: HereticSim) -> bool: return h.open()))
 	out.append_array(a.hunted().filter(func(c: CreatureSim) -> bool: return c.alive() and not Creatures.shut_out(c, p.get_instance_id())))
 	if a.boss != null and a.boss.sim != null and a.boss.sim.open_to_hits():
 		out.append(a.boss.sim)
@@ -405,7 +405,7 @@ static func _foes(a: Arena, p: Player) -> Array[Object]:
 static func _live(id: int) -> Object:
 	var foe: Object = instance_from_id(id) if id != 0 and is_instance_id_valid(id) else null
 	if foe is HereticSim:
-		return foe if (foe as HereticSim).alive() else null
+		return foe if (foe as HereticSim).open() else null
 	if foe is CreatureSim:
 		return foe if (foe as CreatureSim).alive() else null
 	return foe if foe is BossSim and (foe as BossSim).open_to_hits() else null

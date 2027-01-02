@@ -57,6 +57,7 @@ ICONS = {
     "boss_relic": "a44", "saint_relic": "e0",
     "ingot_silver": "f27", "sword_t2": "t2:sword", "bow_t2": "hand", "holy_light_t2": "hand",
     "pickaxe_t2": "t2:pickaxe", "sickle_t2": "t2:sickle", "armor_t2": "f22", "axe_t2": "t2:axe",
+    "rune_steady": "hand",
 }
 # Threat side (brief §5.6 R19): kept in their own colours (the boss relic's demon orange and clotted blood, the saint relic's bruise violet); not snapped.
 THREAT = {"boss_relic", "saint_relic"}

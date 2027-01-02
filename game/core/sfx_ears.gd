@@ -13,6 +13,7 @@ const WARN: Dictionary[StringName, StringName] = {
 	HereticSim.KNIFE: &"knife_ready", HereticSim.CROSSBOW: &"crossbow_wind", HereticSim.FIREBOMB: &"bomb_light",
 	HereticSim.FLAGELLANT: &"whip_ready", HereticSim.PRIEST: &"priest_chant", HereticSim.HOUND: &"hound_growl",
 	HereticSim.BLOATED: &"swell", HereticSim.ROOT: &"root_ready",
+	HereticSim.HORNED: &"knife_ready", HereticSim.SHADOW: &"hound_growl", HereticSim.SCORCHER: &"bomb_light",  # PROVISIONAL: borrowed
 }
 ## Arena.BurstKind -> its event.
 const BURSTS: Dictionary[int, StringName] = {
@@ -22,7 +23,7 @@ const BURSTS: Dictionary[int, StringName] = {
 	Arena.BurstKind.CAPTURE: &"snare", Arena.BurstKind.SHIELD_BREAK: &"shield_break", Arena.BurstKind.FIRE_OUT: &"fire_out",
 	Arena.BurstKind.DAZE: &"daze", Arena.BurstKind.POOL_CLEAN: &"pool_clean", Arena.BurstKind.BODY_BURST: &"body_burst",
 	Arena.BurstKind.ROOT_DUG: &"root_dug", Arena.BurstKind.GULP: &"body_burst",  # PROVISIONAL: a sack of the same stuff bursts, if a smaller one
-	Arena.BurstKind.BREATH: &"saint_slam",
+	Arena.BurstKind.BREATH: &"saint_slam", Arena.BurstKind.GUARDED: &"shield_hit",
 }
 ## A choice skill (ChoiceCasts) -> what is heard when it comes down. PROVISIONAL: all but the bell, the last rock and
 ## the herbalist's two borrow a sound another skill has, till they have their own: never one that heals for one that strikes.
@@ -201,8 +202,8 @@ func _hear_foes(a: Arena, play: bool) -> void:
 			var again: bool = was.state == HereticSim.State.ATTACK and h.state_ticks >= was.ticks
 			if attacking and not again and h.state_ticks < h.telegraph():
 				var warning: StringName = WARN.get(h.kind, &"knife_ready")
-				Sfx.play(warning, h.pos)
-			if attacking and h.kind == HereticSim.KNIFE:
+				Sfx.play(&"swell" if h.slams() else warning, h.pos)  # PROVISIONAL: the heavy blow's is a low one
+			if attacking and (h.kind == HereticSim.KNIFE or h.kind == HereticSim.SHADOW or h.kind == HereticSim.HORNED and not h.slams()):
 				var from: int = was.ticks if again else -1
 				if _passed(from, h.state_ticks, h.telegraph()) \
 						or (h.again() and _passed(from, h.state_ticks, h.telegraph() + h.num_i("elite_gap"))):

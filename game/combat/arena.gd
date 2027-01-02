@@ -178,7 +178,7 @@ class Hit:
 ## the miner's pickaxe (ROOT_DUG, on the root). GULP: a root swallows its spit (Gulp; at its mouth).
 ## BREATH: the saint's breath lands in its one great circle (Breath.great_on, `radius` its reach).
 enum BurstKind { TAUNT, SLAM, HEAL, OATH, HOLY, RAIN, ROCKS, CRUSH, HEAVY, SWEEP, CAPTURE, SHIELD_BREAK, FIRE_OUT, DAZE, POOL_CLEAN,
-	BODY_BURST, ROOT_DUG, GULP, BREATH }
+	BODY_BURST, ROOT_DUG, GULP, BREATH, GUARDED }
 
 
 class Burst:
@@ -454,6 +454,7 @@ var paladin_stands: bool = false
 var striking: HereticSim.Struck = HereticSim.Struck.AFAR
 var striking_from: Vector2 = Vector2.INF  # HereticSim.hurt_from
 var striking_way: Vector2 = Vector2.ZERO  # of a shot: the way it flies (Gulp)
+var cast_at: Vector2 = Vector2.INF  # of a choice skill's blow (HereticSim.Struck.CAST): the middle of its circle
 ## What is cut into the weapon whose basic attack is landing (Talents; NONE: anything else).
 var striking_rune: int = Talents.NONE
 ## The heretics and leaders the last arc or circle met (no creature): what a class's meter fills by.
@@ -1332,7 +1333,7 @@ func spawn_heretic(feet: Vector2, kind: StringName = HereticSim.KNIFE, elite: bo
 
 ## Named elites: whether elite `h` has its kind's other trick (tricks_on: half of them, from a hash of the world and its id).
 func has_trick(h: HereticSim) -> bool:
-	return tricks_on and h.elite and trick_of(h.id)
+	return tricks_on and h.elite and Config.HERETIC_TRICKS.has(h.kind) and trick_of(h.id)
 
 
 func trick_of(id: int) -> bool:
@@ -1947,12 +1948,17 @@ func _walk_out_of_light(h: HereticSim) -> void:
 
 ## Damage on heretic `h`: staggered (an attack it started goes on unless
 ## Config.HERETIC_HURT_INTERRUPTS_ATTACK), or dead at 0. `by` (M4b): the attacker's node instance id. `reels` false: hurt, but not staggered (Thief).
-func hit_heretic(h: HereticSim, amount: int, by: int = 0, reels: bool = true) -> void:
-	if not h.alive():
+## `pierces`: the horned one's shield takes nothing of it (the piercing arrow, as it goes through a priest's: PIERCE_BREAKS_SHIELD).
+func hit_heretic(h: HereticSim, amount: int, by: int = 0, reels: bool = true, pierces: bool = false) -> void:
+	if not h.open():
 		return
 	casts.note(by, h)
 	if by != 0:
 		_noticed(h, by)
+	if amount > 0 and not pierces and h.guards(_comes_from(h, by)):
+		amount = maxi(amount * Config.GUARD_PCT / 100, 1)
+		add_burst(BurstKind.GUARDED, h.pos, float(Config.TILE), 0, by).aim = Combat.aim_code(Vector2(PlayerSim.facing_vector(h.facing)))
+		count("guarded")
 	amount = _shielded(h, amount)  # 2-3: a priest's shield takes it first
 	h.flash_ticks = Config.HIT_FLASH_TICKS
 	h.hurt_by = by
@@ -1991,13 +1997,21 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0, reels: bool = true) ->
 	if h.stun_ticks > 0:
 		_sink(h)
 		return  # M9b: a stunned heretic stays stunned (no stagger on top)
-	if h.state == HereticSim.State.ATTACK and not Config.HERETIC_HURT_INTERRUPTS_ATTACK:
+	if reels and h.breaks_off():
+		h.cooldown = h.cooldown_ticks()
+		count("shadows_met")
+	elif h.state == HereticSim.State.ATTACK and not Config.HERETIC_HURT_INTERRUPTS_ATTACK:
 		_sink(h)
 		return
 	if reels:
 		h.state = HereticSim.State.HURT
 		h.state_ticks = 0
 	_sink(h)
+
+
+## Where the blow that lands on `h` now comes from (INF: from nowhere, as a splash): the player `by` who strikes, the middle of a circle, the way a shot flies.
+func _comes_from(h: HereticSim, by: int) -> Vector2:
+	return cast_at if striking == HereticSim.Struck.CAST else Gulp.comes_from(self, h, by)
 
 
 ## R84: `h` notices who hit it or poisoned it (`by`, the player's node instance id), from farther than it sees, and looks at once (R85). An elite is among
@@ -2223,7 +2237,7 @@ func _splash(f: Flask, at: Vector2, players: Array[Player]) -> void:
 	var effect: int = Potions.effect_of(f.item)
 	if effect == Potions.Effect.POISON:
 		for h: HereticSim in heretics:
-			if h.alive() and in_splash(at, h.pos) \
+			if h.open() and in_splash(at, h.pos) \
 					and poison_heretic(h, Prayer.zeal_hit(Potions.poison_damage(f.grade), f.zeal_pct), Potions.poison_ticks(f.grade),
 						f.owner_id):
 				s.heretics += 1
@@ -2273,7 +2287,7 @@ func in_splash(at: Vector2, feet: Vector2) -> bool:
 ## across a thin fence (_gets_at).
 func heretic_at(point: Vector2, but: int = 0, flies: bool = false) -> HereticSim:
 	for h: HereticSim in heretics:
-		if h.alive() and Combat.shot_hits_body(point, h.pos) and h.get_instance_id() != but and (not flies or _gets_at(point, h.pos)):
+		if h.open() and Combat.shot_hits_body(point, h.pos) and h.get_instance_id() != but and (not flies or _gets_at(point, h.pos)):
 			return h
 	return null
 
@@ -2375,7 +2389,7 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 		var struck: Array[HereticSim] = []
 		var beasts: Array[CreatureSim] = []
 		for h: HereticSim in heretics:
-			if h.alive() and _blow_meets(p, dir, h.pos, h.trail, a.reach, a.arc_deg):
+			if h.open() and _blow_meets(p, dir, h.pos, h.trail, a.reach, a.arc_deg):
 				foes_met += 1
 				var had: int = h.hp
 				hit_heretic(h, Element.blow(dmg, element, Element.Foe.HERETIC), p.get_instance_id(), firm)
@@ -2437,7 +2451,7 @@ func pick_points_at(p: Player, item: StringName, aim: int) -> bool:
 	var from: Vector2 = p.sim_position
 	var dir: Vector2 = Combat.aim_vector(aim)
 	for h: HereticSim in heretics:
-		if h.alive() and _pick_meets(p, dir, h.pos, h.trail, a.reach, Config.BODY_HIT_RADIUS_PX, Config.BODY_HIT_HEIGHT_PX):
+		if h.open() and _pick_meets(p, dir, h.pos, h.trail, a.reach, Config.BODY_HIT_RADIUS_PX, Config.BODY_HIT_HEIGHT_PX):
 			return true
 	for c: CreatureSim in hunted():
 		if c.alive() and _pick_meets(p, dir, c.pos, c.trail, a.reach, c.num_f("hit_radius_px"), c.num_f("hit_height_px")):
@@ -2586,7 +2600,7 @@ func slam(p: Player, radius: float, damage: int, push: float) -> int:
 	var n: int = 0
 	striking = HereticSim.Struck.HAND_SKILL
 	for h: HereticSim in heretics:
-		if not h.alive():
+		if not h.open():
 			continue
 		var d: Vector2 = h.pos - p.sim_position
 		if d.length() > radius or not Combat.line_clear(data, Combat.body_point(p.sim_position), Combat.body_point(h.pos)):
@@ -2646,7 +2660,7 @@ func knock_creature(c: CreatureSim, away: Vector2, fallback: Vector2, by: int) -
 ## light. Returns how far it went.
 func _push(h: HereticSim, dir: Vector2, dist: float, counted: bool = true) -> float:
 	var gone: float = 0.0
-	if h.rooted() or h.devout and h.praying:
+	if h.rooted() or h.gone() or h.devout and h.praying:
 		return gone  # R75: grown into the ground; a procession's priest at his prayer
 	var steps: int = ceili(dist)
 	for i: int in steps:
@@ -2754,7 +2768,7 @@ static func heretic_speed(h: HereticSim) -> float:
 ## is cancelled (no knife; the attack cooldown follows, as after a swing) and a stagger ends, so it stands still exactly the stun's
 ## time and then chases again (or idles / walks home as it was). Returns whether it is stunned.
 func stun_heretic(h: HereticSim, ticks: int) -> bool:
-	if not h.alive() or ticks <= 0:
+	if not h.open() or ticks <= 0:
 		return false
 	if h.state == HereticSim.State.ATTACK and Config.SKILL_STUN_CANCELS_ATTACK:
 		h.state = HereticSim.State.CHASE if h.has_target else HereticSim.State.IDLE
@@ -2774,7 +2788,7 @@ func stun_heretic(h: HereticSim, ticks: int) -> bool:
 
 ## M9b: slows live heretic `h` by `pct` percent of its walking speed for `ticks` (with one that runs: Slow.add). Returns whether it is slowed.
 func slow_heretic(h: HereticSim, pct: int, ticks: int) -> bool:
-	if not h.alive() or pct <= 0 or ticks <= 0:
+	if not h.open() or pct <= 0 or ticks <= 0:
 		return false
 	h.slow_more(pct, ticks)
 	count("slowed")
@@ -2792,7 +2806,7 @@ func melee_skill(p: Player, aim: int, damage: int, reach: float, arc_deg: float,
 	var n: int = 0
 	striking = HereticSim.Struck.HAND_SKILL if kind >= 0 else HereticSim.Struck.BY_HAND  # a flurry's cuts come one upon another
 	for h: HereticSim in heretics:
-		if not h.alive():
+		if not h.open():
 			continue
 		var leaping: bool = kind == BurstKind.SWEEP and h.kind == HereticSim.HOUND and h.state == HereticSim.State.ATTACK \
 			and Combat.melee_hits(data, p.sim_position, dir, h.pos, maxf(reach, Config.SWEEP_TRIPS_HOUND_PX), arc_deg)
@@ -2870,7 +2884,7 @@ static func fan_of(arrows: int, spread: int) -> Array[int]:
 ## M9b: whether live heretic `h` is in a circle of `radius` px around ground point `at`: its feet within the radius and nothing
 ## blocking between `at` and its body point (the holy burst, the strikes). Audit 1211: from `at`'s body point (Combat.ground_clear).
 func in_circle(at: Vector2, radius: float, h: HereticSim) -> bool:
-	return h.alive() and h.pos.distance_to(at) <= radius and Combat.ground_clear(data, at, h.pos)
+	return h.open() and h.pos.distance_to(at) <= radius and Combat.ground_clear(data, at, h.pos)
 
 
 ## M9b: the cleric's holy burst (at once): every live heretic in the circle of `radius` around `at` (in_circle) takes `damage`
@@ -3240,10 +3254,10 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		if s.pierce:
 			# M9a: the piercing arrow hits every heretic its drawn point is inside, each once, and flies on.
 			for ph: HereticSim in heretics:
-				if ph.alive() and not s.pierced.has(ph.id) and Combat.shot_hits_body(s.pos, ph.pos) and _gets_at(s.pos, ph.pos):
+				if ph.open() and not s.pierced.has(ph.id) and Combat.shot_hits_body(s.pos, ph.pos) and _gets_at(s.pos, ph.pos):
 					s.pierced[ph.id] = true
 					pierce_shield(ph)  # 2-3 R73: the piercing arrow goes through a priest's shield and breaks it
-					hit_heretic(ph, s.damage, s.owner_id)
+					hit_heretic(ph, s.damage, s.owner_id, true, Config.PIERCE_BREAKS_SHIELD)
 					count("pierce_hits")
 			for pc: CreatureSim in hunted():  # M11a: a creature too, each once
 				if pc.alive() and not s.pierced.has(-pc.id) and Creatures.shot_hits(s.pos, pc) and _gets_at(s.pos, pc.pos):
@@ -3897,12 +3911,12 @@ func _chase_kind(h: HereticSim, t: Player) -> void:
 	# 2-3 R73 (● gameplay-design §8, the paladin's answer to the crossbow): taunted onto its target, a heretic that keeps its distance stops
 	# backing off and walks up to Config.TAUNT_PULL_CLOSE_PX before it shoots, throws or casts.
 	var pulled: bool = Config.TAUNT_PULLS_KEEPERS and h.taunted() and t.get_instance_id() == h.taunt_by
-	var keeper: bool = h.kind == HereticSim.CROSSBOW or h.kind == HereticSim.FIREBOMB or h.kind == HereticSim.PRIEST
+	var keeper: bool = h.kind == HereticSim.CROSSBOW or h.kind == HereticSim.FIREBOMB or h.kind == HereticSim.PRIEST or h.kind == HereticSim.SCORCHER
 	if pulled and keeper and dist > Config.TAUNT_PULL_CLOSE_PX and _move_toward(h, t.sim_position):
 		count("taunt_pulled_steps")
 		return  # blocked: it acts from where it stands (no backing off)
 	match h.kind:
-		HereticSim.CROSSBOW, HereticSim.FIREBOMB:
+		HereticSim.CROSSBOW, HereticSim.FIREBOMB, HereticSim.SCORCHER:
 			h.facing = RigData.facing_toward(h.pos, t.sim_position)
 			if h.trick and h.kind == HereticSim.FIREBOMB and h.cooldown == 0 and dist <= h.trick_num("near_px"):
 				_start_attack(h, d)  # it stands and burns the ground round it instead of backing off
@@ -3971,6 +3985,98 @@ func _chase_kind(h: HereticSim, t: Player) -> void:
 			h.facing = RigData.facing_toward(h.pos, t.sim_position)
 			if h.cooldown == 0 and dist <= h.num("bolt_range_px") and _has_turn(h):
 				_start_attack(h, d)
+		HereticSim.HORNED:  # its shield turns with him
+			if dist > h.num("attack_range_px"):
+				_move_toward(h, t.sim_position)
+			elif h.cooldown == 0:
+				h.swings += 1
+				_start_attack(h, d)
+				_raise_slam(h, h.swings % h.num_i("slam_every") == h.num_i("slam_every") - 1 and not _slammed_at(h))
+				return
+			h.facing = RigData.facing_toward(h.pos, t.sim_position)
+		HereticSim.SHADOW:
+			var behind: Vector2 = behind_of(h, t) if h.cooldown == 0 and dist <= h.num("vanish_range_px") else Vector2.INF
+			if behind != Vector2.INF:
+				_start_attack(h, d)
+				_goes_behind(h, t, behind)
+			elif h.cooldown > 0 and dist <= h.num("vanish_range_px") / 2.0:
+				_rest_beside(h, t)
+			else:
+				_move_toward(h, t.sim_position)
+
+
+## The attack horned `h` begins is the heavy one (`heavy`): the circle in front of it. Else attack_at says it is not (HereticSim.slams).
+func _raise_slam(h: HereticSim, heavy: bool) -> void:
+	h.attack_at = h.pos + h.attack_dir * h.num("slam_ahead_px") if heavy else Vector2.ZERO
+	h.extra_left = 1 if heavy and h.elite else 0
+
+
+## Another heavy blow is on its way to the one `h` is after: one at a time.
+func _slammed_at(h: HereticSim) -> bool:
+	return heretics.any(func(o: HereticSim) -> bool: return o != h and o.slams() and o.telegraphing() and o.target_id == h.target_id)
+
+
+## Where shadow `h` comes up against `t`: behind him, by a wall on one side of him or the other (INF: nowhere, it waits).
+func behind_of(h: HereticSim, t: Player) -> Vector2:
+	var back: Vector2 = -Vector2(PlayerSim.facing_vector(t.facing))
+	var side: Vector2 = back.orthogonal() * (1.0 if h.id % 2 == 0 else -1.0)
+	for way: Vector2 in [back, side, -side] as Array[Vector2]:
+		var at: Vector2 = t.sim_position + way * h.num("behind_px")
+		if Movement.can_stand(data, at) and Combat.ground_clear(data, t.sim_position, at) and (Config.HERETIC_ENTERS_LIGHT or Combat.box_outside_light(data, safe, at)):
+			return at
+	return Vector2.INF
+
+
+## Shadow `h` is on its way to `at`, by `t`, and will come up with its face to where he is now (a guest is told both as it goes).
+func _goes_behind(h: HereticSim, t: Player, at: Vector2) -> void:
+	h.attack_at = at
+	h.facing = RigData.facing_toward(at, t.sim_position)
+	h.attack_dir = Vector2(PlayerSim.facing_vector(h.facing))
+
+
+## Where scorcher `h`'s fires come down: out of the light, nothing between.
+func line_of(h: HereticSim) -> Array[Vector2]:
+	return h.line_spots().filter(func(at: Vector2) -> bool:
+		return (Config.HERETIC_ENTERS_LIGHT or not in_light(at)) and Combat.ground_clear(data, h.pos, at))
+
+
+## `h`'s blow on every player up within `radius` of one of `spots` (out of the light, nothing between), once however many he stands in. `how`: what
+## his armour takes it for.
+func _strike_round(h: HereticSim, spots: Array[Vector2], radius: float, damage: int, how: Element.Hit, players: Array[Player]) -> void:
+	for p: Player in players:
+		var feet: Vector2 = p.sim_position
+		if not p.vitals.alive() or not Config.HERETIC_ENTERS_LIGHT and in_light(feet) \
+				or not spots.any(func(at: Vector2) -> bool: return feet.distance_to(at) <= radius and Combat.ground_clear(data, at, feet)):
+			continue
+		var ev: int = p.take_hit(damage, true, false, how, h.pos)
+		if ev & PlayerSim.HURT:
+			count("player_hits")
+		else:
+			count("player_hits_dodged")
+			if how == Element.Hit.BLOW and near_miss(p) and not h.slams() and stun_heretic(h, Config.NEAR_MISS_STUN_TICKS):  # its own stop is longer
+				add_burst(BurstKind.DAZE, h.pos, Config.SKILL_HEAL_SHOW_RADIUS_PX, 0, p.get_instance_id())
+		p.struck_by(h.kind, ev)
+		if ev & PlayerSim.DOWNED:
+			count("downed")
+
+
+## An elite's second heavy blow, or second coming: at where its target is now. Returns whether it is at it.
+func _again(h: HereticSim, players: Array[Player]) -> bool:
+	var p: Player = _target_here(h, players) if h.extra_left > 0 and h.state == HereticSim.State.ATTACK else null
+	var at: Vector2 = behind_of(h, p) if p != null and h.kind == HereticSim.SHADOW else Vector2.ZERO
+	if p == null or at == Vector2.INF:
+		return false
+	h.state_ticks = 0
+	h.extra_left -= 1
+	if h.kind == HereticSim.SHADOW:
+		_goes_behind(h, p, at)
+	else:
+		h.attack_dir = (p.sim_position - h.pos).normalized() if p.sim_position != h.pos else h.attack_dir
+		h.facing = RigData.facing_toward(h.pos, h.pos + h.attack_dir)
+		h.attack_at = h.pos + h.attack_dir * h.num("slam_ahead_px")
+	attacks_started += 1
+	count("attacks_again")
+	return true
 
 
 ## Whether `h` may attack now: of a crowd (HereticSim.crowd) no more than Config.CROWD_AT_ONCE warn the same player at a time, so that their warnings can be
@@ -3994,7 +4100,7 @@ func _start_attack(h: HereticSim, d: Vector2) -> void:
 	h.gulped = false
 	h.attack_dir = d.normalized() if d.length_squared() > 0.0001 else Vector2(PlayerSim.facing_vector(h.facing))
 	h.facing = RigData.facing_toward(h.pos, h.pos + h.attack_dir)
-	h.extra_left = 1 if h.again() and h.charges() else 0
+	h.extra_left = 1 if h.again() and (h.charges() or h.kind == HereticSim.SHADOW) else 0
 	h.oath = h.trick and h.kind == HereticSim.FLAGELLANT and h.hp * 100 <= h.max_hp() * roundi(h.trick_num("hp_pct"))
 	h.ring = false
 	h.charge_px = 0.0
@@ -4050,7 +4156,32 @@ func _step_kind_attack(h: HereticSim, players: Array[Player]) -> void:
 		HereticSim.ROOT:
 			if t == tel:
 				_spit(h)
-	if t >= h.attack_len():
+		HereticSim.HORNED:
+			if t == tel and h.slams():
+				_strike_round(h, [h.attack_at] as Array[Vector2], h.num("slam_radius_px"), h.num_i("slam_damage"), Element.Hit.BLOW, players)
+				add_burst(BurstKind.BREATH, h.attack_at, h.num("slam_radius_px"))  # PROVISIONAL: the saint's great circle's picture and sound
+				count("slams")
+				if _again(h, players):
+					return
+			elif t == tel:
+				_knife(h, players)
+		HereticSim.SHADOW:
+			if t == h.num_i("gone"):
+				if Movement.can_stand(data, h.attack_at):
+					h.pos = h.attack_at
+				count("shadows_up")
+			elif t == tel:
+				_strike_round(h, [h.attack_at] as Array[Vector2], h.num("strike_radius_px"), h.num_i("damage"), Element.Hit.BLOW, players)
+				if _again(h, players):
+					return
+		HereticSim.SCORCHER:
+			if t == tel:
+				var spots: Array[Vector2] = line_of(h)
+				_strike_round(h, spots, HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px"), h.num_i("damage"), Element.Hit.SHOT, players)
+				for at: Vector2 in spots:
+					_lay_fire(at, h.num_i("fire_damage"))
+				count("fire_lines")
+	if h.state == HereticSim.State.ATTACK and t >= h.attack_len():
 		h.state = HereticSim.State.CHASE
 		h.state_ticks = 0
 		h.cooldown = roundi(h.trick_num("cooldown")) if h.trick and h.kind == HereticSim.KNIFE else h.cooldown_ticks()
@@ -4246,6 +4377,13 @@ func trick_marks(h: HereticSim) -> Array[Vector3]:
 				out.append(Vector3(fallen.pos.x, fallen.pos.y, TRICK_MARK_PX))
 		HereticSim.ROOT:
 			out.append(Vector3(h.attack_at.x, h.attack_at.y, TRICK_MARK_PX))
+		HereticSim.HORNED:
+			out.append(Vector3(h.attack_at.x, h.attack_at.y, h.num("slam_radius_px")))
+		HereticSim.SHADOW:
+			out.append(Vector3(h.attack_at.x, h.attack_at.y, h.num("strike_radius_px")))
+		HereticSim.SCORCHER:
+			for at: Vector2 in line_of(h):
+				out.append(Vector3(at.x, at.y, HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px")))
 	return out
 
 
@@ -5134,7 +5272,7 @@ func _drop_elite_reward(h: HereticSim) -> void:
 	if c == Walls.NO_CELL:
 		c = Aim.feet_cell(h.pos)
 	var centre: Vector2i = c * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)
-	var rows: Array = Config.HAULER_DROPS if h.laden else Config.BEARER_DROPS if not h.elite else (Config.CORRUPTED_ELITE_DROPS if h.corrupted() else Config.HERETIC_ELITE_DROPS)  # R75
+	var rows: Array = Config.HAULER_DROPS if h.laden else Config.BEARER_DROPS if not h.elite else (Config.THIRD_ELITE_DROPS if h.deep() else Config.CORRUPTED_ELITE_DROPS if h.corrupted() else Config.HERETIC_ELITE_DROPS)  # R75
 	if h.elite and not h.corrupted() and data.map_id == Config.MAP_DUNGEON and iron_on(data.new_drop_id()):
 		rows = rows + [[&"ore_iron", 1]]
 		count("elite_iron")

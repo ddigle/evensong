@@ -55,6 +55,13 @@ func _check_who() -> void:
 	var d: WorldData = C.open_world(Vector2i(20, 20))
 	var a: Arena = K.kind_arena(d)
 	for k: StringName in Config.HERETIC_KINDS:
+		if HereticArt.LOOKS_AS.has(k):
+			a.tricks_on = true
+			check(NamesKo.TRICKS[k].size() == 1 and not a.spawn_heretic(C.feet(Vector2i(5, 5)), k, true).trick, "%s: the third dungeon's have one each" % k)
+			a.tricks_on = false
+			var only: String = NamesKo.TRICKS[k][0]
+			check(NamesKo.cut_to(only, HeadName.MAX_W) == only, "%s fits over a head" % only)
+			continue
 		check(Config.HERETIC_TRICKS.has(k) and NamesKo.TRICKS[k].size() == 2, "%s has another trick and both names" % k)
 		for name_of: String in NamesKo.TRICKS[k]:
 			check(NamesKo.cut_to(name_of, HeadName.MAX_W) == name_of, "%s fits over a head" % name_of)

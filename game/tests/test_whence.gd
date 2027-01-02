@@ -5,7 +5,7 @@ extends "res://tests/base_test.gd"
 ## Whose card has no row left for it: it says that there is not enough, as before.
 const NO_ROOM: Array[StringName] = [&"pickaxe_t2", &"hat_t2", &"snare"]
 ## How a sentence ends that says where a thing comes from (what it is for ends otherwise: "쓰입니다", "재료입니다").
-const SOURCES: Array[String] = ["나옵니다.", "캡니다.", "기릅니다.", "얻습니다.", "남깁니다.", "녹입니다.", "켭니다.", "법니다.", "들에 나는 버섯입니다."]
+const SOURCES: Array[String] = ["나옵니다.", "캡니다.", "기릅니다.", "얻습니다.", "남깁니다.", "녹입니다.", "켭니다.", "법니다.", "상인이 하나씩 팝니다.", "들에 나는 버섯입니다."]
 
 
 func run() -> Array[String]:
