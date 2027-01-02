@@ -492,10 +492,10 @@ func _check_fits() -> void:
 			var apart: int = CollectionPanel.benefit_rect(0, VIEW).size.x - CollectionPanel.BENEFIT_TEXT_X - CollectionPanel.BENEFIT_END \
 				- UiText.width(NamesKo.benefit(which)) - UiText.width(CollectionPanel.waits_text(which, 0, on))
 			check(apart >= CollectionPanel.BENEFIT_APART, "what the benefit %s gives and what it waits for stand apart on page '%s': %d px" % [which, on, apart])
-	for saint: bool in [false, true]:
+	for who: StringName in BossSim.WHO:
 		for exposed: bool in [false, true]:
 			for warded: bool in [false, true]:
-				var said: int = UiText.width(NamesKo.boss(saint)) + Hud.BOSS_STATE_GAP + UiText.width(NamesKo.boss_state(saint, exposed, warded))
+				var said: int = UiText.width(NamesKo.boss(who)) + Hud.BOSS_STATE_GAP + UiText.width(NamesKo.boss_state(who, exposed, warded))
 				check(said <= BOSS_ROOM, "the boss's name and state fit the view's top middle: %d px" % said)
 	check(Hud.BOSS_NAME_TOP + UiText.LINE <= Hud.boss_bar_at(VIEW).y, "the boss's name sits over its bar")
 	var widest: String = NamesKo.HAND_EMPTY
@@ -549,7 +549,7 @@ func _check_milestone_fits() -> void:
 	stowed.full = false
 	stowed_lines.append(NamesKo.stowed(stowed))
 	var lines: PackedStringArray = [NamesKo.entrance2_open(Vector2i(-9, 9)), NamesKo.entrance2_open(Vector2i(9, -9)), NamesKo.ENTRANCE2_HOLDS, NamesKo.VILLAGE_UNDRAWN, NamesKo.BOSS_FELL,
-		NamesKo.SAINT_FELL, NamesKo.boss_reset(false), NamesKo.boss_reset(true), NamesKo.PILLAR_DEBRIS, NamesKo.saint_warded_note(),
+		NamesKo.SAINT_FELL, NamesKo.DEMON_FELL, NamesKo.RELIC_GOT[Config.DEMON_RELIC], NamesKo.boss_reset(BossSim.DEMON), NamesKo.boss_reset(BossSim.LEADER), NamesKo.boss_reset(BossSim.SAINT), NamesKo.PILLAR_DEBRIS, NamesKo.saint_warded_note(),
 		NamesKo.SAINT_WARDED_HOW, NamesKo.RELIC_USE, NamesKo.AMBUSHED, NamesKo.AMBUSH_BEATEN, NamesKo.GROUND_BREATHES,
 		NamesKo.ROOT_GULPED, NamesKo.SPIT_BURST]
 	lines.append_array(stowed_lines)
@@ -594,8 +594,9 @@ func _check_milestone_fits() -> void:
 		lines.append(NamesKo.HAULER_FAR.format({"at": NamesKo.bag_where(turn, 99, Config.MAP_DUNGEON)}))
 		lines.append(NamesKo.told(NetProtocol.Note.PACK_DEN, turn + 99 * NamesKo.COMPASS.size(), Config.MAP_DUNGEON2))
 	for n: int in range(2, 10):
-		lines.append(NamesKo.boss_grown(false, n, 1.0 + 0.8 * (n - 1)))
-		lines.append(NamesKo.boss_grown(true, n, 1.0 + 0.8 * (n - 1)))
+		lines.append(NamesKo.boss_grown(BossSim.LEADER, n, 1.0 + 0.8 * (n - 1)))
+		lines.append(NamesKo.boss_grown(BossSim.SAINT, n, 1.0 + 0.8 * (n - 1)))
+		lines.append(NamesKo.boss_grown(BossSim.DEMON, n, 1.0 + 0.8 * (n - 1)))
 	for note: int in range(NetProtocol.Note.PROCESSION_COMES, NetProtocol.Note.PROCESSION_NONE + 1):
 		for turn: int in NamesKo.COMPASS.size():
 			lines.append(NamesKo.told(note, turn, Config.MAP_SURFACE))

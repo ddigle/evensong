@@ -150,7 +150,8 @@ const RISES_KEPT: int = 16
 ## PROVISIONAL (strikes_soon): what comes down so much sooner or later than that counts too.
 const SOON_SLACK_TICKS: float = 8.0
 ## What says how far each of the blows struck_at tells of gets (Config.BOSS, BOSS2).
-const STRUCK_REACH: Dictionary[int, String] = {BossSim.Attack.CLEAVE: "reach_px", BossSim.Attack.SLAM: "radius_px", BossSim.Attack.CROSS: "length_px"}
+const STRUCK_REACH: Dictionary[int, String] = {BossSim.Attack.CLEAVE: "reach_px", BossSim.Attack.SLAM: "radius_px", BossSim.Attack.CROSS: "length_px",
+	BossSim.Attack.CRUSH: "radius_px", BossSim.Attack.FAN: "length_px"}
 ## The newest body taken and its host tick.
 var last: NetProtocol.BossState = null
 var last_tick: int = -1
@@ -433,7 +434,7 @@ func sample(t_fresh: float, t_draw: float) -> void:
 	_sample_attack(b, t_fresh)
 	_sample_fire(t_fresh)
 	_sample_pillars(t_fresh)
-	if fight.saint():
+	if fight.saintly():
 		_sample_beams(t_fresh)  # 2-4c: after the pillars (a standing one cuts a waiting beam)
 		_sample_flashes(t_fresh)
 
@@ -539,7 +540,7 @@ func _sample_fire(t_fresh: float) -> void:
 		fight.bolts.append(bolt)
 	fight.circles.clear()
 	# 2-4c: the saint's scatter circles leave pools and are gone as they land (the host's keep no show ticks: BOSS2_ATTACKS' scatter has none).
-	var pool: bool = fight.saint()
+	var pool: bool = fight.saintly()
 	var show: int = 0 if pool else BossSim.attack_int(BossSim.Attack.BURN, "show_ticks")
 	var landing: Array[CircleTrack] = []
 	var ids: Array = circles.keys()
@@ -607,14 +608,15 @@ func _sample_beams(t_fresh: float) -> void:
 		if attacks[i].tick <= t_fresh:
 			live = attacks[i]
 			break
-	if live == null or live.attack != BossSim.Attack.CROSS or (live.stop >= 0 and t_fresh >= live.stop):
+	if live == null or BossSim.like(live.attack) != BossSim.Attack.CROSS or (live.stop >= 0 and t_fresh >= live.stop):
 		return
-	var a: int = BossSim.Attack.CROSS
+	var a: int = live.attack
 	var k: int = now - live.tick
 	var strike: int = BossSim.strike_tick(a)
 	if k < 0 or k >= strike + BossSim.attack_int(a, "show_ticks"):
 		return
-	var made: Array[BossFight.Beam] = fight.cross_beams(Combat.body_point(live.pos), live.count == NetProtocol.BOSS_CROSS_PLUS)
+	var made: Array[BossFight.Beam] = fight.fan_beams(Combat.body_point(live.pos), Vector2.from_angle(live.angle)) \
+		if a == BossSim.Attack.FAN else fight.cross_beams(Combat.body_point(live.pos), live.count == NetProtocol.BOSS_CROSS_PLUS)
 	if k >= strike and live.struck_lengths.size() != made.size():
 		for m0: BossFight.Beam in made:
 			live.struck_lengths.append(m0.length)
@@ -633,7 +635,7 @@ func _sample_beams(t_fresh: float) -> void:
 ## `t_fresh` into the mirror (the host's order); the ones over forgotten.
 func _sample_flashes(t_fresh: float) -> void:
 	var now: int = floori(t_fresh)
-	var slam: int = BossSim.Attack.SLAM
+	var slam: int = BossSim.Attack.CRUSH if fight.id == BossSim.DEMON else BossSim.Attack.SLAM
 	for t: AttackTrack in attacks:
 		var strike: int = t.tick + BossSim.strike_tick(slam)
 		if t.attack == slam and now >= strike and now - strike < BossFight.FLASH_TICKS and (t.stop < 0 or t.stop > strike):

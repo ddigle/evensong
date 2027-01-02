@@ -5,6 +5,8 @@ extends Node2D
 ## purification leaves (PurifyView.ash_texture), its fire the spread's embers (PurifyView.creep) as it burns. Ore sensed: a small star on each
 ## tile, over everything and in the dark, its ore's colour. No new picture files.
 
+## What it has plates for (frozen lava is the lava's own picture: LavaView, Lava3D).
+const PLATED: Array[int] = [WorldData.PLACEABLE_ICE, WorldData.PLACEABLE_BURNT]
 const STAR_LIGHT: Color = Color8(0xe4, 0xee, 0xe8)
 ## How far (px) a frozen tile's plate reaches over the wet pixels of the bank beside it.
 const BANK_PX: int = 6
@@ -64,9 +66,9 @@ func setup(p_data: WorldData, p_village: VillageView, p_purify: PurifyView) -> v
 ## Tile `c` holds what it holds now; `was`: its value before the edit.
 func update_cell(c: Vector2i, was: int) -> void:
 	var p: int = data.get_value(WorldData.Layer.PLACEABLE, c)
-	if plates.has(c) and not Dust.UNDER.has(p):
+	if plates.has(c) and not PLATED.has(p):
 		_take(c)
-	if plates.has(c) or not Dust.UNDER.has(p):
+	if plates.has(c) or not PLATED.has(p):
 		return
 	var s: Sprite2D = Sprite2D.new()
 	s.name = StringName("Dust_%d_%d" % [c.x, c.y])

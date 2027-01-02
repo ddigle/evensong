@@ -3789,7 +3789,7 @@ static func _put_boss_event(out: PackedByteArray, e: ShotEvent, map: int) -> voi
 ## another attack with some, a stop naming nothing, a bolt's why, a circle of radius or telegraph 0, a pillar past PILLARS_MAX, hits past the
 ## broken state's, dust past the telegraph, rubble that is not broken, players hit without a landing, a NaN; 2-4c: any on a map without a boss,
 ## a bolt or its end where that map's boss has no volley (the saint), a cross's count that is neither BOSS_CROSS_PLUS nor BOSS_CROSS_X or a count
-## on the scatter or the slam, a RISE off the second dungeon).
+## on the scatter or the slam or any of the demon's, a RISE off the second dungeon).
 static func _get_boss_event(bytes: PackedByteArray, at: int, e: ShotEvent, map: int) -> bool:
 	var who: StringName = BossSim.who_on(map)
 	if who.is_empty():

@@ -615,11 +615,11 @@ func _check_session() -> void:
 	_hold(main, &"sword_t1")
 	combat.arena.boss = BossFight.mirror(combat.arena, site, false)
 	var f: BossFight = combat.arena.boss
-	for row: Array in [["near", 60.0, false, 1], ["too far off", FirstDeed.NEAR_PX + 1.0, false, 0], ["the saint", 60.0, true, 0]]:
+	for row: Array in [["near", 60.0, BossSim.LEADER, 1], ["too far off", FirstDeed.NEAR_PX + 1.0, BossSim.LEADER, 0], ["the saint", 60.0, BossSim.SAINT, 0]]:
 		var off: float = row[1]
-		var saint: bool = row[2]
+		var who: StringName = row[2]
 		f.sim.pos = p.sim_position + Vector2(off, 0.0)
-		var won: Array[StringName] = had.call(func() -> void: main._on_fight_won(FightRecord.new(), saint))
+		var won: Array[StringName] = had.call(func() -> void: main._on_fight_won(FightRecord.new(), who))
 		check_eq(won.size(), row[3], "the fight won, %s: %s" % [row[0], won])
 	go.call(land)
 	# The procession's end is told in the same words whatever ended it: he has it if its priest is seen to fall near him, now or a moment later.

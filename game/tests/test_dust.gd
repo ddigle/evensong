@@ -2,6 +2,7 @@ extends "res://tests/base_test.gd"
 ## R89 (docs/loop.md B): the element dusts (items/dust.gd). Ice: the stream alone, walked on, the village still there, back when its time is up but
 ## never under anyone on the same ice; fire: trees alone (not a village piece, a building, a crop, a stump or the altar), nothing can be put on
 ## the burnt ground, back likewise; the ore the earth dust shows; none of it saved; the same through a guest's USE at a host; what is drawn.
+## The ice dust on the third dungeon's lava, and on ground that burns.
 
 const PM := preload("res://tests/test_prayer_main.gd")
 const SessionHostScript := preload("res://net/session_host.gd")
@@ -19,6 +20,8 @@ func run() -> Array[String]:
 	_check_told()
 	_check_behind(w)
 	_check_altar(w)
+	_check_lava()
+	_check_douse()
 	_check_session()
 	_check_guest_senses()
 	await _check_main()
@@ -345,6 +348,93 @@ func _check_guest_senses() -> void:
 	helper.cleanup()
 
 
+## The lava freezes as the stream does: walked on, the same time, back under nobody, and not saved.
+func _check_lava() -> void:
+	var w: GameWorld = (load("res://scenes/world.tscn") as PackedScene).instantiate() as GameWorld
+	w.map_id = Config.MAP_DUNGEON3
+	w.auto_generate = false
+	w.free_camera = false
+	w.dungeons = DungeonSet.WIDE
+	add_node(w)
+	w.generate(1)
+	var d: WorldData = w.data
+	var before: String = d.content_hash()
+	var pools: Array[Vector3] = DungeonGen.lava_pools(d)
+	var c: Vector2i = Vector2i(-1, -1)  # a tile of lava with floor to stand on west of it
+	for p: Vector3 in pools:
+		var of: Vector2i = Aim.cell_of(Vector2(p.x, p.y))
+		while WorldData.is_lava(at(d, of)):
+			of.x -= 1
+		if Movement.can_stand(d, Arena.spawn_feet(of)):
+			c = of + Vector2i.RIGHT
+			break
+	if not check(c.x > 0, "a shore of the lava"):
+		return
+	var feet: Vector2 = Arena.spawn_feet(c + Vector2i.LEFT)
+	var inv: Inventory = Inventory.new()
+	inv.add(Dust.ICE, 2)
+	inv.add(Dust.FIRE, 1)
+	var dust: Dust = Dust.new(d)
+	check_eq(Dust.refusal(d, feet, Dust.FIRE, c), Dust.WHY_NO_TREE, "fire does nothing to it")
+	check(not Movement.can_stand(d, Arena.spawn_feet(c)), "nobody walks on it")
+	var r: Dust.Result = dust.use(feet, inv, 0, Dust.ICE, c)
+	check(r.ok() and r.cells.size() >= 3 and r.edits.all(func(e: EditLog.WorldEdit) -> bool: return e.value == WorldData.PLACEABLE_LAVA_COLD), "%d tiles of it frozen" % r.cells.size())
+	apply(w, r.edits)
+	check(r.cells.all(func(on: Vector2i) -> bool: return d.blocked_bits_at(on) == 0) and Movement.can_stand(d, Arena.spawn_feet(c)), "walked on, and nothing stops at it")
+	check(not WorldItems.place_refusal(d, feet, WorldData.PLACEABLE_TORCH, c).is_empty(), "nothing is put down on it")
+	check_eq(DungeonGen.lava_pools(d), pools, "the pools are drawn where they were")
+	check(w.lava_view.cold.size() == r.cells.size() and w.dust_view.plates.is_empty() and w.fixtures.verify()["mismatches"] == 0, "the frozen part is the lava's picture")
+	var turned: Lava3D = add_node(Lava3D.new()) as Lava3D
+	turned.setup(d, Ground3D.new(), w.lava_view)
+	check(turned._crusts.size() == pools.size() and not turned._crusts.any(func(m: MeshInstance3D) -> bool: return m.visible), "in the turned look each pool has a crust to show")
+	turned._show_cold()
+	check(turned._crusts.filter(func(m: MeshInstance3D) -> bool: return m.visible).size() == 1 and turned._tiles.get_pixelv(c).r8 == Lava3D.COLD, "and the frozen one shows it")
+	check(w.lava_view.cold.values().all(func(of: PackedVector2Array) -> bool: return of.size() >= 3), "each tile a shape")
+	check_eq(Dust.thawed(d).content_hash(), before, "a file holds the lava")
+	var gone: int = 0
+	var on_it: Array[Vector2] = [Arena.spawn_feet(c)]
+	for i: int in Config.ICE_TICKS + 5:
+		gone += dust.step(func() -> Array[Vector2]: return on_it).size()
+	check_eq(gone, 0, "it stays under whoever is on it")
+	apply(w, dust.step(nobody))
+	check(d.content_hash() == before and w.lava_view.cold.is_empty(), "then it is lava as it was")
+	turned._show_cold()
+	check(not turned._crusts.any(func(m: MeshInstance3D) -> bool: return m.visible) and turned._tiles.get_pixelv(c).r8 == Lava3D.HOT, "in the turned look too")
+	NamesKo.lava_here = true
+	check(NamesKo.item_does(Dust.ICE).contains("용암"), "down there its card says so: %s" % NamesKo.item_does(Dust.ICE))
+	NamesKo.lava_here = false
+	check(not NamesKo.item_does(Dust.ICE).contains("용암"), "and elsewhere it does not")
+
+
+## Ground that burns goes out, whole, where the ice dust's tiles touch it.
+func _check_douse() -> void:
+	var d: WorldData = WorldData.new(Vector2i(32, 32))
+	var a: Arena = Arena.new()
+	a.setup(d, 1)
+	a.spawning = false
+	var feet: Vector2 = Arena.spawn_feet(Vector2i(10, 10))
+	var aim: Vector2i = Vector2i(11, 10)
+	var inv: Inventory = Inventory.new()
+	inv.add(Dust.ICE, 2)
+	inv.add(Dust.FIRE, 1)
+	var dust: Dust = Dust.new(d)
+	check_eq(dust.use(feet, inv, 0, Dust.ICE, aim).why, Dust.WHY_NO_WATER, "dry ground that does not burn: nothing, and no dust is gone")
+	var reach: float = HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px")
+	var edge: float = (aim.x + 2.0) * Config.TILE
+	a._lay_fire(Vector2(edge + reach - 1.0, aim.y * Config.TILE + 8.0), 4)
+	a._lay_fire(Vector2(edge + reach + 1.0, aim.y * Config.TILE + 8.0), 4)
+	check_eq(d.fires.size(), 2, "the map knows what burns")
+	check_eq(Dust.refusal(d, feet, Dust.FIRE, aim), Dust.WHY_NO_TREE, "fire does not put out fire")
+	var r: Dust.Result = dust.use(feet, inv, 0, Dust.ICE, aim)
+	check(r.ok() and r.edits.is_empty() and inv.count_of(Dust.ICE) == 1, "one dust")
+	check(a.douse_on(r.douses) == 1 and a.fires.size() == 1 and a.fires[0].pos.x > edge + reach and d.fires.size() == 1, "the fire it touches by a px is out, the other is not")
+	check_eq(a.bursts.filter(func(b: Arena.Burst) -> bool: return b.kind == Arena.BurstKind.FIRE_OUT).size(), 1, "seen going out")
+	check_eq(dust.use(feet, inv, 0, Dust.ICE, aim).why, Dust.WHY_NO_WATER, "none left in reach")
+	for i: int in a.fires[0].ticks + 1:
+		a.step([] as Array[Player])
+	check(a.fires.is_empty() and d.fires.is_empty(), "burnt out, the map knows it too")
+
+
 func _check_session() -> void:
 	var world: GameWorld = _surface()
 	var s: NetSession = NetSession.new()
@@ -361,6 +451,10 @@ func _check_session() -> void:
 	m.player.inventory.clear()
 	m.player.inventory.add(Dust.ICE, 1)
 	m.player.inventory.select(0)
+	var fight: Arena = Arena.new()
+	fight.setup(world.data, 1)
+	host.arenas[Config.MAP_SURFACE] = fight
+	fight._lay_fire(Arena.spawn_feet(b), 0)
 	var log_before: int = s.log_for(Config.MAP_SURFACE).size()
 	for i: int in Purify.impact_tick() + 3:
 		m.refill_ops()
@@ -372,6 +466,7 @@ func _check_session() -> void:
 			f.cell = b + Vector2i(1, 0)
 		m.player.begin_tick()
 		host.run_frame(m, f)
+	check(fight.fires.is_empty() and world.data.fires.is_empty(), "the fire on the bank is out, on the host")
 	var ice: int = world.data.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_ICE)
 	check(ice >= 6 and m.player.inventory.count_of(Dust.ICE) == 0, "a guest's dust freezes the host's stream (%d, %s)" % [ice, m.ops_refused])
 	check_eq(s.log_for(Config.MAP_SURFACE).size() - log_before, ice, "each tile an edit everyone gets")
@@ -437,6 +532,7 @@ func _check_main() -> void:
 	p.inventory.add(Dust.EARTH, 1)
 	p.inventory.select(0)
 	p.purify_on = true
+	main.arenas[Config.MAP_SURFACE]._lay_fire(Arena.spawn_feet(b + Vector2i(3, 0)), 1)
 	p.begin_tick()
 	p.tick_controls(Vector2i.ZERO, Vector2((b + Vector2i(1, 0)) * Config.TILE) + Vector2(8, 8), true, true, true, 1.0 / 60.0)
 	for i: int in Purify.impact_tick() + 3:
@@ -444,6 +540,7 @@ func _check_main() -> void:
 		p.tick_controls(Vector2i.ZERO, Vector2((b + Vector2i(1, 0)) * Config.TILE) + Vector2(8, 8), true, false, false, 1.0 / 60.0)
 		PM.step_main(main, 1)
 	check(main.world.data.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_ICE) >= 6 and p.inventory.count_of(Dust.ICE) == 0, "a click freezes the stream")
+	check(main.arenas[Config.MAP_SURFACE].stat("fires_doused") == 1 and main.world.data.fires.is_empty(), "and puts out the fire on the other bank")
 	var img: Image = DustView.ice_image(main.world.data, b + Vector2i(1, 0), main.world.village.wet_at, Village.origin_of(main.world.data))
 	var drawn: int = 0
 	for i: int in img.get_width() * img.get_height():

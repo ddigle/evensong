@@ -277,7 +277,7 @@ var prayer_turn: String = ""
 var boss_ratio: float = -1.0
 var boss_phase: int = 0
 var boss_exposed: bool = false
-var boss_saint: bool = false
+var boss_who: StringName = BossSim.LEADER
 var boss_warded: bool = false
 var _shown: String = ""
 ## Playtest 12-11 (night-12): whether each skill was ready when the skill row was last looked at (-1 = not yet), and until when it flashes (ms).
@@ -1288,7 +1288,8 @@ func _dry_step() -> int:
 func _watch_relics(before: Dictionary[StringName, int], now: Dictionary[StringName, int]) -> void:
 	for id: StringName in NamesKo.RELIC_GOT:
 		if now.get(id, 0) > before.get(id, 0) and not _relic_told.has(id):
-			if altar_tier > WorldProgress.RELIC_FROM[WorldProgress.RELICS.find(id)]:  # a spare one, the raise is done
+			var which: int = WorldProgress.RELICS.find(id)  # the third's raises nothing yet
+			if which >= 0 and altar_tier > WorldProgress.RELIC_FROM[which]:  # a spare one, the raise is done
 				continue
 			_relic_told[id] = true
 			if NamesKo.RELIC_BENCH_HOW.has(id) and not relic_bench:
@@ -2080,7 +2081,7 @@ func prayer_key() -> String:
 
 ## M12a: what the boss bar shows (redrawn when it changes).
 func boss_key() -> String:
-	return "%d/%d/%s/%s/%s/%s" % [boss_fill(boss_ratio), boss_phase, boss_exposed, boss_saint, boss_warded, vow_line + tomb_line]
+	return "%d/%d/%s/%s/%s/%s" % [boss_fill(boss_ratio), boss_phase, boss_exposed, boss_who, boss_warded, vow_line + tomb_line]
 
 
 ## Under the bar: how the vow taken with the call stands (NamesKo.vow_now; "" = none, or broken).
@@ -2132,12 +2133,12 @@ func next_for(s: ItemStack) -> StringName:
 
 
 ## M12a: the boss bar (Main, every tick offline): `ratio` of its HP (< 0 = hide it), its phase and whether it is exposed;
-## 2-3: the saint's, and whether its feet are on a pool.
-func show_boss(ratio: float, phase: int, exposed: bool, saint: bool = false, warded: bool = false) -> void:
+## 2-3: which boss's (BossSim.id), and whether its feet are on a pool.
+func show_boss(ratio: float, phase: int, exposed: bool, who: StringName = BossSim.LEADER, warded: bool = false) -> void:
 	boss_ratio = ratio
 	boss_phase = phase
 	boss_exposed = exposed
-	boss_saint = saint
+	boss_who = who
 	boss_warded = warded
 
 
@@ -2163,8 +2164,8 @@ func _draw_boss_bar() -> void:
 		return
 	var at: Vector2i = boss_bar_at(view_size())
 	# 2-3: its name, and what the frame or the fill says now.
-	var named: String = NamesKo.boss(boss_saint)
-	var state: String = NamesKo.boss_state(boss_saint, boss_exposed, boss_warded)
+	var named: String = NamesKo.boss(boss_who)
+	var state: String = NamesKo.boss_state(boss_who, boss_exposed, boss_warded)
 	var name_x: int = view_size().x / 2 - (UiText.width(named) + (BOSS_STATE_GAP + UiText.width(state) if not state.is_empty() else 0)) / 2
 	UiText.draw(canvas, Vector2i(name_x, BOSS_NAME_TOP), named)
 	UiText.draw(canvas, Vector2i(name_x + UiText.width(named) + BOSS_STATE_GAP, BOSS_NAME_TOP), state, UiText.GOLD if boss_exposed and not boss_warded else UiText.DIM)
@@ -2176,8 +2177,8 @@ func _draw_boss_bar() -> void:
 	canvas.draw_rect(Rect2(Vector2(at), Vector2(BOSS_BAR)), BOSS_LOST)
 	if w > 0:
 		canvas.draw_rect(Rect2(Vector2(at), Vector2(w, BOSS_BAR.y)), SaintView.WARD if boss_warded else BOSS_FILL)
-	var mark: Array = SaintView.HALO_MAP if boss_saint else LeaderArt.MITRE_MAP
-	var colours: Dictionary[String, Color] = SaintView.HALO_COLOURS if boss_saint else LeaderArt.MITRE_COLOURS
+	var mark: Array = SaintView.HALO_MAP if boss_who != BossSim.LEADER else LeaderArt.MITRE_MAP
+	var colours: Dictionary[String, Color] = DemonView.CROWN_COLOURS if boss_who == BossSim.DEMON else SaintView.HALO_COLOURS if boss_who == BossSim.SAINT else LeaderArt.MITRE_COLOURS
 	var first: String = mark[0]
 	var mitre_w: int = first.length()
 	var mitre_at: Vector2i = at + Vector2i(-mitre_w - 4, BOSS_BAR.y / 2 - mark.size() / 2 - 1)

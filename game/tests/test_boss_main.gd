@@ -156,7 +156,7 @@ func _check_main() -> void:
 	f.hit(10, p.get_instance_id())
 	f.reset("home")
 	main._log_boss(main.arenas[Config.MAP_DUNGEON])
-	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.boss_reset(false)]), "home after a blow: said")
+	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.boss_reset(BossSim.LEADER)]), "home after a blow: said")
 	f.reset("home")
 	main._log_boss(main.arenas[Config.MAP_DUNGEON])
 	check_eq(main.hud._note_texts.size(), 1, "home again with no blow since: nothing more")
@@ -206,7 +206,7 @@ func _check_main() -> void:
 		and main.hud._note_until[0] - Time.get_ticks_msec() > Config.NOTE_MS, "the fall and the relic said (%s)" % ", ".join(main.hud._note_texts))
 	main.hud._text_key()
 	check_eq(main.hud._note_texts.count(NamesKo.RELIC_GOT[Config.BOSS_RELIC]), 1, "once")
-	check(main.hud.record_now().size() == 3 and main.hud.record_now()[0].begins_with(NamesKo.boss(false)), "the fight's record is told (%s)" % main.hud.record_now())
+	check(main.hud.record_now().size() == 3 and main.hud.record_now()[0].begins_with(NamesKo.boss(BossSim.LEADER)), "the fight's record is told (%s)" % main.hud.record_now())
 	var relic_slot: int = -1
 	for s3: int in p.inventory.size():
 		var st3: ItemStack = p.inventory.stack_at(s3)
