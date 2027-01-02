@@ -436,6 +436,7 @@ func _check_fits() -> void:
 	for id: StringName in Skills.ALL:
 		_korean(NamesKo.skill_does(id), "what the skill %s does" % id)
 	check(Config.PALADIN_CONVICTION_PER_HP == 1 and Config.CLERIC_FAITH_PER_HP == 1, "a HP fills 1 of conviction and of faith, as the R cards say")
+	check(NamesKo.resource_how("cleric").contains(NamesKo.skill(Skills.HEAL) + " 스킬"), "faith comes of that skill's heal, not of the blessing whose card says so: %s" % NamesKo.resource_how("cleric"))
 	for class_id: String in Config.CLASSES:
 		_korean(NamesKo.resource_how(class_id), "how the %s's meter fills" % class_id)
 		for slot: int in SkillState.SLOT_COUNT:

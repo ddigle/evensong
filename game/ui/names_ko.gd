@@ -2817,10 +2817,10 @@ const CHOICE_INFO: Dictionary[StringName, String] = {
 	&"moon_caps": "마우스 자리 둘레 {radius_px}의 적을 {poison_ticks}(우두머리는 {poison_boss_ticks}) 동안 중독시켜 {poison_every}마다 피해 {damage}. 적 사제의 기도도 끊습니다.",
 }
 ## How each class meter fills, on its signature's card (Config "M9a 자원"; {per} = the miner's rate; the paladin's and the cleric's "만큼" is
-## their rate of 1 a HP, which tests/test_text.gd holds them to). The herbalist's is the healing herb he carries.
+## their rate of 1 a HP, which tests/test_text.gd holds them to; faith comes of the skill of key 1 alone, no other heal gives any). The herbalist's is the healing herb he carries.
 const RESOURCE_HOW: Dictionary[String, String] = {
-	"paladin": "신념 · 맞으면 받은 피해만큼 차고, 도발하면 적 하나마다 {pull}(한 번에 {most}까지) 찹니다", "archer": "집중 · 멈춰 서면 차고 움직이면 빠집니다",
-	"cleric": "신앙 · 치유한 체력만큼 차고, 성광 폭발로 적을 맞혀도 찹니다", "miner": "지구력 · 벽 한 칸을 캐면 {per}, 곡괭이로 적을 치면 {blow} 찹니다",
+	"paladin": "신념 · 받은 피해만큼 차고, 도발하면 적 하나마다 {pull}(한 번에 {most}까지) 찹니다. {calm} 동안 맞지 않으면 빠집니다", "archer": "집중 · 멈춰 서면 차고 움직이면 빠집니다",
+	"cleric": "신앙 · 치유 스킬로 채운 체력만큼 차고, 성광 폭발로 적을 맞혀도 찹니다", "miner": "지구력 · 벽 한 칸을 캐면 {per}, 곡괭이로 적을 치면 {blow} 찹니다",
 	"herbalist": "회복 약초 · 들에서 캐거나 밭에서 기릅니다",
 }
 ## A skill card's other lines: what the signature spends (the meter, the herbalist's herbs, the archer's all), the cooldown, the weapon slot,
@@ -2954,7 +2954,7 @@ static func resource_how(class_id: String) -> String:
 		return THIEF_RUN.format({"blade": Config.THIEF_RUN_PER_BLADE, "dash": Config.THIEF_DASH_RUN, "most": Config.THIEF_RUN_MOST, "pct": roundi(Config.THIEF_RUN_MOST * Config.THIEF_RUN_PCT)})
 	var text: String = RESOURCE_HOW.get(class_id, "")
 	return text.format({"per": Config.MINER_ENDURANCE_PER_BLOCK, "blow": Config.MINER_ENDURANCE_PER_BLOW,
-		"pull": Config.PALADIN_CONVICTION_PER_TAUNTED, "most": Config.PALADIN_CONVICTION_TAUNT_MAX})
+		"pull": Config.PALADIN_CONVICTION_PER_TAUNTED, "most": Config.PALADIN_CONVICTION_TAUNT_MAX, "calm": span(Config.PALADIN_CONVICTION_DECAY_DELAY_TICKS)})
 
 
 
