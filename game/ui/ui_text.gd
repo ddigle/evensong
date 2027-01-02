@@ -17,6 +17,12 @@ const DIM: Color = Color(0.72, 0.66, 0.56)
 const RIM: Color = Color(0.08, 0.05, 0.06, 0.92)
 const _RIM_OFFSETS: Array[Vector2] = [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1)]
 const _RIM_CORNERS: Array[Vector2] = [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]
+## PROVISIONAL (by eye over the village's whitest flowers, where a name was lost): a second pixel round the rim, how dense one of its twelve is, and its corners
+## with it: denser, a name of three syllables was a black lump.
+const _WIDE_OFFSETS: Array[Vector2] = [Vector2(-2, 0), Vector2(2, 0), Vector2(0, -2), Vector2(0, 2), Vector2(-2, -1), Vector2(2, -1), Vector2(-2, 1), Vector2(2, 1),
+	Vector2(-1, -2), Vector2(1, -2), Vector2(-1, 2), Vector2(1, 2)]
+const WIDE: float = 0.14
+const WIDE_CORNERS: float = 0.6
 
 
 static func width(text: String) -> int:
@@ -43,6 +49,15 @@ static func draw(ci: CanvasItem, top_left: Vector2i, text: String, color: Color 
 	for o: Vector2 in _RIM_OFFSETS:
 		ci.draw_string(FONT, base + o, text, HORIZONTAL_ALIGNMENT_LEFT, -1, SIZE, rim)
 	ci.draw_string(FONT, base, text, HORIZONTAL_ALIGNMENT_LEFT, -1, SIZE, color)
+
+
+## `draw` centred under `top`, with a rim two pixels wide and its corners too: for what lies on the picture itself and has no plate.
+static func draw_wide(ci: CanvasItem, top: Vector2i, text: String, color: Color = INK) -> void:
+	var said: String = Pad.words(text)
+	var base: Vector2 = Vector2(top.x - width(text) / 2, top.y + ASCENT)
+	for o: Vector2 in _WIDE_OFFSETS:
+		ci.draw_string(FONT, base + o, said, HORIZONTAL_ALIGNMENT_LEFT, -1, SIZE, Color(RIM, WIDE * color.a))
+	draw(ci, top, text, color, 1, WIDE_CORNERS)
 
 
 ## A number stays on the line of this word ("피해 13").

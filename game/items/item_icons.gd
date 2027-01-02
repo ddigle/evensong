@@ -144,7 +144,7 @@ static var _cache: Dictionary[StringName, Texture2D] = {}
 
 
 ## Whose picture an item has that has none of its own yet.
-const BORROWED: Dictionary[StringName, StringName] = {&"ore_third": &"ore_silver", &"rune_steady": &"stone_veined"}
+const BORROWED: Dictionary[StringName, StringName] = {&"ore_third": &"ore_silver"}
 
 
 ## The icon file of `id` (exists for every item but the ones with an element, texture_for).

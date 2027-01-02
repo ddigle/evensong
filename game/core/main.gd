@@ -1918,7 +1918,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 		FKey.Does.DOOR:
 			return PackedStringArray([f, "문"])
 		FKey.Does.STATION:
-			return PackedStringArray([f, _station_prompt(Crafting.station_aimed(d, p.sim_position, cell).kind, p)])  # R82 (craft-5)
+			return PackedStringArray([f, _prompt_at(Crafting.station_aimed(d, p.sim_position, cell), p)])  # R82 (craft-5)
 		FKey.Does.TOMB:
 			if Tomb.spent_at(d, cell):
 				return PackedStringArray([f, NamesKo.PROMPT_TOMB_EMPTY[1 if _tomb_offer > 0 else 0]])
@@ -1982,7 +1982,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 		return PackedStringArray(["", NamesKo.crop_grows(farm.ripe_in(cell), -1 if farm.rain else farm.wet_for(cell))])
 	var station: Crafting.StationAt = Crafting.station_for(d, p.sim_position, cell)  # playtest2 base-6: the one Tab opens, named
 	if station != null:
-		return PackedStringArray([GameSettings.action_label(&"toggle_inventory"), _station_prompt(station.kind, p)])
+		return PackedStringArray([GameSettings.action_label(&"toggle_inventory"), _prompt_at(station, p)])
 	return PackedStringArray()
 
 
@@ -4217,7 +4217,8 @@ func _next_silver() -> StringName:
 
 ## The vow of the day to be taken here now (DayVow; &"" = none): once in Config.DAY_EVERY days in a world, from the second dungeon's opening on, and never in place of a
 ## boss's (the tomb's costs nothing: that gives way), whatever world that was paid in (nor for a guest who lost his host: he never had the second dungeon). The one he holds here counts as one he can keep: its row does not go from under it. Broken, it may be taken again.
-func _day_vow() -> StringName:
+## `near`: the chests by the bench, where its window is not open on them.
+func _day_vow(near: Array[WorldData.Chest] = hud.crafting.chests) -> StringName:
 	var p: WorldProgress = world_progress()
 	var below: GameWorld = worlds.get(Config.MAP_DUNGEON2)
 	var known: bool = below != null and below.data != null  # not to a guest who was not down there yet
@@ -4227,7 +4228,7 @@ func _day_vow() -> StringName:
 	var away: Suit = hud.chest.suit
 	var in_it: WorldData.Chest = worlds[away.map].data.chest_at(away.cell) \
 		if away.world == _vow_world() and worlds.has(away.map) and worlds[away.map].data != null else null
-	var gear: Array[ItemStack] = DayVow.owned(player.inventory, hud.crafting.chests, away, in_it, not _in_session())
+	var gear: Array[ItemStack] = DayVow.owned(player.inventory, near, away, in_it, not _in_session())
 	var there: Arena = arenas.get(Config.MAP_DUNGEON2) if not _in_session() else null
 	var held: StringName = vow.taken if vow.world == _vow_world() else &""
 	return DayVow.pick(world.data.world_seed, p.day, func(id: StringName) -> bool:
@@ -7441,6 +7442,23 @@ func _recipe_words(rows: Array[Crafting.Recipe], new: Array[Crafting.Recipe]) ->
 	return NamesKo.NEW_RECIPE % " · ".join(its)
 
 
+## The prompt beside station `at`. The relic bench's says so while a vow of the day is there to be taken, till he has had its window open that day (docs/design/gear-late.md
+## "오늘의 차림": nothing else told of it): where it is taken, and no note of its own. Looked for as often as the row's own word (ERRAND_LOOK_TICKS).
+var _day_open: String = ""
+var _day_there: bool = false
+var _day_looked: int = -ERRAND_LOOK_TICKS
+
+
+func _prompt_at(at: Crafting.StationAt, p: Player) -> String:
+	if at.kind == Crafting.RELIC and p == player and fresh_rows.count(at.kind) == 0:
+		if absi(_ticks_run - _day_looked) >= ERRAND_LOOK_TICKS:
+			_day_looked = _ticks_run
+			_day_there = _day_open != _vow_day() and not (Vow.of_day(vow.taken) and vow.world == _vow_world()) and not _day_vow(_craft_chests(at)).is_empty()
+		if _day_there:
+			return NamesKo.station_prompt(at.kind, 0, 0, true)
+	return _station_prompt(at.kind, p)
+
+
 func _station_prompt(kind: StringName, p: Player) -> String:
 	return NamesKo.station_prompt(kind, Gear.to_repair(p.inventory), fresh_rows.count(kind) if p == player else 0)
 
@@ -8462,6 +8480,9 @@ func open_crafting(at: Crafting.StationAt) -> void:
 		hud.pin_station = at
 		hud.pin_chests = Crafting.stores(hud.pinned, hud.crafting.chests)
 	hud.crafting.open_for(at, player.inventory, player.class_id())
+	if at.kind == Crafting.RELIC:
+		_day_open = _vow_day()
+		_day_there = false
 	if not hud.crafting.craft_requested.is_connected(craft_row):
 		hud.crafting.craft_requested.connect(craft_row)
 		hud.crafting.craft_many_requested.connect(craft_many)

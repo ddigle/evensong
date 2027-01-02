@@ -723,7 +723,7 @@ func _check_meat() -> void:
 # --- the shop ---------------------------------------------------------------------------------------------------
 
 func _check_shop() -> void:
-	check_eq(Shop.offers().size(), 18, "the two offers: 13 (M12c-fix: + iron ore at the end, 14; ● R116: + the three crystals, 17; ● R113: + silver ore, 18)")
+	check_eq(Shop.offers().size(), 19, "the two offers: 13 (M12c-fix: + iron ore at the end, 14; ● R116: + the three crystals, 17; ● R113: + silver ore, 18; + a rune stone, 19)")
 	check_eq(Shop.offer_at(11).item, &"hide_worn", "the shop's 일반 가죽 (● R11) at the end")
 	check_eq(Shop.offer_at(12).item, &"meat", "and the meat")
 	check_eq(Shop.offer_of(&"hide_fine"), null, "● the whole hide is not for sale: the archer's alone")
