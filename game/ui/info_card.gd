@@ -586,7 +586,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	if batch != null and batch.times == 0:
 		batch = null
 	var c: Content = Content.new(NamesKo.recipe(r), r.icon())
-	var does: String = NamesKo.recipe_does(r, class_id)
+	var does: String = NamesKo.recipe_does(r, class_id, r.is_upgrade() and not SurfaceGen.opened_by(surface, r.from_tier() + 1).is_empty())
 	var does_short: String = NamesKo.element_does(r.output) if r.enchants() else ""
 	var onto: String = ""
 	if r.enchants() and not r.moves() and not r.for_him() and Gear.two_to_enchant(inv, r.inputs[0].items()):  # which of them, in the place of what becomes of it once broken
