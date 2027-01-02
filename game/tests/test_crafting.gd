@@ -229,7 +229,7 @@ func _check_recipes() -> void:
 	check_eq(Crafting.recipes_for(Crafting.ALCHEMY).size(), 6, "six alchemy recipes: three potions x two grades")
 	check_eq(Crafting.recipes().size(), 6 + Config.STATION_RECIPES.size() + Config.GEAR_REPAIR_MATERIAL.size()
 		+ Config.BUILD_RECIPES.size() + Config.COLLECTION_RECIPES.size() + Config.GEAR_REPAIR_RARE.size() + Config.ALTAR_UPGRADE_RECIPES.size()
-		+ Config.SILVER_RECIPES.size() + Config.GEAR_REPAIR_SILVER.size() + Config.ALTAR_UPGRADE2_RECIPES.size() + Config.FARM_RECIPES.size()
+		+ Config.SILVER_RECIPES.size() + Config.GEAR_REPAIR_SILVER.size() + Config.ALTAR_UPGRADE2_RECIPES.size() + Config.ALTAR_UPGRADE3_RECIPES.size() + Config.FARM_RECIPES.size()
 		+ Config.CIRCLE_RECIPES.size() + 13 * Element.ALL.size() + Config.DUST_RECIPES.size() + Config.CALL_RECIPES.size()  # R89: thirteen pieces of gear
 		+ Config.HAT_RECIPES.size() + Config.GEAR_REPAIR_HAT.size() + Config.HAT_RECIPES.size() * Element.ALL.size() + Config.FOOD_RECIPES.size() + Config.VOWS.size() + Config.DAY_VOWS.size()
 		+ 8 * Element.ALL.size()  # an element moved up: five weapons, two coats and a hat

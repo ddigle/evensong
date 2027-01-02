@@ -2095,7 +2095,7 @@ static func hat_note(id: StringName) -> String:
 const ENTRANCE2_OPEN: String = "{side}에 타락한 던전이 열렸습니다"
 const ENTRANCE3_OPEN: String = "{side}의 땅이 갈라졌습니다"
 const ENTRANCE2_HOLDS: String = "성자의 성유물이 타락한 던전에 있습니다"
-const ENTRANCE3_HOLDS: String = "셋째 성유물이 갈라진 땅 아래에 있습니다"  # 임시, as the name
+const ENTRANCE3_HOLDS: String = "가장 깊은 곳의 성유물이 갈라진 땅에 있습니다"  # 임시, as the two names
 const VILLAGE_UNDRAWN: String = "이 버전에는 이 마을의 그림이 없어 집이 보이지 않습니다"
 ## Named elites (temporary names, 사람에게 물을 것): each kind's first trick and its other one (Config.HERETIC_TRICKS), at most 8 syllables (HeadName).
 const TRICKS: Dictionary[StringName, Array] = {
@@ -2183,7 +2183,7 @@ static func talent_part(kind: StringName) -> String:
 const RELIC_GOT: Dictionary[StringName, String] = {
 	Config.BOSS_RELIC: "성유물을 얻었습니다 · 성물 제작대에서 제단을 1단계로 올리세요",
 	Config.SAINT_RELIC: "성자의 성유물을 얻었습니다 · 성물 제작대에서 제단을 2단계로 올리세요",
-	Config.DEMON_RELIC: "가장 깊은 곳의 성유물을 얻었습니다 · 성물 제작대에서 제단을 3단계로 올리세요",  # 임시 이름
+	Config.DEMON_RELIC: "가장 깊은 곳의 성유물 · 성물 제작대에서 제단을 3단계로 올리세요",  # 임시 이름. With "을 얻었습니다" it is too wide
 }
 const RELIC_FELL: String = "가방이 가득 차 성유물이 바닥에 떨어졌습니다"
 ## The thief's trial (--test-thief): his name, what the screen says all the while, what he is told at the start and on his empty skill slots, how his

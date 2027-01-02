@@ -1481,7 +1481,7 @@ func _check_called_boss() -> void:
 ## Where the relic the altar still wants is, on a map a guest is not on: the host says so, as it changes, and to who comes late.
 func _check_relic_told() -> void:
 	for id: StringName in Config.ALTAR_UPGRADE_FROM:
-		var r_id: StringName = Config.BOSS_RELIC if id == Config.ALTAR_UPGRADE else Config.SAINT_RELIC
+		var r_id: StringName = Crafting.recipe(id).inputs[0].item
 		check_eq(WorldProgress.RELIC_FROM[WorldProgress.RELICS.find(r_id)], Config.ALTAR_UPGRADE_FROM[id], "%s raises from the tier of its upgrade" % r_id)
 	var r: Rig = _boss_rig(MINER)
 	var below: Client = _join(r, 101, PALADIN)

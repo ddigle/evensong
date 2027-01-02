@@ -135,8 +135,8 @@ func _check_mornings() -> void:
 		c.s.client.sprung.clear()
 		m = _dawn(r)
 		seen = Morning.look(c.surface.data, stood, c.s.client.sprung)
-		check(m.reclaimed_at.is_finite() == (i == 0) and seen.reclaimed_at == m.reclaimed_at and c.surface.data.content_hash() == d.content_hash(),
-			"ground taken back, morning %d: %s, and the guest's %s" % [i, m.reclaimed_at, seen.reclaimed_at])
+		check(m.reclaimed.is_empty() == (i != 0) and seen.reclaimed == m.reclaimed and c.surface.data.content_hash() == d.content_hash(),
+			"ground taken back, morning %d: %s, and the guest's %s" % [i, m.reclaimed, seen.reclaimed])
 	# The wind's sprout.
 	var blown: int = p.day + 2
 	while not WildGrowth.blew_on(d.world_seed, blown - 1):

@@ -28,6 +28,7 @@ const RECIPES_BEFORE: int = 35
 
 func run() -> Array[String]:
 	_check_upgrades()
+	_check_third()
 	_check_cleanse()
 	_check_crops()
 	await _check_view()
@@ -99,7 +100,7 @@ func _check_upgrades() -> void:
 	check(one.from_tier() == 0 and two.from_tier() == 1 and not one.cleanses() and two.cleanses(), "each from its own tier, the second cleans")
 	check(two.station == Crafting.RELIC and two.classes.is_empty() and two.inputs.size() == 1 and two.inputs[0].item == Config.SAINT_RELIC
 		and two.inputs[0].count == 1, "the saint's relic alone, at the relic bench, anyone's")
-	check_eq(Array(Config.ALTAR_TIER_RADIUS_TILES), [7, 9, 12], "the light: 7, 9, 12 tiles")
+	check_eq(Array(Config.ALTAR_TIER_RADIUS_TILES), [7, 9, 12, 15], "the light: 7, 9, 12, 15 tiles")
 	var want: Dictionary[int, PackedStringArray] = {0: ["", Crafting.WHY_TIER_LOW], 1: [Crafting.WHY_TIER_PAST, ""], 2: [Crafting.WHY_TIER_MAX, Crafting.WHY_TIER_MAX]}
 	var d: WorldData = surface(1, 0)
 	ash_round(d, 8, 16)
@@ -140,6 +141,45 @@ func _check_upgrades() -> void:
 	d.altar_rect = at
 	check(Crafting.craft(two, "paladin", held, d.progress, d).ok(), "put down again: raised")
 	check_eq(Crafting.refusal(two, "paladin", held, WorldProgress.new(), d), Crafting.WHY_TIER_LOW, "another world at tier 0: the tier is said before the missing relic")
+
+
+## docs/design/life-third.md 6: in a world with the third way down its relic raises 2 -> 3 and no other, and cleans the new light's land too; in one without
+## tier 2 is the top, and a relic brought there stays in the bag.
+func _check_third() -> void:
+	var three: Crafting.Recipe = Crafting.recipe(Config.ALTAR_UPGRADE3)
+	check(three.from_tier() == 2 and three.cleanses() and three.station == Crafting.RELIC and three.classes.is_empty() and three.inputs.size() == 1
+		and three.inputs[0].item == Config.DEMON_RELIC and three.inputs[0].count == 1, "the third's relic alone, at the relic bench, anyone's")
+	check(ItemIcons.texture_for(Config.ALTAR_UPGRADE3) != null, "its row has a picture")
+	var relics: Array[StringName] = WorldProgress.RELICS
+	var ups: Array[StringName] = [Config.ALTAR_UPGRADE, Config.ALTAR_UPGRADE2, Config.ALTAR_UPGRADE3]
+	for third: bool in [false, true]:
+		var d: WorldData = surface(1, 0)
+		if third:
+			d.put_placeable(Rect2i(0, 0, 2, 2), WorldData.PLACEABLE_ENTRANCE3)
+		ash_round(d, 13, 18)
+		check_eq(WorldProgress.top_of(d), 3 if third else 2, "third %s: its highest tier" % third)
+		for tier: int in Config.ALTAR_TIER_MAX + 1:
+			for k: int in relics.size():
+				var r: Crafting.Recipe = Crafting.recipe(ups[k])
+				d.progress.altar_tier = tier
+				var inv: Inventory = Inventory.new()
+				for id: StringName in relics:
+					inv.add(id, 1)
+				var ok: bool = tier == k and (third or k < 2)
+				var o: Crafting.Outcome = Crafting.craft(r, "paladin", inv, d.progress, d)
+				var at: String = "third %s, tier %d, %s" % [third, tier, r.id]
+				check_eq([o.ok(), d.progress.altar_tier, inv.count_of(relics[k])], [ok, tier + int(ok), 1 - int(ok)], at)
+				if not ok:
+					var said: String = NamesKo.refusal(o.why, "recipe")
+					check(said != NamesKo.REFUSED_ANY and (o.why == Crafting.WHY_TIER_MAX) == (tier >= WorldProgress.top_of(d)), "%s: told why: %s" % [at, said])
+					check(o.why == Crafting.WHY_TIER_MAX or said.contains("%d단계" % tier), "%s: with the tier it is at: %s" % [at, said])
+				elif k == 2:
+					check(not o.cleansed.is_empty() and o.cleansed == CorruptionSpread.cleanse_cells(d, 3), "%s: the new light's land is cleaned" % at)
+		d.progress.altar_tier = 2
+		var bag: Inventory = Inventory.new()
+		bag.add(Config.SAINT_RELIC, 1)
+		var made: InfoCard.Content = InfoCard.of_recipe(Crafting.recipe(Config.ALTAR_UPGRADE2), "paladin", bag, d.progress, d)
+		check(made.says(NamesKo.UPGRADE_DONE) and made.says(NamesKo.upgrade_next(Config.DEMON_RELIC)) == third, "third %s: the card names what is next: %s" % [third, made.blocks])
 
 
 func _check_cleanse() -> void:

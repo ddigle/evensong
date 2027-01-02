@@ -94,6 +94,15 @@ func _check_mornings() -> void:
 		d.set_value(WorldData.Layer.VEGETATION, Reclaimed.lying(d, of)[0], 0)
 		var one: Array[EditLog.WorldEdit] = Reclaimed.grows(d, 9)
 		check(one.size() == 1 and Reclaimed.ground_of(d, one[0].cell) == of, "seed %d: one picked: one comes, there" % world_seed)
+		d.progress = WorldProgress.new()
+		d.progress.altar_tier = Reclaimed.ALL_TIER
+		for c: Vector2i in Reclaimed.grounds(d):
+			for t: Vector2i in Reclaimed.lying(d, c):
+				d.set_value(WorldData.Layer.VEGETATION, t, 0)
+		var on: Dictionary[Vector2i, int] = {}
+		for e: EditLog.WorldEdit in Reclaimed.grows(d, 5):
+			on[Reclaimed.ground_of(d, e.cell)] = on.get(Reclaimed.ground_of(d, e.cell), 0) + 1
+		check_eq(on.values(), [Reclaimed.MANY, Reclaimed.MANY, Reclaimed.MANY], "seed %d, tier %d: on all three" % [world_seed, Reclaimed.ALL_TIER])
 	check_eq(kinds.size(), 2, "herbs on some mornings, mushrooms on others")
 
 
@@ -107,12 +116,22 @@ func _check_guest() -> void:
 	var out: Array[EditLog.WorldEdit] = Reclaimed.grows(d, 6)
 	var at: Vector2i = Reclaimed.ground_of(d, out[0].cell)
 	_apply(d, out)
-	var m: Morning = Morning.look(d, [], {Reclaimed.GREW: 3, Reclaimed.AT: at.y * d.size.x + at.x})
-	check(m.reclaimed_at == Morning.middle_px(at) and m.grown == NamesKo.Grown.NONE, "a guest is told of it, and of no more")
-	check(not Morning.look(d, [], {&"wild": 1}).reclaimed_at.is_finite(), "and not on another morning")
+	var sprung: Dictionary[StringName, int] = {Reclaimed.GREW: 3}
+	Reclaimed.note_grew(sprung, d, at)
+	var m: Morning = Morning.look(d, [], sprung)
+	check(m.reclaimed == [at] and m.grown == NamesKo.Grown.NONE, "a guest is told of it, and of no more")
+	check(Morning.look(d, [], {&"wild": 1}).reclaimed.is_empty(), "and not on another morning")
+	var every: Array[Vector2i] = [at]
+	every.append_array(Reclaimed.grounds(d).filter(func(c: Vector2i) -> bool: return c != at))
+	var all: Dictionary[StringName, int] = sprung.duplicate()
+	for c: Vector2i in every.slice(1):
+		Reclaimed.note_grew(all, d, c)
+	check_eq(Morning.look(d, [], all).reclaimed, every, "of each, where it was on all of them")
+	var said: String = NamesKo.reclaimed_grew(d, every, Vector2(0, -100))
+	check(said.begins_with("되찾은 터 3곳에 ") and NamesKo.reclaimed_grew(d, [at] as Array[Vector2i], Vector2(0, -100)).begins_with("되찾은 터에 "), said)
 	var strays: Array[Vector2i] = Reclaimed.round_of(at).filter(func(t: Vector2i) -> bool: return t != at and not Reclaimed.lying(d, at).has(t))
 	d.set_value(WorldData.Layer.VEGETATION, strays[0], WorldItems.value_of(WildGrowth.HEART_OF[0]))
-	check(not Morning.look(d, [], {Reclaimed.GREW: 1, Reclaimed.AT: at.y * d.size.x + at.x}).reclaimed_at.is_finite(), "nor as one of the fields' comes up where all three lie")
+	check(Morning.look(d, [], sprung).reclaimed.is_empty(), "nor as one of the fields' comes up where all three lie")
 
 
 static func _told(main: Main) -> PackedStringArray:
@@ -178,7 +197,7 @@ func _check_played() -> void:
 		main._show_daylight()
 		main.step_day()
 		main._note_ring()
-		var said: String = NamesKo.reclaimed_grew(d, at, Morning.middle_px(at) - home)
+		var said: String = NamesKo.reclaimed_grew(d, [at] as Array[Vector2i], Morning.middle_px(at) - home)
 		check(Reclaimed.lying(d, at).size() == Reclaimed.MANY and Array(_told(main)).count(said) == 1, "morning %d: three, and he is told where (%s)" % [morning, _told(main)])
 		for t: Vector2i in Reclaimed.lying(d, at):
 			d.set_value(WorldData.Layer.VEGETATION, t, 0)
