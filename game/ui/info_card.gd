@@ -256,6 +256,8 @@ static func of_stack(s: ItemStack, who: Player = null) -> Content:
 		var left: Array = [[_left_line(s), BAD if _low(s) else UiText.INK]]
 		if s.tempered > 0 and not s.broken():
 			left.append([NamesKo.tempered(s.tempered), UiText.GOLD])  # on the same row: with one of its own the longest cards ran over
+		if RuneStone.fits(s.id, s.stone):
+			left.append([NamesKo.STONE_IN[s.stone], UiText.GOLD if not s.broken() else UiText.DIM])
 		c.blocks.append(left)
 	return c
 
@@ -607,9 +609,9 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		c.blocks.append(change)
 	var steps: Array[Crafting.Recipe] = Crafting.steps(r, class_id, inv, progress, surface, chests)
 	var held_up: Array[Crafting.Ingredient] = Crafting.held_up_by(r, inv, chests)
-	var cut: ItemStack = Gear.to_enchant(inv, r.inputs[0].items(), r.rune) if r.rune > 0 else null
-	var which: bool = cut != null and Gear.two_to_enchant(inv, r.inputs[0].items(), r.rune)
-	var over: bool = cut != null and Talents.fits(cut.id, cut.rune)
+	var cut: ItemStack = Crafting.piece_for(r, inv) if r.rune > 0 or r.stone > RuneStone.NONE else null
+	var which: bool = cut != null and Crafting.two_for(r, inv)
+	var over: bool = cut != null and r.rune > 0 and Talents.fits(cut.id, cut.rune)
 	var block: Array = []
 	for one: Crafting.Ingredient in r.inputs:
 		var i: Crafting.Ingredient = Crafting.input_of(one, batch.times) if sums and batch != null else one
@@ -642,7 +644,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	if r.moves() and why.is_empty():
 		c.line(NamesKo.move_costs(r))
 	if why.is_empty():
-		c.line(NamesKo.hint("repair" if r.is_repair() else "move" if r.moves() else "talent" if r.rune > 0 else "gleam" if r.gleams else "enchant" if r.enchants() else "call" if not r.call.is_empty() else "day" if r.tomb or r.day else ("raise" if r.is_upgrade() else "craft")), keys())
+		c.line(NamesKo.hint("repair" if r.is_repair() else "move" if r.moves() else "talent" if r.rune > 0 else "gleam" if r.gleams else "stone" if r.stone > RuneStone.NONE else "enchant" if r.enchants() else "call" if not r.call.is_empty() else "day" if r.tomb or r.day else ("raise" if r.is_upgrade() else "craft")), keys())
 	else:
 		c.line(NamesKo.refusal(why, "recipe"), BAD)
 	if not change.is_empty() and height_of(c, rows_of(c).size()) > BESIDE_MAX_H:
@@ -674,6 +676,8 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	elif r.rune > 0:
 		extras = [["" if over or not which else NamesKo.CUTS_HELD if cut == inv.stack_at(inv.selected) else NamesKo.CUTS_HOLD, UiText.INK],
 			[NamesKo.TALENT_STAYS, UiText.DIM]]
+	elif r.stone > RuneStone.NONE and which:
+		extras = [[NamesKo.SETS_HELD if cut == inv.stack_at(inv.selected) else NamesKo.SETS_HOLD, UiText.INK]]
 	if not extras.is_empty():
 		var at: int = c.blocks.size() - 1
 		for extra: Array in extras:

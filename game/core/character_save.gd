@@ -25,7 +25,7 @@ extends RefCounted
 ##   optional "hp": <1..PLAYER_HP_MAX>  (R82 p2-base-q2: written only below full; missing or bad = full; no version step)
 ##   stack = {"item": "<id>", "count": <n>, "grade": "<none|common|fine>", "durability": <points: only for items that wear>}
 ## format-29 (version 2, docs/design/format.md): a stack of an item
-## that wears may have "rune": <1..15>, "element2": "<fire|ice|earth>", "tempered": <1..Config.HAMMER_KEEPS> (each written only when it has
+## that wears may have "rune": <1..15>, "element2": "<fire|ice|earth>", "stone": <1..3> (a rune stone, RuneStone), "tempered": <1..Config.HAMMER_KEEPS> (each written only when it has
 ## one; missing = none, and so is a written 0 for "rune" or "tempered", on any item; "element2" has no word for none: an empty or null one
 ## is refused; more tempered uses than the most are cut with a note, like durability past full). On an item that does not wear any of
 ## the three (other than a 0) is refused, as is a stack's "element" (the place of a first element: this build writes none). A version 1 file reads as before:
@@ -78,6 +78,7 @@ const VERSION_MIN: int = 1
 const KEY_RUNE: String = "rune"
 const KEY_ELEMENT2: String = "element2"
 const KEY_TEMPERED: String = "tempered"
+const KEY_STONE: String = "stone"
 const KEY_ELEMENT: String = "element"
 ## format-29: the keys of the file's object this build reads or writes. Any other is kept and written back (Sheet.kept).
 const KEYS: PackedStringArray = ["format", "version", "name", "class", "saved", "selected", "slots", "armor", "seen", "colors", "bag", "hp",
@@ -266,6 +267,8 @@ static func _stack_json(st: ItemStack) -> Variant:
 			d[KEY_RUNE] = clampi(st.rune, 1, ItemStack.RUNE_MAX)
 		if not st.element2_name().is_empty():
 			d[KEY_ELEMENT2] = String(st.element2_name())
+		if st.stone > 0:
+			d[KEY_STONE] = clampi(st.stone, 1, ItemStack.STONE_MAX)
 		if st.tempered > 0:
 			d[KEY_TEMPERED] = st.tempered_byte()
 	return d
@@ -439,6 +442,10 @@ static func _read_marks(d: Dictionary, st: ItemStack, what: String, fitted: Pack
 		if at < 0:
 			return "%s element2 must be one of %s" % [what, ", ".join(Element.ALL)]
 		st.element2 = at + 1
+	if d.has(KEY_STONE):
+		if not _whole(d[KEY_STONE], 0, ItemStack.STONE_MAX):
+			return "%s stone must be a whole number 0..%d" % [what, ItemStack.STONE_MAX]
+		st.stone = _int(d[KEY_STONE])
 	if d.has(KEY_TEMPERED):
 		if not _whole(d[KEY_TEMPERED], 0, FIT_MAX):
 			return "%s tempered must be a whole number 0..%d" % [what, Config.HAMMER_KEEPS]
@@ -446,8 +453,9 @@ static func _read_marks(d: Dictionary, st: ItemStack, what: String, fitted: Pack
 	if st.max_durability() <= 0 and st.marked():
 		st.rune = 0
 		st.element2 = 0
+		st.stone = 0
 		st.tempered = 0
-		return "%s does not wear: it has no rune, no second element and no tempered uses" % what
+		return "%s does not wear: it has no rune, no second element, no rune stone and no tempered uses" % what
 	if st.tempered > Config.HAMMER_KEEPS:
 		fitted.append("%s tempered %d cut to the most (%d)" % [what, st.tempered, Config.HAMMER_KEEPS])
 		st.tempered = Config.HAMMER_KEEPS

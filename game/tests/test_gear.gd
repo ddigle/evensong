@@ -1373,7 +1373,7 @@ func _check_words() -> void:
 			for id: StringName in i.items():
 				var gear: bool = Gear.max_durability(id) > 0
 				check(not gear or r.enchants(), "%s: gear goes in to be enchanted, never as a material" % r.id)
-				check(InfoCard._used_line(ItemStack.new(id, 1, 0)).begins_with("원소를 입히는 곳: " if gear else "재료로 쓰는 곳: ") or not r.call.is_empty(), "%s: said so" % id)
+				check(InfoCard._used_line(ItemStack.new(id, 1, 0)).begins_with("원소를 입히는 곳: " if gear else "재료로 쓰는 곳: ") or not r.call.is_empty() or RuneStone.ITEMS.has(id), "%s: said so" % id)  # a rune stone's own words say where it goes
 	check_eq(bare, [&"planks", &"ingot_copper", &"ingot_iron", &"ingot_silver"] as Array[StringName], "the planks and the bars")
 	var inv: Inventory = Inventory.new()
 	inv.wear(ItemStack.new(&"armor_t1", 1, 0, 60))
